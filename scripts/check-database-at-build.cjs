@@ -39,6 +39,27 @@ async function main() {
       `[db-check] OK · ${hostOf(url)} · ${row.database} · PostgreSQL ${row.version} · ${row.tables} table(s)` +
         (row.has_app_user ? " · schéma Pulse présent" : " · schéma Pulse absent (il sera créé au 1er appel)")
     );
+    if (row.has_app_user) {
+      try {
+        const data = await client.query(`
+          SELECT
+            (SELECT count(*)::int FROM "app_user") AS users,
+            (SELECT count(*)::int FROM "app_user" WHERE "role" = 'admin') AS admins,
+            (SELECT count(*)::int FROM "app_user" WHERE lower("email") = 'demo@pulse.app') AS demo,
+            (SELECT count(*)::int FROM "matches") AS matches,
+            (SELECT count(*)::int FROM "prediction_questions") AS questions,
+            (SELECT count(*)::int FROM "bets") AS bets,
+            (SELECT count(*)::int FROM "deposits") AS deposits
+        `);
+        const d = data.rows[0] || {};
+        console.log(
+          `[db-check] data · joueurs=${d.users} · admins=${d.admins} · compte démo=${d.demo} · ` +
+            `matchs=${d.matches} · pronostics=${d.questions} · paris=${d.bets} · dépôts=${d.deposits}`
+        );
+      } catch (err) {
+        console.log(`[db-check] data · illisible · ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
   } catch (err) {
     console.log(`[db-check] ÉCHEC · ${hostOf(url)} · ${err instanceof Error ? err.message : String(err)}`);
   } finally {
