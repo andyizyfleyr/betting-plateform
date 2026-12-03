@@ -132,9 +132,12 @@ Onglet **Admin → Base de données → carte « Transfert réseau par route »*
 
 Attribution : l'`AsyncLocalStorage` est volontairement stocké sur `globalThis`, car Next.js
 compile chaque route dans son propre bundle (plusieurs copies du module coexistent dans le
-même processus). Si le contexte asynchrone n'est malgré tout pas transmis, la requête est
-rattachée à la dernière route déclarée il y a moins de 2 s ; la carte affiche le nombre
-d'appels de route tracés et le nombre d'attributions par ce repli.
+même processus). La route est **capturée au moment de l'appel SQL**, pas après `await` : `pg` résout ses
+promesses depuis le callback de la socket TCP, une ressource créée bien avant la requête,
+où le contexte ALS n'existe plus. C'est cette capture qui rend l'attribution fiable, y
+compris avec des requêtes concurrentes. Si aucun contexte n'existe (vraie tâche de fond),
+la requête est rattachée à la dernière route déclarée il y a moins d'une seconde ; la carte
+affiche le nombre d'appels de route tracés et le nombre d'attributions par ce repli.
 
 Limites assumées, affichées dans la carte : chiffres **par instance** (une instance froide
 repart de zéro), octets estimés sur la taille utile des lignes (sans l'en-tête du protocole),

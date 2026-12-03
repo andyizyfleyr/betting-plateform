@@ -655,7 +655,8 @@ export function DatabaseTab() {
               instrumentées (tâches de fond, amorçage du schéma). Les octets sont une estimation de
               la taille utile des lignes, sans l&apos;en-tête du protocole. Quand le contexte
               asynchrone n&apos;est pas transmis par le serveur, la requête est rattachée à la
-              dernière route déclarée il y a moins de 2 s (colonne identique, pas de doublon).
+              dernière route déclarée il y a moins d&apos;une seconde (colonne identique, pas de
+              doublon).
             </p>
           </>
         ) : (
