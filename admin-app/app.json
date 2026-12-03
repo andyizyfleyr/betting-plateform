@@ -1,0 +1,78 @@
+{
+  "expo": {
+    "name": "Pulse Admin",
+    "slug": "pulseadmin-android",
+    "owner": "andyizyfleur",
+    "version": "1.0.0",
+    "runtimeVersion": "pulse-admin-sdk52-v1",
+    "updates": {
+      "enabled": false
+    },
+    "platforms": [
+      "android"
+    ],
+    "jsEngine": "hermes",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "pulseadmin",
+    "userInterfaceStyle": "light",
+    "primaryColor": "#e10014",
+    "backgroundColor": "#090D16",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#090D16"
+    },
+    "notification": {
+      "icon": "./assets/notification-icon.png",
+      "color": "#e10014"
+    },
+    "androidStatusBar": {
+      "backgroundColor": "#090D16",
+      "barStyle": "light-content",
+      "translucent": true
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#090D16",
+      "barStyle": "light-content"
+    },
+    "android": {
+      "package": "app.pulsebets.admin",
+      "versionCode": 1,
+      "jsEngine": "hermes",
+      "backgroundColor": "#090D16",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundImage": "./assets/adaptive-icon-background.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#e10014"
+      },
+      "permissions": [
+        "INTERNET",
+        "VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "./plugins/with-pulse-android-release",
+      "expo-secure-store",
+      "expo-system-ui",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#090D16",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 260
+        }
+      ]
+    ],
+    "extra": {
+      "apiBaseUrl": "https://be-plateform.vercel.app",
+      "partykitHost": "pulse-bet.matiasanauld.workers.dev"
+    }
+  }
+}
