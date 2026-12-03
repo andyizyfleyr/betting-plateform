@@ -66,8 +66,13 @@ function getRouteContext(): AsyncLocalStorage<{ route: string }> {
   return globalStore.__pulseDbEgressAlsV1;
 }
 
-/** Fenêtre pendant laquelle la dernière route déclarée sert de repli. */
-const ROUTE_HINT_TTL_MS = 2_000;
+/**
+ * Fenêtre pendant laquelle la dernière route déclarée sert de repli.
+ * Volontairement très courte : depuis que la route est capturée **à l'appel SQL**
+ * (et non après `await`), le repli ne sert qu'aux cas résiduels — et une fenêtre
+ * large attribuerait à tort des requêtes de fond à la dernière route visitée.
+ */
+const ROUTE_HINT_TTL_MS = 750;
 
 function getState(): MeterState {
   if (!globalStore.__pulseDbEgressMeterV1) {
@@ -155,7 +160,26 @@ function bump(map: Map<string, Counters>, key: string, delta: Counters, now: num
   void now;
 }
 
-function recordQuery(rows: unknown, now: number): void {
+/**
+ * Route courante, résolue **synchronement dans la pile du handler**.
+ *
+ * Indispensable : `pg` résout ses promesses depuis le callback de la socket TCP,
+ * une ressource asynchrone créée bien avant la requête. Le contexte ALS y est donc
+ * perdu — le lire après `await` donnerait toujours `undefined`. On capture donc le
+ * nom de la route au moment de l'appel SQL, puis on mesure au retour.
+ */
+function resolveRouteNow(): { route: string; viaHint: boolean } {
+  const alsRoute = getRouteContext().getStore()?.route;
+  if (alsRoute) return { route: alsRoute, viaHint: false };
+
+  const st = getState();
+  if (st.lastRoute && Date.now() - st.lastRouteAt < ROUTE_HINT_TTL_MS) {
+    return { route: st.lastRoute, viaHint: true };
+  }
+  return { route: UNATTRIBUTED, viaHint: false };
+}
+
+function recordQuery(rows: unknown, route: string, viaHint: boolean, now: number): void {
   const st = getState();
   if (now - st.windowStart >= WINDOW_MS) {
     st.windowStart = now;
@@ -169,18 +193,7 @@ function recordQuery(rows: unknown, now: number): void {
     bytes: list.length > 0 ? estimateRowsBytes(list) : 0,
   };
 
-  const alsRoute = getRouteContext().getStore()?.route;
-  let route = alsRoute;
-  if (!route) {
-    // Repli : la dernière route déclarée il y a moins de 2 s. Couvre les cas où
-    // Next.js exécute le handler dans un contexte asynchrone distinct de celui du pool.
-    if (st.lastRoute && now - st.lastRouteAt < ROUTE_HINT_TTL_MS) {
-      route = st.lastRoute;
-      st.hintAttributions += 1;
-    } else {
-      route = UNATTRIBUTED;
-    }
-  }
+  if (viaHint) st.hintAttributions += 1;
 
   st.totals.queries += delta.queries;
   st.totals.rows += delta.rows;
@@ -230,11 +243,13 @@ export function installDbEgressMeter(pool: unknown): void {
     target.__egressWrapped = true;
     const original = client.query.bind(client);
     client.query = function patchedQuery(this: unknown, ...args: unknown[]) {
+      // Capturé ici, dans la pile du handler : après `await`, le contexte pg est perdu.
+      const { route, viaHint } = resolveRouteNow();
       const result = original(...args) as unknown;
       if (result && typeof (result as Promise<unknown>).then === "function") {
         return (result as Promise<{ rows?: unknown }>).then((res) => {
           try {
-            recordQuery(res?.rows, Date.now());
+            recordQuery(res?.rows, route, viaHint, Date.now());
           } catch {
             /* la mesure ne doit jamais casser une requête */
           }
