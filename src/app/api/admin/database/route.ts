@@ -15,6 +15,7 @@ import {
   assertTableName,
 } from "@/lib/db-admin";
 import { formatServerErrorResponse } from "@/lib/db-error";
+import { getArchiveStatus, runHistoryArchive } from "@/lib/archive-history";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,11 +42,12 @@ export async function GET(req: NextRequest) {
     if (typeof auth !== "number") return auth;
     const url = getDatabaseUrl();
     if (!url) return NextResponse.json({ error: "DATABASE_URL absente" }, { status: 500 });
-    const info = await getDatabaseInfo(url);
+    const [info, archive] = await Promise.all([getDatabaseInfo(url), getArchiveStatus()]);
     return NextResponse.json({
       ...info,
       purgeable: [...PURGEABLE_TABLES],
       envEditable: true,
+      archive,
     });
   } catch (err) {
     return formatServerErrorResponse(err, "GET /api/admin/database");
@@ -89,6 +91,12 @@ export async function POST(req: NextRequest) {
         direction: body.direction === "pull" ? "pull" : "push",
       });
       return NextResponse.json(result, { status: result.ok ? 200 : 400 });
+    }
+
+    if (action === "archive-now") {
+      // Budget volontairement sous la limite de 60 s de la route.
+      const result = await runHistoryArchive({ trigger: "admin", budgetMs: 45_000 });
+      return NextResponse.json(result, { status: result.ok ? 200 : 503 });
     }
 
     if (action === "purge-table") {
