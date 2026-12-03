@@ -26,8 +26,8 @@ export const maxDuration = 60;
  * - Protégé par comparaison temps-constant `Authorization: Bearer <PARTYKIT_SECRET>`.
  */
 export async function POST(req: NextRequest) {
-  try {
   enterDbEgressRoute("POST /api/realtime/tick");
+  try {
     if (!verifyPartyBearerHeader(req.headers.get("authorization"))) {
       return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
     }

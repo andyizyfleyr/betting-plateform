@@ -35,8 +35,8 @@ const MATCHES_EDGE_POLICY = {
 } as const;
 
 export async function GET(req: NextRequest) {
-  try {
   enterDbEgressRoute("GET /api/matches");
+  try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {
       return rejectUnexpectedQueryParams();
     }

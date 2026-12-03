@@ -101,8 +101,8 @@ const adminMatchColumns = {
 
 /** Statistiques synchronisées du tableau de bord + listes de pilotage. */
 export async function GET(req: NextRequest) {
-  const auth = await requireAdmin(req);
   enterDbEgressRoute("GET /api/admin");
+  const auth = await requireAdmin(req);
   if (typeof auth !== "number") return auth;
 
   // Synchronise le moteur live et les règlements sans forcer les appels externes à chaque poll

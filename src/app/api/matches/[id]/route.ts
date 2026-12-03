@@ -50,8 +50,8 @@ export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> }
 ) {
-  try {
   enterDbEgressRoute("GET /api/matches/[id]");
+  try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {
       return rejectUnexpectedQueryParams();
     }

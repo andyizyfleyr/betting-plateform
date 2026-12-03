@@ -36,8 +36,8 @@ const MATCHES_SLIM_EDGE_POLICY = {
 } as const;
 
 export async function GET(req: NextRequest) {
-  try {
   enterDbEgressRoute("GET /api/matches/slim");
+  try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {
       return rejectUnexpectedQueryParams();
     }
