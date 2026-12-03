@@ -1321,6 +1321,45 @@ export async function pruneOldFinishedVirtualMatches(): Promise<void> {
   `);
 }
 
+/**
+ * Fenêtre de conservation de la chronologie détaillée d'un match terminé.
+ * Au-delà, le score, les équipes, les cotes d'ouverture/clôture et la date sont
+ * conservés (les pages « Résultats » restent exactes) mais les JSON lourds
+ * (`events`, `tick_history`, `real_stats`, `scripted_events`) sont libérés.
+ * C'est ce qui empêche la table `matches` — et donc les lectures d'historique —
+ * de grossir indéfiniment au fil des mois.
+ */
+function matchEventsRetentionDays(): number {
+  const raw = Number(process.env.MATCH_EVENTS_RETENTION_DAYS ?? "");
+  if (!Number.isFinite(raw) || raw <= 0) return 120;
+  return Math.min(3650, Math.max(30, Math.round(raw)));
+}
+
+/**
+ * Purge des JSON lourds des matchs terminés anciens (idempotent, indexé sur
+ * `status` + date). Exécuté par la maintenance de fond (toutes les 10 min) :
+ * une seule requête, quasi toujours 0 ligne à mettre à jour.
+ */
+export async function compactOldFinishedMatches(): Promise<number> {
+  const days = matchEventsRetentionDays();
+  const res = await db.execute(sql`
+    UPDATE "matches"
+       SET "events" = '[]'::jsonb,
+           "tick_history" = '[]'::jsonb,
+           "real_stats" = NULL,
+           "scripted_events" = NULL
+     WHERE "status" = 'finished'
+       AND COALESCE("finished_at", "starts_at") < now() - make_interval(days => ${days}::int)
+       AND (
+         COALESCE(jsonb_array_length("events"), 0) > 0
+         OR COALESCE(jsonb_array_length("tick_history"), 0) > 0
+         OR "real_stats" IS NOT NULL
+         OR "scripted_events" IS NOT NULL
+       )
+  `);
+  return res.rowCount ?? 0;
+}
+
 /* ============================================================================
  *  MOTEUR D'APERÇU & CONTRÔLE DES SCORES ANTICIPÉS (ADMIN UNIQUEMENT)
  *  - Mode 1 ("dynamic") : aperçu temps réel + bouclier actif, verrouillable/éditable par match

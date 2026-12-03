@@ -129,6 +129,28 @@ async function main() {
       } catch (err) {
         console.log(`[db-check] projection · illisible · ${err instanceof Error ? err.message : String(err)}`);
       }
+      try {
+        const days = Math.min(
+          3650,
+          Math.max(30, Math.round(Number(process.env.MATCH_EVENTS_RETENTION_DAYS) || 120))
+        );
+        const old = await client.query(
+          `SELECT count(*)::int AS n,
+                  coalesce(sum(pg_column_size("events") + pg_column_size("tick_history")
+                             + pg_column_size("real_stats") + pg_column_size("scripted_events")), 0)::bigint AS bytes
+             FROM "matches"
+            WHERE "status" = 'finished'
+              AND coalesce("finished_at", "starts_at") < now() - make_interval(days => $1::int)`,
+          [days]
+        );
+        const r = old.rows[0] || {};
+        console.log(
+          `[db-check] matchs \u00b7 chronologie conserv\u00e9e ${days} j \u00b7 ${r.n || 0} match(s) plus ancien(s)` +
+            ` \u00b7 ${kb(Number(r.bytes || 0))} de JSON \u00e0 lib\u00e9rer`
+        );
+      } catch (err) {
+        console.log(`[db-check] matchs \u00b7 illisible \u00b7 ${err instanceof Error ? err.message : String(err)}`);
+      }
       } catch (err) {
         console.log(`[db-check] data · illisible · ${err instanceof Error ? err.message : String(err)}`);
       }

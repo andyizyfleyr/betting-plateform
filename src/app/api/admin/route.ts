@@ -25,16 +25,19 @@ import {
   predictionQuestions,
   walletAdjustments,
   withdrawals,
+  type MatchRow,
   type PredictionOption,
   type RealMatchStats,
 } from "@/db/schema";
 import { publicUser, hashPassword } from "@/lib/auth";
 import { getBettingLimits, saveBettingLimits, validateBettingLimits } from "@/lib/betting-limits";
+import { getCachedAdminMlOverview, getCachedAdminPanel, invalidateAdminPanelCache } from "@/lib/admin-panel-cache";
 import { invalidateAllActiveCaches } from "@/lib/active-state-cache";
 import { settlePendingCombos } from "@/lib/combo";
 import { invalidateHouseHealthCache } from "@/lib/house-brain";
 import { invalidatePublicApiCaches } from "@/lib/response-cache";
 import { isKnownMarket, marketLabelFor, marketOutcomeSettled, minuteNumber } from "@/lib/markets";
+import { displayHydrationColumns } from "@/lib/match-hydration-projection";
 import { reconcileRedCardCounts, sanitizeMatchEvents } from "@/lib/match-events";
 import { getAdminMlOverview, retrainAllMlModels } from "@/lib/ml-engine";
 import {
@@ -76,12 +79,24 @@ async function requireAdmin(req: NextRequest): Promise<number | NextResponse> {
     clearAuthCookie(res);
     return res;
   }
-  const [user] = await db.select().from(appUser).where(eq(appUser.id, uid));
+  // Lecture minimale : seuls `id` et `role` sont nécessaires à l'autorisation.
+  const [user] = await db
+    .select({ id: appUser.id, role: appUser.role })
+    .from(appUser)
+    .where(eq(appUser.id, uid));
   if (!user || (user.role ?? "user") !== "admin") {
     return NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
   }
   return uid;
 }
+
+// Projection des matchs affichés dans l'admin : même contenu utile que l'affichage
+// public (score, minute, cotes, marchés personnalisés, scénario), sans l'historique
+// de cotes (`tick_history`) qu'aucun écran d'administration n'utilise.
+const adminMatchColumns = {
+  ...displayHydrationColumns,
+  tickHistory: sql<MatchRow["tickHistory"]>`'[]'::jsonb`,
+};
 
 /** Statistiques synchronisées du tableau de bord + listes de pilotage. */
 export async function GET(req: NextRequest) {
@@ -90,6 +105,15 @@ export async function GET(req: NextRequest) {
 
   // Synchronise le moteur live et les règlements sans forcer les appels externes à chaque poll
   await syncPlatformStateThrottled(false);
+
+  // Le panneau est interrogé toutes les 5 s : le payload complet est servi depuis la
+  // RAM pendant 10 s (voir `admin-panel-cache.ts`). Toute mutation admin vide ce cache.
+  const payload = await getCachedAdminPanel(buildAdminPanel);
+  return NextResponse.json(payload, { headers: ADMIN_NO_STORE_HEADERS });
+}
+
+/** Construit le payload complet du panneau (hors autorisation et synchronisation). */
+async function buildAdminPanel(): Promise<Record<string, unknown>> {
 
   // 1 seule requête SQL CTE pour agréger les 12 indicateurs globaux du dashboard admin (au lieu de 12 allers-retours SQL)
   const aggRes = await db.execute(sql`
@@ -153,11 +177,11 @@ export async function GET(req: NextRequest) {
     comboRows,
   ] = await Promise.all([
     db.select().from(appUser).orderBy(desc(appUser.id)),
-    db.select().from(bets).orderBy(desc(bets.placedAt)).limit(300),
-    db.select().from(deposits).orderBy(desc(deposits.createdAt)).limit(200),
-    db.select().from(withdrawals).orderBy(desc(withdrawals.createdAt)).limit(200),
+    db.select().from(bets).orderBy(desc(bets.placedAt)).limit(200),
+    db.select().from(deposits).orderBy(desc(deposits.createdAt)).limit(100),
+    db.select().from(withdrawals).orderBy(desc(withdrawals.createdAt)).limit(100),
     db
-      .select()
+      .select(adminMatchColumns)
       .from(matches)
       .where(eq(matches.source, "manual"))
       .orderBy(
@@ -165,9 +189,9 @@ export async function GET(req: NextRequest) {
         sql`CASE WHEN ${matches.status} IN ('live', 'upcoming') THEN EXTRACT(EPOCH FROM ${matches.startsAt}) ELSE -EXTRACT(EPOCH FROM COALESCE(${matches.finishedAt}, ${matches.startsAt})) END ASC`,
         matches.id
       )
-      .limit(150),
+      .limit(100),
     db
-      .select()
+      .select(adminMatchColumns)
       .from(matches)
       .where(ne(matches.source, "manual"))
       .orderBy(
@@ -175,10 +199,10 @@ export async function GET(req: NextRequest) {
         sql`CASE WHEN ${matches.status} IN ('live', 'upcoming') THEN EXTRACT(EPOCH FROM ${matches.startsAt}) ELSE -EXTRACT(EPOCH FROM COALESCE(${matches.finishedAt}, ${matches.startsAt})) END ASC`,
         matches.id
       )
-      .limit(50),
-    db.select().from(predictionQuestions).orderBy(desc(predictionQuestions.id)).limit(200),
-    db.select().from(predictionBets).orderBy(desc(predictionBets.placedAt)).limit(300),
-    db.select().from(comboBets).orderBy(desc(comboBets.placedAt)).limit(200),
+      .limit(40),
+    db.select().from(predictionQuestions).orderBy(desc(predictionQuestions.id)).limit(120),
+    db.select().from(predictionBets).orderBy(desc(predictionBets.placedAt)).limit(200),
+    db.select().from(comboBets).orderBy(desc(comboBets.placedAt)).limit(120),
   ]);
   const matchRows = [...manualMatchRows, ...virtualMatchRows];
 
@@ -196,13 +220,13 @@ export async function GET(req: NextRequest) {
 
   const pendingDepCount = depRows.filter((d) => d.status === "pending_review").length;
   const [ml, scenarioInfo, realSettlementMode] = await Promise.all([
-    getAdminMlOverview(),
+    getCachedAdminMlOverview(getAdminMlOverview),
     getAdminMatchForecasts(matchRows),
     getRealMatchSettlementMode(),
   ]);
 
   const bettingLimits = await getBettingLimits();
-  return NextResponse.json({
+  return {
     bettingLimits,
     ml,
     scenarioMode: scenarioInfo.mode,
@@ -299,7 +323,7 @@ export async function GET(req: NextRequest) {
       resolvesAt: q.resolvesAt.toISOString(),
       resolvedAt: q.resolvedAt ? q.resolvedAt.toISOString() : null,
     })),
-  }, { headers: ADMIN_NO_STORE_HEADERS });
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -319,6 +343,7 @@ export async function POST(req: NextRequest) {
   // Toute mutation admin invalide immédiatement les caches RAM et déclenche en arrière-plan
   // la purge `Vercel-Cache-Tag` (sans émettre d'en-tête HTTP synchrone trompeur).
   invalidateAllActiveCaches();
+  invalidateAdminPanelCache();
   invalidatePublicApiCaches(true, true);
   return res;
 }
