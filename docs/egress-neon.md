@@ -119,6 +119,22 @@ Au prochain déploiement, les logs de build affichent (script `prebuild`) :
 
 La ligne `projection` donne directement les octets évités par réconciliation.
 
+## Compteur d'octets par route (Admin · Base de données)
+
+Onglet **Admin → Base de données → carte « Transfert réseau par route »** :
+
+- octets **réellement renvoyés par PostgreSQL**, mesurés à la sortie du pool `pg`
+  (`src/lib/db-egress-meter.ts`), attribués à la route HTTP appelante ;
+- totaux depuis le démarrage de l'instance (durée affichée), débit horaire,
+  projection mensuelle et % du quota de 5 Go ;
+- tableau des 15 routes les plus coûteuses : requêtes, lignes, octets, octets/heure, part ;
+- bouton **Remettre à zéro**.
+
+Limites assumées, affichées dans la carte : chiffres **par instance** (une instance froide
+repart de zéro), octets estimés sur la taille utile des lignes (sans l'en-tête du protocole),
+et un seau « (non attribué) » pour les requêtes hors routes instrumentées (tâches de fond,
+amorçage du schéma). Le compteur lui-même ne fait **aucune requête SQL**.
+
 ## Repères de dimensionnement
 
 - Une réconciliation relit au plus 120 matchs actifs + 32 résultats récents.

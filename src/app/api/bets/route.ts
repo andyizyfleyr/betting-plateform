@@ -1,4 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -91,6 +92,7 @@ const LIVE_VALIDATION_MS = 300;
 
 export async function GET(req: NextRequest) {
   try {
+  enterDbEgressRoute("GET /api/bets");
     await ensureSeeded();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;
@@ -712,6 +714,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+  enterDbEgressRoute("POST /api/bets");
   await ensureSeeded();
   const auth = await requireUserId(req);
   if (typeof auth !== "number") return auth;

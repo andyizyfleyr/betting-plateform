@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { hydrateLiveMatchRow } from "@/db/engine";
@@ -50,6 +51,7 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
+  enterDbEgressRoute("GET /api/matches/[id]");
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {
       return rejectUnexpectedQueryParams();
     }

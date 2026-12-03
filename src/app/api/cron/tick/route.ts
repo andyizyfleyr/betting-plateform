@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "crypto";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { flushPushNotifications } from "@/lib/push-notifications";
 import { count, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
@@ -121,6 +122,7 @@ async function runLightCronTick() {
  */
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
+  enterDbEgressRoute("GET /api/cron/tick");
   if (params.size > 1 || (params.size === 1 && !params.has("mode"))) {
     return rejectUnexpectedQueryParams("Seul le paramètre optionnel mode=light|full est autorisé");
   }

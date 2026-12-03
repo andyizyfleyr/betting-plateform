@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDbEgressSnapshot, resetDbEgressMeter, enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { eq } from "drizzle-orm";
 import { db, getDatabaseUrl } from "@/db";
 import { ensureSeeded } from "@/db/seed";
@@ -38,6 +39,7 @@ async function requireAdmin(req: NextRequest): Promise<number | NextResponse> {
 /** GET /api/admin/database — état de la base active + inventaire des tables. */
 export async function GET(req: NextRequest) {
   try {
+  enterDbEgressRoute("GET /api/admin/database");
     const auth = await requireAdmin(req);
     if (typeof auth !== "number") return auth;
     const url = getDatabaseUrl();
@@ -48,6 +50,8 @@ export async function GET(req: NextRequest) {
       purgeable: [...PURGEABLE_TABLES],
       envEditable: true,
       archive,
+      // Compteur mémoire des octets lus en base par route (0 requête SQL).
+      egress: getDbEgressSnapshot(),
     });
   } catch (err) {
     return formatServerErrorResponse(err, "GET /api/admin/database");
@@ -57,6 +61,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/admin/database — test d'URL, purge, transfert entre deux bases. */
 export async function POST(req: NextRequest) {
   try {
+  enterDbEgressRoute("POST /api/admin/database");
     const auth = await requireAdmin(req);
     if (typeof auth !== "number") return auth;
 
@@ -91,6 +96,11 @@ export async function POST(req: NextRequest) {
         direction: body.direction === "pull" ? "pull" : "push",
       });
       return NextResponse.json(result, { status: result.ok ? 200 : 400 });
+    }
+
+    if (action === "reset-egress") {
+      resetDbEgressMeter();
+      return NextResponse.json({ ok: true, egress: getDbEgressSnapshot() });
     }
 
     if (action === "archive-now") {

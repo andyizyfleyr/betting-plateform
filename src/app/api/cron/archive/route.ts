@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "crypto";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -30,6 +31,7 @@ function safeBearerEquals(headerValue: string | null, expectedSecret: string): b
  */
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
+  enterDbEgressRoute("GET /api/cron/archive");
   if (params.size > 1 || (params.size === 1 && !params.has("dry"))) {
     return NextResponse.json(
       { error: "Seul le paramètre optionnel dry=1 est autorisé" },

@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { installDbEgressMeter } from "@/lib/db-egress-meter";
 
 type Db = ReturnType<typeof drizzle>;
 
@@ -71,6 +72,10 @@ function createPoolForUrl(connectionString: string): Pool {
     ...(needsPermissiveSsl ? { ssl: { rejectUnauthorized: false } } : {}),
     ...(needsManagedSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   });
+
+  // Mesure des octets réellement renvoyés par PostgreSQL, attribués à la route
+  // HTTP appelante (onglet Admin · Base de données).
+  installDbEgressMeter(pool);
 
   // Empêche la fermeture d'une connexion inactive de lever un événement `error`
   // non intercepté qui tue l'instance serverless Node.

@@ -44,6 +44,10 @@ Transfert réseau attendu : < 44 MB  (idéalement 15–25 MB)
 Compute attendu         : < 0,9 CU-h sur la période de 48 h
 ```
 
+Pour savoir **quelle route** coûte, ouvrir Admin → Base de données → « Transfert réseau par
+route » : la colonne « /h » donne le débit de chaque route pour l'instance courante, et la
+projection mensuelle se compare directement au relevé Neon.
+
 Si le transfert dépasse ~150 MB sur ces 48 h, c'est que le trafic réel est plus élevé que
 l'estimation : prochain levier = ne réconcilier que les matchs en direct + la fenêtre
 proche (voir `docs/egress-neon.md`).

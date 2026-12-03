@@ -1,4 +1,5 @@
 import { schedulePushNotifications } from "@/lib/push-notifications";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -101,6 +102,7 @@ const adminMatchColumns = {
 /** Statistiques synchronisées du tableau de bord + listes de pilotage. */
 export async function GET(req: NextRequest) {
   const auth = await requireAdmin(req);
+  enterDbEgressRoute("GET /api/admin");
   if (typeof auth !== "number") return auth;
 
   // Synchronise le moteur live et les règlements sans forcer les appels externes à chaque poll
@@ -328,6 +330,7 @@ async function buildAdminPanel(): Promise<Record<string, unknown>> {
 
 export async function POST(req: NextRequest) {
   const auth = await requireAdmin(req);
+  enterDbEgressRoute("POST /api/admin");
   if (typeof auth !== "number") return auth;
 
   let body: Record<string, unknown>;
