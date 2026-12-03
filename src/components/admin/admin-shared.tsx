@@ -29,6 +29,7 @@ export type TabKey =
   | "users"
   | "bets"
   | "deposits"
+  | "database"
   | "settings";
 
 export const POLL_INTERVAL = 5_000;

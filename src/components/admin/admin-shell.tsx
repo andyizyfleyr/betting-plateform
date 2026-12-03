@@ -10,20 +10,7 @@
 
 import { useEffect, useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  BarChart3,
-  Brain,
-  CircleDollarSign,
-  Eye,
-  HelpCircle,
-  Trophy,
-  Ticket,
-  Users,
-  Loader2,
-  RotateCcw,
-  X,
-  CheckCircle2,
-} from "lucide-react";
+import { BarChart3, Brain, CheckCircle2, CircleDollarSign, Database, Eye, HelpCircle, Loader2, RotateCcw, Ticket, Trophy, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useAdmin } from "./admin-provider";
 import { useApp } from "@/components/providers";
@@ -46,6 +33,7 @@ import {
 import { cn } from "@/lib/format";
 import type { TabKey } from "./admin-shared";
 import { SettingsTab } from "./settings-tab";
+import { DatabaseTab } from "./database-tab";
 
 const NAV: { key: TabKey; label: string; href: string; Icon: typeof Trophy }[] = [
   { key: "dashboard", label: "Synthèse", href: "/admin/dashboard", Icon: BarChart3 },
@@ -56,6 +44,7 @@ const NAV: { key: TabKey; label: string; href: string; Icon: typeof Trophy }[] =
   { key: "users", label: "Joueurs", href: "/admin/users", Icon: Users },
   { key: "bets", label: "Paris", href: "/admin/bets", Icon: Ticket },
   { key: "deposits", label: "Finance", href: "/admin/deposits", Icon: CircleDollarSign },
+  { key: "database", label: "Base de données", href: "/admin/database", Icon: Database },
 ];
 
 function tabFromPathname(pathname: string): TabKey {
@@ -149,7 +138,11 @@ export function AdminShell() {
         </div>
       )}
 
-      {loading || !panel ? (
+      {tab === "database" ? (
+        <div className="mt-3">
+          <DatabaseTab />
+        </div>
+      ) : loading || !panel ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-dim" />
         </div>
