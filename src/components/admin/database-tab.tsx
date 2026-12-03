@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
+  Archive,
   CheckCircle2,
   Database,
   Download,
@@ -23,6 +24,16 @@ interface TableRow {
   timestampColumn: string | null;
 }
 
+interface ArchiveStatus {
+  at: string;
+  retentionDays: number;
+  totalRows: number;
+  totalDeleted: number;
+  remaining: Record<string, number>;
+  tables: Array<{ table: string; rows: number; deleted: number; error?: string }>;
+  trigger?: string;
+}
+
 interface DbInfo {
   host: string;
   database: string;
@@ -31,6 +42,7 @@ interface DbInfo {
   sizeBytes: number;
   tables: TableRow[];
   purgeable: string[];
+  archive: ArchiveStatus | null;
 }
 
 function bytes(value: number): string {
@@ -153,6 +165,19 @@ export function DatabaseTab() {
       setNotice({
         kind: data.ok ? "ok" : "error",
         text: data.ok ? "Transfert terminé" : String(data.error ?? "Transfert incomplet"),
+      });
+      reload();
+    }
+  };
+
+  const archiveNow = async () => {
+    const data = await act({ action: "archive-now" }, "archive");
+    if (data) {
+      setNotice({
+        kind: data.ok ? "ok" : "error",
+        text: data.ok
+          ? `Archivage terminé · ${count(Number(data.totalRows ?? 0))} ligne(s)`
+          : String(data.error ?? data.reason ?? "Archivage incomplet"),
       });
       reload();
     }
@@ -427,6 +452,59 @@ export function DatabaseTab() {
               </p>
             )}
           </div>
+        )}
+      </section>
+
+      {/* ── Archivage R2 ── */}
+      <section className="glass-card rounded-xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
+            <Archive className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
+            Archivage automatique
+          </h2>
+          <button
+            type="button"
+            onClick={() => void archiveNow()}
+            disabled={busy === "archive"}
+            className="inline-flex h-8 items-center gap-1 rounded-xl bg-elev px-2.5 font-display text-[10px] font-medium text-ink active:bg-edge disabled:opacity-40"
+          >
+            {busy === "archive" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Archive className="h-3.5 w-3.5" />
+            )}
+            Archiver maintenant
+          </button>
+        </div>
+        <p className="mt-1 text-[10.5px] leading-relaxed text-mist">
+          Chaque nuit, les paris réglés de plus de {info?.archive?.retentionDays ?? 365} jours sont
+          chiffrés sur R2 puis supprimés de la base. Une ligne n&apos;est effacée qu&apos;après
+          vérification du fichier.
+        </p>
+        {info?.archive ? (
+          <p className="mt-2 text-[10.5px] text-ink">
+            Dernier passage ·{" "}
+            {new Date(info.archive.at).toLocaleString("fr-FR", {
+              day: "2-digit",
+              month: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}{" "}
+            · {count(info.archive.totalRows)} ligne(s) archivée(s) ·{" "}
+            {Object.entries(info.archive.remaining)
+              .map(([table, n]) => `${table} ${n < 0 ? "?" : count(n)}`)
+              .join(" · ")}
+          </p>
+        ) : (
+          <p className="mt-2 text-[10.5px] text-mist">Aucun passage encore exécuté.</p>
+        )}
+        {info?.archive?.tables?.some((t) => t.error) && (
+          <p className="mt-1 text-[10px] text-betclic-red">
+            {info.archive.tables
+              .filter((t) => t.error)
+              .map((t) => `${t.table} : ${t.error}`)
+              .join(" · ")}
+          </p>
         )}
       </section>
 

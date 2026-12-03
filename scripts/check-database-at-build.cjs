@@ -56,6 +56,21 @@ async function main() {
           `[db-check] data · joueurs=${d.users} · admins=${d.admins} · compte démo=${d.demo} · ` +
             `matchs=${d.matches} · pronostics=${d.questions} · paris=${d.bets} · dépôts=${d.deposits}`
         );
+        const archive = await client.query(
+          `SELECT "value" FROM "admin_settings" WHERE "setting_key" = 'history_archive_status_v1'`
+        );
+        const a = archive.rows[0] && archive.rows[0].value;
+        if (a && typeof a === "object") {
+          const restant = Object.entries(a.remaining || {})
+            .map(([t, n]) => `${t}=${n}`)
+            .join(" ");
+          console.log(
+            `[db-check] archivage R2 · ${new Date(a.at).toISOString()} · ${a.totalRows} ligne(s) archivée(s)` +
+              ` · rétention ${a.retentionDays} j${restant ? ` · restant ${restant}` : ""}`
+          );
+        } else {
+          console.log("[db-check] archivage R2 · aucun passage encore exécuté");
+        }
       } catch (err) {
         console.log(`[db-check] data · illisible · ${err instanceof Error ? err.message : String(err)}`);
       }
