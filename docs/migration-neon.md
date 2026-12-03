@@ -109,3 +109,23 @@ Les URL peuvent aussi passer par `SOURCE_DATABASE_URL` et `TARGET_DATABASE_URL`.
 
 Pense ensuite à supprimer l'ancien projet Prisma Postgres, et à garder `DATABASE_URL` (Neon poolée)
 dans les trois environnements Vercel (Production, Preview, Development).
+
+---
+
+## Base neuve : ce qui est créé, ce qui ne l'est plus
+
+Au premier appel sur une base vide, `ensureSeeded()` crée le schéma complet, le compte
+administrateur (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) et les questions de pronostic.
+
+Les données de démonstration (compte joueur `demo@pulse.app` au mot de passe public, paris
+fictifs) **ne sont plus créées** : elles ne le sont que si `SEED_DEMO_DATA=1` (développement).
+Sur une base existante, un compte `demo@pulse.app` résiduel est supprimé automatiquement une
+fois (marqueur `demo_purge_v1` dans `admin_settings`), avec ses paris, dépôts, retraits et
+ajustements de solde.
+
+À chaque build, les logs Vercel affichent l'état réel de la base :
+
+```
+[db-check] OK · <host> · <base> · PostgreSQL x.y · N table(s) · schéma Pulse présent
+[db-check] data · joueurs=1 · admins=1 · compte démo=0 · matchs=… · pronostics=… · paris=0 · dépôts=0
+```

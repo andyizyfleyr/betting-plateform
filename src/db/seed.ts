@@ -32,6 +32,13 @@ const CURRENCY_ALIGN_MARKER_KEY = "currency_align_v1";
 // currency...) -> erreur 42703 « column does not exist ». Ce bloc s'exécute donc
 // indépendamment du marqueur v21, une fois pour toutes.
 const COLUMNS_ALIGN_MARKER_KEY = "columns_align_v1";
+
+// Marqueur : purge unique du compte de démonstration historique (`demo@pulse.app`).
+const DEMO_PURGE_MARKER_KEY = "demo_purge_v1";
+// Les données de démonstration (compte joueur fictif + paris fictifs) ne sont créées
+// que si `SEED_DEMO_DATA=1` : une base de production démarre propre, sans compte
+// accessible avec un mot de passe public.
+const SEED_DEMO_DATA = process.env.SEED_DEMO_DATA === "1";
 /** Marqueur de la migration « archive des cotes » (ouverture / clôture). */
 const ODDS_ARCHIVE_MARKER_KEY = "odds_archive_v1";
 /** Marqueur de la migration « bonus par palier de dépôt ». */
@@ -248,6 +255,48 @@ async function ensureDepositBonusCap(): Promise<void> {
   }
 }
 
+/**
+ * Supprime le compte de démonstration créé par les anciennes versions
+ * (`demo@pulse.app` / mot de passe public) ainsi que ses paris et mouvements.
+ * Idempotent et marqué en base : une seule exécution par base.
+ */
+async function ensureDemoPurged(): Promise<void> {
+  try {
+    const check = await db.execute(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM "admin_settings" WHERE "setting_key" = ${DEMO_PURGE_MARKER_KEY}
+      ) AS done
+    `);
+    if ((check.rows?.[0] as { done?: boolean } | undefined)?.done) return;
+
+    const demoIds = sql`(SELECT "id" FROM "app_user" WHERE lower("email") = 'demo@pulse.app')`;
+    for (const table of [
+      "bet_disputes",
+      "bets",
+      "combo_bets",
+      "prediction_bets",
+      "deposits",
+      "withdrawals",
+      "wallet_adjustments",
+      "password_reset_tokens",
+    ]) {
+      try {
+        await db.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE "user_id" IN ${demoIds}`);
+      } catch {
+        // Table absente ou sans colonne user_id : rien à purger.
+      }
+    }
+    await db.execute(sql`DELETE FROM "app_user" WHERE lower("email") = 'demo@pulse.app'`);
+    await db.execute(sql`
+      INSERT INTO "admin_settings" ("setting_key", "value", "updated_at")
+      VALUES (${DEMO_PURGE_MARKER_KEY}, jsonb_build_object('ready', true), now())
+      ON CONFLICT ("setting_key") DO NOTHING
+    `);
+  } catch {
+    // Base sans admin_settings encore créée : la migration complète s'occupe de tout.
+  }
+}
+
 async function runSeedInternal(): Promise<void> {
   // Vérifie la connectivité de la base principale Prisma Postgres.
   // Aucun repli automatique : une URL absente ou injoignable échoue explicitement.
@@ -285,6 +334,7 @@ async function runSeedInternal(): Promise<void> {
     await ensureDepositBonusColumns();
     await ensureDepositBonusCap();
     await backfillCorruptFinishedOdds();
+    await ensureDemoPurged();
 
     if (chk.has_marker && chk.has_admin) {
       return;
@@ -733,14 +783,17 @@ async function runSeedInternal(): Promise<void> {
 
   const freshDb = count === 0;
 
-  let [user] = await db.select().from(appUser).limit(1);
-  if (!user) {
-    const [insertedUser] = await db
-      .insert(appUser)
-      .values({ id: 1 })
-      .onConflictDoNothing()
-      .returning();
-    user = insertedUser ?? (await db.select().from(appUser).limit(1))[0];
+  let user: typeof appUser.$inferSelect | undefined;
+  if (SEED_DEMO_DATA) {
+    [user] = await db.select().from(appUser).limit(1);
+    if (!user) {
+      const [insertedUser] = await db
+        .insert(appUser)
+        .values({ id: 1 })
+        .onConflictDoNothing()
+        .returning();
+      user = insertedUser ?? (await db.select().from(appUser).limit(1))[0];
+    }
   }
 
   await db.execute(sql`
@@ -1517,7 +1570,7 @@ async function runSeedInternal(): Promise<void> {
       .onConflictDoNothing()
       .returning();
 
-    if (freshDb) {
+    if (freshDb && SEED_DEMO_DATA) {
       const demoPredBets: Array<typeof predictionBets.$inferInsert> = [];
       let demoBonusCount = 0;
       for (const inserted of insertedQuestions) {
@@ -1570,7 +1623,7 @@ async function runSeedInternal(): Promise<void> {
     )
   `);
 
-  if (user && !user.email) {
+  if (SEED_DEMO_DATA && user && !user.email) {
     await db
       .update(appUser)
       .set({ email: "demo@pulse.app", passwordHash: hashPassword("demo1234") })
