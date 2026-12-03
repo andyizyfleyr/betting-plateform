@@ -20,6 +20,7 @@ const ADMIN_TAB_TITLES: Record<AdminTabKey, string> = {
   deposits: "Trésorerie · Dépôts & Retraits",
   users: "Comptes joueurs",
   ml: "Intelligence artificielle & Modèles",
+  database: "Base de données",
   settings: "Réglages",
 };
 
