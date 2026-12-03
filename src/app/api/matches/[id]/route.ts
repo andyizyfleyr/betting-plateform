@@ -9,6 +9,8 @@ import {
   getCachedMatchById,
 } from "@/lib/active-state-cache";
 import { formatServerErrorResponse } from "@/lib/db-error";
+import { isMatchHeavyFresh, loadMatchHeavyRow } from "@/lib/match-heavy-cache";
+import { fullHydrationColumns } from "@/lib/match-hydration-projection";
 import { serializePublicMatch } from "@/lib/match-serializer";
 import { ensureMlLoaded } from "@/lib/ml-engine";
 import { isRealFeedSyncInFlight } from "@/lib/real-sports-feed";
@@ -72,11 +74,17 @@ export async function GET(
         const now = Date.now();
         let row = getCachedMatchById(matchId);
         if (row && !manualRefresh) {
+          // Le store mémoire ne transporte les JSON volumineux (`events`,
+          // `real_stats`, `markets`) que pour les matchs qui en ont besoin :
+          // la fiche complète est chargée à la demande, une seule ligne.
+          if (!isMatchHeavyFresh(matchId)) {
+            row = (await loadMatchHeavyRow(matchId)) ?? row;
+          }
           row = hydrateLiveMatchRow(row, now);
         } else {
           await ensureMatchStoreHydrated(manualRefresh);
           const [dbRow] = await db
-            .select()
+            .select(fullHydrationColumns)
             .from(matches)
             .where(eq(matches.id, matchId))
             .limit(1);

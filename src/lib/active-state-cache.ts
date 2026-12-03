@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
-import { finishedRealHydrationColumns, fullHydrationColumns } from "@/lib/match-hydration-projection";
+import { displayHydrationColumns } from "@/lib/match-hydration-projection";
+import { invalidateHeavyMatchCache } from "@/lib/match-heavy-cache";
 import { db } from "@/db";
 import {
   bets,
@@ -72,15 +73,18 @@ interface PlatformMemoryState {
 
 const MAX_FINISHED_VIRTUAL_RAM = 12;
 const MAX_FINISHED_MANUAL_RAM = 20;
-const MULTI_INSTANCE_RECONCILE_MS = 8_000;
-// Les résultats corrigibles sont relus au plus toutes les 10 s ; les actifs
-// restent réconciliés toutes les 8 s et les invalidations forcent la lecture.
-const FINISHED_RECONCILE_MS = 10_000;
-const PENDING_FLAGS_SAFETY_TTL_MS = 15_000;
-const PENDING_BOOK_TTL_MS = 15_000;
-const QUESTION_SCHEDULE_MAX_TTL_MS = 30_000;
-const USER_PULSE_CACHE_TTL_MS = 10_000;
-const USER_BETS_CACHE_TTL_MS = 10_000;
+// Budget transfert réseau Neon (5 Go/projet/mois) : la réconciliation des matchs
+// actifs est la requête la plus fréquente de la plateforme. Elle passe de 8 s à
+// 30 s (÷ 3,75 de lectures) ; les invalidations explicites (pari placé, pari
+// réglé, dépôt crédité, action admin) continuent de forcer une lecture immédiate.
+const MULTI_INSTANCE_RECONCILE_MS = 30_000;
+// Les résultats corrigibles sont relus au plus toutes les 45 s.
+const FINISHED_RECONCILE_MS = 45_000;
+const PENDING_FLAGS_SAFETY_TTL_MS = 60_000;
+const PENDING_BOOK_TTL_MS = 60_000;
+const QUESTION_SCHEDULE_MAX_TTL_MS = 60_000;
+const USER_PULSE_CACHE_TTL_MS = 30_000;
+const USER_BETS_CACHE_TTL_MS = 30_000;
 
 const globalStore = globalThis as typeof globalThis & {
   __pulseMemoryStateV1?: PlatformMemoryState;
@@ -160,10 +164,15 @@ function pickMonotonicVirtualOpenRow(
 }
 
 /**
- * Hydrate et réconcilie en UNE SEULE requête SQL `UNION ALL` l'état actif complet
- * des matchs entre toutes les instances Serverless Vercel :
- * - Réconciliation multi-instance attendue (`await`) toutes les `8 s` max (coalescée via
- *   Singleflight `st.hydratePromise`) et forcée immédiatement sur tout refresh manuel (`force = true`).
+ * Hydrate et réconcilie en UNE SEULE requête SQL `UNION ALL` l'état actif des
+ * matchs entre toutes les instances Serverless Vercel :
+ * - Réconciliation multi-instance toutes les `30 s` max (coalescée via le
+ *   singleflight `st.hydratePromise`) et forcée immédiatement sur tout refresh
+ *   manuel (`force = true`) ou sur toute invalidation explicite.
+ * - Projection légère (`displayHydrationColumns`) : `events` et `tickHistory`
+ *   ne sont transférés que pour les matchs en direct, `realStats` et `markets`
+ *   que pour les matchs réels. Les lignes complètes sont chargées à la demande
+ *   par `loadMatchHeavyRow` (fiche match, historique ciblé, combiné en cours).
  * - Préservation monotone des matchs virtuels déjà avancés en RAM entre deux jalons SQL.
  */
 export async function ensureMatchStoreHydrated(force = false): Promise<void> {
@@ -186,7 +195,7 @@ export async function ensureMatchStoreHydrated(force = false): Promise<void> {
   st.hydratePromise = (async () => {
     try {
       const qActive = db
-        .select(fullHydrationColumns)
+        .select(displayHydrationColumns)
         .from(matches)
         .where(ne(matches.status, "finished"))
         .orderBy(
@@ -202,13 +211,13 @@ export async function ensureMatchStoreHydrated(force = false): Promise<void> {
         now - st.finishedHydratedAt >= FINISHED_RECONCILE_MS;
       const finishedQueries = (enabled: boolean) => {
         const qFinManual = db
-          .select(finishedRealHydrationColumns)
+          .select(displayHydrationColumns)
           .from(matches)
           .where(and(eq(matches.source, "manual"), eq(matches.status, "finished"), sql<boolean>`${enabled}`))
           .orderBy(sql`${matches.finishedAt} DESC NULLS LAST`, desc(matches.id))
           .limit(MAX_FINISHED_MANUAL_RAM);
         const qFinVirtual = db
-          .select(fullHydrationColumns)
+          .select(displayHydrationColumns)
           .from(matches)
           .where(and(ne(matches.source, "manual"), eq(matches.status, "finished"), sql<boolean>`${enabled}`))
           .orderBy(sql`${matches.finishedAt} DESC NULLS LAST`, desc(matches.id))
@@ -216,6 +225,8 @@ export async function ensureMatchStoreHydrated(force = false): Promise<void> {
         return [qFinManual, qFinVirtual] as const;
       };
       const [qFinManual, qFinVirtual] = finishedQueries(refreshFinished);
+      // `unionAll` exige des projections de même forme : la projection légère
+      // est utilisée pour les trois branches (actifs, terminés réels, terminés virtuels).
       const rows = await unionAll(qActive, qFinManual, qFinVirtual);
       if (!refreshFinished) {
         const activeIds = new Set(rows.map(r => r.id));
@@ -380,6 +391,7 @@ export function upsertCachedMatches(rows: MatchRow[]): void {
     }
   }
 
+  invalidateHeavyMatchCache(rows.map((r) => r.id));
   if (virtualFinChanged) {
     st.finishedVirtual = sortFinishedDesc(st.finishedVirtual, MAX_FINISHED_VIRTUAL_RAM);
   }
@@ -396,6 +408,7 @@ export function upsertCachedMatches(rows: MatchRow[]): void {
 
 export function removeCachedMatch(matchId: number): void {
   const st = getState();
+  invalidateHeavyMatchCache([matchId]);
   st.openVirtual.delete(matchId);
   st.openManual.delete(matchId);
   st.finishedVirtual = st.finishedVirtual.filter((m) => m.id !== matchId);
@@ -419,6 +432,7 @@ export function invalidateAllActiveCaches(purgeEdge = true): void {
   st.nextQuestionResolveAtMs = 0;
   st.userPulseCache.clear();
   st.userBetsCache.clear();
+  invalidateHeavyMatchCache();
   invalidatePublicApiCaches(purgeEdge);
   publishPartyRoomEvent(PARTY_LIVE_MATCHES_ROOM, {
     type: "MATCHES_INVALIDATE",

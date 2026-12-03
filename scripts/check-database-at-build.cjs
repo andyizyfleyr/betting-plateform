@@ -102,6 +102,33 @@ async function main() {
             ` · soit ≈${Math.round(((Number(w.markets) + Number(w.events)) * Number(w.n || 0)) / 1024)} Ko` +
             ` pour ${w.n} match(s) relus en entier`
         );
+
+      try {
+        const proj = await client.query(`
+          SELECT "status"::text AS status, "source"::text AS source, count(*)::int AS n,
+                 coalesce(sum(pg_column_size("events")), 0)::bigint AS events,
+                 coalesce(sum(pg_column_size("tick_history")), 0)::bigint AS ticks,
+                 coalesce(sum(pg_column_size("real_stats")), 0)::bigint AS stats,
+                 coalesce(sum(pg_column_size("markets")), 0)::bigint AS markets
+            FROM "matches"
+           GROUP BY 1, 2
+        `);
+        let full = 0;
+        let displayed = 0;
+        for (const r of proj.rows) {
+          const dropEvents = r.status === "live" ? 0 : Number(r.events) + Number(r.ticks);
+          const dropReal = r.source === "manual" ? 0 : Number(r.stats) + Number(r.markets);
+          full += Number(r.events) + Number(r.ticks) + Number(r.stats) + Number(r.markets);
+          displayed += dropEvents + dropReal;
+        }
+        console.log(
+          `[db-check] projection · JSON lourds relus ${kb(full)} par réconciliation` +
+            ` · évités ${kb(displayed)} (${full > 0 ? Math.round((displayed / full) * 100) : 0} %)` +
+            ` · projection légère = ${kb(full - displayed)}`
+        );
+      } catch (err) {
+        console.log(`[db-check] projection · illisible · ${err instanceof Error ? err.message : String(err)}`);
+      }
       } catch (err) {
         console.log(`[db-check] data · illisible · ${err instanceof Error ? err.message : String(err)}`);
       }
