@@ -71,6 +71,37 @@ async function main() {
         } else {
           console.log("[db-check] archivage R2 · aucun passage encore exécuté");
         }
+        const sizes = await client.query(`
+          SELECT relname AS name,
+                 n_live_tup::bigint AS rows,
+                 pg_total_relation_size(relid)::bigint AS bytes,
+                 CASE WHEN n_live_tup > 0
+                      THEN round(pg_total_relation_size(relid)::numeric / n_live_tup)::bigint
+                      ELSE 0 END AS per_row
+            FROM pg_stat_user_tables
+           ORDER BY pg_total_relation_size(relid) DESC
+           LIMIT 5
+        `);
+        const kb = (n) => `${Math.max(1, Math.round(Number(n) / 1024))} Ko`;
+        console.log(
+          "[db-check] tailles · " +
+            sizes.rows
+              .map((r) => `${r.name} ${r.rows} ligne(s) ${kb(r.bytes)} (${kb(r.per_row)}/ligne)`)
+              .join(" · ")
+        );
+        const wide = await client.query(`
+          SELECT count(*)::int AS n,
+                 coalesce(avg(pg_column_size("markets")), 0)::int AS markets,
+                 coalesce(avg(pg_column_size("events")), 0)::int AS events,
+                 coalesce(avg(pg_column_size("real_stats")), 0)::int AS stats
+            FROM "matches"
+        `);
+        const w = wide.rows[0] || {};
+        console.log(
+          `[db-check] json match · markets≈${w.markets} o · events≈${w.events} o · stats≈${w.stats} o` +
+            ` · soit ≈${Math.round(((Number(w.markets) + Number(w.events)) * Number(w.n || 0)) / 1024)} Ko` +
+            ` pour ${w.n} match(s) relus en entier`
+        );
       } catch (err) {
         console.log(`[db-check] data · illisible · ${err instanceof Error ? err.message : String(err)}`);
       }
