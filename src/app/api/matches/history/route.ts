@@ -296,7 +296,7 @@ export async function GET(req: NextRequest) {
       await ensureMatchStoreHydrated(manualRefresh);
       const now = Date.now();
       let ramMatch = getCachedMatchById(parsedId);
-      if (ramMatch && !manualRefresh && !isMatchHeavyFresh(parsedId)) {
+      if (ramMatch && !manualRefresh && ramMatch.status === "finished" && !isMatchHeavyFresh(parsedId)) {
         // Le store mémoire est allégé : la chronologie complète (buts, cartons)
         // d'un match terminé est relue à la demande, une seule ligne.
         ramMatch = (await loadMatchHeavyRow(parsedId)) ?? ramMatch;

@@ -74,10 +74,10 @@ export async function GET(
         const now = Date.now();
         let row = getCachedMatchById(matchId);
         if (row && !manualRefresh) {
-          // Le store mémoire ne transporte les JSON volumineux (`events`,
-          // `real_stats`, `markets`) que pour les matchs qui en ont besoin :
-          // la fiche complète est chargée à la demande, une seule ligne.
-          if (!isMatchHeavyFresh(matchId)) {
+          // Une ligne en direct ou à venir porte déjà tout ce que la fiche affiche
+          // (événements, cotes, marchés). Seul un match TERMINÉ perd sa chronologie
+          // dans la projection d'affichage : elle est relue, une seule ligne.
+          if (row.status === "finished" && !isMatchHeavyFresh(matchId)) {
             row = (await loadMatchHeavyRow(matchId)) ?? row;
           }
           row = hydrateLiveMatchRow(row, now);

@@ -64,6 +64,39 @@ par l'admin ; le moteur ne la réécrit plus lors de ses jalons
 - un marché personnalisé ne peut plus être effacé par un tick du moteur ;
 - la colonne n'est lue que pour les matchs réels.
 
+## 4. Panneau d'administration : payload mis en cache 10 s
+
+`GET /api/admin` est interrogé **toutes les 5 s** par l'interface d'administration et
+relisait à chaque fois : tous les joueurs, 300 paris, 200 dépôts, 200 retraits, 200 matchs
+(JSON compris), 200 questions, 300 paris pronostics, 200 combinés **et** les 600 derniers
+paris pour l'aperçu IA. C'était le plus gros poste de transfert réseau de la plateforme.
+
+- Le payload complet est servi depuis la RAM pendant **10 s** (`src/lib/admin-panel-cache.ts`).
+- L'aperçu IA (`getAdminMlOverview`, 600 paris + 50 joueurs) est mis en cache **60 s**.
+- Toute mutation admin (`POST /api/admin`) vide les deux caches immédiatement.
+- Listes réduites aux plus récentes : paris 200, dépôts/retraits 100, matchs 100 + 40,
+  questions 120, paris pronostics 200, combinés 120.
+- Les matchs de l'admin sont lus avec la projection d'affichage, sans `tick_history`.
+- `requireAdmin` ne lit plus que `id` et `role` du compte admin (au lieu de la ligne entière).
+
+## 5. Historique et pronostics : 30 s de fraîcheur au lieu de 5 s
+
+`/api/matches/history` reconstruit sa liste à partir de **240 matchs terminés** (avec leurs
+événements) : à 5 s de TTL, c'était plusieurs centaines de Ko par instance et par minute
+dès qu'un visiteur consultait les résultats. Le TTL passe à **30 s** (idem pour le catalogue
+des pronostics) ; la fiche d'un match précis reste relue individuellement.
+
+## 6. Compaction des matchs terminés anciens
+
+Nouvelle maintenance (`compactOldFinishedMatches`, toutes les 10 min, quasi toujours 0 ligne) :
+au-delà de **120 jours** (`MATCH_EVENTS_RETENTION_DAYS`, réglable de 30 à 3650), un match
+terminé conserve score, équipes, cotes d'ouverture/clôture et date, mais perd `events`,
+`tick_history`, `real_stats` et `scripted_events`. Les pages « Résultats » restent exactes ;
+seule la chronologie détaillée d'un match très ancien n'est plus disponible.
+
+C'est ce qui garantit que la table `matches` — et donc les lectures d'historique — ne
+grossissent pas indéfiniment sur des mois d'exploitation.
+
 ## Suppression des `SELECT *` du moteur
 
 Les lectures `db.select().from(matches)` du moteur et des chemins qui écrivent la ligne
@@ -81,6 +114,7 @@ Au prochain déploiement, les logs de build affichent (script `prebuild`) :
 [db-check] tailles · matches … 12 Ko/ligne · …
 [db-check] json match · markets≈… · events≈… · stats≈…
 [db-check] projection · JSON lourds relus … par réconciliation · évités … (… %) · projection légère = …
+[db-check] matchs · chronologie conservée 120 j · … match(s) plus ancien(s) · … de JSON à libérer
 ```
 
 La ligne `projection` donne directement les octets évités par réconciliation.
@@ -91,3 +125,15 @@ La ligne `projection` donne directement les octets évités par réconciliation.
 - À 30 s de TTL : 120 réconciliations/heure et par instance au maximum.
 - À ~40 Ko utiles par réconciliation et 2 instances actives : ~350 Mo/mois, soit
   **14 fois moins** que le quota de 5 Go.
+
+Ordres de grandeur mensuels après ces changements (site fréquenté, panneau admin ouvert
+plusieurs heures par jour) :
+
+| Poste | Avant | Après |
+|---|---|---|
+| Réconciliation des matchs | ~1,5 Go | ~0,35 Go |
+| Panneau admin (poll 5 s) | > 5 Go | ~0,5 Go |
+| Historique (240 matchs, TTL 5 s) | ~1 Go | ~0,15 Go |
+| Fiche match / combinés | ~0,2 Go | ~0,05 Go |
+| Archivage R2 + retraitement IA | ~0,05 Go | ~0,05 Go |
+| **Total** | **> 8 Go** | **≈ 1,1 Go** |

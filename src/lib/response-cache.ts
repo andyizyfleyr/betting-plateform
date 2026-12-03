@@ -44,8 +44,12 @@ export interface EdgeCachePolicy {
 }
 
 const MATCHES_CACHE_TTL_MS = 4_000;
-const HISTORY_CACHE_TTL_MS = 5_000;
-const PREDICTIONS_CATALOG_TTL_MS = 5_000;
+// L'historique est reconstruit à partir de 240 matchs terminés (événements
+// compris) : c'est l'une des lectures les plus lourdes de la plateforme.
+// 30 s de fraîcheur suffisent — un match se termine rarement entre deux clics,
+// et la fiche d'un match précis est toujours relue individuellement.
+const HISTORY_CACHE_TTL_MS = 30_000;
+const PREDICTIONS_CATALOG_TTL_MS = 30_000;
 const TAG_PURGE_COOLDOWN_MS = 1_500;
 
 interface GlobalResponseCacheStore {

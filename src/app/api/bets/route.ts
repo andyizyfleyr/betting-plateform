@@ -75,7 +75,6 @@ import {
 } from "@/lib/countries";
 import { requireUserId } from "@/lib/session";
 import { formatServerErrorResponse } from "@/lib/db-error";
-import { isMatchHeavyFresh, loadMatchHeavyRow } from "@/lib/match-heavy-cache";
 import { isManualRefreshRequest, jsonWithEtag } from "@/lib/response-cache";
 import { syncLiveMatchesThrottled } from "@/lib/sync-throttle";
 import { teamLogo } from "@/lib/team-logos";
@@ -525,13 +524,7 @@ export async function GET(req: NextRequest) {
       // Cherche d'abord dans la RAM (0 SQL pour les matchs actifs ou récents !)
       const stillMissingMatches: number[] = [];
       for (const mid of missingMatchIds) {
-        let fromRam = getCachedMatchById(mid);
-        if (fromRam && fullMatchIds.has(mid) && fromRam.status !== "finished" && !isMatchHeavyFresh(mid)) {
-          // Le store mémoire ne transporte plus les JSON lourds que pour les
-          // matchs en direct : une jambe de combiné encore en cours a besoin de
-          // la ligne complète (événements, marchés) pour le cash-out.
-          fromRam = (await loadMatchHeavyRow(mid)) ?? fromRam;
-        }
+        const fromRam = getCachedMatchById(mid);
         // Un combiné encore en cours peut utiliser le résultat pour son cash-out.
         // Les matchs terminés du cache d'affichage peuvent avoir quelques secondes
         // de retard : relire leur ligne complète en base dans ce cas sensible.

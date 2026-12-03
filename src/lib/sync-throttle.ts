@@ -3,6 +3,7 @@ import { waitUntil } from "@vercel/functions";
 import {
   consumeRecentEngineMilestone,
   hydrateLiveMatchRow,
+  compactOldFinishedMatches,
   pruneOldFinishedVirtualMatches,
   runLiveEngine,
 } from "@/db/engine";
@@ -189,6 +190,11 @@ export async function syncPlatformStateThrottled(
         lastPruneAt = hkNow;
         await pruneOldFinishedVirtualMatches().catch((err) => {
           console.error("[pruneOldFinishedVirtualMatches]", err);
+        });
+        // Libère les JSON lourds des matchs terminés anciens (chronologie, stats,
+        // historique de cotes) pour que `matches` ne grossisse pas sans fin.
+        await compactOldFinishedMatches().catch((err) => {
+          console.error("[compactOldFinishedMatches]", err);
         });
       }
 
