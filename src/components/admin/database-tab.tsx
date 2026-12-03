@@ -55,6 +55,8 @@ interface DbEgress {
   totalBytes: number;
   bytesPerHour: number;
   monthlyEstimateBytes: number;
+  routeEnters?: number;
+  hintAttributions?: number;
   routes: EgressRoute[];
 }
 
@@ -604,8 +606,19 @@ export function DatabaseTab() {
 
             <p className="mt-2 text-[10px] text-mist">
               {count(info.egress.totalQueries)} requête(s) · {count(info.egress.totalRows)} ligne(s) ·
-              fenêtre glissante {Math.round(info.egress.windowMs / 60_000)} min
+              fenêtre glissante {Math.round(info.egress.windowMs / 60_000)} min ·
+              attribution : {count(info.egress.routeEnters ?? 0)} appel(s) de route tracé(s)
+              {info.egress.hintAttributions
+                ? ` · ${count(info.egress.hintAttributions)} requête(s) attribuée(s) par repli`
+                : ""}
             </p>
+            {(info.egress.routeEnters ?? 0) === 0 && (
+              <p className="mt-1 text-[10px] text-amber-800">
+                Aucun handler n&apos;a encore déclaré sa route sur cette instance : les requêtes des
+                routes instrumentées apparaîtront après la première visite (rafraîchis cette page
+                puis navigue sur l&apos;accueil).
+              </p>
+            )}
 
             {info.egress.routes.length === 0 ? (
               <p className="mt-2 text-[10.5px] text-mist">Aucune requête mesurée pour le moment.</p>
@@ -640,7 +653,9 @@ export function DatabaseTab() {
             <p className="mt-1.5 text-[9.5px] leading-relaxed text-mist">
               La mention « (non attribué) » regroupe les requêtes déclenchées hors des routes
               instrumentées (tâches de fond, amorçage du schéma). Les octets sont une estimation de
-              la taille utile des lignes, sans l&apos;en-tête du protocole.
+              la taille utile des lignes, sans l&apos;en-tête du protocole. Quand le contexte
+              asynchrone n&apos;est pas transmis par le serveur, la requête est rattachée à la
+              dernière route déclarée il y a moins de 2 s (colonne identique, pas de doublon).
             </p>
           </>
         ) : (

@@ -39,13 +39,35 @@ interface MeterState {
   windowStart: number;
   window: Map<string, Counters>;
   installed: boolean;
+  /** Nombre d'appels à `enterDbEgressRoute` (sert de témoin d'attribution). */
+  routeEnters: number;
+  /** Dernière route déclarée et son horodatage (repli si le contexte ALS est perdu). */
+  lastRoute: string | null;
+  lastRouteAt: number;
+  /** Requêtes attribuées via le repli temporel (transparence). */
+  hintAttributions: number;
 }
 
+/**
+ * L'`AsyncLocalStorage` est stocké sur `globalThis` : Next.js compile chaque route
+ * dans son propre bundle, donc plusieurs copies de ce module coexistent dans le
+ * même processus. Sans ce partage, le pool enrobé par une copie ne verrait jamais
+ * le contexte posé par une autre copie — c'était la cause des 100 % « non attribué ».
+ */
 const globalStore = globalThis as typeof globalThis & {
   __pulseDbEgressMeterV1?: MeterState;
+  __pulseDbEgressAlsV1?: AsyncLocalStorage<{ route: string }>;
 };
 
-const routeContext = new AsyncLocalStorage<{ route: string }>();
+function getRouteContext(): AsyncLocalStorage<{ route: string }> {
+  if (!globalStore.__pulseDbEgressAlsV1) {
+    globalStore.__pulseDbEgressAlsV1 = new AsyncLocalStorage<{ route: string }>();
+  }
+  return globalStore.__pulseDbEgressAlsV1;
+}
+
+/** Fenêtre pendant laquelle la dernière route déclarée sert de repli. */
+const ROUTE_HINT_TTL_MS = 2_000;
 
 function getState(): MeterState {
   if (!globalStore.__pulseDbEgressMeterV1) {
@@ -56,6 +78,10 @@ function getState(): MeterState {
       windowStart: Date.now(),
       window: new Map(),
       installed: false,
+      routeEnters: 0,
+      lastRoute: null,
+      lastRouteAt: 0,
+      hintAttributions: 0,
     };
   }
   return globalStore.__pulseDbEgressMeterV1;
@@ -66,12 +92,20 @@ function getState(): MeterState {
  * À appeler en première ligne d'un handler (aucun coût mesurable).
  */
 export function enterDbEgressRoute(route: string): void {
-  routeContext.enterWith({ route });
+  const st = getState();
+  st.routeEnters += 1;
+  st.lastRoute = route;
+  st.lastRouteAt = Date.now();
+  getRouteContext().enterWith({ route });
 }
 
 /** Variante explicite pour les appelants qui préfèrent encapsuler un bloc. */
 export function runWithDbEgressRoute<T>(route: string, fn: () => Promise<T>): Promise<T> {
-  return routeContext.run({ route }, fn);
+  const st = getState();
+  st.routeEnters += 1;
+  st.lastRoute = route;
+  st.lastRouteAt = Date.now();
+  return getRouteContext().run({ route }, fn);
 }
 
 function roughValueBytes(value: unknown): number {
@@ -135,7 +169,18 @@ function recordQuery(rows: unknown, now: number): void {
     bytes: list.length > 0 ? estimateRowsBytes(list) : 0,
   };
 
-  const route = routeContext.getStore()?.route ?? UNATTRIBUTED;
+  const alsRoute = getRouteContext().getStore()?.route;
+  let route = alsRoute;
+  if (!route) {
+    // Repli : la dernière route déclarée il y a moins de 2 s. Couvre les cas où
+    // Next.js exécute le handler dans un contexte asynchrone distinct de celui du pool.
+    if (st.lastRoute && now - st.lastRouteAt < ROUTE_HINT_TTL_MS) {
+      route = st.lastRoute;
+      st.hintAttributions += 1;
+    } else {
+      route = UNATTRIBUTED;
+    }
+  }
 
   st.totals.queries += delta.queries;
   st.totals.rows += delta.rows;
@@ -229,6 +274,10 @@ export interface DbEgressSnapshot {
   totalBytes: number;
   bytesPerHour: number;
   monthlyEstimateBytes: number;
+  /** Nombre de handlers ayant déclaré leur route (témoin d'attribution). */
+  routeEnters: number;
+  /** Requêtes attribuées par le repli temporel plutôt que par le contexte ALS. */
+  hintAttributions: number;
   routes: EgressRouteSnapshot[];
 }
 
@@ -267,6 +316,8 @@ export function getDbEgressSnapshot(): DbEgressSnapshot {
     totalBytes: st.totals.bytes,
     bytesPerHour: Math.round((st.totals.bytes / uptimeMs) * 3_600_000),
     monthlyEstimateBytes: Math.round((st.totals.bytes / uptimeMs) * 30 * 24 * 3_600_000),
+    routeEnters: st.routeEnters,
+    hintAttributions: st.hintAttributions,
     routes,
   };
 }
@@ -279,4 +330,5 @@ export function resetDbEgressMeter(): void {
   st.routes.clear();
   st.windowStart = Date.now();
   st.window.clear();
+  st.hintAttributions = 0;
 }

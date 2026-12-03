@@ -49,8 +49,8 @@ const PRED_CATEGORIES = ["Sport", "Actus", "Crypto", "Culture"] as const;
 const BET_COOLDOWN_MS = 700;
 
 export async function GET(req: NextRequest) {
-  try {
   enterDbEgressRoute("GET /api/predictions");
+  try {
     await ensureSeeded();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;

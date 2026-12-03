@@ -91,8 +91,8 @@ const BET_COOLDOWN_MS = 700;
 const LIVE_VALIDATION_MS = 300;
 
 export async function GET(req: NextRequest) {
-  try {
   enterDbEgressRoute("GET /api/bets");
+  try {
     await ensureSeeded();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;
@@ -713,8 +713,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  try {
   enterDbEgressRoute("POST /api/bets");
+  try {
   await ensureSeeded();
   const auth = await requireUserId(req);
   if (typeof auth !== "number") return auth;

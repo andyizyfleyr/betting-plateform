@@ -26,8 +26,8 @@ export const dynamic = "force-dynamic";
  *   réglés dans les 60 dernières secondes (pour déclencher les toasts de gain/remboursement).
  */
 export async function GET(req: NextRequest) {
-  try {
   enterDbEgressRoute("GET /api/pulse");
+  try {
     await ensureSeeded();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;

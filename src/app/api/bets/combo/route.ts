@@ -82,8 +82,8 @@ interface IncomingLeg {
 }
 
 export async function POST(req: NextRequest) {
-  try {
   enterDbEgressRoute("POST /api/bets/combo");
+  try {
   await ensureSeeded();
   const auth = await requireUserId(req);
   if (typeof auth !== "number") return auth;

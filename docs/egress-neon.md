@@ -130,6 +130,12 @@ Onglet **Admin → Base de données → carte « Transfert réseau par route »*
 - tableau des 15 routes les plus coûteuses : requêtes, lignes, octets, octets/heure, part ;
 - bouton **Remettre à zéro**.
 
+Attribution : l'`AsyncLocalStorage` est volontairement stocké sur `globalThis`, car Next.js
+compile chaque route dans son propre bundle (plusieurs copies du module coexistent dans le
+même processus). Si le contexte asynchrone n'est malgré tout pas transmis, la requête est
+rattachée à la dernière route déclarée il y a moins de 2 s ; la carte affiche le nombre
+d'appels de route tracés et le nombre d'attributions par ce repli.
+
 Limites assumées, affichées dans la carte : chiffres **par instance** (une instance froide
 repart de zéro), octets estimés sur la taille utile des lignes (sans l'en-tête du protocole),
 et un seau « (non attribué) » pour les requêtes hors routes instrumentées (tâches de fond,

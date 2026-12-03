@@ -38,8 +38,8 @@ async function requireAdmin(req: NextRequest): Promise<number | NextResponse> {
 
 /** GET /api/admin/database — état de la base active + inventaire des tables. */
 export async function GET(req: NextRequest) {
-  try {
   enterDbEgressRoute("GET /api/admin/database");
+  try {
     const auth = await requireAdmin(req);
     if (typeof auth !== "number") return auth;
     const url = getDatabaseUrl();
@@ -60,8 +60,8 @@ export async function GET(req: NextRequest) {
 
 /** POST /api/admin/database — test d'URL, purge, transfert entre deux bases. */
 export async function POST(req: NextRequest) {
-  try {
   enterDbEgressRoute("POST /api/admin/database");
+  try {
     const auth = await requireAdmin(req);
     if (typeof auth !== "number") return auth;
 

@@ -179,8 +179,8 @@ async function verifyLiveMatchesBeforeCashOut(
  *      5. `idempotency_keys`
  */
 export async function POST(req: NextRequest) {
-  try {
   enterDbEgressRoute("POST /api/bets/cashout");
+  try {
     await ensureSeeded();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;

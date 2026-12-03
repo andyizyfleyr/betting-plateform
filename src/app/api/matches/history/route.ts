@@ -263,8 +263,8 @@ async function getOrBuildBaseHistory(manualRefresh = false): Promise<{
 }
 
 export async function GET(req: NextRequest) {
-  try {
   enterDbEgressRoute("GET /api/matches/history");
+  try {
     const params = req.nextUrl.searchParams;
     if (hasUnexpectedSearchParams(params, ["matchId"])) {
       return rejectUnexpectedQueryParams("Seul le paramètre numérique matchId est autorisé");
