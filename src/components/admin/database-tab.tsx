@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Database,
   Download,
+  DownloadCloud,
   HardDriveDownload,
   Loader2,
   RefreshCw,
@@ -69,11 +70,14 @@ export function DatabaseTab() {
         ok: boolean;
         error?: string;
         targetHost?: string;
+        sourceHost?: string;
+        direction?: "push" | "pull";
         copied: Array<{ table: string; rows: number; error?: string }>;
         skipped: string[];
       }
   >(null);
   const [replaceTarget, setReplaceTarget] = useState(false);
+  const [direction, setDirection] = useState<"push" | "pull">("push");
 
   const [reloadKey, setReloadKey] = useState(0);
   const reload = useCallback(() => setReloadKey((n) => n + 1), []);
@@ -140,7 +144,10 @@ export function DatabaseTab() {
 
   const runTransfer = async () => {
     setTransfer(null);
-    const data = await act({ action: "transfer", url: targetUrl, replace: replaceTarget }, "transfer");
+    const data = await act(
+      { action: "transfer", url: targetUrl, replace: replaceTarget, direction },
+      "transfer"
+    );
     if (data) {
       setTransfer(data as typeof transfer);
       setNotice({
@@ -292,10 +299,11 @@ export function DatabaseTab() {
           Autre base de données
         </h2>
         <p className="mt-1 text-[10.5px] leading-relaxed text-mist">
-          Colle l&apos;URL d&apos;une autre base PostgreSQL pour la tester puis lui transférer tes
-          données. L&apos;URL n&apos;est jamais enregistrée. Pour que le site utilise cette base,
-          remplace ensuite <code className="rounded bg-elev px-1 py-0.5 text-[9.5px]">DATABASE_URL</code>{" "}
-          dans les variables d&apos;environnement Vercel, puis redéploie.
+          Colle l&apos;URL d&apos;une autre base PostgreSQL pour la tester, puis copier les données dans
+          un sens ou dans l&apos;autre. L&apos;URL n&apos;est jamais enregistrée. Pour que le site
+          utilise cette base, remplace ensuite{" "}
+          <code className="rounded bg-elev px-1 py-0.5 text-[9.5px]">DATABASE_URL</code> dans les
+          variables d&apos;environnement Vercel, puis redéploie.
         </p>
         <input
           type="text"
@@ -310,6 +318,29 @@ export function DatabaseTab() {
           autoComplete="off"
           className="mt-2.5 h-10 w-full rounded-xl border border-edge bg-white px-3 font-mono text-[10.5px] text-ink outline-none focus:border-ink"
         />
+        <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-xl bg-elev p-1">
+          {(
+            [
+              { id: "push" as const, label: "Base active → cette URL" },
+              { id: "pull" as const, label: "Cette URL → base active" },
+            ]
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                setDirection(opt.id);
+                setTransfer(null);
+              }}
+              className={cn(
+                "h-8 rounded-lg font-display text-[10px] font-medium transition",
+                direction === opt.id ? "bg-white text-ink shadow-sm" : "text-mist"
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
         <div className="mt-2 flex flex-wrap gap-2">
           <button
             type="button"
@@ -326,8 +357,14 @@ export function DatabaseTab() {
             disabled={!targetUrl.trim() || busy === "transfer"}
             className="inline-flex h-9 items-center gap-1 rounded-xl bg-betclic-red px-3 font-display text-[10.5px] font-medium text-white disabled:opacity-40"
           >
-            {busy === "transfer" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
-            Transférer mes données
+            {busy === "transfer" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : direction === "pull" ? (
+              <DownloadCloud className="h-3.5 w-3.5" />
+            ) : (
+              <UploadCloud className="h-3.5 w-3.5" />
+            )}
+            {direction === "pull" ? "Importer dans la base active" : "Copier vers cette base"}
           </button>
           <a
             href="https://vercel.com/ltds2/be-plateform/settings/environment-variables"
@@ -346,7 +383,7 @@ export function DatabaseTab() {
             onChange={(e) => setReplaceTarget(e.target.checked)}
             className="h-3.5 w-3.5 rounded border-edge"
           />
-          Vider les tables de la base cible avant le transfert
+          Vider les tables de la base de destination avant le transfert
         </label>
 
         {test && (
@@ -365,7 +402,8 @@ export function DatabaseTab() {
         {transfer && (
           <div className="mt-2.5 rounded-xl bg-elev px-3 py-2 text-[10.5px] text-ink">
             <p className="font-medium">
-              {transfer.ok ? "Transfert effectué" : "Transfert incomplet"} vers {transfer.targetHost}
+              {transfer.ok ? "Transfert effectué" : "Transfert incomplet"} ·{" "}
+              {transfer.sourceHost ?? "base active"} → {transfer.targetHost}
             </p>
             <p className="mt-0.5 text-mist">
               {count(transfer.copied.reduce((s, c) => s + (c.rows ?? 0), 0))} ligne(s) copiée(s) sur{" "}

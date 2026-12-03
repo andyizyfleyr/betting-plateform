@@ -46,6 +46,18 @@ npx tsx scripts/db-migrate.ts \
   seules les anciennes sont ajoutées (conflits ignorés).
 - Le script vérifie les compteurs à la fin et affiche un tableau source / cible.
 
+#### Sans terminal : le bouton « Cette URL → base active »
+
+Admin → **Base de données** → *Autre base de données* : choisis le sens
+**« Cette URL → base active »**, colle l'URL Prisma, clique **Tester la connexion**, puis
+**Importer dans la base active**. Le serveur Vercel lit l'ancienne base et recopie les tables
+dans Neon (`ON CONFLICT DO NOTHING` : les joueurs créés entre-temps ne sont pas écrasés).
+
+- Laisse la case « Vider les tables de la base de destination » **décochée**.
+- Un transfert est limité à ~45 s : si des tables apparaissent dans « Reportées », relance
+  simplement l'import, il continue sans doublon.
+- Le mode inverse (« Base active → cette URL ») sert à faire une copie de secours.
+
 > Tant que Prisma ne répond pas, le script s'arrête immédiatement avec le message
 > « La base source est injoignable » : rien n'est écrit sur Neon.
 

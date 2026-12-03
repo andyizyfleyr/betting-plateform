@@ -291,18 +291,22 @@ export interface TransferResult {
   copied: Array<{ table: string; rows: number; error?: string }>;
   skipped: string[];
   targetHost: string;
+  sourceHost: string;
+  direction: TransferDirection;
 }
 
+/** push = base active → URL fournie · pull = URL fournie → base active. */
+export type TransferDirection = "push" | "pull";
+
 function createTargetPool(url: string): Pool {
+  const managed = /supabase\.co|pooler\.supabase\.com|neon\.tech|prisma\.io|render\.com|railway\.app/i;
   return new Pool({
     connectionString: url,
     max: 2,
     connectionTimeoutMillis: 8_000,
     idleTimeoutMillis: 10_000,
     allowExitOnIdle: true,
-    ...(/supabase\.co|pooler\.supabase\.com/i.test(url) && !/uselibpqcompat=true/i.test(url)
-      ? { ssl: { rejectUnauthorized: false } }
-      : {}),
+    ...(managed.test(url) ? { ssl: { rejectUnauthorized: false } } : {}),
   });
 }
 
@@ -342,60 +346,134 @@ export async function testTargetDatabase(url: string): Promise<{
   }
 }
 
+interface SourceTable {
+  name: string;
+  columns: ColumnInfo[];
+}
+
+/** Tables + colonnes (avec type) d'une base quelconque, lues via un pool. */
+async function readSourceSchema(pool: Pool): Promise<SourceTable[]> {
+  const res = await pool.query<{
+    table_name: string;
+    column_name: string;
+    data_type: string;
+    is_nullable: string;
+  }>(
+    `SELECT c.table_name, c.column_name, c.data_type, c.is_nullable
+       FROM information_schema.columns c
+       JOIN information_schema.tables t
+         ON t.table_schema = c.table_schema
+        AND t.table_name = c.table_name
+        AND t.table_type = 'BASE TABLE'
+      WHERE c.table_schema = 'public'
+      ORDER BY c.table_name, c.ordinal_position`
+  );
+  const map = new Map<string, SourceTable>();
+  for (const row of res.rows) {
+    let entry = map.get(row.table_name);
+    if (!entry) {
+      entry = { name: row.table_name, columns: [] };
+      map.set(row.table_name, entry);
+    }
+    entry.columns.push({
+      name: row.column_name,
+      dataType: row.data_type,
+      nullable: row.is_nullable === "YES",
+    });
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export interface TransferOptions {
+  replace: boolean;
+  tables?: string[];
+  budgetMs?: number;
+  direction?: TransferDirection;
+}
+
 /**
- * Copie les données de la base active vers une autre base PostgreSQL.
- * La base cible doit déjà posséder le schéma (application démarrée une fois dessus).
+ * Copie les données entre la base active (DATABASE_URL) et une autre base PostgreSQL.
+ * `push` : base active → URL fournie · `pull` : URL fournie → base active.
+ * La base de destination doit déjà posséder le schéma (application démarrée une fois dessus).
  */
 export async function transferDatabase(
   targetUrl: string,
-  options: { replace: boolean; tables?: string[]; budgetMs?: number }
+  options: TransferOptions
 ): Promise<TransferResult> {
   const budgetMs = options.budgetMs ?? 45_000;
   const startedAt = Date.now();
   const url = targetUrl.trim();
-  if (!/^postgres(?:ql)?:\/\//i.test(url)) {
-    return { ok: false, error: "URL invalide", copied: [], skipped: [], targetHost: "?" };
-  }
+  const direction: TransferDirection = options.direction === "pull" ? "pull" : "push";
+  const empty = (error?: string): TransferResult => ({
+    ok: false,
+    error,
+    copied: [],
+    skipped: [],
+    targetHost: hostOf(url),
+    sourceHost: direction === "pull" ? hostOf(url) : "base active",
+    direction,
+  });
 
-  const pool = createTargetPool(url);
-  const copied: TransferResult["copied"] = [];
+  if (!/^postgres(?:ql)?:\/\//i.test(url)) return empty("URL invalide");
+  const activeUrl = (process.env.DATABASE_URL ?? "").trim();
+  if (!activeUrl) return empty("DATABASE_URL absente");
+
+  const sourcePool = createTargetPool(direction === "pull" ? url : activeUrl);
+  const destPool = createTargetPool(direction === "pull" ? activeUrl : url);
+  const copied: Array<{ table: string; rows: number; error?: string }> = [];
   const skipped: string[] = [];
+  const sourceHost = direction === "pull" ? hostOf(url) : "base active";
+  const destLabel = direction === "pull" ? "la base active" : hostOf(url);
 
   try {
-    const existing = await pool.query<{ table_name: string }>(
-      `SELECT table_name FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`
+    const sourceTables = await readSourceSchema(sourcePool);
+    const destSchema = await readSourceSchema(destPool);
+    const destTables = new Set(destSchema.map((t) => t.name));
+    const destColumns = new Map(
+      destSchema.map((t) => [t.name, new Set(t.columns.map((c) => c.name))] as const)
     );
-    const targetTables = new Set(existing.rows.map((r) => r.table_name));
 
-    const info = await getDatabaseInfo(process.env.DATABASE_URL ?? "");
     const requested = options.tables?.length
-      ? info.tables.filter((t) => options.tables!.includes(t.name))
-      : info.tables;
-    const missing = requested.filter((t) => !targetTables.has(t.name)).map((t) => t.name);
-    if (missing.length) {
+      ? sourceTables.filter((t) => options.tables!.includes(t.name))
+      : sourceTables;
+    const missing = requested.filter((t) => !destTables.has(t.name));
+    if (direction === "push" && missing.length) {
       return {
-        ok: false,
-        error: `La base cible n'a pas encore le schéma (tables manquantes : ${missing.slice(0, 6).join(", ")}${missing.length > 6 ? "…" : ""}). Démarre l'application une fois sur cette base pour créer les tables.`,
-        copied,
+        ...empty(
+          `La base cible n'a pas encore le schéma (tables manquantes : ${missing
+            .slice(0, 6)
+            .map((t) => t.name)
+            .join(", ")}${missing.length > 6 ? "…" : ""}). Démarre l'application une fois sur cette base pour créer les tables.`
+        ),
         skipped: requested.map((t) => t.name),
-        targetHost: hostOf(url),
+      };
+    }
+    if (direction === "pull" && missing.length) {
+      skipped.push(...missing.map((t) => t.name));
+    }
+
+    let pending = requested.filter((t) => destTables.has(t.name));
+    if (!pending.length) {
+      return {
+        ...empty(
+          `Aucune table commune entre ${sourceHost} et ${destLabel}. Vérifie que l'URL pointe bien sur une base Pulse.`
+        ),
+        skipped: requested.map((t) => t.name),
       };
     }
 
-    if (options.replace && requested.length) {
-      const list = requested.map((t) => `"${assertTableName(t.name)}"`).join(", ");
-      await pool.query(`TRUNCATE ${list} CASCADE`);
+    if (options.replace) {
+      const list = pending.map((t) => `"${assertTableName(t.name)}"`).join(", ");
+      await destPool.query(`TRUNCATE ${list} CASCADE`);
     }
 
-    let pending = requested;
     let pass = 0;
     while (pending.length && pass < 3) {
       if (Date.now() - startedAt > budgetMs) {
         skipped.push(...pending.map((t) => t.name));
         break;
       }
-      const failed: TableInfo[] = [];
+      const failed: SourceTable[] = [];
       for (const table of pending) {
         if (Date.now() - startedAt > budgetMs) {
           skipped.push(...pending.slice(pending.indexOf(table)).map((t) => t.name));
@@ -403,16 +481,19 @@ export async function transferDatabase(
           break;
         }
         const name = assertTableName(table.name);
-        const columns = table.columns.map((c) => c.name);
+        const allowed = destColumns.get(table.name) ?? new Set<string>();
+        const columns = table.columns.map((c) => c.name).filter((c) => allowed.has(c));
         if (!columns.length) continue;
+        const dataTypes = new Map(table.columns.map((c) => [c.name, c.dataType]));
         const orderBy = columns.includes("id") ? `"id"` : columns.map((c) => `"${c}"`).join(", ");
         const batchSize = 300;
         let offset = 0;
         let inserted = 0;
         try {
           for (;;) {
-            const res = await db.execute(
-              sql`SELECT * FROM ${sql.identifier(name)} ORDER BY ${sql.raw(orderBy)} LIMIT ${batchSize} OFFSET ${offset}`
+            const res = await sourcePool.query(
+              `SELECT * FROM "${name}" ORDER BY ${orderBy} LIMIT $1 OFFSET $2`,
+              [batchSize, offset]
             );
             const rows = res.rows as Array<Record<string, unknown>>;
             if (!rows.length) break;
@@ -429,12 +510,12 @@ export async function transferDatabase(
               columns.map((c) => {
                 const v = r[c];
                 if (v !== null && typeof v === "object" && !(v instanceof Date)) {
-                  return dataTypeOf(table, c).startsWith("json") ? JSON.stringify(v) : v;
+                  return String(dataTypes.get(c) ?? "").startsWith("json") ? JSON.stringify(v) : v;
                 }
                 return v;
               })
             );
-            await pool.query(
+            await destPool.query(
               `INSERT INTO "${name}" (${columnList}) VALUES ${placeholders} ON CONFLICT DO NOTHING`,
               values
             );
@@ -444,9 +525,10 @@ export async function transferDatabase(
           }
           if (columns.includes("id")) {
             // Réaligne la séquence sur le maximum copié (ignore les tables sans sérial).
-            await pool
+            await destPool
               .query(
-                `SELECT setval(pg_get_serial_sequence('${name}', 'id'), GREATEST((SELECT COALESCE(MAX("id"), 1) FROM "${name}"), 1))`
+                `SELECT setval(pg_get_serial_sequence($1, 'id'), GREATEST((SELECT COALESCE(MAX("id"), 1) FROM "${name}"), 1))`,
+                [name]
               )
               .catch(() => undefined);
           }
@@ -466,20 +548,18 @@ export async function transferDatabase(
       pass += 1;
     }
 
-    return { ok: true, copied, skipped, targetHost: hostOf(url) };
+    return { ok: true, copied, skipped, targetHost: destLabel, sourceHost, direction };
   } catch (err) {
     return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Transfert impossible",
+      ...empty(err instanceof Error ? err.message : "Transfert impossible"),
       copied,
       skipped,
-      targetHost: hostOf(url),
+      sourceHost,
     };
   } finally {
-    await pool.end().catch(() => undefined);
+    await Promise.all([
+      sourcePool.end().catch(() => undefined),
+      destPool.end().catch(() => undefined),
+    ]);
   }
-}
-
-function dataTypeOf(table: TableInfo, column: string): string {
-  return table.columns.find((c) => c.name === column)?.dataType ?? "text";
 }
