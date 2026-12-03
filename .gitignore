@@ -75,3 +75,10 @@ next-env.d.ts
 /sms-gateway/android
 /sms-gateway/ios
 /sms-gateway/dist
+
+# application Android d'administration (admin-app)
+/admin-app/node_modules
+/admin-app/.expo
+/admin-app/android
+/admin-app/ios
+/admin-app/dist
