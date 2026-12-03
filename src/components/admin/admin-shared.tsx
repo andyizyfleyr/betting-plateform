@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType } from "react";
 import {
+  MessageSquare,
   BarChart3,
   Brain,
   CircleDollarSign,
@@ -29,6 +30,7 @@ export type TabKey =
   | "users"
   | "bets"
   | "deposits"
+  | "sms"
   | "database"
   | "settings";
 
@@ -48,6 +50,7 @@ export const TABS: {
   { key: "users", label: "Joueurs", href: "/admin/users", Icon: Users },
   { key: "bets", label: "Paris", href: "/admin/bets", Icon: Ticket },
   { key: "deposits", label: "Finance", href: "/admin/deposits", Icon: CircleDollarSign },
+  { key: "sms", label: "Paiement SMS", href: "/admin/sms-payments", Icon: MessageSquare },
 ];
 
 export interface AdminUser {

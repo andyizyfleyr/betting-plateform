@@ -16,6 +16,7 @@ import {
 import { pruneExpiredIdempotencyKeys } from "@/lib/idempotency";
 import { ensureMlLoaded, retrainAllMlModels } from "@/lib/ml-engine";
 import { expireStaleGatewayDeposits } from "@/lib/payments";
+import { expireStaleSmsPayments } from "@/lib/sms-payment/service";
 import { ensureOpenPredictions, settleResolvedQuestions } from "@/lib/predictions";
 import { syncRealMatchesThrottled } from "@/lib/real-sports-feed";
 import {
@@ -94,7 +95,12 @@ async function runLightCronTick() {
     ((realSummary?.settledCount ?? 0) > 0 || (realSummary?.syncedCount ?? 0) > 0);
 
   await Promise.all([settleFinishedBets(), settleResolvedQuestions()]);
-  await Promise.all([ensureOpenPredictions(now), expireStaleGatewayDeposits()]);
+  await Promise.all([
+    ensureOpenPredictions(now),
+    expireStaleGatewayDeposits(),
+    // Paiements par SMS dont la fenêtre de 30 min est dépassée (1 UPDATE ciblé).
+    expireStaleSmsPayments(),
+  ]);
 
   if (hadVirtualMilestone || realChanged) {
     invalidateAllActiveCaches(true);

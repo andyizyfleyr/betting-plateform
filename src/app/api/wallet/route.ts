@@ -175,7 +175,11 @@ export async function GET(req: NextRequest) {
           ? "Mobile Money"
           : d.provider === "sepa"
             ? "Virement SEPA"
-            : "Carte Stripe";
+            : d.provider === "sms"
+              ? "Paiement par SMS"
+              : d.provider.startsWith("gift_card")
+                ? "Carte cadeau"
+                : "Carte Stripe";
     const sub =
       d.status === "credited" || d.status === "paid"
         ? "Crédité sur le solde"

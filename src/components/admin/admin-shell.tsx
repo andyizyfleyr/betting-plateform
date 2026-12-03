@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, Brain, CheckCircle2, CircleDollarSign, Database, Eye, HelpCircle, Loader2, RotateCcw, Ticket, Trophy, Users, X } from "lucide-react";
+import { BarChart3, Brain, CheckCircle2, CircleDollarSign, Database, Eye, HelpCircle, Loader2, MessageSquare, RotateCcw, Ticket, Trophy, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useAdmin } from "./admin-provider";
 import { useApp } from "@/components/providers";
@@ -34,6 +34,7 @@ import { cn } from "@/lib/format";
 import type { TabKey } from "./admin-shared";
 import { SettingsTab } from "./settings-tab";
 import { DatabaseTab } from "./database-tab";
+import { SmsPaymentsTab } from "./sms-payments-tab";
 
 const NAV: { key: TabKey; label: string; href: string; Icon: typeof Trophy }[] = [
   { key: "dashboard", label: "Synthèse", href: "/admin/dashboard", Icon: BarChart3 },
@@ -44,10 +45,12 @@ const NAV: { key: TabKey; label: string; href: string; Icon: typeof Trophy }[] =
   { key: "users", label: "Joueurs", href: "/admin/users", Icon: Users },
   { key: "bets", label: "Paris", href: "/admin/bets", Icon: Ticket },
   { key: "deposits", label: "Finance", href: "/admin/deposits", Icon: CircleDollarSign },
+  { key: "sms", label: "Paiement SMS", href: "/admin/sms-payments", Icon: MessageSquare },
   { key: "database", label: "Base de données", href: "/admin/database", Icon: Database },
 ];
 
 function tabFromPathname(pathname: string): TabKey {
+  if (pathname.startsWith("/admin/sms-payments")) return "sms";
   const m = pathname.match(/^\/admin\/([a-z]+)/);
   if (m && NAV.some((n) => n.key === m[1])) return m[1] as TabKey;
   return "dashboard";
@@ -138,7 +141,11 @@ export function AdminShell() {
         </div>
       )}
 
-      {tab === "database" ? (
+      {tab === "sms" ? (
+        <div className="mt-3">
+          <SmsPaymentsTab />
+        </div>
+      ) : tab === "database" ? (
         <div className="mt-3">
           <DatabaseTab />
         </div>

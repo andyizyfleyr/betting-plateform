@@ -30,7 +30,8 @@ export type AdminSettingKey =
   | "branding"
   | "notifications"
   | "security"
-  | "players";
+  | "players"
+  | "sms_payment";
 
 /* ------------------------------------------------------------------ */
 /* Typedefs et valeurs par défaut                                   */
@@ -189,6 +190,84 @@ export const DEFAULT_PAYMENTS: PaymentSettings = {
     gift_card: { min: 0, max: 0 },
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* Paiement par SMS (Bénin)                                           */
+/* ------------------------------------------------------------------ */
+
+export type SmsPaymentOperator = "mtn" | "moov" | "celtiis";
+
+export interface SmsPaymentAccount {
+  operator: SmsPaymentOperator;
+  label: string;
+  /** Numéro Mobile Money qui reçoit l'argent (format international, +229…). */
+  number: string;
+  /** Code USSD à composer pour payer. */
+  ussd: string;
+  /** Expéditeurs SMS autorisés pour cet opérateur (ex. « Moov Money »). */
+  senders: string[];
+}
+
+export interface SmsPaymentSettings {
+  /** Active l'affichage du moyen de paiement côté joueur. */
+  enabled: boolean;
+  /** Fenêtre d'acceptation d'un SMS après création du paiement (30 min). */
+  windowMinutes: number;
+  /** Paiements simultanés maximum par joueur. */
+  maxOpenPerUser: number;
+  /** Soumissions d'ID maximum par joueur et par heure. */
+  maxSubmitsPerHour: number;
+  /** Expéditeurs supplémentaires autorisés, tous opérateurs confondus. */
+  senderWhitelist: string[];
+  accounts: SmsPaymentAccount[];
+}
+
+export const DEFAULT_SMS_PAYMENT: SmsPaymentSettings = {
+  enabled: false,
+  windowMinutes: 30,
+  maxOpenPerUser: 3,
+  maxSubmitsPerHour: 6,
+  senderWhitelist: [],
+  accounts: [
+    {
+      operator: "mtn",
+      label: "MTN Mobile Money",
+      number: "",
+      ussd: "*880#",
+      senders: ["MTN MoMo", "MoMo", "MTN"],
+    },
+    {
+      operator: "moov",
+      label: "Moov Money",
+      number: "",
+      ussd: "*855#",
+      senders: ["Moov Money", "MoovMoney", "Moov"],
+    },
+    {
+      operator: "celtiis",
+      label: "Celtiis Cash",
+      number: "",
+      ussd: "*889#",
+      senders: ["Celtiis Cash", "Celtiis"],
+    },
+  ],
+};
+
+/** Comptes réellement utilisables : ceux dont le numéro est renseigné. */
+export function activeSmsPaymentAccounts(
+  settings: SmsPaymentSettings
+): SmsPaymentAccount[] {
+  return settings.accounts.filter((a) => (a.number ?? "").replace(/\s+/g, "").length >= 8);
+}
+
+/** Liste blanche effective des expéditeurs SMS (comptes + extras admin). */
+export function smsSenderWhitelist(settings: SmsPaymentSettings): string[] {
+  const all = [
+    ...settings.senderWhitelist,
+    ...settings.accounts.flatMap((a) => a.senders ?? []),
+  ];
+  return Array.from(new Set(all.map((s) => s.trim()).filter(Boolean)));
+}
 
 export interface CurrencyPreset {
   stakePresets: number[];
@@ -432,6 +511,12 @@ export const ADMIN_SETTINGS_CATALOG: Record<
     description: "Mot de passe, codes de transfert, sessions, 2FA",
     default: DEFAULT_SECURITY as unknown as Record<string, unknown>,
     validate: (v) => !!v && typeof v === "object",
+  },
+  sms_payment: {
+    label: "Paiement par SMS",
+    description: "Numéros Mobile Money, codes USSD et expéditeurs SMS autorisés",
+    default: DEFAULT_SMS_PAYMENT as unknown as Record<string, unknown>,
+    validate: (v) => !!v && typeof v === "object" && Array.isArray((v as SmsPaymentSettings).accounts),
   },
   players: {
     label: "Gestion joueurs",

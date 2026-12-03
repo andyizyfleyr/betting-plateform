@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
-import { Building2, Check, CreditCard, Gift, Loader2, Lock, Smartphone, Wallet, X } from "lucide-react";
+import { Building2, Check, CreditCard, Gift, Loader2, Lock, MessageSquare, Smartphone, Wallet, X } from "lucide-react";
 import { ApiRequestError, api, type PaymentProvider } from "@/lib/api";
 import { PaymentMethodMark } from "@/components/payment-method-mark";
 import { MobileMoneyBrandStrip } from "@/components/mobile-money-brand-strip";
@@ -16,6 +16,11 @@ import {
   DepositCheckoutSheet,
   type DepositCheckoutSheetSession,
 } from "@/components/deposit-checkout-sheet";
+import {
+  SmsPaymentSheet,
+  type SmsPaymentAccount,
+  type SmsPaymentSession,
+} from "@/components/sms-payment-sheet";
 import { playUiSound, triggerHaptic } from "@/lib/feedback";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { useApp } from "@/components/providers";
@@ -28,7 +33,13 @@ import {
   validateGiftCard,
 } from "@/lib/gift-cards";
 
-type DepositMethod = "mobile_money" | "sepa" | "gift_card" | "stripe" | "paypal";
+type DepositMethod =
+  | "mobile_money"
+  | "sepa"
+  | "gift_card"
+  | "stripe"
+  | "paypal"
+  | "sms";
 
 interface Props {
   open: boolean;
@@ -51,6 +62,10 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
   >(null);
   const [checkoutSession, setCheckoutSession] =
     useState<DepositCheckoutSheetSession | null>(null);
+  const [smsAccounts, setSmsAccounts] = useState<SmsPaymentAccount[]>([]);
+  const [smsWindowMinutes, setSmsWindowMinutes] = useState(30);
+  const [smsAvailable, setSmsAvailable] = useState(false);
+  const [smsSession, setSmsSession] = useState<SmsPaymentSession | null>(null);
   const popupWindowRef = useRef<Window | null>(null);
   const [prevCur, setPrevCur] = useState(currency);
   const [amountText, setAmountText] = useState(() =>
@@ -87,6 +102,17 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
       .catch(() => {
         if (active) setProviders([]);
       });
+    api.payments.sms
+      .config()
+      .then((r) => {
+        if (!active) return;
+        setSmsAvailable(Boolean(r.enabled) && (r.accounts?.length ?? 0) > 0);
+        setSmsAccounts(r.accounts ?? []);
+        setSmsWindowMinutes(r.windowMinutes ?? 30);
+      })
+      .catch(() => {
+        /* canal SMS indisponible */
+      });
     return () => {
       active = false;
     };
@@ -101,7 +127,8 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
       : 0;
   const amount = localToEur(localAmount, currency);
   const isManual = method === "mobile_money" || method === "sepa" || method === "gift_card";
-  const effectiveMinLocal = isManual
+  const isSms = method === "sms";
+  const effectiveMinLocal = isManual || isSms
     ? currencyConfig.minDepositLocal
     : Math.max(
         currencyConfig.minDepositLocal,
@@ -121,10 +148,27 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
   const canSubmit =
     !loading &&
     validAmount &&
-    (isManual ? (method === "gift_card" ? giftValidation.valid : reference.trim().length >= 4) : Boolean(onlineProvider?.enabled));
+    (isSms
+      ? smsAvailable && smsAccounts.length > 0
+      : isManual
+        ? method === "gift_card"
+          ? giftValidation.valid
+          : reference.trim().length >= 4
+        : Boolean(onlineProvider?.enabled));
 
   const submit = async () => {
     if (!canSubmit || inFlightRef.current) return;
+
+    if (method === "sms") {
+      setSmsSession({
+        amountLocal: localAmount,
+        amountLabel: formatLocalAmount(localAmount, currency),
+        accounts: smsAccounts,
+        windowMinutes: smsWindowMinutes,
+      });
+      return;
+    }
+
     inFlightRef.current = true;
     const cleanRef = reference.trim();
     const sig = `${method}:${isManual ? cleanRef : "online"}:${amount}`;
@@ -437,6 +481,22 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
                     }}
                   />
                 )}
+                {smsAvailable && (
+                  <MethodCard
+                    label="Paiement par SMS"
+                    sub="Mobile Money · Bénin"
+                    badge="Nouveau"
+                    Icon={MessageSquare}
+                    method="sms"
+                    countryCode={countryConfig.code}
+                    enabled
+                    active={method === "sms"}
+                    onClick={() => {
+                      setMethod("sms");
+                      setError(null);
+                    }}
+                  />
+                )}
                 {paypalInfo?.enabled && (
                   <MethodCard
                     label="PayPal"
@@ -591,6 +651,8 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
             >
               {loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.4} />
+              ) : isSms ? (
+                <>Payer par SMS · {eur(validAmount ? amount : 0)}</>
               ) : isManual ? (
                 <>Déclarer mon dépôt · {eur(validAmount ? amount : 0)}</>
               ) : (
@@ -600,13 +662,24 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
 
             <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[10px] text-dim">
               <Lock className="h-3 w-3" strokeWidth={2.2} />
-              {isManual
-                ? "Vérification rapide et crédit sécurisé dans votre portefeuille"
-                : "Transaction chiffrée · crédit immédiat"}
+              {isSms
+                ? "Validation automatique par SMS de confirmation"
+                : isManual
+                  ? "Vérification rapide et crédit sécurisé dans votre portefeuille"
+                  : "Transaction chiffrée · crédit immédiat"}
             </p>
           </div>
         )}
       </motion.div>
+
+      {/* Paiement par SMS : feuille dédiée, au-dessus de la modale de recharge. */}
+      <SmsPaymentSheet
+        session={smsSession}
+        onClose={() => {
+          setSmsSession(null);
+          bumpBets();
+        }}
+      />
     </div>
   );
 }

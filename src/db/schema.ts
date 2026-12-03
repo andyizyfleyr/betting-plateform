@@ -550,3 +550,106 @@ export const betDisputes = pgTable("bet_disputes", {
   createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
 });
+
+/* ------------------------------------------------------------------------- */
+/* Paiement par SMS (Bénin) — Mobile Money USSD + confirmation SMS du phone   */
+/* ------------------------------------------------------------------------- */
+
+/** Opérateurs Mobile Money pris en charge (Bénin uniquement). */
+export type SmsPaymentOperator = "mtn" | "moov" | "celtiis";
+
+/**
+ * Statuts d'un paiement par SMS :
+ * - `awaiting_transfer` : créé, le joueur doit encore payer par USSD ;
+ * - `submitted`         : ID de transaction + montant déclarés, en attente du SMS ;
+ * - `credited`          : SMS rapproché, solde crédité (fin de vie) ;
+ * - `rejected`          : refusé par un administrateur (motif conservé) ;
+ * - `expired`           : fenêtre de 30 min dépassée sans SMS.
+ */
+export type SmsPaymentStatus =
+  | "awaiting_transfer"
+  | "submitted"
+  | "credited"
+  | "rejected"
+  | "expired";
+
+/** Paiement initié par un joueur, réglé par un transfert Mobile Money vérifié par SMS. */
+export const smsPayments = pgTable("sms_payments", {
+  id: serial("id").primaryKey(),
+  /** Référence publique opaque (`SMS-XXXXXXXXXX`) utilisée pour le suivi. */
+  ref: text("ref").notNull().unique(),
+  userId: integer("user_id").notNull(),
+  operator: text("operator").notNull().$type<SmsPaymentOperator>(),
+  /** Numéro Mobile Money qui doit recevoir l'argent. */
+  payToNumber: text("pay_to_number").notNull(),
+  ussdCode: text("ussd_code").notNull(),
+  /** Montant exact à envoyer, en devise locale (entier, FCFA). */
+  amountLocal: integer("amount_local").notNull(),
+  currency: text("currency").notNull().default("XOF"),
+  /** Contre-valeur créditée en pivot EUR, figée à la création. */
+  amountEur: doublePrecision("amount_eur").notNull(),
+  status: text("status").notNull().default("awaiting_transfer").$type<SmsPaymentStatus>(),
+  /** ID de transaction saisi par le joueur (normalisé en majuscules). */
+  clientTxnRef: text("client_txn_ref"),
+  clientDeclaredAmount: integer("client_declared_amount"),
+  /** SMS de confirmation qui a validé le paiement. */
+  smsId: integer("sms_id"),
+  /** Dépôt effectif inséré dans `deposits` au moment du crédit. */
+  depositId: integer("deposit_id"),
+  attempts: integer("attempts").notNull().default(0),
+  failReason: text("fail_reason"),
+  reviewedBy: integer("reviewed_by"),
+  reviewNote: text("review_note"),
+  idempotencyKey: text("idempotency_key"),
+  expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+/**
+ * Boîte de réception brute des SMS envoyés par le téléphone administrateur.
+ * Un SMS est TOUJOURS conservé, même non reconnu ou expéditeur non autorisé :
+ * c'est la seule trace exploitable si un joueur conteste.
+ */
+export const smsInbox = pgTable("sms_inbox", {
+  id: serial("id").primaryKey(),
+  /** SHA-256 de (expéditeur|corps|horodatage) : anti-doublon des renvois du téléphone. */
+  smsHash: text("sms_hash").notNull().unique(),
+  deviceId: text("device_id").notNull(),
+  sender: text("sender").notNull(),
+  body: text("body").notNull(),
+  /** Horodatage de réception sur le téléphone. */
+  receivedAt: timestamp("received_at", { mode: "date" }).notNull(),
+  parsedOperator: text("parsed_operator"),
+  /** `incoming_credit` (argent reçu) ou `unknown`. */
+  parsedKind: text("parsed_kind"),
+  parsedAmount: integer("parsed_amount"),
+  parsedTxnRef: text("parsed_txn_ref"),
+  parsedSenderName: text("parsed_sender_name"),
+  parsedSenderPhone: text("parsed_sender_phone"),
+  /** `parsed` | `unrecognized` | `ignored_sender` */
+  parseStatus: text("parse_status").notNull().default("unrecognized"),
+  matchedPaymentId: integer("matched_payment_id"),
+  /** `matched` | `amount_mismatch` | `txn_mismatch` | `expired` | `duplicate_use` | `none` */
+  matchResult: text("match_result"),
+  matchNote: text("match_note"),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+/** Signal de vie du téléphone Android administrateur (une ligne par appareil). */
+export const smsDevices = pgTable("sms_devices", {
+  deviceId: text("device_id").primaryKey(),
+  label: text("label"),
+  appVersion: text("app_version"),
+  batteryLevel: integer("battery_level"),
+  /** Nombre de SMS encore en file d'attente locale sur le téléphone. */
+  pendingCount: integer("pending_count").notNull().default(0),
+  lastSeenAt: timestamp("last_seen_at", { mode: "date" }).notNull().defaultNow(),
+  lastSmsAt: timestamp("last_sms_at", { mode: "date" }),
+  smsCount: integer("sms_count").notNull().default(0),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+export type SmsPaymentRow = typeof smsPayments.$inferSelect;
+export type SmsInboxRow = typeof smsInbox.$inferSelect;
+export type SmsDeviceRow = typeof smsDevices.$inferSelect;

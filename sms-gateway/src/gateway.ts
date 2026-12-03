@@ -1,0 +1,85 @@
+import { NativeModules, Platform } from "react-native";
+
+/**
+ * Pont typé vers le module natif Android (`SmsGatewayModule`).
+ * Sur iOS ou sur Expo Go (sans build natif), `available` vaut false et l'écran
+ * affiche les instructions d'installation au lieu de planter.
+ */
+export interface GatewayHistoryItem {
+  sender: string;
+  body: string;
+  receivedAt: number;
+  sentAt?: number;
+}
+
+export interface GatewayStatus {
+  configured: boolean;
+  endpoint: string;
+  deviceId: string;
+  label: string;
+  allowedSenders: string;
+  pending: number;
+  serviceRunning: boolean;
+  lastUploadAt: number;
+  lastSeenAt: number;
+  lastError: string;
+  smsPermission: boolean;
+  batteryExempt: boolean;
+  batteryLevel: number;
+  history: GatewayHistoryItem[];
+  queue: GatewayHistoryItem[];
+}
+
+export interface GatewayConfigInput {
+  endpoint: string;
+  secret: string;
+  deviceId: string;
+  label: string;
+  allowedSenders: string;
+}
+
+interface SmsGatewayNative {
+  configure(config: GatewayConfigInput): Promise<GatewayStatus>;
+  start(reason: string): Promise<boolean>;
+  stop(): Promise<boolean>;
+  flushNow(): Promise<{ ok: boolean; status: number; error?: string; pending: number }>;
+  getStatus(): Promise<GatewayStatus>;
+  requestBatteryExemption(): Promise<boolean>;
+  openAppSettings(): Promise<boolean>;
+}
+
+const native = (NativeModules as Record<string, unknown>).SmsGateway as
+  | SmsGatewayNative
+  | undefined;
+
+export const gateway = {
+  available: Platform.OS === "android" && !!native,
+  configure: (config: GatewayConfigInput) => native!.configure(config),
+  start: (reason = "manual") => native!.start(reason),
+  stop: () => native!.stop(),
+  flushNow: () => native!.flushNow(),
+  status: () => native!.getStatus(),
+  requestBatteryExemption: () => native!.requestBatteryExemption(),
+  openAppSettings: () => native!.openAppSettings(),
+};
+
+/** Génère un identifiant d'appareil lisible, stable, sans dépendance. */
+export function makeDeviceId(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let id = "PHONE-";
+  for (let i = 0; i < 8; i += 1) {
+    id += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return id;
+}
+
+export function formatRelative(timestamp: number): string {
+  if (!timestamp) return "jamais";
+  const diff = Math.max(0, Date.now() - timestamp);
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `il y a ${hours} h`;
+  return `il y a ${Math.floor(hours / 24)} j`;
+}

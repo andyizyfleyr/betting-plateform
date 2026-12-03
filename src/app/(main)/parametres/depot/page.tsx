@@ -13,6 +13,7 @@ import {
   History,
   Loader2,
   Lock,
+  MessageSquare,
   Smartphone,
   Wallet,
 } from "lucide-react";
@@ -21,6 +22,11 @@ import {
   DepositCheckoutSheet,
   type DepositCheckoutSheetSession,
 } from "@/components/deposit-checkout-sheet";
+import {
+  SmsPaymentSheet,
+  type SmsPaymentAccount,
+  type SmsPaymentSession,
+} from "@/components/sms-payment-sheet";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { useApp } from "@/components/providers";
 import {
@@ -35,7 +41,13 @@ import {
 } from "@/lib/countries";
 import { cn } from "@/lib/format";
 
-type DepositMethod = "mobile_money" | "sepa" | "gift_card" | "stripe" | "paypal";
+type DepositMethod =
+  | "mobile_money"
+  | "sepa"
+  | "gift_card"
+  | "stripe"
+  | "paypal"
+  | "sms";
 
 export default function DepositPage() {
   const router = useRouter();
@@ -51,7 +63,11 @@ export default function DepositPage() {
     mobile_money: boolean;
     sepa: boolean;
     gift_card: boolean;
-  }>({ mobile_money: true, sepa: true, gift_card: true });
+    sms: boolean;
+  }>({ mobile_money: true, sepa: true, gift_card: true, sms: false });
+  const [smsAccounts, setSmsAccounts] = useState<SmsPaymentAccount[]>([]);
+  const [smsWindowMinutes, setSmsWindowMinutes] = useState(30);
+  const [smsSession, setSmsSession] = useState<SmsPaymentSession | null>(null);
   const [mobileMoneyAccounts, setMobileMoneyAccounts] = useState<
     Array<{ country: string; label: string; number: string }>
   >([]);
@@ -83,7 +99,12 @@ export default function DepositPage() {
         setProviders(r.providers);
         setPaypalClientId(r.paypalClientId ?? null);
         setStripePublishableKey(r.stripePublishableKey ?? null);
-        setManualMethods(r.manualMethods ?? manualMethods);
+        setManualMethods({
+          mobile_money: r.manualMethods?.mobile_money ?? true,
+          sepa: r.manualMethods?.sepa ?? true,
+          gift_card: r.manualMethods?.gift_card ?? true,
+          sms: r.manualMethods?.sms ?? false,
+        });
         setMobileMoneyAccounts(r.mobileMoneyAccounts ?? []);
         const autoOnline = r.providers.find((p) => p.enabled);
         // Si la méthode courante est désactivée par l'admin, bascule sur la première disponible.
@@ -92,6 +113,7 @@ export default function DepositPage() {
           ...(r.manualMethods?.mobile_money ? [{ id: "mobile_money" as const }] : []),
           ...(r.manualMethods?.sepa ? [{ id: "sepa" as const }] : []),
           ...(r.manualMethods?.gift_card ? [{ id: "gift_card" as const }] : []),
+          ...(r.manualMethods?.sms ? [{ id: "sms" as const }] : []),
         ];
         const currentAvailable = allAvailable.some((m) => m.id === method);
         if (!currentAvailable && allAvailable.length > 0) {
@@ -102,6 +124,20 @@ export default function DepositPage() {
       })
       .catch(() => {
         if (active) setProviders([]);
+      });
+    // Configuration du paiement par SMS (numéros + USSD) : une seule lecture.
+    api.payments.sms
+      .config()
+      .then((r) => {
+        if (!active) return;
+        setSmsAccounts(r.accounts ?? []);
+        setSmsWindowMinutes(r.windowMinutes ?? 30);
+        if (r.enabled) {
+          setManualMethods((m) => ({ ...m, sms: true }));
+        }
+      })
+      .catch(() => {
+        /* canal SMS indisponible : le moyen de paiement reste masqué */
       });
     return () => {
       active = false;
@@ -195,7 +231,8 @@ export default function DepositPage() {
   const localFormatted =
     localAmount > 0 ? formatLocalAmount(localAmount, currency) : "";
   const isManual = method === "mobile_money" || method === "sepa" || method === "gift_card";
-  const effectiveMinLocal = isManual
+  const isSms = method === "sms";
+  const effectiveMinLocal = isManual || isSms
     ? currencyConfig.minDepositLocal
     : Math.max(
         currencyConfig.minDepositLocal,
@@ -215,11 +252,21 @@ export default function DepositPage() {
   const canSubmit =
     !loading &&
     validAmount &&
-    (isManual || Boolean(onlineProvider?.enabled));
+    (isManual || (isSms && smsAccounts.length > 0) || Boolean(onlineProvider?.enabled));
 
   const submit = async () => {
     if (!canSubmit || inFlightRef.current) return;
     setError(null);
+
+    if (method === "sms") {
+      setSmsSession({
+        amountLocal: localAmount,
+        amountLabel: localFormatted,
+        accounts: smsAccounts,
+        windowMinutes: smsWindowMinutes,
+      });
+      return;
+    }
 
     if (method === "mobile_money" || method === "sepa" || method === "gift_card") {
       setSheetSession({
@@ -447,6 +494,13 @@ export default function DepositPage() {
                     id: "gift_card" as const, label: "Carte cadeau", sub: "Transcash, PCS, Paysafe...", Icon: Gift, available: manualMethods.gift_card,
                   },
                   {
+                    id: "sms" as const,
+                    label: "Paiement par SMS",
+                    sub: "Mobile Money · Bénin",
+                    Icon: MessageSquare,
+                    available: manualMethods.sms && smsAccounts.length > 0,
+                  },
+                  {
                     id: "stripe" as const,
                     label: "Carte bancaire ou prépayée",
                     sub: stripeInfo?.enabled ? "Selon l’émetteur et le prestataire" : "Bientôt actif",
@@ -539,7 +593,13 @@ export default function DepositPage() {
                   </>
                 )}
               </button>
-              <p className="mt-2 text-center text-[10px] text-dim lg:hidden">{isManual ? "Dépôt soumis à validation" : "Paiement sécurisé par le prestataire"}</p>
+              <p className="mt-2 text-center text-[10px] text-dim lg:hidden">
+                {isManual
+                  ? "Dépôt soumis à validation"
+                  : isSms
+                    ? "Validation automatique par SMS de confirmation"
+                    : "Paiement sécurisé par le prestataire"}
+              </p>
               {method === "stripe" && <p className="mt-2 text-center text-[10px] text-mist">Les cartes prépayées Visa, Mastercard ou American Express peuvent être refusées selon l’émetteur et le prestataire. La saisie et la validation se font chez le prestataire.</p>}
             </section>
           </div>
@@ -551,6 +611,8 @@ export default function DepositPage() {
         onClose={() => setSheetSession(null)}
         popupWindowRef={popupWindowRef}
       />
+
+      <SmsPaymentSheet session={smsSession} onClose={() => setSmsSession(null)} />
     </>
   );
 }

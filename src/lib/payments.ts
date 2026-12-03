@@ -6,6 +6,7 @@ import { grantDepositBonusInTx } from "@/lib/deposit-bonus";
 import { appUser, deposits, webhookEvents } from "@/db/schema";
 import { invalidateUserCaches } from "@/lib/active-state-cache";
 import { getAdminSettingSync, type PaymentSettings } from "@/lib/admin-settings";
+import { smsPaymentEnabled } from "@/lib/sms-payment/config";
 import {
   eurToLocal,
   getCurrencyConfig,
@@ -36,11 +37,13 @@ export interface PublicPaymentClientConfig {
   paypalClientId: string | null;
   paypalMode: "live" | "sandbox";
   stripePublishableKey: string | null;
-  /** Méthodes manuelles admin-activées (Mobile Money, SEPA, Cartes cadeaux). */
+  /** Méthodes manuelles admin-activées (Mobile Money, SEPA, Cartes cadeaux, SMS). */
   manualMethods: {
     mobile_money: boolean;
     sepa: boolean;
     gift_card: boolean;
+    /** Paiement par SMS (Bénin) : actif si l'admin l'a activé ET un numéro est renseigné. */
+    sms: boolean;
   };
   /** Numéros Mobile Money affichés (pays → compte). */
   mobileMoneyAccounts: Array<{ country: string; label: string; number: string }>;
@@ -101,6 +104,7 @@ export function publicPaymentClientConfig(): PublicPaymentClientConfig {
       mobile_money: enabled.has("mobile_money"),
       sepa: enabled.has("sepa"),
       gift_card: enabled.has("gift_card"),
+      sms: smsPaymentEnabled(),
     },
     mobileMoneyAccounts: pay.mobileMoneyAccounts ?? [],
   };
