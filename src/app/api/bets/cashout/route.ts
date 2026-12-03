@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import {
@@ -179,6 +180,7 @@ async function verifyLiveMatchesBeforeCashOut(
  */
 export async function POST(req: NextRequest) {
   try {
+  enterDbEgressRoute("POST /api/bets/cashout");
     await ensureSeeded();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;

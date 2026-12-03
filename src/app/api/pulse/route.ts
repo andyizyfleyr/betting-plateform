@@ -1,4 +1,5 @@
 import { schedulePushNotifications } from "@/lib/push-notifications";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { db } from "@/db";
@@ -26,6 +27,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   try {
+  enterDbEgressRoute("GET /api/pulse");
     await ensureSeeded();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;

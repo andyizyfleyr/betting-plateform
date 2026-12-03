@@ -1,4 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest } from "next/server";
 import { and, desc, eq, getTableColumns, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -263,6 +264,7 @@ async function getOrBuildBaseHistory(manualRefresh = false): Promise<{
 
 export async function GET(req: NextRequest) {
   try {
+  enterDbEgressRoute("GET /api/matches/history");
     const params = req.nextUrl.searchParams;
     if (hasUnexpectedSearchParams(params, ["matchId"])) {
       return rejectUnexpectedQueryParams("Seul le paramètre numérique matchId est autorisé");

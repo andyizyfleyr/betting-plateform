@@ -1,4 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
+import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -82,6 +83,7 @@ interface IncomingLeg {
 
 export async function POST(req: NextRequest) {
   try {
+  enterDbEgressRoute("POST /api/bets/combo");
   await ensureSeeded();
   const auth = await requireUserId(req);
   if (typeof auth !== "number") return auth;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   Archive,
   CheckCircle2,
@@ -34,6 +35,29 @@ interface ArchiveStatus {
   trigger?: string;
 }
 
+interface EgressRoute {
+  route: string;
+  queries: number;
+  rows: number;
+  bytes: number;
+  bytesPerHour: number;
+  share: number;
+  windowBytes: number;
+  windowQueries: number;
+}
+
+interface DbEgress {
+  startedAt: string;
+  uptimeMs: number;
+  windowMs: number;
+  totalQueries: number;
+  totalRows: number;
+  totalBytes: number;
+  bytesPerHour: number;
+  monthlyEstimateBytes: number;
+  routes: EgressRoute[];
+}
+
 interface DbInfo {
   host: string;
   database: string;
@@ -43,6 +67,7 @@ interface DbInfo {
   tables: TableRow[];
   purgeable: string[];
   archive: ArchiveStatus | null;
+  egress?: DbEgress;
 }
 
 function bytes(value: number): string {
@@ -179,6 +204,14 @@ export function DatabaseTab() {
           ? `Archivage terminé · ${count(Number(data.totalRows ?? 0))} ligne(s)`
           : String(data.error ?? data.reason ?? "Archivage incomplet"),
       });
+      reload();
+    }
+  };
+
+  const resetEgress = async () => {
+    const data = await act({ action: "reset-egress" }, "egress-reset");
+    if (data) {
+      setNotice({ kind: "ok", text: "Compteur de transfert remis à zéro" });
       reload();
     }
   };
@@ -505,6 +538,113 @@ export function DatabaseTab() {
               .map((t) => `${t.table} : ${t.error}`)
               .join(" · ")}
           </p>
+        )}
+      </section>
+
+      {/* ── Transfert réseau par route ── */}
+      <section className="glass-card rounded-xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
+            <Activity className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
+            Transfert réseau par route
+          </h2>
+          <button
+            type="button"
+            onClick={() => void resetEgress()}
+            disabled={busy === "egress-reset"}
+            className="inline-flex h-8 items-center gap-1 rounded-xl bg-elev px-2.5 font-display text-[10px] font-medium text-ink active:bg-edge disabled:opacity-40"
+          >
+            {busy === "egress-reset" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            Remettre à zéro
+          </button>
+        </div>
+        <p className="mt-1 text-[10.5px] leading-relaxed text-mist">
+          Octets réellement renvoyés par PostgreSQL, mesurés à la sortie du pool et attribués à la
+          route qui a déclenché la requête. Quota Neon Free : 5 Go par mois. Chiffres de cette
+          instance uniquement (la mémoire repart à zéro au redémarrage).
+        </p>
+
+        {info?.egress ? (
+          <>
+            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-xl bg-elev px-3 py-2">
+                <p className="text-[9.5px] uppercase tracking-wide text-mist">Depuis</p>
+                <p className="mt-0.5 text-[11.5px] font-medium text-ink">
+                  {count(Math.round(info.egress.uptimeMs / 60_000))} min
+                </p>
+              </div>
+              <div className="rounded-xl bg-elev px-3 py-2">
+                <p className="text-[9.5px] uppercase tracking-wide text-mist">Octets lus</p>
+                <p className="mt-0.5 text-[11.5px] font-medium text-ink">
+                  {bytes(info.egress.totalBytes)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-elev px-3 py-2">
+                <p className="text-[9.5px] uppercase tracking-wide text-mist">Par heure</p>
+                <p className="mt-0.5 text-[11.5px] font-medium text-ink">
+                  {bytes(info.egress.bytesPerHour)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-elev px-3 py-2">
+                <p className="text-[9.5px] uppercase tracking-wide text-mist">Projection / mois</p>
+                <p className="mt-0.5 text-[11.5px] font-medium text-ink">
+                  {bytes(info.egress.monthlyEstimateBytes)}
+                </p>
+                <p className="text-[9px] text-mist">
+                  {info.egress.monthlyEstimateBytes > 0
+                    ? `${Math.round((info.egress.monthlyEstimateBytes / (5 * 1024 ** 3)) * 1000) / 10} % des 5 Go`
+                    : "—"}
+                </p>
+              </div>
+            </div>
+
+            <p className="mt-2 text-[10px] text-mist">
+              {count(info.egress.totalQueries)} requête(s) · {count(info.egress.totalRows)} ligne(s) ·
+              fenêtre glissante {Math.round(info.egress.windowMs / 60_000)} min
+            </p>
+
+            {info.egress.routes.length === 0 ? (
+              <p className="mt-2 text-[10.5px] text-mist">Aucune requête mesurée pour le moment.</p>
+            ) : (
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-left text-[10.5px]">
+                  <thead>
+                    <tr className="text-[9.5px] uppercase tracking-wide text-mist">
+                      <th className="py-1 pr-2 font-medium">Route</th>
+                      <th className="py-1 pr-2 text-right font-medium">Req.</th>
+                      <th className="py-1 pr-2 text-right font-medium">Lignes</th>
+                      <th className="py-1 pr-2 text-right font-medium">Lus</th>
+                      <th className="py-1 pr-2 text-right font-medium">/h</th>
+                      <th className="py-1 text-right font-medium">Part</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {info.egress.routes.slice(0, 15).map((r) => (
+                      <tr key={r.route} className="border-t border-edge/60">
+                        <td className="py-1 pr-2 font-mono text-[10px] text-ink">{r.route}</td>
+                        <td className="py-1 pr-2 text-right text-mist">{count(r.queries)}</td>
+                        <td className="py-1 pr-2 text-right text-mist">{count(r.rows)}</td>
+                        <td className="py-1 pr-2 text-right text-ink">{bytes(r.bytes)}</td>
+                        <td className="py-1 pr-2 text-right text-mist">{bytes(r.bytesPerHour)}</td>
+                        <td className="py-1 text-right text-mist">{r.share} %</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="mt-1.5 text-[9.5px] leading-relaxed text-mist">
+              La mention « (non attribué) » regroupe les requêtes déclenchées hors des routes
+              instrumentées (tâches de fond, amorçage du schéma). Les octets sont une estimation de
+              la taille utile des lignes, sans l&apos;en-tête du protocole.
+            </p>
+          </>
+        ) : (
+          <p className="mt-2 text-[10.5px] text-mist">Compteur indisponible sur cette instance.</p>
         )}
       </section>
 
