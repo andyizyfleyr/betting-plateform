@@ -27,6 +27,7 @@ import {
 } from "@/lib/active-state-cache";
 import { minuteNumber } from "@/lib/markets";
 import { buildServerClockAnchor } from "@/lib/live-clock";
+import { fullHydrationColumns } from "@/lib/match-hydration-projection";
 import { ensureMlLoaded, recordMatchesFinishedBatchMl } from "@/lib/ml-engine";
 import { createServerRng, hmacUint32 } from "@/lib/server-rng";
 import { teamLogo, virtualClubNames, virtualTeamAliases, virtualTeamIdentity } from "@/lib/team-logos";
@@ -276,11 +277,14 @@ async function demoteLiveMatchToUpcoming(m: MatchRow, targetStartsAt: Date): Pro
  * Les matchs RÉELS (`source = "manual"`) sont 100 % indépendants.
  */
 export async function demoteOtherLiveMatches(keepMatchId: number, now = Date.now()): Promise<void> {
-  const [keepMatch] = await db.select().from(matches).where(eq(matches.id, keepMatchId));
+  const [keepMatch] = await db
+    .select(fullHydrationColumns)
+    .from(matches)
+    .where(eq(matches.id, keepMatchId));
   if (!keepMatch || keepMatch.source === "manual") return;
 
   const others = await db
-    .select()
+    .select(fullHydrationColumns)
     .from(matches)
     .where(
       and(
@@ -1195,7 +1199,6 @@ async function flushMatchUpdatesBatch(
                 (t) => t.market === "sim" && t.selection === "clock"
               );
         const historyJson = JSON.stringify(compactDbHistory);
-        const marketsJson = r.markets ? JSON.stringify(r.markets) : null;
         const clearScripted = r.status === "finished" && r.source === "virtual";
 
         return sql`(
@@ -1219,7 +1222,6 @@ async function flushMatchUpdatesBatch(
           ${lastGoalIso}::timestamptz::timestamp,
           ${Boolean(r.suspended)}::boolean,
           ${historyJson}::jsonb,
-          ${marketsJson}::jsonb,
           ${r.homeLogo}::text,
           ${r.awayLogo}::text,
           ${startsAtIso}::timestamptz::timestamp,
@@ -1252,7 +1254,6 @@ async function flushMatchUpdatesBatch(
         "last_goal_at" = v.last_goal_at,
         "suspended" = v.suspended,
         "tick_history" = v.tick_history,
-        "markets" = v.markets,
         "home_logo" = v.home_logo,
         "away_logo" = v.away_logo,
         "starts_at" = v.starts_at,
@@ -1263,7 +1264,7 @@ async function flushMatchUpdatesBatch(
         odds_home, odds_draw, odds_away, open_odds_home, open_odds_draw, open_odds_away,
         close_odds_home, close_odds_draw, close_odds_away,
         last_goal_at, suspended, tick_history,
-        markets, home_logo, away_logo, starts_at, finished_at, clear_scripted
+        home_logo, away_logo, starts_at, finished_at, clear_scripted
       )
       WHERE m."id" = v.id
     `);
@@ -1745,7 +1746,10 @@ export async function setScenarioMode(nextMode: ScenarioMode): Promise<ScenarioM
 
 export async function lockMatchScenario(matchId: number): Promise<AdminMatchForecast | null> {
   await ensureMlLoaded();
-  const [m] = await db.select().from(matches).where(eq(matches.id, matchId));
+  const [m] = await db
+    .select(fullHydrationColumns)
+    .from(matches)
+    .where(eq(matches.id, matchId));
   if (!m || m.status === "finished" || m.source !== "virtual") return null;
 
   const { forecasts } = await getAdminMatchForecasts([m]);
@@ -1771,7 +1775,10 @@ export async function unlockMatchScenario(matchId: number): Promise<void> {
 
 export async function rerollMatchScenario(matchId: number): Promise<AdminMatchForecast | null> {
   await ensureMlLoaded();
-  const [m] = await db.select().from(matches).where(eq(matches.id, matchId));
+  const [m] = await db
+    .select(fullHydrationColumns)
+    .from(matches)
+    .where(eq(matches.id, matchId));
   if (!m || m.status === "finished" || m.source !== "virtual") return null;
 
   const mode = await getScenarioMode();
@@ -1818,7 +1825,10 @@ export async function forceMatchFinalScore(
   rawAway: number
 ): Promise<AdminMatchForecast | null> {
   await ensureMlLoaded();
-  const [m] = await db.select().from(matches).where(eq(matches.id, matchId));
+  const [m] = await db
+    .select(fullHydrationColumns)
+    .from(matches)
+    .where(eq(matches.id, matchId));
   if (!m || m.status === "finished" || m.source !== "virtual") return null;
 
   const curMin = elapsedSimulatedMinute(m);

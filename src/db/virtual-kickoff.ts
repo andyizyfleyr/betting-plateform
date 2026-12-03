@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { virtualTeamAliases } from "@/lib/team-logos";
 import { matches, type MatchRow } from "@/db/schema";
+import { fullHydrationColumns } from "@/lib/match-hydration-projection";
 import { sharesVirtualTeam, virtualPairKey, VIRTUAL_REMATCH_GAP_MS, virtualMaxLive, virtualKickoffGapMs } from "@/lib/virtual-fixtures";
 
 // Le verrou transactionnel est partagé entre instances et utilisé par la création et le lancement.
@@ -20,7 +21,11 @@ export async function claimVirtualKickoff(
   return db.transaction(async tx => {
     await tx.execute(sql`SET LOCAL lock_timeout = '2500ms'`);
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`);
-    const [current] = await tx.select().from(matches).where(eq(matches.id, m.id)).for("update");
+    const [current] = await tx
+      .select(fullHydrationColumns)
+      .from(matches)
+      .where(eq(matches.id, m.id))
+      .for("update");
     if (!current || current.source !== "virtual" || current.status !== "upcoming") return null;
     // Le départ est toujours horodaté à `now` (jamais antidaté). Un match peut
     // toutefois être avancé de quelques minutes pour remplir un canal libre.

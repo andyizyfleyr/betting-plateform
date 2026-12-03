@@ -15,6 +15,7 @@ import {
   getCachedMatchById,
 } from "@/lib/active-state-cache";
 import { formatServerErrorResponse } from "@/lib/db-error";
+import { isMatchHeavyFresh, loadMatchHeavyRow } from "@/lib/match-heavy-cache";
 import { computeMatchTelemetry } from "@/lib/live-telemetry";
 import {
   buildServerClockAnchor,
@@ -294,7 +295,12 @@ export async function GET(req: NextRequest) {
     if (!focusedMatch) {
       await ensureMatchStoreHydrated(manualRefresh);
       const now = Date.now();
-      const ramMatch = getCachedMatchById(parsedId);
+      let ramMatch = getCachedMatchById(parsedId);
+      if (ramMatch && !manualRefresh && !isMatchHeavyFresh(parsedId)) {
+        // Le store mémoire est allégé : la chronologie complète (buts, cartons)
+        // d'un match terminé est relue à la demande, une seule ligne.
+        ramMatch = (await loadMatchHeavyRow(parsedId)) ?? ramMatch;
+      }
       if (ramMatch && !manualRefresh) {
         focusedMatch = mapHistoryItem(hydrateLiveMatchRow(ramMatch, now));
       } else {
