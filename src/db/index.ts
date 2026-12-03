@@ -56,6 +56,11 @@ function createPoolForUrl(connectionString: string): Pool {
   const needsPermissiveSsl =
     /supabase\.co|pooler\.supabase\.com/i.test(connectionString) &&
     !/uselibpqcompat=true/i.test(connectionString);
+  // Neon (et la plupart des bases managées) exige TLS : si l'URL ne dit rien,
+  // on l'active explicitement pour éviter une connexion refusée.
+  const needsManagedSsl =
+    /neon\.tech|prisma\.io|render\.com|railway\.app/i.test(connectionString) &&
+    !/sslmode=|ssl=true/i.test(connectionString);
 
   const pool = new Pool({
     connectionString,
@@ -64,6 +69,7 @@ function createPoolForUrl(connectionString: string): Pool {
     idleTimeoutMillis: 15_000,
     allowExitOnIdle: true,
     ...(needsPermissiveSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    ...(needsManagedSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   });
 
   // Empêche la fermeture d'une connexion inactive de lever un événement `error`
