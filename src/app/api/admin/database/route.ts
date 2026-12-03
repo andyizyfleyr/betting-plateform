@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
       confirm?: string;
       replace?: boolean;
       tables?: string[];
+      direction?: string;
     };
     try {
       body = await req.json();
@@ -85,6 +86,7 @@ export async function POST(req: NextRequest) {
       const result = await transferDatabase(String(body.url ?? ""), {
         replace: body.replace === true,
         tables: Array.isArray(body.tables) ? body.tables.map(String) : undefined,
+        direction: body.direction === "pull" ? "pull" : "push",
       });
       return NextResponse.json(result, { status: result.ok ? 200 : 400 });
     }
