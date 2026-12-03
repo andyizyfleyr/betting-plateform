@@ -18,6 +18,7 @@ const ADMIN_TAB_TITLES: Record<AdminTabKey, string> = {
   questions: "Gestion des pronostics",
   bets: "Suivi des coupons & paris",
   deposits: "Trésorerie · Dépôts & Retraits",
+  sms: "Paiement par SMS",
   users: "Comptes joueurs",
   ml: "Intelligence artificielle & Modèles",
   database: "Base de données",

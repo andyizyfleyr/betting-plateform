@@ -679,6 +679,38 @@ export interface RealtimeConfigResponse {
   userToken: string | null;
 }
 
+
+export interface SmsPayment {
+  ref: string;
+  status: "awaiting_transfer" | "submitted" | "credited" | "rejected" | "expired";
+  operator: string;
+  payToNumber: string;
+  ussdCode: string;
+  amountLocal: number;
+  currency: string;
+  ussdHint: string;
+  expiresAt: string;
+  secondsLeft: number;
+  attempts: number;
+  failReason: string | null;
+  credited: boolean;
+  createdAt: string;
+  reviewedNote: string | null;
+}
+
+export interface SmsPublicConfig {
+  enabled: boolean;
+  accounts: Array<{
+    operator: "mtn" | "moov" | "celtiis";
+    label: string;
+    number: string;
+    ussd: string;
+  }>;
+  windowMinutes: number;
+  gatewayConfigured: boolean;
+  payments?: SmsPayment[];
+}
+
 export const api = {
   realtime: () => request<RealtimeConfigResponse>("/api/realtime"),
   matchesSlim: (opts?: RequestExtraOptions) =>
@@ -958,6 +990,7 @@ export const api = {
           mobile_money: boolean;
           sepa: boolean;
           gift_card: boolean;
+          sms?: boolean;
         };
         mobileMoneyAccounts?: Array<{
           country: string;
@@ -1008,6 +1041,36 @@ export const api = {
       request<{ status: string; credited: boolean }>(
         `/api/payments/status?ref=${encodeURIComponent(ref)}`
       ),
+    /** Paiement par SMS (Bénin) : Mobile Money USSD + confirmation SMS. */
+    sms: {
+      config: () => request<SmsPublicConfig>("/api/payments/sms"),
+      create: (payload: {
+        amountLocal: number;
+        operator?: string | null;
+        idempotencyKey: string;
+      }) =>
+        request<{ ok: boolean; payment: SmsPayment; deduplicated?: boolean }>(
+          "/api/payments/sms",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        ),
+      submit: (ref: string, payload: { txnRef: string; amountLocal: number }) =>
+        request<{ ok: boolean; payment: SmsPayment; matched: boolean }>(
+          `/api/payments/sms/${encodeURIComponent(ref)}/submit`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        ),
+      status: (ref: string) =>
+        request<{ ok: boolean; payment: SmsPayment }>(
+          `/api/payments/sms/${encodeURIComponent(ref)}`
+        ),
+    },
   },
   auth: {
     login: (payload: {

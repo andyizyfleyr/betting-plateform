@@ -68,3 +68,10 @@ next-env.d.ts
 .vercel/
 .vercel
 .env*
+
+# application Android du téléphone marchand (sms-gateway)
+/sms-gateway/node_modules
+/sms-gateway/.expo
+/sms-gateway/android
+/sms-gateway/ios
+/sms-gateway/dist

@@ -16,6 +16,7 @@ import {
   cachedOrDefault,
   setSettingsAllCache,
   DEFAULT_COMBO_BOOST,
+  DEFAULT_SMS_PAYMENT,
   DEFAULT_MARKET_MARGINS,
   DEFAULT_CASHOUT,
   DEFAULT_WELCOME_BONUS,
@@ -190,4 +191,24 @@ export async function getSecuritySettings(): Promise<import("@/lib/admin-setting
 export async function getPlayerManagementSettings(): Promise<import("@/lib/admin-settings").PlayerManagementSettings> {
   const raw = await getAdminSetting("players");
   return { ...DEFAULT_PLAYERS, ...(raw as Partial<import("@/lib/admin-settings").PlayerManagementSettings>) };
+}
+
+export async function getSmsPaymentSettings(): Promise<import("@/lib/admin-settings").SmsPaymentSettings> {
+  const raw = await getAdminSetting("sms_payment");
+  const merged = {
+    ...DEFAULT_SMS_PAYMENT,
+    ...(raw as Partial<import("@/lib/admin-settings").SmsPaymentSettings>),
+  };
+  // Les comptes sont fusionnés par opérateur : un réglage enregistré avant
+  // l'ajout d'un opérateur ne doit pas faire disparaître celui-ci.
+  const byOperator = new Map(
+    (merged.accounts ?? []).map((a) => [a.operator, a])
+  );
+  return {
+    ...merged,
+    accounts: DEFAULT_SMS_PAYMENT.accounts.map((base) => ({
+      ...base,
+      ...(byOperator.get(base.operator) ?? {}),
+    })),
+  };
 }

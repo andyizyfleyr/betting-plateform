@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Pulse SMS",
+    "slug": "pulse-sms-gateway",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "pulsesmsgateway",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#090D16",
+    "newArchEnabled": false,
+    "android": {
+      "package": "com.pulse.smsgatewayapp",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.RECEIVE_SMS",
+        "android.permission.READ_SMS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+      ]
+    },
+    "plugins": ["./plugins/withSmsGateway.js"],
+    "extra": {
+      "defaultEndpoint": "https://be-plateform.vercel.app"
+    }
+  }
+}
