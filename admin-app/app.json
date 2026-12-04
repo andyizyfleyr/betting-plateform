@@ -45,6 +45,7 @@
     "android": {
       "package": "app.pulsebets.admin",
       "versionCode": 1,
+      "googleServicesFile": "./google-services.json",
       "jsEngine": "hermes",
       "backgroundColor": "#090D16",
       "adaptiveIcon": {
@@ -53,14 +54,14 @@
         "monochromeImage": "./assets/monochrome-icon.png",
         "backgroundColor": "#e10014"
       },
-      "permissions": [
-        "INTERNET",
-        "VIBRATE"
-      ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "permissions": [
+        "INTERNET",
+        "VIBRATE"
       ]
     },
     "plugins": [

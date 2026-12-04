@@ -111,25 +111,41 @@ export async function enableAdminPush(askPermission: boolean): Promise<boolean> 
   }
 
   // Deux transports possibles :
-  // 1. jeton FCM brut (envoi direct depuis notre serveur avec la clé Firebase
-  //    du projet — aucun identifiant FCM à stocker dans Expo) ;
-  // 2. jeton Expo (exp.host), si le projet Expo possède ses propres clés FCM.
+  // 1. jeton FCM brut → notre serveur envoie directement via FCM HTTP v1
+  //    (clé de service Firebase déjà présente côté Vercel) ;
+  // 2. jeton Expo → exp.host, utile seulement si le projet Expo possède ses
+  //    propres identifiants FCM.
+  // Le serveur nous dit lequel il sait servir ; on ne choisit donc jamais à
+  // l'aveugle.
+  const server = await fetchAdminPushSummary().catch(() => null);
+  const preferFcm = server?.fcmConfigured !== false;
+
+  const deviceToken = async (): Promise<string | null> => {
+    try {
+      const device = await n.getDevicePushTokenAsync();
+      const raw = typeof device?.data === "string" ? device.data : "";
+      return raw || null;
+    } catch {
+      return null;
+    }
+  };
+
   let token: string | null = null;
   let kind: "fcm" | "expo" = "fcm";
-  try {
-    const device = await n.getDevicePushTokenAsync();
-    const raw = typeof device?.data === "string" ? device.data : "";
-    if (raw) token = raw;
-  } catch {
-    token = null;
-  }
 
+  if (preferFcm) {
+    token = await deviceToken();
+  }
   if (!token) {
     try {
       token = (await n.getExpoPushTokenAsync({ projectId })).data;
       kind = "expo";
     } catch (err) {
-      throw explainTokenError(err);
+      // Dernier recours : le jeton Firebase brut, même si le serveur ne l'a pas
+      // encore annoncé (il partira dès que la clé sera ajoutée).
+      token = await deviceToken();
+      kind = "fcm";
+      if (!token) throw explainTokenError(err);
     }
   }
 

@@ -1,0 +1,68 @@
+{
+  "project_info": {
+    "project_number": "458488460684",
+    "project_id": "minikazino-434a4",
+    "storage_bucket": "minikazino-434a4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:458488460684:android:514ead148cdbb4e682d2a9",
+        "android_client_info": {
+          "package_name": "app.pulsebets.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "458488460684-pe477eqlspdgnbb72r0so78d0ma832vm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC32SMwHF6mToxAYkHTSSe9eVSbrKpkGN4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "458488460684-pe477eqlspdgnbb72r0so78d0ma832vm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:458488460684:android:9df63ff80285aac682d2a9",
+        "android_client_info": {
+          "package_name": "app.pulsebets.android"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "458488460684-pe477eqlspdgnbb72r0so78d0ma832vm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC32SMwHF6mToxAYkHTSSe9eVSbrKpkGN4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "458488460684-pe477eqlspdgnbb72r0so78d0ma832vm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
