@@ -1,0 +1,93 @@
+name: Build APK admin (manuel)
+
+# Compile l'APK de l'application d'administration (admin-app/) sur un runner
+# GitHub (JDK 17 + Android SDK préinstallés) : aucun token Expo/EAS requis.
+# Déclenchement manuel : Actions → « Build APK admin » → Run workflow.
+#
+# L'APK produit est signé avec la clé debug (installation interne), embarque
+# l'OTA /api/admin-expo et le runtimeVersion `pulse-admin-sdk52-v1`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "Variante Gradle (release = optimisé, debug = plus rapide à compiler)"
+        required: true
+        default: release
+        type: choice
+        options:
+          - release
+          - debug
+  push:
+    branches: [main]
+    paths:
+      - "admin-app/**"
+      - ".github/workflows/admin-apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: admin-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin-app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer les dépendances
+        run: npm ci --no-audit --no-fund
+
+      - name: Générer le projet natif Android
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          CI: "1"
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Contrôler la configuration OTA embarquée
+        run: |
+          grep -q "api/admin-expo" android/app/src/main/AndroidManifest.xml \
+            || { echo "URL OTA absente du manifeste Android"; exit 1; }
+          grep -q "pulse-admin-sdk52-v1" android/app/src/main/res/values/strings.xml \
+            || { echo "runtimeVersion absente"; exit 1; }
+          grep -q "app.pulsebets.admin" android/app/build.gradle \
+            || { echo "applicationId inattendu"; exit 1; }
+          echo "Config native vérifiée."
+
+      - name: Compiler l'APK (${{ inputs.variant || 'release' }})
+        working-directory: admin-app/android
+        run: |
+          chmod +x gradlew
+          TASK="assembleRelease"
+          if [ "${{ inputs.variant || 'release' }}" = "debug" ]; then TASK="assembleDebug"; fi
+          ./gradlew "$TASK" --no-daemon --stacktrace
+
+      - name: Inventaire des APK produits
+        if: always()
+        run: |
+          find android/app/build/outputs/apk -name "*.apk" -printf "%p %s octets\n" || true
+
+      - name: Publier l'APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-admin-apk-${{ inputs.variant || 'release' }}
+          path: admin-app/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 30
