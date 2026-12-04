@@ -188,6 +188,13 @@ type PushRow = {
   data: Record<string, unknown> | null;
 };
 
+/** Erreurs du dernier envoi, remontées par /api/admin/push/test (pas de logs côté app). */
+let lastFlushErrors: string[] = [];
+
+export function getLastFlushErrors(): string[] {
+  return lastFlushErrors;
+}
+
 type ExpoTicket = {
   status?: string;
   id?: string;
@@ -201,6 +208,7 @@ type ExpoTicket = {
  */
 export async function flushAdminPushNotifications(): Promise<number> {
   await ensureAdminPushSchema();
+  lastFlushErrors = [];
   const claim = await db.execute(sql`
     WITH chosen AS (
       SELECT "id" FROM "admin_push_outbox"
@@ -268,6 +276,7 @@ export async function flushAdminPushNotifications(): Promise<number> {
       // Échec réseau : on libère la réservation, les lignes seront retentées.
       const message = err instanceof Error ? err.message : String(err);
       console.error("[admin-push] envoi Expo impossible :", message);
+      lastFlushErrors.push(`Expo : ${message}`);
       expoRows.forEach((r) => retryIds.add(r.id));
     }
   }
@@ -277,7 +286,8 @@ export async function flushAdminPushNotifications(): Promise<number> {
     if (!fcmConfigured()) {
       // Sans clé de service, les jetons Firebase ne peuvent pas être servis :
       // ils restent en file et partiront dès que la clé sera ajoutée.
-      console.error("[admin-push] jetons Firebase en attente : FCM_SERVICE_ACCOUNT_JSON absent");
+      lastFlushErrors.push("FCM : clé de service absente côté serveur");
+      console.error("[admin-push] jetons Firebase en attente : clé de service absente");
       fcmRows.forEach((r) => retryIds.add(r.id));
     } else {
       for (const row of fcmRows) {
@@ -296,10 +306,13 @@ export async function flushAdminPushNotifications(): Promise<number> {
             sentIds.add(row.id);
           } else {
             console.error("[admin-push] FCM refusé :", result.error);
+            lastFlushErrors.push(`FCM : ${result.error}`);
             retryIds.add(row.id);
           }
         } catch (err) {
-          console.error("[admin-push] FCM exception :", err instanceof Error ? err.message : err);
+          const message = err instanceof Error ? err.message : String(err);
+          console.error("[admin-push] FCM exception :", message);
+          lastFlushErrors.push(`FCM : ${message}`);
           retryIds.add(row.id);
         }
       }
@@ -383,7 +396,9 @@ export async function sweepAdminAlerts(): Promise<{ enqueued: number; sent: numb
 }
 
 /** Envoi immédiat d'un test à tous les appareils admin enregistrés. */
-export async function sendAdminTestPush(userId: number): Promise<{ enqueued: number; sent: number }> {
+export async function sendAdminTestPush(
+  userId: number
+): Promise<{ enqueued: number; sent: number; errors: string[] }> {
   await ensureAdminPushSchema();
   const enqueued = await enqueueAdminPush({
     eventKey: `admin:test:${Date.now()}`,
@@ -392,5 +407,5 @@ export async function sendAdminTestPush(userId: number): Promise<{ enqueued: num
     data: { path: "/admin", tab: "sms" },
   });
   const sent = await flushAdminPushNotifications();
-  return { enqueued, sent };
+  return { enqueued, sent, errors: getLastFlushErrors() };
 }

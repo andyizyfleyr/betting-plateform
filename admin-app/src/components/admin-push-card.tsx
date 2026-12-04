@@ -90,11 +90,14 @@ export function AdminPushCard() {
         pending: result.pending,
         lastSentAt: result.lastSentAt,
       });
+      const detail = result.errors?.[0];
+      if (detail) setError(detail);
       toast({
         kind: result.sent > 0 ? "success" : "error",
         title: result.sent > 0 ? "Test envoyé" : "Aucun envoi",
-        description:
-          result.sent > 0
+        description: detail
+          ? detail
+          : result.sent > 0
             ? `${result.sent} notification(s) · ${result.devices} appareil(s)`
             : "Vérifiez que les alertes sont activées sur au moins un appareil.",
       });
