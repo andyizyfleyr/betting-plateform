@@ -82,3 +82,6 @@ next-env.d.ts
 /admin-app/android
 /admin-app/ios
 /admin-app/dist
+
+# Archive de distribution du relais SMS (générée à la demande)
+sms-gateway-eas.zip

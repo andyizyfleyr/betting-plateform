@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pulse SMS",
     "slug": "pulse-sms-gateway",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "scheme": "pulsesmsgateway",
     "userInterfaceStyle": "dark",
@@ -10,7 +10,7 @@
     "newArchEnabled": false,
     "android": {
       "package": "com.pulse.smsgatewayapp",
-      "versionCode": 3,
+      "versionCode": 4,
       "permissions": [
         "android.permission.RECEIVE_SMS",
         "android.permission.READ_SMS",

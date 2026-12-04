@@ -750,8 +750,8 @@ export function SmsPaymentsTab() {
         avant la création de la demande (transfert déclaré après coup). Les envois du téléphone sont
         signés (HMAC SHA-256 + horodatage) ; un envoi non signé est rejeté. Si un SMS manque
         (téléphone éteint ou application arrêtée à son arrivée), appuyez sur « Resynchroniser la
-        boîte SMS » dans l&apos;application Pulse SMS : elle relit les 30 derniers jours et renvoie
-        les messages jamais transmis.
+        boîte SMS » dans l&apos;app Pulse Admin (onglet « Paiement SMS ») ou dans l&apos;application
+        Pulse SMS : elle relit les 30 derniers jours et renvoie les messages jamais transmis.
       </p>
     </div>
   );

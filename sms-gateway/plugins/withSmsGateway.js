@@ -45,8 +45,20 @@ function copyNativeSources(projectRoot, androidRoot) {
     path.join(targetRes, "sms_gateway_network_security.xml")
   );
 
-  // Enregistre le package natif auprès de l'application React Native générée.
+  registerPackageInMainApplication(androidRoot);
+}
+
+/**
+ * Enregistre `SmsGatewayPackage` dans `MainApplication`.
+ *
+ * Deux gabarits coexistent : `PackageList(this).packages.apply { ... }` (React
+ * Native >= 0.73, donc SDK 52) et l'ancien `getPackages(): List<ReactPackage>`
+ * avec une variable locale `packages`. L'`import` est inséré APRÈS la ligne
+ * `package` : placé avant, le fichier Kotlin ne compile pas.
+ */
+function registerPackageInMainApplication(androidRoot) {
   const packagesRoot = path.join(androidRoot, ANDROID_MAIN, "java");
+
   const findMainApplication = (dir, depth = 0) => {
     if (depth > 6 || !fs.existsSync(dir)) return null;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -54,33 +66,56 @@ function copyNativeSources(projectRoot, androidRoot) {
       if (entry.isDirectory()) {
         const found = findMainApplication(full, depth + 1);
         if (found) return found;
-      } else if (entry.name.endsWith("MainApplication.kt") || entry.name.endsWith("MainApplication.java")) {
+      } else if (
+        entry.name.endsWith("MainApplication.kt") ||
+        entry.name.endsWith("MainApplication.java")
+      ) {
         return full;
       }
     }
     return null;
   };
-  const mainApplicationFile = findMainApplication(packagesRoot);
-  if (mainApplicationFile) {
-    const isKotlin = mainApplicationFile.endsWith(".kt");
-    let source = fs.readFileSync(mainApplicationFile, "utf8");
-    const already = source.includes("SmsGatewayPackage");
-    if (!already) {
-      if (isKotlin) {
-        source = source.replace(
-          /override fun getPackages\(\): List<ReactPackage> \{/,
-          "override fun getPackages(): List<ReactPackage> {\n              packages.add(SmsGatewayPackage())"
-        );
-        source = `import ${JAVA_PACKAGE}.SmsGatewayPackage\n${source}`;
-      } else {
-        source = source.replace(
-          /public List<ReactPackage> getPackages\(\) \{/,
-          `public List<ReactPackage> getPackages() {\n              packages.add(new ${JAVA_PACKAGE}.SmsGatewayPackage());`
-        );
-      }
-      fs.writeFileSync(mainApplicationFile, source);
-    }
+
+  const file = findMainApplication(packagesRoot);
+  if (!file) {
+    throw new Error("[sms-gateway] MainApplication introuvable dans le projet Android");
   }
+
+  const isKotlin = file.endsWith(".kt");
+  const source = fs.readFileSync(file, "utf8");
+  if (source.includes("SmsGatewayPackage")) return;
+
+  const call = isKotlin ? "SmsGatewayPackage()" : `new ${JAVA_PACKAGE}.SmsGatewayPackage()`;
+
+  let patched = source.replace(
+    /(PackageList\(this\)\.packages\.apply\s*\{)/,
+    (match) => `${match}\n              add(${call})`
+  );
+  if (patched === source) {
+    patched = source.replace(
+      /(^[ \t]*(?:val|var)\s+packages\s*=\s*PackageList\(this\)[^\n]*\n)/m,
+      (match) => `${match}              packages.add(${call})\n`
+    );
+  }
+  if (patched === source) {
+    patched = source.replace(
+      /(^[ \t]*List<ReactPackage>\s+packages\s*=\s*new PackageList\(this\)[^\n]*\n)/m,
+      (match) => `${match}    packages.add(${call});\n`
+    );
+  }
+  if (patched === source) {
+    throw new Error(
+      "[sms-gateway] gabarit de MainApplication non reconnu : ajoutez SmsGatewayPackage() à la main"
+    );
+  }
+
+  const importLine = isKotlin
+    ? `import ${JAVA_PACKAGE}.SmsGatewayPackage`
+    : `import ${JAVA_PACKAGE}.SmsGatewayPackage;`;
+  fs.writeFileSync(
+    file,
+    patched.replace(/^(package [^\n]+\n)/m, `$1\n${importLine}\n`)
+  );
 }
 
 function withSmsGatewayManifest(config) {
@@ -179,3 +214,6 @@ module.exports = function withSmsGateway(config) {
   config = withSmsGatewaySources(config);
   return config;
 };
+
+// Exporté pour les tests hors Expo (`prebuild` non requis).
+module.exports.registerPackageInMainApplication = registerPackageInMainApplication;
