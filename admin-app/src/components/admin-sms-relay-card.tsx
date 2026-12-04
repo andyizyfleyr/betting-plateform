@@ -31,7 +31,9 @@ import { formatRelative, gateway, makeDeviceId, type GatewayStatus } from "@/lib
 
 const CONFIG_KEY = "pulse_admin_sms_relay_config";
 const SECRET_KEY = "pulse_admin_sms_relay_secret";
-const DEFAULT_SENDERS = "Moov Money,MoovMoney,Moov,MTN MoMo,MOMO,MTN,Celtiis Cash,Celtiis";
+// Liste stricte : seuls les émetteurs de confirmations de transfert.
+// « Moov » ou « MTN » seuls capteraient publicités, forfaits, points de fidélité et codes OTP.
+const DEFAULT_SENDERS = "Moov Money,MoovMoney,MTN MoMo,MTNMoMo,Celtiis Cash,CeltiisCash";
 
 type StoredConfig = {
   endpoint: string;
