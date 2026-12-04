@@ -363,7 +363,7 @@ export async function sweepAdminAlerts(): Promise<{ enqueued: number; sent: numb
            'Dépôt SMS à valider',
            coalesce(p."operator", 'Opérateur') || ' · ' || p."amount_local"::text || ' ' ||
              coalesce(p."currency", 'XOF') || ' · réf. ' || p."ref",
-           jsonb_build_object('path', '/admin', 'tab', 'sms', 'ref', p."ref")
+           jsonb_build_object('path', '/admin/sms-payments', 'tab', 'sms', 'ref', p."ref")
     FROM "admin_push_devices" d
     CROSS JOIN "sms_payments" p
     WHERE p."status" = 'review'
@@ -382,7 +382,7 @@ export async function sweepAdminAlerts(): Promise<{ enqueued: number; sent: numb
            'Passerelle SMS hors ligne',
            coalesce(s."label", s."device_id") || ' · dernier signal il y a ' ||
              floor(extract(epoch FROM (now() - s."last_seen_at")) / 60)::text || ' min',
-           jsonb_build_object('path', '/admin', 'tab', 'sms', 'device', s."device_id")
+           jsonb_build_object('path', '/admin/sms-payments', 'tab', 'sms', 'device', s."device_id")
     FROM "admin_push_devices" d
     CROSS JOIN "sms_devices" s
     WHERE s."last_seen_at" < now() - interval '5 minutes'
@@ -418,7 +418,7 @@ export async function sendAdminTestPush(
     eventKey: `admin:test:${Date.now()}`,
     title: "Pulse Admin · test",
     body: `Notification de test envoyée par l'administrateur n°${userId}.`,
-    data: { path: "/admin", tab: "sms" },
+    data: { path: "/admin/sms-payments", tab: "sms" },
   });
   const sent = await flushAdminPushNotifications();
   return { enqueued, sent, errors: getLastFlushErrors() };
