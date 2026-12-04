@@ -93,6 +93,45 @@ Le projet EAS doit être créé une première fois (`npx eas init`) puis son
 identifiant exporté dans `EXPO_PUBLIC_ADMIN_EAS_PROJECT_ID` (ou laissé à
 `eas-link-project.js`, qui le lit depuis l'environnement du build).
 
+## Builder l'APK sans la file d'attente EAS
+
+| Solution | Compte | File | Signature |
+| --- | --- | --- | --- |
+| **GitHub Actions** (`.github/workflows/admin-apk.yml`) | dépôt GitHub | aucune | debug, ou keystore EAS via secrets |
+| Bitrise / CircleCI | compte gratuit | courte | keystore à importer |
+| Machine locale (Android Studio + JDK 17) | aucun | aucune | debug par défaut |
+
+### GitHub Actions (recommandé)
+
+Actions → **APK Pulse Admin (manuel)** → *Run workflow* → APK dans les artifacts du run (~12 min).
+Déclenchement manuel uniquement : aucun build ne part sur un push.
+
+Pour que l'APK s'installe **par-dessus** l'app existante, ajoutez ces secrets au dépôt
+(Settings → Secrets and variables → Actions) :
+
+| Secret | Contenu |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 keystore.jks` du keystore EAS (`npx eas-cli credentials -p android` → *Download existing keystore*) |
+| `ANDROID_KEYSTORE_PASSWORD` | mot de passe du keystore |
+| `ANDROID_KEY_ALIAS` | alias de la clé |
+| `ANDROID_KEY_PASSWORD` | mot de passe de la clé |
+
+Sans ces secrets, l'APK est signé en debug : **désinstallez l'ancienne app** avant de
+l'installer (session admin à ressaisir, le relais se reconfigure en une fois).
+
+### Machine locale
+
+```bash
+cd admin-app && npm ci
+npx expo prebuild --platform android --clean
+cd android && ./gradlew assembleRelease   # Windows : gradlew.bat assembleRelease
+# → app/build/outputs/apk/release/app-release.apk
+```
+
+Prérequis : JDK 17 et Android SDK (Android Studio). Le workflow GitHub fait exactement
+ces étapes, avec en plus un contrôle que `RECEIVE_SMS` / `READ_SMS` sont bien présents
+dans l'APK produit.
+
 ## OTA (mises à jour sans réinstallation)
 
 L'OTA est **activé** et pointe sur le canal dédié `/api/admin-expo` (jamais
