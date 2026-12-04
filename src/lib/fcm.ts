@@ -34,6 +34,7 @@ let cachedAccount: ServiceAccount | null | undefined;
  */
 export type FcmStatusReason = "ok" | "absent" | "invalid_json" | "missing_fields" | "bad_key";
 let statusReason: FcmStatusReason = "absent";
+let accountSource: string | null = null;
 
 /**
  * Corrige les erreurs de collage les plus fréquentes avant de parser :
@@ -71,41 +72,51 @@ function isPemRsa(privateKey: string): boolean {
 
 function readAccount(): ServiceAccount | null {
   if (cachedAccount !== undefined) return cachedAccount;
-  const raw = normalizeServiceAccountValue(
-    process.env.FCM_SERVICE_ACCOUNT_JSON ??
-      process.env.GOOGLE_SERVICE_ACCOUNT_JSON ??
-      process.env.FIREBASE_SERVICE_ACCOUNT_JSON
-  );
-  if (!raw) {
-    statusReason = "absent";
-    cachedAccount = null;
-    return null;
+  // Plusieurs noms acceptés : on retient la première valeur réellement
+  // exploitable, pour qu'un reliquat invalide (ex. exemple collé par erreur)
+  // ne bloque pas une clé valide placée sous un autre nom.
+  let lastReason: FcmStatusReason = "absent";
+  for (const envName of SERVICE_ACCOUNT_ENV_NAMES) {
+    const raw = normalizeServiceAccountValue(process.env[envName]);
+    if (!raw) continue;
+    const attempt = parseAccount(raw);
+    if (attempt.ok) {
+      statusReason = "ok";
+      accountSource = envName;
+      cachedAccount = attempt.account;
+      return attempt.account;
+    }
+    lastReason = attempt.reason;
+    console.error(`[fcm] ${envName} inutilisable (${attempt.reason})`);
   }
+  statusReason = lastReason;
+  cachedAccount = null;
+  return null;
+}
+
+/** Noms acceptés pour la clé de service. */
+export const SERVICE_ACCOUNT_ENV_NAMES = [
+  "FCM_SERVICE_ACCOUNT_JSON",
+  "FIREBASE_SERVICE_ACCOUNT_JSON",
+  "GOOGLE_SERVICE_ACCOUNT_JSON",
+  "FCM_SERVICE_ACCOUNT_B64",
+] as const;
+
+function parseAccount(
+  raw: string
+): { ok: true; account: ServiceAccount } | { ok: false; reason: FcmStatusReason } {
   try {
     const parsed = JSON.parse(raw) as ServiceAccount;
     if (!parsed.project_id || !parsed.client_email || !parsed.private_key) {
-      statusReason = "missing_fields";
-      console.error("[fcm] clé de service incomplète (project_id / client_email / private_key)");
-      cachedAccount = null;
-      return null;
+      return { ok: false, reason: "missing_fields" };
     }
     // Les clés collées dans une variable d'environnement contiennent souvent des
     // `\\n` échappés : on les restaure pour obtenir un PEM valide.
     parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
-    if (!isPemRsa(parsed.private_key)) {
-      statusReason = "bad_key";
-      console.error("[fcm] private_key n'est pas un PEM RSA");
-      cachedAccount = null;
-      return null;
-    }
-    statusReason = "ok";
-    cachedAccount = parsed;
-    return parsed;
-  } catch (err) {
-    statusReason = "invalid_json";
-    console.error("[fcm] FCM_SERVICE_ACCOUNT_JSON illisible :", err instanceof Error ? err.message : err);
-    cachedAccount = null;
-    return null;
+    if (!isPemRsa(parsed.private_key)) return { ok: false, reason: "bad_key" };
+    return { ok: true, account: parsed };
+  } catch {
+    return { ok: false, reason: "invalid_json" };
   }
 }
 
@@ -114,9 +125,14 @@ export function fcmConfigured(): boolean {
 }
 
 /** `{ configured, reason }` — utilisable dans une route publique de diagnostic. */
-export function fcmStatus(): { configured: boolean; reason: FcmStatusReason } {
+export function fcmStatus(): {
+  configured: boolean;
+  reason: FcmStatusReason;
+  /** Nom de la variable réellement utilisée (jamais sa valeur). */
+  source: string | null;
+} {
   const configured = readAccount() !== null;
-  return { configured, reason: statusReason };
+  return { configured, reason: statusReason, source: accountSource };
 }
 
 function base64url(input: Buffer | string): string {
