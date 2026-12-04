@@ -1,20 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  CircleSlash,
-  Copy,
-  Loader2,
-  MessageSquare,
-  Radio,
-  RefreshCw,
-  Save,
-  Send,
-  Smartphone,
-  ThumbsDown,
-} from "lucide-react";
+import { AlertTriangle, Check, CircleSlash, Copy, Loader2, MessageSquare, Radio, RefreshCw, Save, Send, Smartphone, ThumbsDown, Trash2 } from "lucide-react";
 import { cn } from "@/lib/format";
 
 interface SmsAccount {
@@ -700,6 +687,46 @@ export function SmsPaymentsTab() {
         >
           {busy === "test" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
           Injecter le SMS
+        </button>
+      </section>
+
+      {/* Purge des ID de test */}
+      <section className="glass-card rounded-xl p-3">
+        <h3 className="flex items-center gap-1.5 font-display text-[11.5px] font-bold text-ink">
+          <Trash2 className="h-3.5 w-3.5 text-betclic-red" />
+          Purger les ID de test
+        </h3>
+        <p className="mt-0.5 text-[10px] leading-relaxed text-mist">
+          Un ID de transaction ne peut servir qu&apos;une seule fois. Cette purge supprime les SMS
+          non rattachés à un paiement crédité, les demandes encore en attente, et efface l&apos;ID
+          saisi sur les demandes <b>déjà créditées</b> — les dépôts, soldes et bonus restent
+          intacts. À n&apos;utiliser que pour des essais.
+        </p>
+        <button
+          type="button"
+          disabled={busy === "reset"}
+          onClick={async () => {
+            const ok = window.confirm(
+              "Purger les ID de test ?\n\n• SMS non crédités supprimés\n• Demandes en attente supprimées\n• IDs des demandes créditées libérés\n\nLes soldes et dépôts ne changent pas."
+            );
+            if (!ok) return;
+            const res = await act({ action: "resetSmsTest" }, "reset");
+            if (res) {
+              const r = (res as unknown as {
+                report?: { inboxDeleted: number; pendingDeleted: number; creditedRefsFreed: number };
+              }).report;
+              setNotice({
+                kind: "ok",
+                text: r
+                  ? `Purge effectuée : ${r.inboxDeleted} SMS, ${r.pendingDeleted} demande(s), ${r.creditedRefsFreed} ID libéré(s)`
+                  : "Purge effectuée",
+              });
+            }
+          }}
+          className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-betclic-red/10 px-3 font-display text-[10px] font-medium text-betclic-red disabled:opacity-50"
+        >
+          {busy === "reset" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+          Purger les ID déjà utilisés
         </button>
       </section>
 
