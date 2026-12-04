@@ -371,6 +371,49 @@ export interface PaymentProvider {
   live: boolean;
 }
 
+/** Paiement par SMS / Mobile Money (Bénin) : numéros, USSD et suivi de demande. */
+export type SmsPaymentOperator = "mtn" | "moov" | "celtiis";
+
+export type SmsPaymentStatus =
+  | "awaiting_transfer"
+  | "submitted"
+  | "credited"
+  | "expired"
+  | "rejected";
+
+export interface SmsPaymentAccountInfo {
+  operator: SmsPaymentOperator;
+  label: string;
+  number: string;
+  ussd: string;
+}
+
+export interface SmsPaymentInfo {
+  ref: string;
+  status: SmsPaymentStatus;
+  operator: SmsPaymentOperator;
+  payToNumber: string;
+  ussdCode: string;
+  amountLocal: number;
+  currency: string;
+  ussdHint: string;
+  expiresAt: string;
+  secondsLeft: number;
+  attempts: number;
+  failReason: string | null;
+  credited: boolean;
+  createdAt: string;
+  reviewedNote: string | null;
+}
+
+export interface SmsPublicConfig {
+  enabled: boolean;
+  accounts: SmsPaymentAccountInfo[];
+  windowMinutes: number;
+  gatewayConfigured: boolean;
+  payments?: SmsPaymentInfo[];
+}
+
 export interface ClientWithdrawal {
   id: number;
   userId: number;
@@ -1069,6 +1112,13 @@ export const api = {
         paypalClientId?: string | null;
         paypalMode?: "live" | "sandbox";
         stripePublishableKey?: string | null;
+        /** Moyens manuels ouverts par l'admin (dont le paiement par SMS). */
+        manualMethods?: {
+          mobile_money: boolean;
+          sepa: boolean;
+          gift_card: boolean;
+          sms: boolean;
+        };
       }>("/api/payments"),
     create: (
       provider: "stripe" | "paypal",
@@ -1115,6 +1165,30 @@ export const api = {
       requestJson<{ status: string; credited: boolean }>(
         `/api/payments/status?ref=${encodeURIComponent(ref)}`
       ),
+    /** Paiement par SMS / Mobile Money USSD + confirmation SMS. */
+    sms: {
+      config: () =>
+        requestJson<SmsPublicConfig>("/api/payments/sms", { bypassEtag: true }),
+      create: (payload: {
+        amountLocal: number;
+        operator?: string | null;
+        idempotencyKey: string;
+      }) =>
+        requestJson<{ ok: boolean; payment: SmsPaymentInfo; deduplicated?: boolean }>(
+          "/api/payments/sms",
+          { method: "POST", body: payload }
+        ),
+      submit: (ref: string, payload: { txnRef: string; amountLocal: number }) =>
+        requestJson<{ ok: boolean; payment: SmsPaymentInfo; matched: boolean }>(
+          `/api/payments/sms/${encodeURIComponent(ref)}/submit`,
+          { method: "POST", body: payload }
+        ),
+      status: (ref: string) =>
+        requestJson<{ ok: boolean; payment: SmsPaymentInfo }>(
+          `/api/payments/sms/${encodeURIComponent(ref)}`,
+          { bypassEtag: true }
+        ),
+    },
   },
 
   admin: {
