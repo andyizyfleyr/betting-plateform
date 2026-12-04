@@ -75,6 +75,7 @@ L'OTA est **activé** et pointe sur le canal dédié `/api/admin-expo` (jamais
 | Élément | Valeur |
 |---|---|
 | URL OTA | `https://be-plateform.vercel.app/api/admin-expo` |
+| Projet EAS | `pulseadmin-android` · `50f060f9-1590-483a-810b-61770a24146c` (owner `andyizyfleur`) |
 | runtimeVersion | `pulse-admin-sdk52-v1` |
 | Canal (`expo-channel-name`) | `admin` |
 | Vérification | `ON_LOAD` (à chaque démarrage) |
