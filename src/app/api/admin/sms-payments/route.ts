@@ -13,7 +13,7 @@ import {
   type SmsPaymentSettings,
 } from "@/lib/admin-settings-server";
 import { sweepAdminAlerts } from "@/lib/admin-push";
-import { smsPaymentSettings } from "@/lib/sms-payment/config";
+import { MAX_SMS_WINDOW_MINUTES, smsPaymentSettings } from "@/lib/sms-payment/config";
 import {
   adminAttachSms,
   adminRejectSmsPayment,
@@ -140,7 +140,7 @@ export async function POST(req: NextRequest) {
 
       const next: SmsPaymentSettings = {
         enabled: raw.enabled === true,
-        windowMinutes: clampInt(raw.windowMinutes, 5, 120, current.windowMinutes),
+        windowMinutes: clampInt(raw.windowMinutes, 5, MAX_SMS_WINDOW_MINUTES, current.windowMinutes),
         maxOpenPerUser: clampInt(raw.maxOpenPerUser, 1, 10, current.maxOpenPerUser),
         maxSubmitsPerHour: clampInt(raw.maxSubmitsPerHour, 1, 30, current.maxSubmitsPerHour),
         senderWhitelist: Array.isArray(raw.senderWhitelist)

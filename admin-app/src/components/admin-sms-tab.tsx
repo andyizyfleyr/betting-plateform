@@ -234,7 +234,7 @@ export function AdminSmsTab() {
         }
         hint={
           data?.config.gatewayConfigured
-            ? `Validation automatique · fenêtre ${data?.config.windowMinutes ?? 30} min · ${data?.config.maxOpenPerUser ?? 3} demandes ouvertes max · ${data?.config.maxSubmitsPerHour ?? 6} envois/h`
+            ? `Validation automatique · fenêtre ${(data?.config.windowMinutes ?? 43200) >= 1440 ? `${Math.round((data?.config.windowMinutes ?? 43200) / 1440)} j` : `${data?.config.windowMinutes ?? 30} min`} · ${data?.config.maxOpenPerUser ?? 3} demandes ouvertes max · ${data?.config.maxSubmitsPerHour ?? 6} envois/h`
             : "SMS_GATEWAY_SECRET absent côté serveur : validation manuelle uniquement"
         }
       >

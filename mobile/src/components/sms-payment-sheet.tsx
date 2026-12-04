@@ -40,8 +40,34 @@ const OPERATOR_TINT: Record<string, string> = {
   celtiis: "#7c3aed",
 };
 
+/** « 30 min » / « 2 h 30 min » / « 30 jours » — fenêtre de validité. */
+function formatWindowLabel(minutes: number): string {
+  const total = Math.max(1, Math.round(Number.isFinite(minutes) ? minutes : 0));
+  if (total >= 1440) {
+    const days = Math.round(total / 1440);
+    return `${days} jour${days > 1 ? "s" : ""}`;
+  }
+  if (total >= 60) {
+    const hours = Math.floor(total / 60);
+    const rest = total % 60;
+    return rest > 0 ? `${hours} h ${rest} min` : `${hours} h`;
+  }
+  return `${total} min`;
+}
+
+/** Temps restant lisible, quel que soit l'ordre de grandeur de la fenêtre. */
 function mmss(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
+  if (safe >= 86_400) {
+    const days = Math.floor(safe / 86_400);
+    const hours = Math.floor((safe % 86_400) / 3_600);
+    return hours > 0 ? `${days} j ${hours} h` : `${days} j`;
+  }
+  if (safe >= 3_600) {
+    const hours = Math.floor(safe / 3_600);
+    const minutes = Math.floor((safe % 3_600) / 60);
+    return `${hours} h ${String(minutes).padStart(2, "0")} min`;
+  }
   const m = Math.floor(safe / 60);
   const s = safe % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
@@ -170,7 +196,7 @@ function SmsSheetBody({
         } else if (res.payment.status === "expired" || res.payment.status === "rejected") {
           setFailReason(
             res.payment.reviewedNote ??
-              `La fenêtre de ${windowMinutes} minutes est dépassée. Créez une nouvelle demande.`
+              `La fenêtre de ${formatWindowLabel(windowMinutes)} est dépassée. Créez une nouvelle demande.`
           );
           setStep("failed");
         }
@@ -218,7 +244,7 @@ function SmsSheetBody({
         }
         if (res.payment.status === "expired") {
           setFailReason(
-            `La fenêtre de ${windowMinutes} minutes est dépassée. Créez une nouvelle demande.`
+            `La fenêtre de ${formatWindowLabel(windowMinutes)} est dépassée. Créez une nouvelle demande.`
           );
           setStep("failed");
           return;
@@ -533,7 +559,7 @@ function SmsSheetBody({
                 )}
               </Pressable>
               <Text style={styles.footNote}>
-                Demande valable {windowMinutes} minutes · aucune confirmation manuelle
+                Demande valable {formatWindowLabel(windowMinutes)} · validation automatique
               </Text>
             </View>
           ) : null}

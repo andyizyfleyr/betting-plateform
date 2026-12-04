@@ -466,9 +466,17 @@ export function SmsPaymentsTab() {
               }
             />
             <Field
-              label="Fenêtre (min)"
-              value={String(config.windowMinutes)}
-              onChange={(v) => setConfig({ ...config, windowMinutes: Number(v) || 30 })}
+              label="Fenêtre de validité (jours)"
+              value={String(Math.round((config.windowMinutes / 1440) * 100) / 100)}
+              placeholder="30"
+              onChange={(v) => {
+                const days = Number(String(v).replace(",", "."));
+                const safe = Number.isFinite(days) && days > 0 ? days : 30;
+                setConfig({
+                  ...config,
+                  windowMinutes: Math.min(30 * 24 * 60, Math.round(safe * 1440)),
+                });
+              }}
               numeric
             />
             <Field
