@@ -43,7 +43,11 @@ npx expo run:android --variant release
    - **Identifiant** : généré automatiquement (`PHONE-XXXXXXXX`), modifiable
    - **Expéditeurs autorisés** : noms exacts affichés par la messagerie
      (ex. `Moov Money`, `MTN MoMo`, `Celtiis Cash`)
-2. Autoriser la réception des SMS quand Android le demande.
+2. Autoriser les SMS : l'application ouvre elle-même le dialogue Android
+   (« Autoriser Pulse SMS à envoyer et consulter les SMS ») au premier lancement.
+   S'il a été refusé, la ligne **Réception des SMS** passe au rouge → bouton
+   **Autoriser** (ou « Ouvrir » pour les réglages système). Sans cette permission
+   l'application ne capte **aucun** SMS, même si le service tourne.
 3. Appuyer sur **Batterie sans restriction** → « Autoriser ».
 4. Appuyer sur **Tester la connexion** : le serveur doit répondre et l'admin
    afficher le téléphone « En ligne ».
@@ -64,7 +68,7 @@ npx expo run:android --variant release
 | Symptôme | Cause probable |
 | --- | --- |
 | « En ligne » jamais affiché | secret différent de `SMS_GATEWAY_SECRET`, ou horloge du téléphone décalée |
-| SMS absents de l'admin | expéditeur non listé, ou permission SMS refusée |
+| SMS absents de l'admin | expéditeur non listé, ou permission SMS refusée (ligne rouge → **Autoriser**) |
 | SMS arrivé téléphone éteint | appuyer sur « Resynchroniser la boîte SMS » (relit 30 jours d'inbox) |
 | File locale qui grossit | pas de réseau, ou réponse 401/503 du serveur (voir « Dernière erreur ») |
 | Service arrêté après quelques heures | optimisation de batterie encore active (bouton « Batterie sans restriction ») |

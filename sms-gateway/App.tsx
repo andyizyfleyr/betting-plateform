@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  PermissionsAndroid,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -35,6 +37,24 @@ interface StoredConfig {
   deviceId: string;
   label: string;
   allowedSenders: string;
+}
+
+/**
+ * Android n'accorde `RECEIVE_SMS` / `READ_SMS` que sur demande explicite : une
+ * permission déclarée dans le manifeste ne suffit pas. Sans cet appel, l'app
+ * n'affiche que la permission « notifications » et aucun SMS n'est capté.
+ */
+async function requestSmsPermissions(): Promise<boolean> {
+  if (Platform.OS !== "android") return false;
+  try {
+    const result = await PermissionsAndroid.requestMultiple([
+      PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
+      PermissionsAndroid.PERMISSIONS.READ_SMS,
+    ]);
+    return Object.values(result).every((value) => value === PermissionsAndroid.RESULTS.GRANTED);
+  } catch {
+    return false;
+  }
 }
 
 const DEFAULT_ENDPOINT =
@@ -102,6 +122,55 @@ export default function App() {
     const id = setInterval(() => void refresh(), 15_000);
     return () => clearInterval(id);
   }, [refresh]);
+
+  // Demande une seule fois par lancement : au premier démarrage sans
+  // permission, l'écran système « Autoriser Pulse SMS à envoyer et consulter
+  // les SMS » doit apparaître, sinon l'app ne capte rien.
+  const askedSmsPermissions = useRef(false);
+  useEffect(() => {
+    if (!gateway.available || !status || askedSmsPermissions.current) return;
+    askedSmsPermissions.current = true;
+    if (!status.smsPermission || !status.readSmsPermission) {
+      void (async () => {
+        await requestSmsPermissions();
+        await refresh();
+      })();
+    }
+  }, [status, refresh]);
+
+  const ensureSmsPermissions = async () => {
+    setBusy("permissions");
+    try {
+      const granted = await requestSmsPermissions();
+      await refresh();
+      if (granted) {
+        Alert.alert(
+          "Permission SMS accordée",
+          "Appuyez sur « Resynchroniser la boîte SMS » pour récupérer les SMS reçus depuis l'installation."
+        );
+        return;
+      }
+      Alert.alert(
+        "Permission SMS refusée",
+        "Android n'a pas accordé l'accès aux SMS. Ouvrez les réglages de l'application, activez « SMS », puis revenez ici.",
+        [
+          { text: "Plus tard", style: "cancel" },
+          { text: "Ouvrir les réglages", onPress: () => void gateway.openAppSettings() },
+        ]
+      );
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Déjà accordées : le bouton ouvre les réglages pour révoquer/autoriser à la main.
+  const handlePermissionPress = () => {
+    if (status?.smsPermission && status?.readSmsPermission) {
+      void gateway.openAppSettings().catch(() => undefined);
+      return;
+    }
+    void ensureSmsPermissions();
+  };
 
   const save = async () => {
     if (!gateway.available) return;
@@ -237,16 +306,16 @@ export default function App() {
               <ToggleRow
                 label="Réception des SMS"
                 ok={Boolean(status?.smsPermission)}
-                action="Ouvrir"
-                busy={busy === "settings"}
-                onPress={() => void runAction("settings", () => gateway.openAppSettings())}
+                action={status?.smsPermission ? "Ouvrir" : "Autoriser"}
+                busy={busy === "permissions"}
+                onPress={handlePermissionPress}
               />
               <ToggleRow
                 label="Lecture de l'historique SMS"
                 ok={Boolean(status?.readSmsPermission)}
-                action="Ouvrir"
-                busy={busy === "settings"}
-                onPress={() => void runAction("settings", () => gateway.openAppSettings())}
+                action={status?.readSmsPermission ? "Ouvrir" : "Autoriser"}
+                busy={busy === "permissions"}
+                onPress={handlePermissionPress}
               />
               <ToggleRow
                 label="Batterie sans restriction"
