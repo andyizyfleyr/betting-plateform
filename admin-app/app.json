@@ -6,7 +6,13 @@
     "version": "1.0.0",
     "runtimeVersion": "pulse-admin-sdk52-v1",
     "updates": {
-      "enabled": false
+      "enabled": true,
+      "url": "https://be-plateform.vercel.app/api/admin-expo",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "requestHeaders": {
+        "expo-channel-name": "admin"
+      }
     },
     "platforms": [
       "android"
@@ -59,6 +65,7 @@
     },
     "plugins": [
       "./plugins/with-pulse-android-release",
+      "expo-updates",
       "expo-secure-store",
       "expo-system-ui",
       [

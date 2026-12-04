@@ -10,7 +10,11 @@ import {
 } from "./entity-cache";
 import type { LiveClockAnchor } from "./live-clock";
 import type {
+  AdminDbEnvStatus,
+  AdminDbEnvSwitchResult,
   AdminDbOverviewResponse,
+  AdminDbTargetProbe,
+  AdminDbTransferResult,
   AdminSmsOverviewResponse,
 } from "./admin-types";
 import {
@@ -1166,5 +1170,34 @@ export const api = {
         method: "POST",
         body,
       }),
+    databaseTestTarget: (url: string) =>
+      requestJson<AdminDbTargetProbe>("/api/admin/database", {
+        method: "POST",
+        body: { action: "test-target", url },
+      }),
+    databaseTransfer: (
+      url: string,
+      direction: "push" | "pull",
+      replace = false
+    ) =>
+      requestJson<AdminDbTransferResult>("/api/admin/database", {
+        method: "POST",
+        body: { action: "transfer", url, direction, replace },
+      }),
+    databaseEnvStatus: () =>
+      requestJson<AdminDbEnvStatus>("/api/admin/database", {
+        method: "POST",
+        body: { action: "env-status" },
+      }),
+    databaseSwitch: (url: string) =>
+      requestJson<AdminDbEnvSwitchResult>("/api/admin/database", {
+        method: "POST",
+        body: { action: "switch-database", url, confirm: "DATABASE_URL" },
+      }),
+    databaseRedeploy: () =>
+      requestJson<{ ok: boolean; deploymentId: string; url: string | null }>(
+        "/api/admin/database",
+        { method: "POST", body: { action: "redeploy" } }
+      ),
   },
 };

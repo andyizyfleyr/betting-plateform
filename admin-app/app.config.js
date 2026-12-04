@@ -5,15 +5,14 @@ const UUID_RE =
  * Configuration Expo SDK 52 de l'application **Pulse Admin** (Android).
  *
  * Différences volontaires avec l'app joueur (`mobile/`) :
- * - aucun canal OTA partagé : `updates.enabled = false` par défaut, pour ne
- *   jamais recevoir un bundle de l'app joueur publié sur `/api/expo` ;
+ * - canal OTA **dédié** : `/api/admin-expo` (jamais `/api/expo`, réservé à
+ *   l'app joueur) et `updates.enabled = true` ;
  * - `runtimeVersion` distinct (`pulse-admin-sdk52-v1`) ;
  * - identifiant Android distinct (`app.pulsebets.admin`) : les deux apps
  *   peuvent être installées côte à côte sur le même téléphone.
  *
- * OTA possible mais explicite : définir `EXPO_PUBLIC_ADMIN_UPDATES_URL`
- * (par ex. `https://be-plateform.vercel.app/api/admin-expo`) uniquement si un
- * canal dédié existe côté serveur.
+ * `EXPO_PUBLIC_ADMIN_UPDATES_URL` permet de pointer un autre canal dédié
+ * (par ex. une préversion) ; par défaut `${apiBaseUrl}/api/admin-expo`.
  */
 module.exports = ({ config }) => {
   const candidateId = (
@@ -35,19 +34,21 @@ module.exports = ({ config }) => {
     "https://be-plateform.vercel.app"
   ).replace(/\/$/, "");
 
-  const explicitUpdatesUrl = (
-    process.env.EXPO_PUBLIC_ADMIN_UPDATES_URL || ""
+  const resolvedUpdatesUrl = (
+    process.env.EXPO_PUBLIC_ADMIN_UPDATES_URL || `${resolvedApiBaseUrl}/api/admin-expo`
   ).trim();
 
-  const updates = explicitUpdatesUrl
-    ? {
-        enabled: true,
-        checkAutomatically: "ON_LOAD",
-        fallbackToCacheTimeout: 0,
-        url: explicitUpdatesUrl,
-        requestHeaders: { "expo-channel-name": "admin" },
-      }
-    : { enabled: false };
+  const updates = {
+    enabled: true,
+    checkAutomatically: "ON_LOAD",
+    fallbackToCacheTimeout: 0,
+    ...(config?.updates || {}),
+    url: resolvedUpdatesUrl,
+    requestHeaders: {
+      ...(config?.updates?.requestHeaders || {}),
+      "expo-channel-name": "admin",
+    },
+  };
 
   const nextExtra = {
     ...(config.extra || {}),
