@@ -42,6 +42,23 @@ const MAX_ATTEMPTS_PER_PAYMENT = 3;
 /** Marge de tolérance d'horloge pour l'horodatage du téléphone (2 min). */
 const CLOCK_SKEW_MS = 2 * 60_000;
 
+/**
+ * Masque les codes à usage unique dans le corps conservé en base.
+ *
+ * Le relais transmet tout SMS de son périmètre ; les codes de validation
+ * (« Votre code a usage unique est 288291 ») ne doivent jamais être stockés en
+ * clair. Le montant et la référence de transfert, eux, ne sont pas touchés :
+ * ils ne suivent pas ces mots-clés.
+ */
+const OTP_RE =
+  /(code(?:\s+(?:a|à)\s+usage\s+unique)?|otp|token|mot\s+de\s+passe)(\D{0,20})(\d{4,10})/gi;
+
+export function redactSmsSecrets(body: string): string {
+  return body.replace(OTP_RE, (_all, label: string, gap: string, digits: string) =>
+    `${label}${gap}${"•".repeat(digits.length)}`
+  );
+}
+
 export type SmsPaymentError = { ok: false; status: number; error: string; code?: string };
 export type SmsPaymentOk<T> = { ok: true } & T;
 
@@ -956,7 +973,9 @@ export async function ingestSmsBatch(input: {
         smsHash,
         deviceId: input.deviceId,
         sender,
-        body,
+        // Le corps conservé ne doit jamais contenir de code à usage unique :
+        // l'analyse a déjà eu lieu sur le texte brut, on stocke une version masquée.
+        body: redactSmsSecrets(body),
         receivedAt,
         parsedOperator: parsed.operator ?? null,
         parsedKind: parsed.kind,
