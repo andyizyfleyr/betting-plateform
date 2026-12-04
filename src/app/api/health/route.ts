@@ -9,7 +9,7 @@ import {
 import { ensureSeeded } from "@/db/seed";
 import { matches, predictionQuestions } from "@/db/schema";
 import { classifyServerError } from "@/lib/db-error";
-import { fcmConfigured } from "@/lib/fcm";
+import { fcmStatus } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,7 +17,8 @@ export const maxDuration = 60;
 export async function GET() {
   const envKeys = getCandidateDatabaseUrls().map((c) => c.envName);
   // Voyant de contrôle du canal push admin : simple booléen, aucun secret.
-  const push = { fcmConfigured: fcmConfigured() };
+  const fcm = fcmStatus();
+  const push = { fcmConfigured: fcm.configured, fcmReason: fcm.reason };
   try {
     await ensureHealthyDbConnection();
     await ensureSeeded();

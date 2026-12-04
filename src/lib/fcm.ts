@@ -24,6 +24,21 @@ const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 let cachedToken: { value: string; expiresAt: number } | null = null;
 let cachedAccount: ServiceAccount | null | undefined;
 
+/**
+ * Raison lisible de l'état, exposée par `/api/health` (aucune donnée secrète) :
+ * - `ok` : clé lue et exploitable ;
+ * - `absent` : variable non définie sur ce déploiement ;
+ * - `invalid_json` : valeur tronquée / non JSON (guillemets, « ... », retour ligne) ;
+ * - `missing_fields` : JSON valide mais project_id / client_email / private_key absents ;
+ * - `bad_key` : clé privée qui n'est pas un PEM RSA.
+ */
+export type FcmStatusReason = "ok" | "absent" | "invalid_json" | "missing_fields" | "bad_key";
+let statusReason: FcmStatusReason = "absent";
+
+function isPemRsa(privateKey: string): boolean {
+  return /-----BEGIN (RSA )?PRIVATE KEY-----/.test(privateKey);
+}
+
 function readAccount(): ServiceAccount | null {
   if (cachedAccount !== undefined) return cachedAccount;
   const raw =
@@ -31,22 +46,32 @@ function readAccount(): ServiceAccount | null {
     process.env.GOOGLE_SERVICE_ACCOUNT_JSON ??
     process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   if (!raw) {
+    statusReason = "absent";
     cachedAccount = null;
     return null;
   }
   try {
     const parsed = JSON.parse(raw) as ServiceAccount;
     if (!parsed.project_id || !parsed.client_email || !parsed.private_key) {
+      statusReason = "missing_fields";
       console.error("[fcm] clé de service incomplète (project_id / client_email / private_key)");
       cachedAccount = null;
       return null;
     }
     // Les clés collées dans une variable d'environnement contiennent souvent des
-    // `\n` échappés : on les restaure pour obtenir un PEM valide.
+    // `\\n` échappés : on les restaure pour obtenir un PEM valide.
     parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+    if (!isPemRsa(parsed.private_key)) {
+      statusReason = "bad_key";
+      console.error("[fcm] private_key n'est pas un PEM RSA");
+      cachedAccount = null;
+      return null;
+    }
+    statusReason = "ok";
     cachedAccount = parsed;
     return parsed;
   } catch (err) {
+    statusReason = "invalid_json";
     console.error("[fcm] FCM_SERVICE_ACCOUNT_JSON illisible :", err instanceof Error ? err.message : err);
     cachedAccount = null;
     return null;
@@ -55,6 +80,12 @@ function readAccount(): ServiceAccount | null {
 
 export function fcmConfigured(): boolean {
   return readAccount() !== null;
+}
+
+/** `{ configured, reason }` — utilisable dans une route publique de diagnostic. */
+export function fcmStatus(): { configured: boolean; reason: FcmStatusReason } {
+  const configured = readAccount() !== null;
+  return { configured, reason: statusReason };
 }
 
 function base64url(input: Buffer | string): string {
