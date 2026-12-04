@@ -203,10 +203,11 @@ export async function fetchAdminPushSummary(): Promise<AdminPushSummary> {
 }
 
 /** Envoie une notification de test à tous les appareils admin. */
-export async function sendAdminTestPush(): Promise<AdminPushSummary & { sent: number }> {
-  return requestJson<AdminPushSummary & { sent: number }>("/api/admin/push/test", {
-    method: "POST",
-    body: {},
-    forceRefresh: true,
-  });
+export async function sendAdminTestPush(): Promise<
+  AdminPushSummary & { sent: number; enqueued: number; errors: string[] }
+> {
+  return requestJson<AdminPushSummary & { sent: number; enqueued: number; errors: string[] }>(
+    "/api/admin/push/test",
+    { method: "POST", body: {}, forceRefresh: true }
+  );
 }

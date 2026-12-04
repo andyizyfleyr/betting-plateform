@@ -37,7 +37,13 @@ export async function POST(req: NextRequest) {
 
     const result = await sendAdminTestPush(uid);
     const summary = await adminPushSummary();
-    return NextResponse.json({ ok: true, ...result, ...summary });
+    return NextResponse.json({
+      ok: true,
+      enqueued: result.enqueued,
+      sent: result.sent,
+      errors: result.errors,
+      ...summary,
+    });
   } catch (e) {
     return formatServerErrorResponse(e, "POST /api/admin/push/test");
   }
