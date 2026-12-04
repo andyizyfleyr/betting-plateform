@@ -101,6 +101,10 @@ export async function proxy(req: NextRequest) {
       pathname === "/api/realtime" ||
       pathname.startsWith("/api/realtime/") ||
       pathname.startsWith("/api/auth") ||
+      // Relais SMS du téléphone marchand : appelé SANS cookie (signature HMAC vérifiée
+      // dans la route, secret `SMS_GATEWAY_SECRET`). Sans cette exception, le middleware
+      // renvoyait « Non authentifié » avant même la vérification de signature.
+      pathname.startsWith("/api/sms-gateway/") ||
       // Webhook Stripe : appelé par Stripe SANS cookie (signature HMAC vérifiée dans la route).
       pathname === "/api/payments/stripe/webhook" ||
       // Vercel Cron : authentifié par `Authorization: Bearer <CRON_SECRET>` dans la route.
