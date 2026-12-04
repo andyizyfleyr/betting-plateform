@@ -9,12 +9,15 @@ import {
 import { ensureSeeded } from "@/db/seed";
 import { matches, predictionQuestions } from "@/db/schema";
 import { classifyServerError } from "@/lib/db-error";
+import { fcmConfigured } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET() {
   const envKeys = getCandidateDatabaseUrls().map((c) => c.envName);
+  // Voyant de contrôle du canal push admin : simple booléen, aucun secret.
+  const push = { fcmConfigured: fcmConfigured() };
   try {
     await ensureHealthyDbConnection();
     await ensureSeeded();
@@ -41,6 +44,7 @@ export async function GET() {
       db: "connected",
       pool: getActiveDbPoolInfo(),
       envKeys,
+      push,
       matchesCount: matchTotal?.n ?? 0,
       predictionsCount: predTotal?.n ?? 0,
       liveMatch: live ?? null,
@@ -54,6 +58,7 @@ export async function GET() {
         ok: false,
         db: "error",
         envKeys,
+        push,
         code: classified.code,
         error: classified.message,
         detail: classified.detail,
