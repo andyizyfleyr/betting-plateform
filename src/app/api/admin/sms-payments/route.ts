@@ -7,7 +7,7 @@ import { clearAuthCookie, getAuthUserId } from "@/lib/session";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import {
-  invalidateAdminSettingsCache,
+  ensureAdminSettingsWarm,
   saveAdminSetting,
   type SmsPaymentAccount,
   type SmsPaymentSettings,
@@ -48,6 +48,8 @@ export async function GET(req: NextRequest) {
     if (typeof auth !== "number") return auth;
     // Les alertes push admin profitent de chaque ouverture de l'onglet SMS.
     void sweepAdminAlerts().catch((e) => console.error("[admin-push] sweep", e));
+    // Lectures sync (smsPaymentSettings) : garantir un cache chaud et frais.
+    await ensureAdminSettingsWarm({ keys: ["sms_payment"] });
     const overview = await getAdminSmsOverview();
     return NextResponse.json({ ok: true, ...overview });
   } catch (err) {
@@ -65,6 +67,9 @@ export async function POST(req: NextRequest) {
     const auth = await requireAdmin(req);
     if (typeof auth !== "number") return auth;
     const adminId = auth;
+    // Le formulaire fusionne avec l'état courant : le cache doit être chaud,
+    // sinon `current` vaudrait les valeurs par défaut (numéros vides).
+    await ensureAdminSettingsWarm({ keys: ["sms_payment"] });
 
     let body: Record<string, unknown>;
     try {
@@ -145,7 +150,10 @@ export async function POST(req: NextRequest) {
       };
 
       await saveAdminSetting("sms_payment", next as unknown as Record<string, unknown>);
-      invalidateAdminSettingsCache();
+      // PAS d'invalidation ici : `saveAdminSetting` a déjà placé la nouvelle
+      // valeur dans le cache. Vider le cache juste après faisait relire
+      // `DEFAULT_SMS_PAYMENT` par `smsPaymentSettings()` (numéros vides,
+      // `enabled: false`) : l'aperçu renvoyé écrasait le formulaire à l'écran.
       return NextResponse.json({ ok: true, ...(await getAdminSmsOverview()) });
     }
 

@@ -105,20 +105,66 @@ export async function getAllAdminSettings(): Promise<
 }
 
 /**
- * Réchauffe le cache de toutes les clés (1 requête SQL par clé, ~13 clés).
- * Appelé par le housekeeping du sync-throttle (toutes les 5 min) et au démarrage
- * pour garantir que les lectures sync (cotes, marges…) utilisent les réglages
- * admin sans persistance stale.
+ * Réchauffe le cache des clés absentes **ou plus vieilles que `ttlMs`**.
+ *
+ * Sur Vercel chaque instance a son propre cache mémoire : une instance chaude
+ * doit se rafraîchir pour voir une modification faite par une autre instance
+ * (sinon elle sert indéfiniment l'ancienne valeur).
  */
-export async function warmAdminSettingsCache(): Promise<void> {
-  const keys = Object.keys(ADMIN_SETTINGS_CATALOG) as AdminSettingKey[];
+export async function warmAdminSettingsCache(
+  ttlMs: number = SETTINGS_CACHE_TTL_MS,
+  keys: AdminSettingKey[] = Object.keys(ADMIN_SETTINGS_CATALOG) as AdminSettingKey[]
+): Promise<void> {
+  const now = Date.now();
+  const stale = keys.filter((key) => {
+    const hit = settingsCache.get(key);
+    return !hit || now - hit.at >= ttlMs;
+  });
   await Promise.all(
-    keys.map(async (key) => {
-      if (!settingsCache.has(key)) {
-        await getAdminSetting(key);
-      }
+    stale.map(async (key) => {
+      // `getAdminSetting` sert le cache s'il existe : on le retire d'abord pour
+      // forcer la relecture SQL, puis on le remplit avec la valeur fraîche.
+      settingsCache.delete(key);
+      await getAdminSetting(key);
     })
   );
+}
+
+let ensureWarmInFlight: Promise<void> | null = null;
+
+/**
+ * Garantit que les réglages admin sont exploitables par les lectures **sync**
+ * (`getAdminSettingSync` / `cachedOrDefault`), avec des valeurs fraîches.
+ *
+ * Ces lectures retombent sur les valeurs par défaut quand la clé n'est pas en
+ * mémoire : sur une instance serverless froide, `smsPaymentEnabled()` renvoyait
+ * donc `false` et l'écran de dépôt du joueur n'affichait jamais le paiement SMS.
+ * À appeler (await) au début de toute route qui consomme ensuite une lecture sync.
+ */
+export async function ensureAdminSettingsWarm(
+  opts: { keys?: AdminSettingKey[]; ttlMs?: number } = {}
+): Promise<void> {
+  const ttlMs = opts.ttlMs ?? SETTINGS_CACHE_TTL_MS;
+  const keys = opts.keys ?? (Object.keys(ADMIN_SETTINGS_CATALOG) as AdminSettingKey[]);
+  const isFresh = (key: AdminSettingKey) => {
+    const hit = settingsCache.get(key);
+    return !!hit && Date.now() - hit.at < ttlMs;
+  };
+  const missing = () => keys.filter((key) => !isFresh(key));
+  if (missing().length === 0) return;
+
+  // Deux tentatives au maximum : si la base est injoignable, `getAdminSetting`
+  // renvoie le default SANS remplir le cache ; boucler alors serait infini.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const toLoad = missing();
+    if (toLoad.length === 0) return;
+    if (!ensureWarmInFlight) {
+      ensureWarmInFlight = warmAdminSettingsCache(ttlMs, toLoad).finally(() => {
+        ensureWarmInFlight = null;
+      });
+    }
+    await ensureWarmInFlight;
+  }
 }
 
 /* ------------------------------------------------------------------ */
