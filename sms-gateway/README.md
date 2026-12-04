@@ -15,7 +15,8 @@ reçus sur la SIM du compte marchand et les transmet au serveur Pulse, signés.
 | Filtrage local | n'envoie **que** les SMS des expéditeurs de sa liste blanche |
 | File d'attente hors ligne | file persistée (max 500), dédoublonnée par empreinte SHA-256 |
 | Envois signés | HMAC-SHA256 `${timestamp}.${corps}` + en-têtes `x-pulse-*` |
-| Écran simple | état du service, dernier envoi, file locale, bouton « Tester la connexion » |
+| Relecture de la boîte SMS | bouton « Resynchroniser la boîte SMS » : relit l'inbox des 30 derniers jours (`READ_SMS`) et transmet les SMS arrivés app arrêtée |
+| Écran simple | état du service, dernier envoi, file locale, boutons « Tester la connexion » et « Resynchroniser la boîte SMS » |
 
 ## Installation
 
@@ -46,6 +47,9 @@ npx expo run:android --variant release
 3. Appuyer sur **Batterie sans restriction** → « Autoriser ».
 4. Appuyer sur **Tester la connexion** : le serveur doit répondre et l'admin
    afficher le téléphone « En ligne ».
+5. Après un téléphone éteint, un « arrêt forcé » ou une permission refusée, appuyer sur
+   **Resynchroniser la boîte SMS** : l'application relit les SMS des 30 derniers jours et
+   transmet ceux qui n'étaient jamais partis (les doublons sont ignorés par le serveur).
 
 ## Sécurité
 
@@ -61,5 +65,6 @@ npx expo run:android --variant release
 | --- | --- |
 | « En ligne » jamais affiché | secret différent de `SMS_GATEWAY_SECRET`, ou horloge du téléphone décalée |
 | SMS absents de l'admin | expéditeur non listé, ou permission SMS refusée |
+| SMS arrivé téléphone éteint | appuyer sur « Resynchroniser la boîte SMS » (relit 30 jours d'inbox) |
 | File locale qui grossit | pas de réseau, ou réponse 401/503 du serveur (voir « Dernière erreur ») |
 | Service arrêté après quelques heures | optimisation de batterie encore active (bouton « Batterie sans restriction ») |

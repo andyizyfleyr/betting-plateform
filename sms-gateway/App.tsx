@@ -242,6 +242,13 @@ export default function App() {
                 onPress={() => void runAction("settings", () => gateway.openAppSettings())}
               />
               <ToggleRow
+                label="Lecture de l'historique SMS"
+                ok={Boolean(status?.readSmsPermission)}
+                action="Ouvrir"
+                busy={busy === "settings"}
+                onPress={() => void runAction("settings", () => gateway.openAppSettings())}
+              />
+              <ToggleRow
                 label="Batterie sans restriction"
                 ok={Boolean(status?.batteryExempt)}
                 action="Régler"
@@ -281,6 +288,42 @@ export default function App() {
                 <Text style={styles.primaryText}>Tester la connexion</Text>
               )}
             </Pressable>
+
+            <Pressable
+              style={[styles.ghost, busy === "import" && styles.disabled]}
+              disabled={busy === "import"}
+              onPress={() =>
+                void runAction("import", async () => {
+                  const res = await gateway.importInbox(30);
+                  const summary = [
+                    `${res.scanned} SMS parcourus sur 30 jours`,
+                    `${res.queued} transmis`,
+                    `${res.already} déjà transmis`,
+                  ];
+                  if (res.ignored > 0) summary.push(`${res.ignored} expéditeurs ignorés`);
+                  if (!res.ok) {
+                    throw new Error(
+                      `${summary.join(" · ")} — ${res.error ?? "envoi refusé par le serveur"}`
+                    );
+                  }
+                  Alert.alert(
+                    "Boîte SMS resynchronisée",
+                    `${summary.join(" · ")}.\nFile locale : ${res.pending} SMS.`
+                  );
+                })
+              }
+            >
+              {busy === "import" ? (
+                <ActivityIndicator color={C.ink} />
+              ) : (
+                <Text style={styles.ghostText}>Resynchroniser la boîte SMS</Text>
+              )}
+            </Pressable>
+            <Text style={styles.hint}>
+              Relit les SMS des 30 derniers jours déjà reçus par le téléphone (téléphone éteint,
+              application arrêtée ou permission refusée au moment de l&apos;arrivée). Les SMS déjà
+              connus du serveur sont ignorés.
+            </Text>
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Derniers SMS envoyés</Text>
@@ -478,6 +521,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   primaryText: { color: "#fff", fontSize: 14, fontWeight: "700" },
+  ghost: {
+    borderWidth: 1,
+    borderColor: C.edge,
+    borderRadius: 14,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  ghostText: { color: C.ink, fontSize: 13, fontWeight: "600" },
   disabled: { opacity: 0.5 },
   secondary: { paddingVertical: 10, alignItems: "center" },
   secondaryText: { color: C.mist, fontSize: 12, textDecorationLine: "underline" },

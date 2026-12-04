@@ -22,6 +22,12 @@ public final class SmsStore {
 
     private static final int MAX_QUEUE = 500;
     private static final int MAX_HISTORY = 25;
+    /**
+     * Empreintes des SMS déjà transmis au serveur. Elles empêchent une
+     * relecture de la boîte SMS (`SmsInboxImport`) de remettre en file un
+     * message déjà parti.
+     */
+    private static final int MAX_SENT_HASHES = 500;
 
     private SmsStore() {}
 
@@ -51,6 +57,9 @@ public final class SmsStore {
             if (existing != null && hash.equals(existing.optString("hash"))) {
                 return false; // déjà en file : renvoi sans doublon
             }
+        }
+        if (containsHash(readArray(prefs, GatewayConfig.KEY_SENT_HASHES), hash)) {
+            return false; // déjà transmis au serveur : ne pas le refaire
         }
 
         JSONObject entry = new JSONObject();
@@ -122,6 +131,30 @@ public final class SmsStore {
             if (previous != null) nextHistory.put(previous);
         }
         prefs.edit().putString(GatewayConfig.KEY_HISTORY, nextHistory.toString()).apply();
+
+        // Mémoire des empreintes transmises (plafonnée, la plus récente d'abord).
+        JSONArray previousHashes = readArray(prefs, GatewayConfig.KEY_SENT_HASHES);
+        JSONArray nextHashes = new JSONArray();
+        for (int j = 0; j < sent.length(); j++) {
+            JSONObject done = sent.optJSONObject(j);
+            if (done == null) continue;
+            String hash = done.optString("hash");
+            if (hash == null || hash.isEmpty()) continue;
+            if (!containsHash(nextHashes, hash)) nextHashes.put(hash);
+        }
+        for (int i = 0; i < previousHashes.length() && nextHashes.length() < MAX_SENT_HASHES; i++) {
+            String previous = previousHashes.optString(i);
+            if (previous == null || previous.isEmpty()) continue;
+            if (!containsHash(nextHashes, previous)) nextHashes.put(previous);
+        }
+        prefs.edit().putString(GatewayConfig.KEY_SENT_HASHES, nextHashes.toString()).apply();
+    }
+
+    private static boolean containsHash(JSONArray array, String hash) {
+        for (int i = 0; i < array.length(); i++) {
+            if (hash.equals(array.optString(i))) return true;
+        }
+        return false;
     }
 
     public static synchronized JSONArray history(Context context) {

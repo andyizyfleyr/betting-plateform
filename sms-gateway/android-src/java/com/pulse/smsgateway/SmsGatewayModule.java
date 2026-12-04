@@ -101,6 +101,48 @@ public class SmsGatewayModule extends ReactContextBaseJavaModule {
         }).start();
     }
 
+    /**
+     * Relit la boîte SMS du téléphone (`days` derniers jours, 30 par défaut) et
+     * remet en file les messages d'opérateur jamais transmis — pour les SMS
+     * arrivés téléphone éteint, application arrêtée ou permission absente.
+     */
+    @ReactMethod
+    public void importInbox(Integer days, Promise promise) {
+        new Thread(() -> {
+            try {
+                Context context = getReactApplicationContext();
+                if (!SmsInboxImport.hasReadPermission(context)) {
+                    promise.reject(
+                            "permission_denied",
+                            "Autorisez les SMS dans les réglages de l'application.");
+                    return;
+                }
+                SmsInboxImport.Result imported =
+                        SmsInboxImport.importRecent(context, days == null ? 30 : days);
+                if (imported.error != null) {
+                    promise.reject("import_failed", imported.error);
+                    return;
+                }
+                Uploader.Result flush = Uploader.flush(context);
+                Uploader.Result heartbeat =
+                        Uploader.heartbeat(context, SmsStore.pendingCount(context));
+                WritableMap result = Arguments.createMap();
+                result.putInt("scanned", imported.scanned);
+                result.putInt("allowed", imported.allowed);
+                result.putInt("queued", imported.queued);
+                result.putInt("already", imported.already);
+                result.putInt("ignored", imported.ignoredSender);
+                result.putBoolean("ok", flush.ok);
+                result.putInt("status", flush.status);
+                result.putString("error", flush.error == null ? heartbeat.error : flush.error);
+                result.putInt("pending", SmsStore.pendingCount(context));
+                promise.resolve(result);
+            } catch (Exception e) {
+                promise.reject("import_failed", e);
+            }
+        }).start();
+    }
+
     /** État complet affiché par l'écran principal. */
     @ReactMethod
     public void getStatus(Promise promise) {
@@ -186,6 +228,7 @@ public class SmsGatewayModule extends ReactContextBaseJavaModule {
                 "lastError",
                 GatewayConfig.prefs(context).getString(GatewayConfig.KEY_LAST_ERROR, ""));
         map.putBoolean("smsPermission", hasSmsPermission());
+        map.putBoolean("readSmsPermission", SmsInboxImport.hasReadPermission(context));
         map.putBoolean("batteryExempt", isBatteryExempt());
         map.putInt("batteryLevel", Uploader.batteryLevel(context));
         map.putArray("history", arrayFrom(SmsStore.history(context)));

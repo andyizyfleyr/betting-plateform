@@ -748,7 +748,10 @@ export function SmsPaymentsTab() {
         Un ID de transaction ne peut servir qu&apos;une seule fois, le montant doit être strictement
         identique et le SMS doit dater de moins de la fenêtre configurée — il peut avoir été reçu
         avant la création de la demande (transfert déclaré après coup). Les envois du téléphone sont
-        signés (HMAC SHA-256 + horodatage) ; un envoi non signé est rejeté.
+        signés (HMAC SHA-256 + horodatage) ; un envoi non signé est rejeté. Si un SMS manque
+        (téléphone éteint ou application arrêtée à son arrivée), appuyez sur « Resynchroniser la
+        boîte SMS » dans l&apos;application Pulse SMS : elle relit les 30 derniers jours et renvoie
+        les messages jamais transmis.
       </p>
     </div>
   );
