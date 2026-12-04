@@ -1,17 +1,17 @@
 {
-  "id": "7af83cb2-5a2d-44df-a357-6a55d9cddc9a",
-  "createdAt": "2026-12-04T08:39:25.298Z",
+  "id": "e48a87ee-966c-4340-afe2-7e7145359c2c",
+  "createdAt": "2026-12-04T08:48:59.695Z",
   "appVersion": "1.0.0",
   "versionCode": 1,
   "runtimeVersion": "pulse-admin-sdk52-v1",
   "sdkVersion": "52.0.0",
   "easProjectId": "50f060f9-1590-483a-810b-61770a24146c",
   "launchAsset": {
-    "hash": "29VPliRu_F_csd5oGn7R6WHLqQ2QaRYbUdiLnkrYUCk",
-    "key": "7af83cb25a2d54df93576a55d9cddc9a",
+    "hash": "-JzyAZ0Fap1IYVv5c2u3K9YjR31EOswsP-f1VcodFzE",
+    "key": "e48a87ee966cb3401fe27e7145359c2c",
     "contentType": "application/javascript",
     "fileExtension": ".hbc",
-    "relativePath": "/admin-expo/AppEntry-7af83cb25a2d.hbc"
+    "relativePath": "/admin-expo/AppEntry-e48a87ee966c.hbc"
   },
   "assets": []
 }

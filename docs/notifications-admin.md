@@ -40,6 +40,30 @@ Ainsi les alertes partent même si le déclencheur planifié est indisponible.
 
 Toutes exigent une session dont `app_user.role = 'admin'`.
 
+## Transport : FCM en direct (clé Firebase déjà fournie)
+
+Le serveur peut envoyer **directement à FCM HTTP v1**, sans passer par les
+identifiants FCM du projet Expo. Il suffit de la clé de service Firebase déjà
+utilisée par Pulse Bet, dans une variable d'environnement Vercel :
+
+```
+FCM_SERVICE_ACCOUNT_JSON = { "type": "service_account", "project_id": "...",
+  "client_email": "...", "private_key": "-----BEGIN PRIVATE KEY-----\n..." }
+```
+
+- présent → les jetons **Firebase bruts** (obtenus par l'app) sont servis par FCM ;
+- absent → les jetons Firebase restent en file, et les jetons **Expo** éventuels
+  partent par `exp.host`.
+
+L'app demande d'abord un jeton Firebase (`getDevicePushTokenAsync`), et ne
+retombe sur un jeton Expo que si Firebase n'est pas disponible.
+
+### Ce qu'aucune clé ne remplace
+
+Le téléphone doit connaître la configuration Firebase de **son** paquet
+(`app.pulsebets.admin`) : sans `google-services.json` dans le build, Android ne
+génère aucun jeton. Une seule reconstruction est donc nécessaire.
+
 ## Prérequis Android : Firebase (FCM)
 
 `expo-notifications` est déjà compilé dans l'APK, **mais** Android exige des

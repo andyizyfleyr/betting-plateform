@@ -23,6 +23,8 @@ export type AdminPushSummary = {
   devices: number;
   pending: number;
   lastSentAt: string | null;
+  /** Le serveur possède-t-il déjà la clé de service Firebase (FCM HTTP v1) ? */
+  fcmConfigured?: boolean;
 };
 
 export function loadAdminNotifications(): NotificationsApi | null {
@@ -108,16 +110,32 @@ export async function enableAdminPush(askPermission: boolean): Promise<boolean> 
     throw new Error("Projet EAS introuvable : impossible d'obtenir un jeton push.");
   }
 
-  let token: string;
+  // Deux transports possibles :
+  // 1. jeton FCM brut (envoi direct depuis notre serveur avec la clé Firebase
+  //    du projet — aucun identifiant FCM à stocker dans Expo) ;
+  // 2. jeton Expo (exp.host), si le projet Expo possède ses propres clés FCM.
+  let token: string | null = null;
+  let kind: "fcm" | "expo" = "fcm";
   try {
-    token = (await n.getExpoPushTokenAsync({ projectId })).data;
-  } catch (err) {
-    throw explainTokenError(err);
+    const device = await n.getDevicePushTokenAsync();
+    const raw = typeof device?.data === "string" ? device.data : "";
+    if (raw) token = raw;
+  } catch {
+    token = null;
+  }
+
+  if (!token) {
+    try {
+      token = (await n.getExpoPushTokenAsync({ projectId })).data;
+      kind = "expo";
+    } catch (err) {
+      throw explainTokenError(err);
+    }
   }
 
   await requestJson<{ ok: boolean; devices?: number }>("/api/admin/push", {
     method: "POST",
-    body: { token, platform: Platform.OS },
+    body: { token, platform: Platform.OS, kind },
     forceRefresh: true,
   });
   cachedToken = token;

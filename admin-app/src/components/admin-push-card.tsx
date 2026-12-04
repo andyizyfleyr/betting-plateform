@@ -157,6 +157,13 @@ export function AdminPushCard() {
         </View>
       </View>
 
+      {summary?.fcmConfigured === false ? (
+        <Text style={styles.warn}>
+          Clé Firebase absente côté serveur (FCM_SERVICE_ACCOUNT_JSON) : les alertes restent en
+          file jusqu'à son ajout.
+        </Text>
+      ) : null}
+
       {!moduleReady ? (
         <Text style={styles.warn}>
           Module de notifications absent de cette APK : reconstruisez l'application admin.

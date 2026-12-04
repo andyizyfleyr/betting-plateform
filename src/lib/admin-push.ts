@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import { fcmConfigured, sendFcmNotification } from "@/lib/fcm";
 
 /**
  * Notifications push de l'application **Pulse Admin**.
@@ -14,7 +15,7 @@ import { db } from "@/db";
  * Tables créées de façon idempotente, marqueur dans `admin_settings`.
  */
 
-const SCHEMA_MARKER_KEY = "admin_push_v1";
+const SCHEMA_MARKER_KEY = "admin_push_v2";
 
 export const ADMIN_PUSH_TOKEN_RE =
   /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/;
@@ -43,9 +44,14 @@ export async function ensureAdminPushSchema(): Promise<void> {
       "token" text PRIMARY KEY NOT NULL,
       "user_id" integer NOT NULL REFERENCES "app_user"("id"),
       "platform" text NOT NULL DEFAULT 'android',
+      "kind" text NOT NULL DEFAULT 'expo',
       "created_at" timestamp NOT NULL DEFAULT now(),
       "updated_at" timestamp NOT NULL DEFAULT now()
     )
+  `);
+  // Bases créées avant l'arrivée du transport FCM : ajout de la colonne.
+  await db.execute(sql`
+    ALTER TABLE "admin_push_devices" ADD COLUMN IF NOT EXISTS "kind" text NOT NULL DEFAULT 'expo'
   `);
   await db.execute(sql`
     CREATE INDEX IF NOT EXISTS "admin_push_devices_user_idx"
@@ -84,21 +90,34 @@ export async function ensureAdminPushSchema(): Promise<void> {
 /* Appareils                                                          */
 /* ------------------------------------------------------------------ */
 
+/** `expo` = jeton Expo (exp.host), `fcm` = jeton brut Firebase (envoi direct). */
+export type AdminPushKind = "expo" | "fcm";
+
+export function detectPushKind(token: string): AdminPushKind {
+  return ADMIN_PUSH_TOKEN_RE.test(token) ? "expo" : "fcm";
+}
+
 export async function registerAdminPushToken(input: {
   userId: number;
   token: string;
   platform?: string | null;
+  kind?: AdminPushKind | null;
 }): Promise<void> {
   await ensureAdminPushSchema();
   const token = input.token.trim();
-  if (!ADMIN_PUSH_TOKEN_RE.test(token)) throw new Error("Jeton de notification invalide");
+  if (token.length < 20 || token.length > 4096) throw new Error("Jeton de notification invalide");
+  const kind: AdminPushKind = input.kind ?? detectPushKind(token);
+  if (kind === "expo" && !ADMIN_PUSH_TOKEN_RE.test(token)) {
+    throw new Error("Jeton Expo invalide");
+  }
   const platform = (input.platform ?? "android").slice(0, 20);
   await db.execute(sql`
-    INSERT INTO "admin_push_devices" ("token", "user_id", "platform")
-    VALUES (${token}, ${input.userId}, ${platform})
+    INSERT INTO "admin_push_devices" ("token", "user_id", "platform", "kind")
+    VALUES (${token}, ${input.userId}, ${platform}, ${kind})
     ON CONFLICT ("token") DO UPDATE
       SET "user_id" = EXCLUDED."user_id",
           "platform" = EXCLUDED."platform",
+          "kind" = EXCLUDED."kind",
           "updated_at" = now()
   `);
 }
@@ -163,6 +182,7 @@ export async function enqueueAdminPush(input: {
 type PushRow = {
   id: number;
   token: string;
+  kind: string;
   title: string;
   body: string;
   data: Record<string, unknown> | null;
@@ -195,64 +215,111 @@ export async function flushAdminPushNotifications(): Promise<number> {
         "attempts" = o."attempts" + 1
     FROM chosen
     WHERE o."id" = chosen."id"
-    RETURNING o."id", o."token", o."title", o."body", o."data"
+    RETURNING o."id", o."token", o."title", o."body", o."data",
+      (SELECT d."kind" FROM "admin_push_devices" d WHERE d."token" = o."token") AS "kind"
   `);
   const rows = (claim.rows ?? []) as unknown as PushRow[];
   if (!rows.length) return 0;
 
-  const messages = rows.map((r) => ({
-    to: r.token,
-    title: r.title,
-    body: r.body,
-    sound: "default",
-    priority: "high",
-    channelId: "admin-alerts",
-    data: r.data ?? {},
-  }));
+  const deadTokens = new Set<string>();
+  const sentIds = new Set<number>();
+  const retryIds = new Set<number>();
 
-  let tickets: ExpoTicket[] = [];
-  try {
-    const response = await fetch("https://exp.host/--/api/v2/push/send", {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Accept-encoding": "gzip, deflate",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(messages),
-    });
-    const payload = (await response.json().catch(() => null)) as
-      | { data?: ExpoTicket[]; errors?: { message?: string }[] }
-      | null;
-    if (!response.ok) {
-      throw new Error(payload?.errors?.[0]?.message ?? `HTTP ${response.status}`);
+  const isExpoToken = (token: string) => ADMIN_PUSH_TOKEN_RE.test(token);
+  const expoRows = rows.filter((r) => isExpoToken(r.token));
+  const fcmRows = rows.filter((r) => !isExpoToken(r.token));
+
+  // ---- Transport 1 : API push d'Expo (lot de 50) ----
+  if (expoRows.length > 0) {
+    const messages = expoRows.map((r) => ({
+      to: r.token,
+      title: r.title,
+      body: r.body,
+      sound: "default",
+      priority: "high",
+      channelId: "admin-alerts",
+      data: r.data ?? {},
+    }));
+    try {
+      const response = await fetch("https://exp.host/--/api/v2/push/send", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Accept-encoding": "gzip, deflate",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(messages),
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | { data?: ExpoTicket[]; errors?: { message?: string }[] }
+        | null;
+      if (!response.ok) {
+        throw new Error(payload?.errors?.[0]?.message ?? `HTTP ${response.status}`);
+      }
+      const tickets = payload?.data ?? [];
+      expoRows.forEach((row, index) => {
+        const ticket = tickets[index];
+        sentIds.add(row.id);
+        if (ticket?.status === "error" && ticket.details?.error === "DeviceNotRegistered") {
+          deadTokens.add(row.token);
+        }
+      });
+    } catch (err) {
+      // Échec réseau : on libère la réservation, les lignes seront retentées.
+      const message = err instanceof Error ? err.message : String(err);
+      console.error("[admin-push] envoi Expo impossible :", message);
+      expoRows.forEach((r) => retryIds.add(r.id));
     }
-    tickets = payload?.data ?? [];
-  } catch (err) {
-    // Échec réseau : on libère la réservation, les lignes seront retentées.
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("[admin-push] envoi impossible :", message);
+  }
+
+  // ---- Transport 2 : FCM HTTP v1 en direct (clé Firebase déjà fournie) ----
+  if (fcmRows.length > 0) {
+    if (!fcmConfigured()) {
+      // Sans clé de service, les jetons Firebase ne peuvent pas être servis :
+      // ils restent en file et partiront dès que la clé sera ajoutée.
+      console.error("[admin-push] jetons Firebase en attente : FCM_SERVICE_ACCOUNT_JSON absent");
+      fcmRows.forEach((r) => retryIds.add(r.id));
+    } else {
+      for (const row of fcmRows) {
+        try {
+          const result = await sendFcmNotification({
+            token: row.token,
+            title: row.title,
+            body: row.body,
+            data: row.data ?? undefined,
+            channelId: "admin-alerts",
+          });
+          if (result.ok) {
+            sentIds.add(row.id);
+          } else if (result.deadToken) {
+            deadTokens.add(row.token);
+            sentIds.add(row.id);
+          } else {
+            console.error("[admin-push] FCM refusé :", result.error);
+            retryIds.add(row.id);
+          }
+        } catch (err) {
+          console.error("[admin-push] FCM exception :", err instanceof Error ? err.message : err);
+          retryIds.add(row.id);
+        }
+      }
+    }
+  }
+
+  if (sentIds.size > 0) {
+    await db.execute(sql`
+      UPDATE "admin_push_outbox"
+      SET "sent_at" = now(), "claimed_until" = NULL
+      WHERE "id" IN (${sql.join([...sentIds].map((id) => sql`${id}`), sql`, `)})
+    `);
+  }
+  if (retryIds.size > 0) {
     await db.execute(sql`
       UPDATE "admin_push_outbox"
       SET "claimed_until" = NULL
-      WHERE "id" IN (${sql.join(rows.map((r) => sql`${r.id}`), sql`, `)})
+      WHERE "id" IN (${sql.join([...retryIds].map((id) => sql`${id}`), sql`, `)})
     `);
-    return 0;
   }
-
-  const deadTokens = new Set<string>();
-  rows.forEach((row, index) => {
-    const ticket = tickets[index];
-    if (ticket?.status === "error" && ticket.details?.error === "DeviceNotRegistered") {
-      deadTokens.add(row.token);
-    }
-  });
-
-  await db.execute(sql`
-    UPDATE "admin_push_outbox"
-    SET "sent_at" = now(), "claimed_until" = NULL
-    WHERE "id" IN (${sql.join(rows.map((r) => sql`${r.id}`), sql`, `)})
-  `);
 
   if (deadTokens.size > 0) {
     await db.execute(sql`
@@ -261,7 +328,7 @@ export async function flushAdminPushNotifications(): Promise<number> {
     `);
   }
 
-  return rows.length;
+  return sentIds.size;
 }
 
 /* ------------------------------------------------------------------ */
