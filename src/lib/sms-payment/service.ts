@@ -14,6 +14,7 @@ import {
   type SmsPaymentStatus,
 } from "@/db/schema";
 import { invalidateUserCaches } from "@/lib/active-state-cache";
+import { ensureAdminSettingsWarm } from "@/lib/admin-settings-server";
 import { invalidateAdminPanelCache } from "@/lib/admin-panel-cache";
 import { formatLocalAmount, getCurrencyConfig, localToEur, roundEurPivot } from "@/lib/countries";
 import { grantDepositBonusInTx } from "@/lib/deposit-bonus";
@@ -94,6 +95,8 @@ export async function createSmsPayment(input: {
   operator?: string | null;
   idempotencyKey: string;
 }): Promise<SmsPaymentOk<{ payment: PublicSmsPayment; deduplicated?: boolean }> | SmsPaymentError> {
+  // Lecture sync du réglage : sans cache chaud on retomberait sur « désactivé ».
+  await ensureAdminSettingsWarm({ keys: ["sms_payment"] });
   const settings = smsPaymentSettings();
   if (!settings.enabled) {
     return { ok: false, status: 403, error: "Le paiement par SMS est désactivé" };
@@ -986,6 +989,8 @@ export interface AdminSmsOverview {
 const OFFLINE_ALERT_MS = 5 * 60_000;
 
 export async function getAdminSmsOverview(): Promise<AdminSmsOverview> {
+  // Aperçu renvoyé après « Enregistrer » : il doit refléter la valeur écrite.
+  await ensureAdminSettingsWarm({ keys: ["sms_payment"] });
   const settings = smsPaymentSettings();
 
   const [device] = await db

@@ -3,6 +3,7 @@ import { ensureSeeded } from "@/db/seed";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { extractIdempotencyKey } from "@/lib/odds-lock";
+import { ensureAdminSettingsWarm } from "@/lib/admin-settings-server";
 import { requireUserId } from "@/lib/session";
 import { publicSmsPaymentConfig } from "@/lib/sms-payment/config";
 import { createSmsPayment, listUserSmsPayments } from "@/lib/sms-payment/service";
@@ -17,6 +18,8 @@ export async function GET(req: NextRequest) {
   enterDbEgressRoute("GET /api/payments/sms");
   try {
     await ensureSeeded();
+    // `publicSmsPaymentConfig()` lit le réglage de façon synchrone.
+    await ensureAdminSettingsWarm({ keys: ["sms_payment"] });
     const config = publicSmsPaymentConfig();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") {
