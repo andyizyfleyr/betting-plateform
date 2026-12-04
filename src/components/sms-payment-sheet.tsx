@@ -348,7 +348,7 @@ function SmsPaymentSheetBody({
             <div className="mb-3 flex items-center gap-1.5">
               {[
                 { id: "prepare", label: "Payer" },
-                { id: "submit", label: "ID" },
+                { id: "submit", label: "Réf." },
                 { id: "wait", label: "Vérification" },
               ].map((s, i) => {
                 const order = ["prepare", "submit", "wait"];
@@ -479,7 +479,7 @@ function SmsPaymentSheetBody({
                 <li>
                   2. Envoyez exactement {amountBadge} au {account?.number ?? "numéro affiché"}.
                 </li>
-                <li>3. Notez l&apos;ID de transaction du SMS de confirmation, puis continuez.</li>
+                <li>3. Notez la référence indiquée après « Ref : » dans le SMS, puis continuez.</li>
               </ol>
 
               {error ? (
@@ -514,14 +514,15 @@ function SmsPaymentSheetBody({
           {step === "submit" ? (
             <div className="space-y-3">
               <div className="rounded-xl bg-elev px-3 py-2 text-[10px] leading-relaxed text-mist">
-                Recopiez l&apos;ID de transaction du SMS reçu de votre opérateur, et le montant
-                exactement envoyé. Le serveur rapprochera ces informations du SMS de confirmation
-                reçu sur le numéro marchand.
+                Recopiez la <b>référence</b> indiquée après « Ref : » dans le SMS de votre
+                opérateur (c&apos;est le même identifiant que l&apos;« ID de transaction »), puis le
+                montant exactement envoyé. Le serveur rapproche ces informations du SMS reçu sur le
+                numéro marchand.
               </div>
 
               <div>
                 <label className="text-[9.5px] font-medium uppercase tracking-wider text-mist">
-                  ID de transaction
+                  Référence du SMS (Ref)
                 </label>
                 <input
                   type="text"
@@ -531,11 +532,12 @@ function SmsPaymentSheetBody({
                     setTxnRef(e.target.value.toUpperCase());
                     if (error) setError(null);
                   }}
-                  placeholder="Ex. 032549536824"
+                  placeholder="032549536824"
                   className="mt-1 h-10 w-full rounded-xl border border-edge bg-white px-3 font-mono text-[12px] font-medium tracking-wide uppercase text-ink outline-none focus:border-betclic-red"
                 />
                 <p className="mt-1 text-[9.5px] text-dim">
-                  4 à 40 caractères. Un ID ne peut servir qu&apos;une seule fois.
+                  4 à 40 caractères, chiffres et lettres. Repérez-la après « Ref : » (Moov
+                  Money : 12 chiffres). Une référence ne peut servir qu&apos;une seule fois.
                 </p>
               </div>
 
@@ -620,7 +622,7 @@ function SmsPaymentSheetBody({
               <div className="space-y-1.5 rounded-xl border border-edge bg-elev/50 p-3 text-[10.5px]">
                 <Row label="Référence" value={ref ?? "—"} mono />
                 <Row label="Montant" value={amountBadge} />
-                <Row label="ID de transaction" value={txnRef || "—"} mono />
+                <Row label="Référence SMS" value={txnRef || "—"} mono />
                 <Row label="Numéro payé" value={account?.number ?? "—"} mono />
                 <Row
                   label="Temps restant"
@@ -651,7 +653,7 @@ function SmsPaymentSheetBody({
                 onClick={() => setStep("submit")}
                 className="h-8 w-full rounded-xl text-center font-display text-[9.5px] font-medium text-mist underline decoration-edge underline-offset-2"
               >
-                Modifier l&apos;ID de transaction
+                Modifier la référence
               </button>
             </div>
           ) : null}

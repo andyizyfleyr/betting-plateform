@@ -90,7 +90,11 @@ export async function POST(req: NextRequest) {
       if (!result.ok) {
         return NextResponse.json({ error: result.error }, { status: result.status });
       }
-      return NextResponse.json({ ok: true, ...(await getAdminSmsOverview()) });
+      return NextResponse.json({
+        ok: true,
+        creditedLocal: result.creditedLocal,
+        ...(await getAdminSmsOverview()),
+      });
     }
 
     if (action === "reject") {

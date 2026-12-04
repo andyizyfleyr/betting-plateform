@@ -221,7 +221,16 @@ export function SmsPaymentsTab() {
       { action: "validate", paymentId, note, smsId: smsId ?? null },
       `validate-${paymentId}`
     );
-    if (res) setNotice({ kind: "ok", text: "Paiement validé et solde crédité" });
+    if (res) {
+      const credited = (res as unknown as { creditedLocal?: number }).creditedLocal;
+      setNotice({
+        kind: "ok",
+        text:
+          typeof credited === "number"
+            ? `Paiement validé — ${money(credited)} crédités`
+            : "Paiement validé et solde crédité",
+      });
+    }
   };
 
   const reject = async (paymentId: number) => {
