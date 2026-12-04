@@ -103,7 +103,7 @@ public final class Uploader {
         JSONObject payload = new JSONObject();
         try {
             payload.put("messages", messages);
-            payload.put("appVersion", "1.0.0");
+            payload.put("appVersion", appVersion(context));
             payload.put("batteryLevel", batteryLevel(context));
             payload.put("pendingCount", 0);
         } catch (Exception e) {
@@ -126,7 +126,7 @@ public final class Uploader {
         JSONObject payload = new JSONObject();
         try {
             payload.put("label", GatewayConfig.label(context));
-            payload.put("appVersion", "1.0.0");
+            payload.put("appVersion", appVersion(context));
             payload.put("batteryLevel", batteryLevel(context));
             payload.put("pendingCount", pendingCount);
         } catch (Exception e) {
@@ -204,5 +204,17 @@ public final class Uploader {
     private static String truncate(String value) {
         if (value == null) return "";
         return value.length() > 200 ? value.substring(0, 200) : value;
+    }
+
+    /** Version de l'application, lue dans le manifeste (le champ était figé à 1.0.0). */
+    private static String appVersion(Context context) {
+        try {
+            android.content.pm.PackageInfo info =
+                    context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            String name = info.versionName;
+            return (name == null || name.isEmpty()) ? "?" : name;
+        } catch (Exception e) {
+            return "?";
+        }
     }
 }
