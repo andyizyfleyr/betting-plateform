@@ -128,6 +128,12 @@ function SmsPaymentSheetBody({
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [failReason, setFailReason] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
+  // Lectures du statut depuis l'entrée en attente (message d'aide après ~60 s).
+  const [waitTicks, setWaitTicks] = useState(0);
+  // Le compteur ne vaut que pendant l'attente : toute autre étape le remet à zéro.
+  useEffect(() => {
+    if (step !== "wait") setWaitTicks(0);
+  }, [step]);
 
   const inFlightRef = useRef(false);
   const idempotencyRef = useRef<string | null>(null);
@@ -215,6 +221,7 @@ function SmsPaymentSheetBody({
           await creditSucceeded();
           return;
         }
+        setWaitTicks((n) => n + 1);
         if (res.payment.status === "expired") {
           setFailReason(
             `La fenêtre de ${formatWindowLabel(session.windowMinutes)} est dépassée. Créez une nouvelle demande.`
@@ -646,6 +653,15 @@ function SmsPaymentSheetBody({
                 dans votre historique.
               </div>
 
+              {waitTicks >= 12 ? (
+                <div className="flex items-start gap-1.5 rounded-xl bg-betclic-red/8 px-3 py-2 text-[9.5px] leading-relaxed text-mist">
+                  <Clock className="mt-px h-3 w-3 shrink-0 text-betclic-red" strokeWidth={2.4} />
+                  Aucun SMS correspondant pour l&apos;instant. Vérifiez que la référence saisie est
+                  identique à celle du SMS ; si le transfert est bien reçu, un administrateur peut
+                  valider la demande.
+                </div>
+              ) : null}
+
               <button
                 type="button"
                 onClick={close}
@@ -655,7 +671,10 @@ function SmsPaymentSheetBody({
               </button>
               <button
                 type="button"
-                onClick={() => setStep("submit")}
+                onClick={() => {
+                  setWaitTicks(0);
+                  setStep("submit");
+                }}
                 className="h-8 w-full rounded-xl text-center font-display text-[9.5px] font-medium text-mist underline decoration-edge underline-offset-2"
               >
                 Modifier la référence

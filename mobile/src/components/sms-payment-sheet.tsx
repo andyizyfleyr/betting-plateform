@@ -148,6 +148,12 @@ function SmsSheetBody({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"number" | "ussd" | null>(null);
   const [failReason, setFailReason] = useState<string | null>(null);
+  // Nombre de lectures du statut depuis l'entrée en attente (message d'aide après ~60 s).
+  const [waitTicks, setWaitTicks] = useState(0);
+  // Le compteur ne vaut que pendant l'attente : toute autre étape le remet à zéro.
+  useEffect(() => {
+    if (step !== "wait") setWaitTicks(0);
+  }, [step]);
 
   const inFlightRef = useRef(false);
   const idempotencyRef = useRef<string | null>(null);
@@ -242,6 +248,7 @@ function SmsSheetBody({
           markCredited();
           return;
         }
+        setWaitTicks((n) => n + 1);
         if (res.payment.status === "expired") {
           setFailReason(
             `La fenêtre de ${formatWindowLabel(windowMinutes)} est dépassée. Créez une nouvelle demande.`
@@ -634,9 +641,17 @@ function SmsSheetBody({
                   <Text style={styles.attemptsText}>· {payment.attempts} essai(s)</Text>
                 ) : null}
               </View>
+              {waitTicks >= 12 ? (
+                <Text style={styles.hintCenter}>
+                  Aucun SMS correspondant pour l&apos;instant. Vérifiez que la référence saisie
+                  est identique à celle du SMS ; si le transfert est bien reçu, un administrateur
+                  peut valider la demande.
+                </Text>
+              ) : null}
               <Pressable
                 onPress={() => {
                   setError(null);
+                  setWaitTicks(0);
                   setStep("submit");
                 }}
                 style={styles.primaryBtnReady}
