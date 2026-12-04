@@ -94,6 +94,16 @@ Firebase, le déposer dans `admin-app/` et ajouter dans `app.json` :
 
 puis relancer un build.
 
+## Vérifier que la clé est bien prise en compte
+
+```
+GET /api/admin/push            → { devices, pending, lastSentAt, fcmConfigured }
+```
+
+`fcmConfigured: true` signifie que le serveur a lu `FCM_SERVICE_ACCOUNT_JSON` et
+signe déjà ses jetons OAuth. `false` : la variable est absente ou le JSON est
+invalide (les logs Vercel affichent `[fcm] FCM_SERVICE_ACCOUNT_JSON illisible`).
+
 ## Vérifications
 
 ```bash
