@@ -20,6 +20,7 @@ import {
   adminValidateSmsPayment,
   getAdminSmsOverview,
   ingestSmsBatch,
+  resetSmsTestData,
 } from "@/lib/sms-payment/service";
 
 export const dynamic = "force-dynamic";
@@ -155,6 +156,14 @@ export async function POST(req: NextRequest) {
       // `DEFAULT_SMS_PAYMENT` par `smsPaymentSettings()` (numéros vides,
       // `enabled: false`) : l'aperçu renvoyé écrasait le formulaire à l'écran.
       return NextResponse.json({ ok: true, ...(await getAdminSmsOverview()) });
+    }
+
+    if (action === "resetSmsTest") {
+      // Outil de test : libère les ID opérateur déjà utilisés (le verrou
+      // TXN_ALREADY_USED interdit sinon de rejouer un même ID).
+      const report = await resetSmsTestData();
+      console.info("[sms-test] purge", report);
+      return NextResponse.json({ ok: true, report, ...(await getAdminSmsOverview()) });
     }
 
     if (action === "simulateSms") {

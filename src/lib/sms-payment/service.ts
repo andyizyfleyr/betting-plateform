@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import { and, asc, count, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   appUser,
@@ -782,6 +782,61 @@ async function matchPaymentAgainstInbox(payment: SmsPaymentRow): Promise<boolean
     })
     .where(eq(smsInbox.id, chosen.id));
   return outcome.result === "matched";
+}
+
+/* ------------------------------------------------------------------ */
+/* Outil de test : purge des ID de transaction déjà utilisés          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Libère les ID de transaction pour permettre un nouveau test de bout en bout.
+ *
+ * - supprime les SMS bruts non rattachés à un paiement crédité ;
+ * - supprime les demandes non créditées (en attente / soumises / expirées /
+ *   refusées), ce qui libère aussi les quotas de demandes ouvertes ;
+ * - efface l'ID de transaction saisi sur les demandes **créditées**, sans
+ *   toucher au dépôt, au solde ni au bonus déjà versés.
+ *
+ * À n'utiliser que pour des essais : l'historique des rapprochements perd la
+ * trace de l'ID opérateur pour les paiements déjà crédités.
+ */
+export async function resetSmsTestData(): Promise<{
+  inboxDeleted: number;
+  pendingDeleted: number;
+  creditedRefsFreed: number;
+}> {
+  const inboxDeleted = await db
+    .delete(smsInbox)
+    .where(
+      sql`NOT EXISTS (
+        SELECT 1 FROM sms_payments p
+        WHERE p.id = ${smsInbox.matchedPaymentId} AND p.status = 'credited'
+      )`
+    )
+    .returning({ id: smsInbox.id });
+
+  const pendingDeleted = await db
+    .delete(smsPayments)
+    .where(ne(smsPayments.status, "credited"))
+    .returning({ id: smsPayments.id });
+
+  const creditedRefsFreed = await db
+    .update(smsPayments)
+    .set({
+      clientTxnRef: null,
+      clientDeclaredAmount: null,
+      failReason: null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(smsPayments.status, "credited"), isNotNull(smsPayments.clientTxnRef)))
+    .returning({ id: smsPayments.id });
+
+  invalidateAdminPanelCache();
+  return {
+    inboxDeleted: inboxDeleted.length,
+    pendingDeleted: pendingDeleted.length,
+    creditedRefsFreed: creditedRefsFreed.length,
+  };
 }
 
 /* ------------------------------------------------------------------ */
