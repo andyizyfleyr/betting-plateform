@@ -1,0 +1,179 @@
+import crypto from "node:crypto";
+
+/**
+ * Envoi direct vers **Firebase Cloud Messaging (HTTP v1)**.
+ *
+ * Pourquoi ce chemin existe : l'app admin possède déjà la clé de service
+ * Firebase utilisée par Pulse Bet. En parlant directement à FCM, le canal admin
+ * ne dépend plus des identifiants FCM stockés dans le projet Expo — la même clé
+ * suffit, côté serveur, dans la variable `FCM_SERVICE_ACCOUNT_JSON`.
+ *
+ * Si la variable est absente, `admin-push` retombe automatiquement sur l'API
+ * push d'Expo (`exp.host`).
+ */
+
+type ServiceAccount = {
+  project_id: string;
+  client_email: string;
+  private_key: string;
+  token_uri?: string;
+};
+
+const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
+
+let cachedToken: { value: string; expiresAt: number } | null = null;
+let cachedAccount: ServiceAccount | null | undefined;
+
+function readAccount(): ServiceAccount | null {
+  if (cachedAccount !== undefined) return cachedAccount;
+  const raw =
+    process.env.FCM_SERVICE_ACCOUNT_JSON ??
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON ??
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) {
+    cachedAccount = null;
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as ServiceAccount;
+    if (!parsed.project_id || !parsed.client_email || !parsed.private_key) {
+      console.error("[fcm] clé de service incomplète (project_id / client_email / private_key)");
+      cachedAccount = null;
+      return null;
+    }
+    // Les clés collées dans une variable d'environnement contiennent souvent des
+    // `\n` échappés : on les restaure pour obtenir un PEM valide.
+    parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+    cachedAccount = parsed;
+    return parsed;
+  } catch (err) {
+    console.error("[fcm] FCM_SERVICE_ACCOUNT_JSON illisible :", err instanceof Error ? err.message : err);
+    cachedAccount = null;
+    return null;
+  }
+}
+
+export function fcmConfigured(): boolean {
+  return readAccount() !== null;
+}
+
+function base64url(input: Buffer | string): string {
+  return Buffer.from(input)
+    .toString("base64")
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+}
+
+async function accessToken(account: ServiceAccount): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (cachedToken && cachedToken.expiresAt > now + 60) return cachedToken.value;
+
+  const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64url(
+    JSON.stringify({
+      iss: account.client_email,
+      scope: SCOPE,
+      aud: account.token_uri ?? "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    })
+  );
+  const signer = crypto.createSign("RSA-SHA256");
+  signer.update(`${header}.${claims}`);
+  const signature = base64url(signer.sign(account.private_key));
+  const assertion = `${header}.${claims}.${signature}`;
+
+  const response = await fetch(account.token_uri ?? "https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }).toString(),
+  });
+  const payload = (await response.json().catch(() => null)) as
+    | { access_token?: string; expires_in?: number; error?: string; error_description?: string }
+    | null;
+  if (!response.ok || !payload?.access_token) {
+    throw new Error(
+      `OAuth FCM refusé : ${payload?.error ?? response.status} ${payload?.error_description ?? ""}`.trim()
+    );
+  }
+  cachedToken = {
+    value: payload.access_token,
+    expiresAt: now + (payload.expires_in ?? 3600),
+  };
+  return cachedToken.value;
+}
+
+export type FcmSendResult =
+  | { ok: true }
+  | { ok: false; deadToken: boolean; error: string };
+
+/**
+ * Envoie une notification à **un** appareil.
+ * `deadToken` signale un jeton définitivement invalide (appareil désinstallé).
+ */
+export async function sendFcmNotification(input: {
+  token: string;
+  title: string;
+  body: string;
+  data?: Record<string, unknown>;
+  channelId?: string;
+}): Promise<FcmSendResult> {
+  const account = readAccount();
+  if (!account) return { ok: false, deadToken: false, error: "FCM non configuré" };
+
+  const data: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input.data ?? {})) {
+    if (value !== undefined && value !== null) data[key] = String(value);
+  }
+
+  let bearer: string;
+  try {
+    bearer = await accessToken(account);
+  } catch (err) {
+    return { ok: false, deadToken: false, error: err instanceof Error ? err.message : String(err) };
+  }
+
+  const response = await fetch(
+    `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${bearer}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: {
+          token: input.token,
+          notification: { title: input.title, body: input.body },
+          data,
+          android: {
+            priority: "high",
+            notification: {
+              channel_id: input.channelId ?? "admin-alerts",
+              default_vibrate_timings: true,
+            },
+          },
+        },
+      }),
+    }
+  );
+
+  if (response.ok) return { ok: true };
+
+  const payload = (await response.json().catch(() => null)) as
+    | { error?: { status?: string; message?: string; details?: { errorCode?: string }[] } }
+    | null;
+  const status = payload?.error?.status ?? "";
+  const errorCode =
+    payload?.error?.details?.map((d) => d.errorCode).find(Boolean) ??
+    payload?.error?.message ??
+    `HTTP ${response.status}`;
+  const deadToken =
+    status === "NOT_FOUND" ||
+    /UNREGISTERED|INVALID_ARGUMENT|invalid.*registration/i.test(String(errorCode));
+  return { ok: false, deadToken, error: String(errorCode) };
+}

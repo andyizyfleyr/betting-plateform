@@ -7,12 +7,14 @@ import { clearAuthCookie, getAuthUserId } from "@/lib/session";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import {
-  ADMIN_PUSH_TOKEN_RE,
   adminPushSummary,
+  detectPushKind,
   registerAdminPushToken,
   sweepAdminAlerts,
   unregisterAdminPushToken,
+  type AdminPushKind,
 } from "@/lib/admin-push";
+import { fcmConfigured } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -42,7 +44,9 @@ export async function GET(req: NextRequest) {
     // le cron n'a pas tourné (le déclencheur planifié peut être indisponible).
     await sweepAdminAlerts().catch((e) => console.error("[admin-push] sweep", e));
     const summary = await adminPushSummary();
-    return NextResponse.json({ ok: true, ...summary });
+    // `fcmConfigured` permet à l'app d'annoncer si le serveur peut déjà servir
+    // les jetons Firebase (clé de service présente côté Vercel).
+    return NextResponse.json({ ok: true, ...summary, fcmConfigured: fcmConfigured() });
   } catch (e) {
     return formatServerErrorResponse(e, "GET /api/admin/push");
   }
@@ -56,13 +60,17 @@ export async function POST(req: NextRequest) {
     if (typeof auth !== "number") return auth;
     const body = await req.json().catch(() => null);
     const token = typeof body?.token === "string" ? body.token.trim() : "";
-    if (!ADMIN_PUSH_TOKEN_RE.test(token)) {
+    if (token.length < 20) {
       return NextResponse.json({ error: "Jeton de notification invalide" }, { status: 400 });
     }
+    const declared = typeof body?.kind === "string" ? body.kind : null;
+    const kind: AdminPushKind =
+      declared === "expo" || declared === "fcm" ? declared : detectPushKind(token);
     await registerAdminPushToken({
       userId: auth,
       token,
       platform: typeof body?.platform === "string" ? body.platform : null,
+      kind,
     });
     const summary = await adminPushSummary();
     return NextResponse.json({ ok: true, ...summary });
