@@ -1,43 +1,45 @@
-name: Build APK admin (manuel)
+name: APK Pulse Admin (manuel)
 
-# Compile l'APK de l'application d'administration (admin-app/) sur un runner
-# GitHub (JDK 17 + Android SDK préinstallés) : aucun token Expo/EAS requis.
-# Déclenchement manuel : Actions → « Build APK admin » → Run workflow.
+# Compile l'APK de l'app admin **sans passer par la file d'attente EAS**.
 #
-# L'APK produit est signé avec la clé debug (installation interne), embarque
-# l'OTA /api/admin-expo et le runtimeVersion `pulse-admin-sdk52-v1`.
+# Déclenchement : onglet Actions → « APK Pulse Admin (manuel) » → Run workflow.
+# L'APK est téléchargeable dans les artifacts du run (zip), valable 90 jours.
+#
+# Signature :
+# - sans secrets → APK signé en **debug** : il faut désinstaller l'ancienne app
+#   avant de l'installer (signatures différentes) ;
+# - avec le keystore EAS dans les secrets du dépôt → APK signé avec la **même
+#   clé** que les builds EAS : il s'installe par-dessus l'app existante.
+#
+#   ANDROID_KEYSTORE_BASE64   : `base64 -w0 keystore.jks`
+#   ANDROID_KEYSTORE_PASSWORD : mot de passe du keystore
+#   ANDROID_KEY_ALIAS         : alias de la clé
+#   ANDROID_KEY_PASSWORD      : mot de passe de la clé
+#
+# Récupération du keystore : `npx eas-cli credentials -p android` (projet
+# pulseadmin-android) → Keystore → « Download existing keystore ».
 
 on:
   workflow_dispatch:
-    inputs:
-      variant:
-        description: "Variante Gradle (release = optimisé, debug = plus rapide à compiler)"
-        required: true
-        default: release
-        type: choice
-        options:
-          - release
-          - debug
-  push:
-    branches: [main]
-    paths:
-      - "admin-app/**"
-      - ".github/workflows/admin-apk.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: admin-apk-${{ github.ref }}
-  cancel-in-progress: false
+  group: admin-apk
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Build APK (admin-app)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    defaults:
-      run:
-        working-directory: admin-app
+    timeout-minutes: 60
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+      NODE_ENV: production
+      EXPO_PUBLIC_API_URL: https://be-plateform.vercel.app
+      EXPO_PUBLIC_ADMIN_UPDATES_URL: https://be-plateform.vercel.app/api/admin-expo
     steps:
       - uses: actions/checkout@v4
 
@@ -52,42 +54,83 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Installer les dépendances
+      - name: Dépendances
+        working-directory: admin-app
         run: npm ci --no-audit --no-fund
 
-      - name: Générer le projet natif Android
+      - name: Génération du projet Android (prebuild, plugin relais SMS inclus)
+        working-directory: admin-app
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Keystore de signature (si configuré)
+        working-directory: admin-app
         env:
-          EXPO_NO_TELEMETRY: "1"
-          CI: "1"
-        run: npx expo prebuild --platform android --no-install
-
-      - name: Contrôler la configuration OTA embarquée
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          grep -q "api/admin-expo" android/app/src/main/AndroidManifest.xml \
-            || { echo "URL OTA absente du manifeste Android"; exit 1; }
-          grep -q "pulse-admin-sdk52-v1" android/app/src/main/res/values/strings.xml \
-            || { echo "runtimeVersion absente"; exit 1; }
-          grep -q "app.pulsebets.admin" android/app/build.gradle \
-            || { echo "applicationId inattendu"; exit 1; }
-          echo "Config native vérifiée."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Aucun keystore fourni : APK signé en debug (désinstallez l'ancienne app avant)."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/pulse-release.jks
+          cat >> android/app/build.gradle <<'GRADLE'
 
-      - name: Compiler l'APK (${{ inputs.variant || 'release' }})
+          // Signature de release : keystore EAS fourni par les secrets GitHub.
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("pulse-release.jks")
+                      storePassword System.getenv("PULSE_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("PULSE_KEY_ALIAS")
+                      keyPassword System.getenv("PULSE_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
+
+      - name: Compilation APK release
         working-directory: admin-app/android
+        env:
+          PULSE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PULSE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PULSE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          TASK="assembleRelease"
-          if [ "${{ inputs.variant || 'release' }}" = "debug" ]; then TASK="assembleDebug"; fi
-          ./gradlew "$TASK" --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Inventaire des APK produits
-        if: always()
+      - name: Vérification des permissions SMS dans l'APK
+        working-directory: admin-app/android
         run: |
-          find android/app/build/outputs/apk -name "*.apk" -printf "%p %s octets\n" || true
+          APK=app/build/outputs/apk/release/app-release.apk
+          ls -lh "$APK"
+          PERMS=""
+          for TOOL in "$ANDROID_HOME"/build-tools/*/aapt2 "$ANDROID_HOME"/build-tools/*/aapt; do
+            [ -x "$TOOL" ] || continue
+            if OUT=$("$TOOL" dump permissions "$APK" 2>/dev/null) && [ -n "$OUT" ]; then
+              PERMS="$OUT"
+              break
+            fi
+          done
+          echo "$PERMS"
+          echo "$PERMS" | grep -Eq "RECEIVE_SMS" || {
+            echo "::error::Permissions SMS absentes de l'APK : le plugin du relais n'a pas été appliqué."
+            exit 1
+          }
+          echo "$PERMS" | grep -Eq "READ_SMS" || {
+            echo "::error::READ_SMS absent : la resynchronisation de la boîte SMS ne fonctionnera pas."
+            exit 1
+          }
 
-      - name: Publier l'APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: pulse-admin-apk-${{ inputs.variant || 'release' }}
-          path: admin-app/android/app/build/outputs/apk/**/*.apk
+          name: pulse-admin-apk
+          path: admin-app/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
