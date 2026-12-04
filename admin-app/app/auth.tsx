@@ -153,17 +153,12 @@ export default function AuthScreen() {
     setGuestCountryCode,
   } = useApp();
 
-  const resolvedView: AuthView = useMemo(() => {
-    if (pathname === "/auth/inscription") return "register";
+  // App administrateur : pas d'inscription joueur. Seules la connexion et la
+  // réinitialisation de mot de passe sont accessibles, quel que soit le lien.
+  const resolvedView: AuthView = useMemo<AuthView>((): AuthView => {
     if (pathname === "/auth/mot-de-passe-oublie") return "forgot";
-    if (pathname === "/auth/connexion") return "login";
     const mode = params.get("mode");
-    if (mode === "register" || mode === "signup" || mode === "inscription") {
-      return "register";
-    }
-    if (mode === "forgot" || mode === "reset") {
-      return "forgot";
-    }
+    if (mode === "forgot" || mode === "reset") return "forgot";
     return "login";
   }, [pathname, params]);
 
@@ -261,6 +256,16 @@ export default function AuthScreen() {
 
   const completeAuth = useCallback(
     (loggedUser: ClientUser, kind: "login" | "register" | "reset") => {
+      if (loggedUser.role !== "admin") {
+        // Cette app est réservée à l'administration : un compte joueur ne doit
+        // pas ouvrir de session ici (aucune route joueur n'est embarquée).
+        triggerHaptic("error", hapticsEnabled);
+        setError(
+          "Ce compte n'a pas les droits d'administration. Utilisez un compte administrateur Pulse Bet."
+        );
+        setLoading(false);
+        return;
+      }
       applyUser(loggedUser);
       triggerHaptic("success", hapticsEnabled);
       const isAdminUser = loggedUser.role === "admin";
@@ -485,36 +490,17 @@ export default function AuthScreen() {
             <View style={styles.card}>
               {resolvedView !== "forgot" ? (
                 <>
-                  {/* Sélecteur Connexion / Inscription */}
-                  <View style={styles.tabSwitch}>
-                    {(["login", "register"] as const).map((m) => {
-                      const active = resolvedView === m;
-                      return (
-                        <Pressable
-                          key={m}
-                          onPress={() => switchView(m)}
-                          style={[styles.tabBtn, active && styles.tabBtnActive]}
-                        >
-                          <Text
-                            style={[
-                              styles.tabBtnText,
-                              active && styles.tabBtnTextActive,
-                              active && resolvedView === "login" && { color: COLORS.betclicRed },
-                            ]}
-                          >
-                            {m === "login" ? "Connexion" : "Inscription"}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-
                   <View style={styles.headingBlock}>
                     <Text style={styles.h1}>
                       {resolvedView === "login"
-                        ? "Connexion à votre compte"
+                        ? "Connexion administrateur"
                         : "Créer un compte joueur"}
                     </Text>
+                    {resolvedView === "login" ? (
+                      <Text style={styles.subtitle}>
+                        Espace réservé aux administrateurs Pulse Bet.
+                      </Text>
+                    ) : null}
                   </View>
                 </>
               ) : (
@@ -686,11 +672,6 @@ export default function AuthScreen() {
                     )}
                   </Pressable>
 
-                  <View style={styles.loginSwitchPrompt}>
-                    <Pressable accessibilityRole="button" onPress={() => switchView("register")} style={styles.loginRegisterBtn}>
-                      <Text style={styles.loginRegisterText}>Ouvrir un compte</Text>
-                    </Pressable>
-                  </View>
                 </View>
               ) : null}
 
@@ -1501,9 +1482,13 @@ export default function AuthScreen() {
 
           {/* Pied de page sécurité & jeu responsable */}
           <View style={styles.footer}>
-            <Pressable accessibilityRole="button" onPress={() => resolvedView === "forgot" ? switchView("login") : router.replace("/matchs")} hitSlop={8}>
-              <Text style={styles.authBackLink}>{resolvedView === "forgot" ? translate(DEFAULT_LANGUAGE, "backToSignIn") : translate(DEFAULT_LANGUAGE, "backToMatches")}</Text>
-            </Pressable>
+            {resolvedView === "forgot" ? (
+              <Pressable accessibilityRole="button" onPress={() => switchView("login")} hitSlop={8}>
+                <Text style={styles.authBackLink}>{translate(DEFAULT_LANGUAGE, "backToSignIn")}</Text>
+              </Pressable>
+            ) : (
+              <Text style={styles.authBackLink}>Pulse Bet · console d'administration</Text>
+            )}
             <View style={styles.tlsBadgeRow}>
               <ShieldCheck size={13} color={COLORS.win} strokeWidth={2.3} />
               <Text style={styles.tlsText}>
@@ -1511,8 +1496,7 @@ export default function AuthScreen() {
               </Text>
             </View>
             <Text style={styles.footerDisclaimer}>
-              <Text style={styles.footerBold}>18+</Text> · Jouer comporte des
-              risques: endettement, isolement, dépendance. Aide: 09 74 75 13 13. Appel non surtaxé.
+              Accès interne · Toute action est journalisée et imputée à votre compte administrateur.
             </Text>
           </View>
         </ScrollView>
