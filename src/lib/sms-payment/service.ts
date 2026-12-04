@@ -634,7 +634,16 @@ export function decideSmsMatch(input: {
     };
   }
 
-  if (inbox.parsedOperator && payment.operator && inbox.parsedOperator !== payment.operator) {
+  // L'opérateur déclaré par le joueur n'est qu'un choix de compte à créditer :
+  // quand la référence de transaction concorde exactement, elle est la preuve du
+  // transfert et un opérateur mal sélectionné ne doit pas bloquer le crédit.
+  // Sans référence commune, l'écart d'opérateur reste un motif de refus.
+  if (
+    !sameRef &&
+    inbox.parsedOperator &&
+    payment.operator &&
+    inbox.parsedOperator !== payment.operator
+  ) {
     return {
       result: "txn_mismatch",
       note: `Opérateur du SMS (${inbox.parsedOperator}) ≠ opérateur du paiement (${payment.operator})`,
