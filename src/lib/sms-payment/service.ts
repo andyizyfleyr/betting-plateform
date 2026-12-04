@@ -595,6 +595,12 @@ export function decideSmsMatch(input: {
   };
   windowMinutes: number;
   requireSubmittedTxn?: boolean;
+  /**
+   * Ignore l'écart d'opérateur. Utilisé quand le SMS entrant peut être relié
+   * automatiquement à une demande dont le joueur n'a pas encore saisi la
+   * référence : le montant exact et l'unicité du candidat font foi.
+   */
+  ignoreOperator?: boolean;
   /** Instant de référence (injectable pour les tests). */
   now?: Date;
 }): SmsMatchDecision {
@@ -661,6 +667,7 @@ export function decideSmsMatch(input: {
   // Sans référence commune, l'écart d'opérateur reste un motif de refus.
   if (
     !sameRef &&
+    !input.ignoreOperator &&
     inbox.parsedOperator &&
     payment.operator &&
     inbox.parsedOperator !== payment.operator
@@ -686,7 +693,9 @@ async function evaluatePair(
     SmsInboxRow,
     "id" | "parsedAmount" | "parsedTxnRef" | "parsedOperator" | "receivedAt"
   >,
-  opts: { requireSubmittedTxn?: boolean } = { requireSubmittedTxn: true }
+  opts: { requireSubmittedTxn?: boolean; ignoreOperator?: boolean } = {
+    requireSubmittedTxn: true,
+  }
 ): Promise<{ result: MatchResult; note?: string }> {
   const settings = smsPaymentSettings();
   const decision = decideSmsMatch({
@@ -699,9 +708,22 @@ async function evaluatePair(
     inbox,
     windowMinutes: settings.windowMinutes,
     requireSubmittedTxn: opts.requireSubmittedTxn,
+    ...(opts.ignoreOperator ? { ignoreOperator: true } : {}),
   });
   if (decision.result !== "matched") {
     return { result: decision.result, note: decision.note };
+  }
+
+  // Rapprochement automatique : la référence du SMS devient celle de la demande.
+  if (!payment.clientTxnRef && inbox.parsedTxnRef) {
+    await db
+      .update(smsPayments)
+      .set({
+        clientTxnRef: normalizeTxnRef(inbox.parsedTxnRef),
+        clientDeclaredAmount: inbox.parsedAmount ?? payment.amountLocal,
+        updatedAt: new Date(),
+      })
+      .where(eq(smsPayments.id, payment.id));
   }
 
   const { creditedNow } = await creditSmsPayment(payment.id, inbox.id, {
@@ -738,7 +760,10 @@ async function candidatePaymentsFor(
     .where(
       and(
         eq(smsPayments.amountLocal, inbox.parsedAmount),
-        eq(smsPayments.status, "submitted"),
+        // Une demande dont le joueur n'a pas encore saisi la référence reste
+        // éligible : c'est le montant exact qui fait foi, à condition d'être
+        // unique (voir la détection d'ambiguïté plus bas).
+        inArray(smsPayments.status, ["awaiting_transfer", "submitted"]),
         gte(smsPayments.createdAt, new Date(inbox.receivedAt.getTime() - settings.windowMinutes * 60_000 - CLOCK_SKEW_MS))
       )
     )
@@ -1056,7 +1081,12 @@ export async function ingestSmsBatch(input: {
       continue;
     }
 
-    const outcome = await evaluatePair(target, inserted);
+    const outcome = await evaluatePair(target, inserted, {
+      // Sans référence saisie par le joueur, on s'appuie sur le montant exact
+      // et l'unicité du candidat ; l'opérateur déclaré ne bloque pas.
+      requireSubmittedTxn: Boolean(target.clientTxnRef),
+      ignoreOperator: !target.clientTxnRef,
+    });
     await db
       .update(smsInbox)
       .set({
