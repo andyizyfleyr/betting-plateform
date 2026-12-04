@@ -18,7 +18,11 @@ export async function GET() {
   const envKeys = getCandidateDatabaseUrls().map((c) => c.envName);
   // Voyant de contrôle du canal push admin : simple booléen, aucun secret.
   const fcm = fcmStatus();
-  const push = { fcmConfigured: fcm.configured, fcmReason: fcm.reason };
+  const push = {
+    fcmConfigured: fcm.configured,
+    fcmReason: fcm.reason,
+    fcmSource: fcm.source,
+  };
   try {
     await ensureHealthyDbConnection();
     await ensureSeeded();
