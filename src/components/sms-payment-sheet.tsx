@@ -482,6 +482,11 @@ function SmsPaymentSheetBody({
                 <li>3. Notez la référence indiquée après « Ref : » dans le SMS, puis continuez.</li>
               </ol>
 
+              <p className="rounded-xl bg-win/8 px-3 py-2 text-[9.5px] leading-relaxed text-mist">
+                Un SMS reçu il y a moins de {formatWindowLabel(session.windowMinutes)} est accepté,
+                même s&apos;il est arrivé <b>avant</b> la création de cette demande.
+              </p>
+
               {error ? (
                 <p className="rounded-lg bg-betclic-red/10 px-2.5 py-1.5 text-[10px] font-medium text-betclic-red">
                   {error}

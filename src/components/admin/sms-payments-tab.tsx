@@ -746,7 +746,8 @@ export function SmsPaymentsTab() {
       <p className="px-1 text-[9.5px] leading-relaxed text-dim">
         <Copy className="mr-1 inline h-2.5 w-2.5" />
         Un ID de transaction ne peut servir qu&apos;une seule fois, le montant doit être strictement
-        identique et le SMS doit arriver dans la fenêtre configurée. Les envois du téléphone sont
+        identique et le SMS doit dater de moins de la fenêtre configurée — il peut avoir été reçu
+        avant la création de la demande (transfert déclaré après coup). Les envois du téléphone sont
         signés (HMAC SHA-256 + horodatage) ; un envoi non signé est rejeté.
       </p>
     </div>
