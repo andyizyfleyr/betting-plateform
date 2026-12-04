@@ -3,7 +3,7 @@ import { ensureSeeded } from "@/db/seed";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { requireUserId } from "@/lib/session";
-import { getSmsPaymentByRef } from "@/lib/sms-payment/service";
+import { resolveSmsPayment } from "@/lib/sms-payment/service";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ export async function GET(
       return NextResponse.json({ error: "Référence invalide" }, { status: 400 });
     }
 
-    const payment = await getSmsPaymentByRef({ userId: auth, ref });
+    const payment = await resolveSmsPayment({ userId: auth, ref });
     if (!payment) {
       return NextResponse.json({ error: "Paiement introuvable" }, { status: 404 });
     }

@@ -826,7 +826,7 @@ async function matchPaymentAgainstInbox(payment: SmsPaymentRow): Promise<boolean
       .where(
         and(
           eq(smsPayments.amountLocal, payment.amountLocal),
-          eq(smsPayments.status, "submitted"),
+          inArray(smsPayments.status, ["awaiting_transfer", "submitted"]),
           gte(smsPayments.createdAt, from)
         )
       );
@@ -844,7 +844,10 @@ async function matchPaymentAgainstInbox(payment: SmsPaymentRow): Promise<boolean
     chosen = rows[0];
   }
 
-  const outcome = await evaluatePair(payment, chosen);
+  const outcome = await evaluatePair(payment, chosen, {
+    requireSubmittedTxn: Boolean(payment.clientTxnRef),
+    ignoreOperator: !payment.clientTxnRef,
+  });
   await db
     .update(smsInbox)
     .set({
@@ -1151,6 +1154,37 @@ export async function recordDeviceHeartbeat(input: {
 /* ------------------------------------------------------------------ */
 /* Statut joueur                                                      */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Relit une demande de paiement **en tentant le rapprochement** si elle est
+ * encore ouverte.
+ *
+ * Appelée à chaque lecture de statut (toutes les 5 s), elle rattrape les SMS
+ * arrivés avant la création de la demande, ceux relayés avec du retard, et les
+ * cas où l'écran affichait « vérification » sans qu'aucun rapprochement n'ait
+ * été retenté. Les règles de sûreté restent celles de `evaluatePair` : montant
+ * exact, candidat unique, référence identique prioritaire.
+ */
+export async function resolveSmsPayment(input: {
+  userId: number;
+  ref: string;
+}): Promise<PublicSmsPayment | null> {
+  const [row] = await db
+    .select()
+    .from(smsPayments)
+    .where(and(eq(smsPayments.ref, input.ref), eq(smsPayments.userId, input.userId)))
+    .limit(1);
+  if (!row) return null;
+
+  if (row.status === "awaiting_transfer" || row.status === "submitted") {
+    try {
+      await matchPaymentAgainstInbox(row);
+    } catch {
+      // Un rapprochement en échec ne doit jamais empêcher l'affichage du statut.
+    }
+  }
+  return getSmsPaymentByRef(input);
+}
 
 export async function getSmsPaymentByRef(input: {
   userId: number;
