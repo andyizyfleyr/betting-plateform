@@ -79,7 +79,10 @@
     ],
     "extra": {
       "apiBaseUrl": "https://be-plateform.vercel.app",
-      "partykitHost": "pulse-bet.matiasanauld.workers.dev"
+      "partykitHost": "pulse-bet.matiasanauld.workers.dev",
+      "eas": {
+        "projectId": "50f060f9-1590-483a-810b-61770a24146c"
+      }
     }
   }
 }
