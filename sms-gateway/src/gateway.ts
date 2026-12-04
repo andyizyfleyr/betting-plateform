@@ -24,10 +24,30 @@ export interface GatewayStatus {
   lastSeenAt: number;
   lastError: string;
   smsPermission: boolean;
+  /** Permission READ_SMS : nécessaire à la relecture de la boîte SMS. */
+  readSmsPermission: boolean;
   batteryExempt: boolean;
   batteryLevel: number;
   history: GatewayHistoryItem[];
   queue: GatewayHistoryItem[];
+}
+
+/** Résultat de la relecture de la boîte SMS du téléphone. */
+export interface GatewayImportResult {
+  /** SMS parcourus dans la boîte (30 derniers jours). */
+  scanned: number;
+  /** SMS d'opérateurs autorisés retenus. */
+  allowed: number;
+  /** SMS ajoutés à la file locale (absents de la file). */
+  queued: number;
+  /** SMS déjà présents dans la file locale (non réenfilés). */
+  already: number;
+  /** SMS d'expéditeurs hors liste blanche, ignorés. */
+  ignored: number;
+  ok: boolean;
+  status: number;
+  error?: string;
+  pending: number;
 }
 
 export interface GatewayConfigInput {
@@ -43,6 +63,7 @@ interface SmsGatewayNative {
   start(reason: string): Promise<boolean>;
   stop(): Promise<boolean>;
   flushNow(): Promise<{ ok: boolean; status: number; error?: string; pending: number }>;
+  importInbox(days: number): Promise<GatewayImportResult>;
   getStatus(): Promise<GatewayStatus>;
   requestBatteryExemption(): Promise<boolean>;
   openAppSettings(): Promise<boolean>;
@@ -58,6 +79,8 @@ export const gateway = {
   start: (reason = "manual") => native!.start(reason),
   stop: () => native!.stop(),
   flushNow: () => native!.flushNow(),
+  /** Relit la boîte SMS du téléphone (30 jours) et envoie les SMS manquants. */
+  importInbox: (days = 30) => native!.importInbox(days),
   status: () => native!.getStatus(),
   requestBatteryExemption: () => native!.requestBatteryExemption(),
   openAppSettings: () => native!.openAppSettings(),

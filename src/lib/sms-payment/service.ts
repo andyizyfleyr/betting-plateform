@@ -921,6 +921,22 @@ export async function ingestSmsBatch(input: {
         ? "parsed"
         : "unrecognized";
 
+    // Une même référence de transfert n'entre qu'une seule fois, même si le
+    // téléphone la renvoie avec un horodatage légèrement différent (relecture de
+    // la boîte SMS) : sans ce garde-fou, une seconde copie du même SMS pourrait
+    // créditer une seconde demande.
+    if (parseStatus === "parsed" && parsed.txnRef) {
+      const [known] = await db
+        .select({ id: smsInbox.id })
+        .from(smsInbox)
+        .where(eq(smsInbox.parsedTxnRef, parsed.txnRef))
+        .limit(1);
+      if (known) {
+        results.push({ smsHash, status: "duplicate", detail: "Référence déjà reçue" });
+        continue;
+      }
+    }
+
     const [inserted] = await db
       .insert(smsInbox)
       .values({

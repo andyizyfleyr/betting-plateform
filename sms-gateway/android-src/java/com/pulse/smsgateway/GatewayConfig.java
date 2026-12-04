@@ -19,6 +19,7 @@ public final class GatewayConfig {
     public static final String KEY_ALLOWED_SENDERS = "allowedSenders";
     public static final String KEY_QUEUE = "queue";
     public static final String KEY_HISTORY = "history";
+    public static final String KEY_SENT_HASHES = "sentHashes";
     public static final String KEY_LAST_UPLOAD = "lastUploadAt";
     public static final String KEY_LAST_ERROR = "lastError";
     public static final String KEY_LAST_SEEN = "lastSeenAt";
