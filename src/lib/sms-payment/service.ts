@@ -331,7 +331,11 @@ export async function submitSmsTxn(input: {
         code: "REJECTED",
       };
     }
-    if (payment.attempts >= MAX_ATTEMPTS_PER_PAYMENT) {
+    // Renvoyer la MÊME référence n'apporte aucune information nouvelle et ne
+    // consomme donc pas une tentative : c'est un simple « revérifier », utile
+    // après une correction du moteur de rapprochement.
+    const resubmitSameTxn = Boolean(payment.clientTxnRef) && payment.clientTxnRef === txn;
+    if (!resubmitSameTxn && payment.attempts >= MAX_ATTEMPTS_PER_PAYMENT) {
       return {
         kind: "error",
         status: 429,
