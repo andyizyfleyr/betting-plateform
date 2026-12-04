@@ -1,5 +1,13 @@
 # Pulse SMS — application Android du téléphone marchand
 
+> **Optionnel depuis l'intégration du relais SMS dans l'app admin** : le même
+> module natif (permissions, `SmsReceiver`, `SmsGatewayService`, file, envoi
+> signé, relecture de l'inbox) est embarqué dans `admin-app/` — les sources de
+> `android-src/` y sont **dupliquées** (l'app admin doit builder seule sur EAS).
+> Toute correction ici doit être reportée dans `admin-app/android-src/`.
+> Cette application reste utile pour un téléphone dédié au marchand, sans accès
+> au back-office.
+
 Application Android (React Native / Expo) qui **lit les SMS de confirmation Mobile Money**
 reçus sur la SIM du compte marchand et les transmet au serveur Pulse, signés.
 

@@ -7,7 +7,8 @@ const UUID_RE =
  * Différences volontaires avec l'app joueur (`mobile/`) :
  * - canal OTA **dédié** : `/api/admin-expo` (jamais `/api/expo`, réservé à
  *   l'app joueur) et `updates.enabled = true` ;
- * - `runtimeVersion` distinct (`pulse-admin-sdk52-v1`) ;
+ * - `runtimeVersion` distinct (`pulse-admin-sdk52-v2`, incrémenté quand du code
+ *   natif est ajouté — ici le relais SMS intégré) ;
  * - identifiant Android distinct (`app.pulsebets.admin`) : les deux apps
  *   peuvent être installées côte à côte sur le même téléphone.
  *
@@ -72,7 +73,7 @@ module.exports = ({ config }) => {
     slug: config.slug || "pulseadmin-android",
     platforms: ["android"],
     jsEngine: "hermes",
-    runtimeVersion: config.runtimeVersion || "pulse-admin-sdk52-v1",
+    runtimeVersion: config.runtimeVersion || "pulse-admin-sdk52-v2",
     updates,
     extra: nextExtra,
   };

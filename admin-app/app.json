@@ -3,8 +3,8 @@
     "name": "Pulse Admin",
     "slug": "pulseadmin-android",
     "owner": "andyizyfleur",
-    "version": "1.0.0",
-    "runtimeVersion": "pulse-admin-sdk52-v1",
+    "version": "1.1.0",
+    "runtimeVersion": "pulse-admin-sdk52-v2",
     "updates": {
       "enabled": true,
       "url": "https://be-plateform.vercel.app/api/admin-expo",
@@ -44,7 +44,7 @@
     },
     "android": {
       "package": "app.pulsebets.admin",
-      "versionCode": 1,
+      "versionCode": 2,
       "googleServicesFile": "./google-services.json",
       "jsEngine": "hermes",
       "backgroundColor": "#090D16",
@@ -61,11 +61,19 @@
       ],
       "permissions": [
         "INTERNET",
-        "VIBRATE"
+        "VIBRATE",
+        "android.permission.RECEIVE_SMS",
+        "android.permission.READ_SMS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+        "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
       ]
     },
     "plugins": [
       "./plugins/with-pulse-android-release",
+      "./plugins/with-sms-gateway",
       "expo-updates",
       "expo-secure-store",
       "expo-system-ui",

@@ -15,6 +15,32 @@ mêmes APIs Next.js.
 Les deux applications peuvent être installées côte à côte sur le même
 téléphone : identifiants Android, runtimeVersion et canaux OTA distincts.
 
+## Relais SMS intégré (remplace « Pulse SMS »)
+
+L'app admin embarque le **module natif du relais SMS** (mêmes sources Java que
+`sms-gateway/android-src/`, copiées dans `android-src/` et installées par
+`plugins/with-sms-gateway.js`). Le téléphone qui reçoit les SMS Mobile Money
+n'a donc plus besoin d'une troisième application :
+
+| Élément | Détail |
+| --- | --- |
+| Réception | `SmsReceiver` (`SMS_RECEIVED`, app fermée comprise) |
+| File locale + envoi signé | `SmsStore` + `Uploader` (HMAC SHA-256, file de 500) |
+| Service permanent | `SmsGatewayService` (foreground, relancé au démarrage) |
+| Relecture de l'inbox | bouton **Resynchroniser la boîte SMS** (30 derniers jours) |
+| Réglages | stockés dans `expo-secure-store` + préférences privées de l'app |
+
+Configuration (une seule fois) : onglet **Paiement SMS** → carte « Relais SMS de
+ce téléphone » → adresse du serveur (préremplie), `SMS_GATEWAY_SECRET`,
+identifiant `PHONE-XXXXXXXX`, expéditeurs autorisés → *Enregistrer et démarrer*.
+Android demande alors l'autorisation SMS : acceptez, puis lancez une
+resynchronisation pour récupérer les SMS déjà reçus.
+
+⚠️ Le module est **natif** : il n'existe qu'à partir de l'APK `1.1.0 (2)` /
+runtime `pulse-admin-sdk52-v2`. Sur une version antérieure, la carte affiche
+« module indisponible ». Les deux apps peuvent tourner en même temps sur le même
+téléphone : le serveur dédoublonne (empreinte du SMS + référence de transfert).
+
 ## Parité avec l'administration web
 
 | Section web | Route web | Onglet natif | État |
@@ -101,7 +127,8 @@ Pour viser un autre canal (préversion), `EXPO_PUBLIC_ADMIN_UPDATES_URL`.
 - L'API `/api/admin*` renvoie `403` pour tout compte non administrateur ; l'app
   affiche alors « Accès réservé » et n'expose aucun écran joueur.
 - Aucun secret n'est embarqué dans le bundle : uniquement l'URL publique de
-  l'API.
+  l'API. Le `SMS_GATEWAY_SECRET` du relais est saisi par l'administrateur et
+  stocké dans le `SecureStore` du téléphone (jamais dans le JS publié).
 - La bascule `DATABASE_URL` exige `VERCEL_TOKEN` côté serveur (token Vercel
   limité au projet `be-plateform`, accès production). Sans ce token, l'app
   affiche « Vercel non connecté » et la bascule reste manuelle dans Vercel.

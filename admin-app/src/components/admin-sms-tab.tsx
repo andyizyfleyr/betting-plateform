@@ -25,6 +25,7 @@ import type {
 } from "@/lib/admin-types";
 import { useApp } from "@/context/app-context";
 import { AdminPushCard } from "@/components/admin-push-card";
+import { AdminSmsRelayCard } from "@/components/admin-sms-relay-card";
 import { formatPlacedAt } from "@/lib/format";
 import { COLORS } from "@/theme/tokens";
 
@@ -337,6 +338,9 @@ export function AdminSmsTab() {
           </View>
         ) : null}
       </Card>
+
+      {/* 2 bis — Relais SMS intégré à cette application */}
+      <AdminSmsRelayCard />
 
       {/* 3 — Demandes en attente */}
       <Card

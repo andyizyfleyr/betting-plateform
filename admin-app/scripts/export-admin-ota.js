@@ -8,8 +8,8 @@
  *    lus par `/api/admin-expo`.
  *
  * Le canal est strictement séparé de celui de l'app joueur : aucun fichier de
- * `public/expo-sdk52/` n'est touché, et le runtimeVersion reste
- * `pulse-admin-sdk52-v1`.
+ * `public/expo-sdk52/` n'est touché, et le runtimeVersion reste celui de
+ * `app.json` (`pulse-admin-sdk52-v2` depuis l'intégration du relais SMS).
  *
  * Usage : `node scripts/export-admin-ota.js` (depuis `admin-app/`).
  */
@@ -137,7 +137,7 @@ function main() {
 
     const appJson = JSON.parse(fs.readFileSync(path.join(ADMIN_ROOT, "app.json"), "utf8"));
     const appExpo = appJson.expo || {};
-    const runtimeVersion = String(appExpo.runtimeVersion || "pulse-admin-sdk52-v1");
+    const runtimeVersion = String(appExpo.runtimeVersion || "pulse-admin-sdk52-v2");
 
     const outMeta = {
       id: md5ToUuidV4(bundleMd5),
