@@ -286,7 +286,7 @@ function SmsSheetBody({
     if (!ref || busy) return;
     const cleanTxn = txnRef.trim();
     if (cleanTxn.length < 4) {
-      setError("Saisissez l'ID de transaction reçu par SMS (4 caractères minimum).");
+      setError("Saisissez la référence indiquée après « Ref : » dans le SMS (4 caractères minimum).");
       return;
     }
     setBusy(true);
@@ -520,7 +520,7 @@ function SmsSheetBody({
                   2. Envoyez exactement {amountLabel} au {account?.number || "numéro affiché"}.
                 </Text>
                 <Text style={styles.stepsLine}>
-                  3. Notez l&apos;ID de transaction du SMS de confirmation, puis continuez.
+                  3. Notez la référence indiquée après « Ref : » dans le SMS, puis continuez.
                 </Text>
               </View>
 
@@ -566,15 +566,15 @@ function SmsSheetBody({
 
           {step === "submit" ? (
             <View style={{ gap: 12 }}>
-              <Text style={styles.blockTitle}>ID de transaction</Text>
+              <Text style={styles.blockTitle}>Référence du SMS (Ref)</Text>
               <Text style={styles.hint}>
-                Il figure dans le SMS de confirmation de votre opérateur (ex. « ID:
-                MP240612.1432.A12345 »).
+                C&apos;est le numéro indiqué après « Ref : » dans le SMS de votre opérateur —
+                par exemple 032549536824 pour Moov Money.
               </Text>
               <TextInput
                 value={txnRef}
                 onChangeText={setTxnRef}
-                placeholder="MP240612.1432.A12345"
+                placeholder="032549536824"
                 placeholderTextColor={COLORS.dim}
                 autoCapitalize="characters"
                 autoCorrect={false}
@@ -634,7 +634,7 @@ function SmsSheetBody({
                 }}
                 style={styles.primaryBtnReady}
               >
-                <Text style={styles.primaryBtnText}>Saisir l&apos;ID de transaction</Text>
+                <Text style={styles.primaryBtnText}>Saisir la référence du SMS</Text>
               </Pressable>
               <Text style={styles.footNote}>Vérification automatique toutes les 5 secondes</Text>
             </View>

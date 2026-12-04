@@ -1321,7 +1321,9 @@ export async function adminValidateSmsPayment(input: {
   adminId: number;
   note: string;
   smsId?: number | null;
-}): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+}): Promise<
+  { ok: true; creditedLocal: number } | { ok: false; status: number; error: string }
+> {
   const note = input.note.trim().slice(0, 400);
   if (note.length < 3) {
     return { ok: false, status: 400, error: "Un motif de validation est obligatoire" };
@@ -1336,7 +1338,30 @@ export async function adminValidateSmsPayment(input: {
     return { ok: false, status: 409, error: "Ce paiement est déjà crédité" };
   }
 
-  const { creditedNow } = await creditSmsPayment(payment.id, input.smsId ?? null);
+  // Le geste de l'admin est explicite : on crédite le montant réellement
+  // encaissé (celui du SMS) dans les mêmes bornes que le rapprochement
+  // automatique, sinon le montant demandé.
+  let creditAmountLocal: number | undefined;
+  let creditedLocal = payment.amountLocal;
+  if (input.smsId) {
+    const [sms] = await db
+      .select({ parsedAmount: smsInbox.parsedAmount })
+      .from(smsInbox)
+      .where(eq(smsInbox.id, input.smsId))
+      .limit(1);
+    const parsed = sms?.parsedAmount ?? null;
+    if (parsed != null && parsed !== payment.amountLocal) {
+      const ratio = parsed / payment.amountLocal;
+      if (ratio >= REF_CREDIT_MIN_RATIO && ratio <= REF_CREDIT_MAX_RATIO) {
+        creditAmountLocal = parsed;
+        creditedLocal = parsed;
+      }
+    }
+  }
+
+  const { creditedNow } = await creditSmsPayment(payment.id, input.smsId ?? null, {
+    amountLocal: creditAmountLocal,
+  });
   if (!creditedNow) {
     return { ok: false, status: 409, error: "Ce paiement a déjà été traité" };
   }
@@ -1351,7 +1376,7 @@ export async function adminValidateSmsPayment(input: {
       .set({ matchedPaymentId: payment.id, matchResult: "matched", matchNote: note })
       .where(eq(smsInbox.id, input.smsId));
   }
-  return { ok: true };
+  return { ok: true, creditedLocal };
 }
 
 /** Refus motivé (le solde n'est jamais touché). */
