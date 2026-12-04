@@ -35,16 +35,47 @@ let cachedAccount: ServiceAccount | null | undefined;
 export type FcmStatusReason = "ok" | "absent" | "invalid_json" | "missing_fields" | "bad_key";
 let statusReason: FcmStatusReason = "absent";
 
+/**
+ * Corrige les erreurs de collage les plus fréquentes avant de parser :
+ * espaces/retours à la ligne autour, `NOM_DE_LA_VARIABLE=` collé par erreur,
+ * guillemets englobants, et valeur encodée en base64.
+ */
+function normalizeServiceAccountValue(value: string | undefined): string | null {
+  if (!value) return null;
+  let raw = value.trim();
+  raw = raw.replace(/^FCM_SERVICE_ACCOUNT_JSON\s*=\s*/i, "").trim();
+  if (
+    (raw.startsWith("'") && raw.endsWith("'") && raw.length > 2) ||
+    (raw.startsWith('"') && raw.endsWith('"') && raw.length > 2)
+  ) {
+    raw = raw.slice(1, -1).trim();
+  }
+  if (!raw.startsWith("{")) {
+    // Certains collent la clé encodée en base64 (fichier exporté par un script).
+    const compact = raw.replace(/\s+/g, "");
+    if (/^[A-Za-z0-9+/=]{100,}$/.test(compact)) {
+      try {
+        const decoded = Buffer.from(compact, "base64").toString("utf8").trim();
+        if (decoded.startsWith("{")) raw = decoded;
+      } catch {
+        /* on garde la valeur d'origine, l'erreur sera explicite */
+      }
+    }
+  }
+  return raw.length > 0 ? raw : null;
+}
+
 function isPemRsa(privateKey: string): boolean {
   return /-----BEGIN (RSA )?PRIVATE KEY-----/.test(privateKey);
 }
 
 function readAccount(): ServiceAccount | null {
   if (cachedAccount !== undefined) return cachedAccount;
-  const raw =
+  const raw = normalizeServiceAccountValue(
     process.env.FCM_SERVICE_ACCOUNT_JSON ??
-    process.env.GOOGLE_SERVICE_ACCOUNT_JSON ??
-    process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+      process.env.GOOGLE_SERVICE_ACCOUNT_JSON ??
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON
+  );
   if (!raw) {
     statusReason = "absent";
     cachedAccount = null;
