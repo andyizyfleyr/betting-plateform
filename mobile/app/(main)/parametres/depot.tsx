@@ -22,13 +22,20 @@ import {
   Gift,
   History,
   Lock,
+  MessageSquare,
   Smartphone,
   Wallet,
   X,
 } from "lucide-react-native";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { SmsPaymentSheet } from "@/components/sms-payment-sheet";
 import { useApp } from "@/context/app-context";
-import { api, ApiHttpError, type PaymentProvider } from "@/lib/api";
+import {
+  api,
+  ApiHttpError,
+  type PaymentProvider,
+  type SmsPublicConfig,
+} from "@/lib/api";
 import {
   formatEurAsCurrency,
   formatLocalAmount,
@@ -46,7 +53,13 @@ import {
 } from "@/lib/gift-cards";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
-type DepositMethod = "mobile_money" | "sepa" | "gift_card" | "stripe" | "paypal";
+type DepositMethod =
+  | "mobile_money"
+  | "sms"
+  | "sepa"
+  | "gift_card"
+  | "stripe"
+  | "paypal";
 
 export default function DepositScreen() {
   const router = useRouter();
@@ -57,6 +70,7 @@ export default function DepositScreen() {
     user,
     bumpBets,
     hapticsEnabled,
+    setBalance,
     countryConfig,
     currency,
     currencyConfig,
@@ -64,6 +78,9 @@ export default function DepositScreen() {
 
   const [bonusCapEur, setBonusCapEur] = useState(0);
   const [providers, setProviders] = useState<PaymentProvider[]>([]);
+  // Canal « Paiement par SMS » (Mobile Money USSD) piloté par l'admin.
+  const [smsConfig, setSmsConfig] = useState<SmsPublicConfig | null>(null);
+  const [smsSheetOpen, setSmsSheetOpen] = useState(false);
   useEffect(() => {
     let active = true;
     api
@@ -154,7 +171,8 @@ export default function DepositScreen() {
   const amount = localToEur(localAmount, currency);
   const localFormatted = validLocalLabel(localAmount, currency);
   const isManual = method === "mobile_money" || method === "sepa" || method === "gift_card";
-  const effectiveMinLocal = isManual
+  const isSms = method === "sms";
+  const effectiveMinLocal = isManual || isSms
     ? currencyConfig.minDepositLocal
     : Math.max(
         currencyConfig.minDepositLocal,
@@ -172,11 +190,25 @@ export default function DepositScreen() {
       : undefined;
 
   const canOpenCheckout =
-    !loading && validAmount && (isManual || Boolean(onlineProvider?.enabled));
+    !loading &&
+    validAmount &&
+    (isManual ||
+      Boolean(onlineProvider?.enabled) ||
+      (isSms && Boolean(smsConfig?.enabled)));
 
   const openCheckoutSheet = async () => {
     if (!canOpenCheckout || inFlightRef.current) return;
     setError(null);
+
+    if (isSms) {
+      if (!smsConfig?.enabled || smsConfig.accounts.length === 0) {
+        setError("Le paiement par SMS n'est pas disponible pour le moment.");
+        return;
+      }
+      triggerHaptic("light", hapticsEnabled);
+      setSmsSheetOpen(true);
+      return;
+    }
 
     if (isManual) {
       setSheetError(null);
@@ -433,6 +465,15 @@ export default function DepositScreen() {
                   sub: countryConfig.mobileMoneyHint || "Transfert mobile",
                   Icon: Smartphone,
                   available: true,
+                },
+                {
+                  id: "sms" as const,
+                  label: "Paiement par SMS",
+                  sub: smsConfig?.enabled
+                    ? "USSD + confirmation SMS"
+                    : "Non configuré",
+                  Icon: MessageSquare,
+                  available: Boolean(smsConfig?.enabled),
                 },
                 {
                   id: "sepa" as const,
@@ -852,6 +893,24 @@ export default function DepositScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <SmsPaymentSheet
+        visible={smsSheetOpen}
+        amountLocal={localAmount}
+        currency={currency}
+        accounts={smsConfig?.accounts ?? []}
+        windowMinutes={smsConfig?.windowMinutes ?? 30}
+        onClose={() => setSmsSheetOpen(false)}
+        onCredited={() => {
+          bumpBets();
+          void api
+            .wallet({ forceRefresh: true })
+            .then((w) => {
+              if (typeof w.balance === "number") setBalance(w.balance);
+            })
+            .catch(() => undefined);
+        }}
+      />
     </>
   );
 }
