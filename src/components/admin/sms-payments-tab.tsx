@@ -697,28 +697,32 @@ export function SmsPaymentsTab() {
           Purger les ID de test
         </h3>
         <p className="mt-0.5 text-[10px] leading-relaxed text-mist">
-          Un ID de transaction ne peut servir qu&apos;une seule fois. Cette purge supprime les SMS
-          non rattachés à un paiement crédité, les demandes encore en attente, et efface l&apos;ID
-          saisi sur les demandes <b>déjà créditées</b> — les dépôts, soldes et bonus restent
-          intacts. À n&apos;utiliser que pour des essais.
+          Un ID de transaction ne peut servir qu&apos;une seule fois. Cette purge archive les SMS
+          non rattachés à un paiement crédité (l&apos;anti-rejeu est conservé), supprime les demandes
+          encore en attente et efface l&apos;ID saisi sur les demandes <b>déjà créditées</b> — les
+          dépôts, soldes et bonus restent intacts. À n&apos;utiliser que pour des essais.
         </p>
         <button
           type="button"
           disabled={busy === "reset"}
           onClick={async () => {
             const ok = window.confirm(
-              "Purger les ID de test ?\n\n• SMS non crédités supprimés\n• Demandes en attente supprimées\n• IDs des demandes créditées libérés\n\nLes soldes et dépôts ne changent pas."
+              "Purger les ID de test ?\n\n• SMS non crédités archivés\n• Demandes en attente supprimées\n• IDs des demandes créditées libérés\n\nLes soldes et dépôts ne changent pas."
             );
             if (!ok) return;
             const res = await act({ action: "resetSmsTest" }, "reset");
             if (res) {
               const r = (res as unknown as {
-                report?: { inboxDeleted: number; pendingDeleted: number; creditedRefsFreed: number };
+                report?: {
+                  inboxArchived: number;
+                  pendingDeleted: number;
+                  creditedRefsFreed: number;
+                };
               }).report;
               setNotice({
                 kind: "ok",
                 text: r
-                  ? `Purge effectuée : ${r.inboxDeleted} SMS, ${r.pendingDeleted} demande(s), ${r.creditedRefsFreed} ID libéré(s)`
+                  ? `Purge effectuée : ${r.inboxArchived} SMS archivé(s), ${r.pendingDeleted} demande(s) supprimée(s), ${r.creditedRefsFreed} ID libéré(s)`
                   : "Purge effectuée",
               });
             }

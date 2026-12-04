@@ -791,7 +791,8 @@ async function matchPaymentAgainstInbox(payment: SmsPaymentRow): Promise<boolean
 /**
  * Libère les ID de transaction pour permettre un nouveau test de bout en bout.
  *
- * - supprime les SMS bruts non rattachés à un paiement crédité ;
+ * - archive les SMS bruts non rattachés à un paiement crédité (l'anti-rejeu
+ *   par empreinte est conservé) ;
  * - supprime les demandes non créditées (en attente / soumises / expirées /
  *   refusées), ce qui libère aussi les quotas de demandes ouvertes ;
  * - efface l'ID de transaction saisi sur les demandes **créditées**, sans
@@ -801,12 +802,21 @@ async function matchPaymentAgainstInbox(payment: SmsPaymentRow): Promise<boolean
  * trace de l'ID opérateur pour les paiements déjà crédités.
  */
 export async function resetSmsTestData(): Promise<{
-  inboxDeleted: number;
+  inboxArchived: number;
   pendingDeleted: number;
   creditedRefsFreed: number;
 }> {
-  const inboxDeleted = await db
-    .delete(smsInbox)
+  // Les SMS bruts sont ARCHIVÉS, pas supprimés : l'empreinte `sms_hash` reste
+  // en base, donc un renvoi du téléphone ne peut pas être rejoué (anti-rejeu),
+  // et le statut `test_purged` les sort du rapprochement automatique.
+  const inboxArchived = await db
+    .update(smsInbox)
+    .set({
+      parseStatus: "test_purged",
+      matchedPaymentId: null,
+      matchResult: null,
+      matchNote: "Purge des ID de test",
+    })
     .where(
       sql`NOT EXISTS (
         SELECT 1 FROM sms_payments p
@@ -833,7 +843,7 @@ export async function resetSmsTestData(): Promise<{
 
   invalidateAdminPanelCache();
   return {
-    inboxDeleted: inboxDeleted.length,
+    inboxArchived: inboxArchived.length,
     pendingDeleted: pendingDeleted.length,
     creditedRefsFreed: creditedRefsFreed.length,
   };
