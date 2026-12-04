@@ -17,6 +17,7 @@ import { pruneExpiredIdempotencyKeys } from "@/lib/idempotency";
 import { ensureMlLoaded, retrainAllMlModels } from "@/lib/ml-engine";
 import { expireStaleGatewayDeposits } from "@/lib/payments";
 import { expireStaleSmsPayments } from "@/lib/sms-payment/service";
+import { sweepAdminAlerts } from "@/lib/admin-push";
 import { ensureOpenPredictions, settleResolvedQuestions } from "@/lib/predictions";
 import { syncRealMatchesThrottled } from "@/lib/real-sports-feed";
 import {
@@ -181,12 +182,15 @@ export async function GET(req: NextRequest) {
       const lightResult = await runLightCronTick();
       await ensureSeeded();
       await flushPushNotifications().catch((e) => console.error("[push] cron", e));
+      // Alertes de l'app admin (dépôts SMS à valider, passerelle muette).
+      await sweepAdminAlerts().catch((e) => console.error("[admin-push] cron", e));
       return NextResponse.json(lightResult);
     }
 
     await ensureSeeded();
     await syncPlatformStateThrottled(true, { fromCron: true });
     await flushPushNotifications().catch((e) => console.error("[push] cron", e));
+    await sweepAdminAlerts().catch((e) => console.error("[admin-push] cron", e));
     await pruneExpiredIdempotencyKeys();
     const ml = await retrainAllMlModels();
     invalidatePublicApiCaches(true);

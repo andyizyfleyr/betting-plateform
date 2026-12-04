@@ -12,6 +12,7 @@ import {
   type SmsPaymentAccount,
   type SmsPaymentSettings,
 } from "@/lib/admin-settings-server";
+import { sweepAdminAlerts } from "@/lib/admin-push";
 import { smsPaymentSettings } from "@/lib/sms-payment/config";
 import {
   adminAttachSms,
@@ -45,6 +46,8 @@ export async function GET(req: NextRequest) {
   try {
     const auth = await requireAdmin(req);
     if (typeof auth !== "number") return auth;
+    // Les alertes push admin profitent de chaque ouverture de l'onglet SMS.
+    void sweepAdminAlerts().catch((e) => console.error("[admin-push] sweep", e));
     const overview = await getAdminSmsOverview();
     return NextResponse.json({ ok: true, ...overview });
   } catch (err) {
