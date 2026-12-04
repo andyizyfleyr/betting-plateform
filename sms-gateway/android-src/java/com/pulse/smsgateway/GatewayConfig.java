@@ -25,8 +25,17 @@ public final class GatewayConfig {
     public static final String KEY_LAST_SEEN = "lastSeenAt";
     public static final String KEY_SERVICE_RUNNING = "serviceRunning";
 
-    /** Expéditeurs acceptés au premier lancement (modifiables dans l'app). */
-    public static final String DEFAULT_SENDERS = "Moov Money,MoovMoney,Moov,MTN MoMo,MOMO,MTN,Celtiis Cash,Celtiis";
+    /**
+     * Expéditeurs acceptés au premier lancement (modifiables dans l'app).
+     *
+     * Liste volontairement stricte : seuls les émetteurs de confirmations de
+     * transfert. Les anciens alias larges (« Moov », « MTN », « MOMO »)
+     * laissaient passer les SMS publicitaires, les forfaits, les points de
+     * fidélité, les notifications de carte et — surtout — les codes à usage
+     * unique, qui n'ont rien à faire sur le serveur.
+     */
+    public static final String DEFAULT_SENDERS =
+            "Moov Money,MoovMoney,MTN MoMo,MTNMoMo,Celtiis Cash,CeltiisCash";
 
     private GatewayConfig() {}
 
@@ -65,18 +74,27 @@ public final class GatewayConfig {
                 && !deviceId(context).isEmpty();
     }
 
-    /** Cet expéditeur fait-il partie de la liste blanche locale ? */
+    /** Comparaison insensible à la casse, aux espaces et à la ponctuation. */
+    private static String normalizeSender(String value) {
+        if (value == null) return "";
+        return value.trim().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
+    /**
+     * Cet expéditeur fait-il partie de la liste blanche locale ?
+     *
+     * Comparaison par égalité normalisée (« MOOV MONEY » = « moov money ») et
+     * non plus par inclusion : « Moov » ne doit plus capter « MoovFidelis »,
+     * « MOOVAFRICA » ou « MoovForfait », et « MTN » ne doit plus capter
+     * « MTNBUSINESS ».
+     */
     public static boolean isSenderAllowed(Context context, String sender) {
-        if (sender == null) return false;
-        String normalized = sender.trim().toLowerCase();
+        String normalized = normalizeSender(sender);
+        if (normalized.isEmpty()) return false;
         for (String entry : allowedSenders(context).split(",")) {
-            String candidate = entry.trim().toLowerCase();
+            String candidate = normalizeSender(entry);
             if (candidate.isEmpty()) continue;
-            if (normalized.equals(candidate)
-                    || normalized.contains(candidate)
-                    || candidate.contains(normalized)) {
-                return true;
-            }
+            if (normalized.equals(candidate)) return true;
         }
         return false;
     }
