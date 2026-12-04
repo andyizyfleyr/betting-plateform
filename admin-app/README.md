@@ -107,3 +107,26 @@ Pour viser un autre canal (préversion), `EXPO_PUBLIC_ADMIN_UPDATES_URL`.
   affiche « Vercel non connecté » et la bascule reste manuelle dans Vercel.
 - La biométrie (déverrouillage) et le mode « mot de passe » restent actifs
   comme dans l'app joueur.
+
+## Premier APK (build EAS reussi)
+
+| Element | Valeur |
+|---|---|
+| Date | 2026-12-04 |
+| Plateforme | Android · profil `apk` (`buildType: apk`, distribution interne) |
+| Commit | `68d23bc` (merge PR #279, tip de `main`) |
+| Runtime version | `pulse-admin-sdk52-v1` |
+| Version | `1.0.0 (1)` |
+| Fingerprint | `6f04088` |
+| Canal OTA servi | `/api/admin-expo` · update `e8be7517-4ff6-4add-a546-cd2ad48d5452` |
+
+Le keystore est gere par EAS (« Generate new keystore › » au premier build) : ne pas le
+regenerer, sinon les mises a jour de l'APK exigent une desinstallation.
+
+Mise a jour OTA sans recompilation :
+
+```bash
+cd admin-app && node scripts/export-admin-ota.js
+```
+
+(ecrit `public/admin-expo/` + `src/lib/admin-expo-meta.json`, puis commit/deploy)
