@@ -43,6 +43,39 @@ type Step = "prepare" | "submit" | "wait" | "done" | "failed";
 
 const POLL_INTERVAL_MS = 5_000;
 
+/** « 30 min » / « 2 h 30 min » / « 30 jours » — fenêtre de validité. */
+function formatWindowLabel(minutes: number): string {
+  const total = Math.max(1, Math.round(Number.isFinite(minutes) ? minutes : 0));
+  if (total >= 1440) {
+    const days = Math.round(total / 1440);
+    return `${days} jour${days > 1 ? "s" : ""}`;
+  }
+  if (total >= 60) {
+    const hours = Math.floor(total / 60);
+    const rest = total % 60;
+    return rest > 0 ? `${hours} h ${rest} min` : `${hours} h`;
+  }
+  return `${total} min`;
+}
+
+/** Temps restant lisible, quel que soit l'ordre de grandeur de la fenêtre. */
+function formatRemaining(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total >= 86_400) {
+    const days = Math.floor(total / 86_400);
+    const hours = Math.floor((total % 86_400) / 3_600);
+    return hours > 0 ? `${days} j ${hours} h` : `${days} j`;
+  }
+  if (total >= 3_600) {
+    const hours = Math.floor(total / 3_600);
+    const minutes = Math.floor((total % 3_600) / 60);
+    return `${hours} h ${String(minutes).padStart(2, "0")} min`;
+  }
+  const minutes = Math.floor(total / 60);
+  return `${minutes}:${String(total % 60).padStart(2, "0")}`;
+}
+
+
 const OPERATOR_TINT: Record<string, string> = {
   mtn: "bg-[#ffcc00]/15 text-[#8a6d00]",
   moov: "bg-[#0a63b0]/12 text-[#0a63b0]",
@@ -120,7 +153,7 @@ function SmsPaymentSheetBody({
     toast({ kind: "success", title: "Solde rechargé", description: "Paiement par SMS confirmé" });
   }, [applyUser, bumpBets, setBalance, toast, user?.haptics, user?.sound]);
 
-  // Création de la demande dès l'ouverture : la fenêtre de 30 minutes démarre
+  // Création de la demande dès l'ouverture : la fenêtre de validité démarre
   // quand le joueur voit le numéro à payer.
   const createPayment = useCallback(
     async (operator: string | null) => {
@@ -183,7 +216,9 @@ function SmsPaymentSheetBody({
           return;
         }
         if (res.payment.status === "expired") {
-          setFailReason("La fenêtre de 30 minutes est dépassée. Créez une nouvelle demande.");
+          setFailReason(
+            `La fenêtre de ${formatWindowLabel(session.windowMinutes)} est dépassée. Créez une nouvelle demande.`
+          );
           setStep("failed");
           return;
         }
@@ -469,7 +504,9 @@ function SmsPaymentSheetBody({
               </button>
               <p className="flex items-center justify-center gap-1 text-[9.5px] text-dim">
                 <Clock className="h-2.5 w-2.5" />
-                {ref ? `Demande ${ref} · valable ${secondsLeft != null ? Math.ceil(secondsLeft / 60) : session.windowMinutes} min` : "Création de la demande…"}
+                {ref
+                  ? `Demande ${ref} · valable ${formatRemaining(secondsLeft ?? session.windowMinutes * 60)}`
+                  : "Création de la demande…"}
               </p>
             </div>
           ) : null}

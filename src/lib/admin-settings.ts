@@ -224,7 +224,9 @@ export interface SmsPaymentSettings {
 
 export const DEFAULT_SMS_PAYMENT: SmsPaymentSettings = {
   enabled: false,
-  windowMinutes: 30,
+  // 30 jours : un SMS de confirmation peut arriver longtemps après la demande,
+  // et l'opérateur n'annonce sa référence que dans ce SMS.
+  windowMinutes: 30 * 24 * 60,
   maxOpenPerUser: 3,
   maxSubmitsPerHour: 6,
   senderWhitelist: [],

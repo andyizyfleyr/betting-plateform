@@ -12,6 +12,24 @@ import { isWhitelistedSender } from "./parsers";
 /** Clé du réglage administrable (`admin_settings.setting_key`). */
 export const SMS_PAYMENT_SETTING_KEY = "sms_payment" as const;
 
+/** Fenêtre maximale acceptée : 30 jours (une demande peut être payée tardivement). */
+export const MAX_SMS_WINDOW_MINUTES = 30 * 24 * 60;
+
+/** « 30 min » / « 2 h 30 min » / « 30 jours » — libellés partagés UI + notes. */
+export function formatSmsWindow(minutes: number): string {
+  const total = Math.max(1, Math.round(Number.isFinite(minutes) ? minutes : 0));
+  if (total >= 1440) {
+    const days = Math.round(total / 1440);
+    return `${days} jour${days > 1 ? "s" : ""}`;
+  }
+  if (total >= 60) {
+    const hours = Math.floor(total / 60);
+    const rest = total % 60;
+    return rest > 0 ? `${hours} h ${rest} min` : `${hours} h`;
+  }
+  return `${total} min`;
+}
+
 /**
  * Réglages effectifs, fusionnés avec les valeurs par défaut.
  * Lecture synchrone : ils sont servis par le cache admin (même mécanisme que
@@ -29,11 +47,20 @@ export function smsPaymentSettings(): SmsPaymentSettings {
     senderWhitelist: Array.isArray(raw.senderWhitelist) ? raw.senderWhitelist : [],
   };
   const byOperator = new Map(merged.accounts.map((a) => [a.operator, a]));
+  // Compatibilité : l'ancien formulaire exprimait la fenêtre en minutes et son
+  // défaut était 30 min — trop court, le SMS de l'opérateur arrive souvent
+  // après. La valeur 30 ne peut plus être saisie (le champ est en jours, ≥ 1),
+  // elle ne peut donc venir que d'un réglage hérité : on applique 30 jours.
+  const LEGACY_WINDOW_MINUTES = 30;
+  const storedWindow =
+    Number.isFinite(merged.windowMinutes) && merged.windowMinutes === LEGACY_WINDOW_MINUTES
+      ? DEFAULT_SMS_PAYMENT.windowMinutes
+      : merged.windowMinutes;
   return {
     ...merged,
     windowMinutes:
-      Number.isFinite(merged.windowMinutes) && merged.windowMinutes >= 5
-        ? Math.min(120, Math.round(merged.windowMinutes))
+      Number.isFinite(storedWindow) && storedWindow >= 5
+        ? Math.min(MAX_SMS_WINDOW_MINUTES, Math.round(storedWindow))
         : DEFAULT_SMS_PAYMENT.windowMinutes,
     maxOpenPerUser:
       Number.isFinite(merged.maxOpenPerUser) && merged.maxOpenPerUser > 0

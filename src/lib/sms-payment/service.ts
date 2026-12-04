@@ -19,7 +19,13 @@ import { invalidateAdminPanelCache } from "@/lib/admin-panel-cache";
 import { formatLocalAmount, getCurrencyConfig, localToEur, roundEurPivot } from "@/lib/countries";
 import { grantDepositBonusInTx } from "@/lib/deposit-bonus";
 import { schedulePushNotifications } from "@/lib/push-notifications";
-import { accountForOperator, operatorForSender, senderAllowed, smsPaymentSettings } from "./config";
+import {
+  accountForOperator,
+  formatSmsWindow,
+  operatorForSender,
+  senderAllowed,
+  smsPaymentSettings,
+} from "./config";
 import { normalizeTxnRef, parseSms } from "./parsers";
 import { smsFingerprint } from "./signature";
 
@@ -195,11 +201,32 @@ export async function createSmsPayment(input: {
           )
         );
       if (Number(openCount ?? 0) >= settings.maxOpenPerUser) {
-        const limitMessage: string =
-          "Vous avez déjà " +
-          String(settings.maxOpenPerUser) +
-          " paiements par SMS en cours. Terminez ou attendez l'expiration avant d'en créer un nouveau.";
-        return { kind: "limit" as const, error: limitMessage };
+        // Fenêtre de 30 jours : plutôt que de bloquer le joueur pendant un mois,
+        // on recycle la plus ancienne demande qu'il n'a jamais confirmée
+        // (aucun ID de transaction soumis, donc aucune chance d'encaissement).
+        const [recyclable] = await tx
+          .select({ id: smsPayments.id })
+          .from(smsPayments)
+          .where(
+            and(
+              eq(smsPayments.userId, input.userId),
+              eq(smsPayments.status, "awaiting_transfer"),
+              isNull(smsPayments.clientTxnRef)
+            )
+          )
+          .orderBy(asc(smsPayments.createdAt))
+          .limit(1);
+        if (!recyclable) {
+          const limitMessage: string =
+            "Vous avez déjà " +
+            String(settings.maxOpenPerUser) +
+            " paiements par SMS en cours. Terminez ou attendez l'expiration avant d'en créer un nouveau.";
+          return { kind: "limit" as const, error: limitMessage };
+        }
+        await tx
+          .update(smsPayments)
+          .set({ status: "expired", updatedAt: new Date() })
+          .where(eq(smsPayments.id, recyclable.id));
       }
 
       const [row] = await tx
@@ -292,7 +319,7 @@ export async function submitSmsTxn(input: {
       return {
         kind: "error",
         status: 409,
-        error: "Cette demande a expiré (30 minutes). Créez-en une nouvelle.",
+        error: `Cette demande a expiré (${formatSmsWindow(settings.windowMinutes)}). Créez-en une nouvelle.`,
         code: "EXPIRED",
       };
     }
@@ -409,7 +436,8 @@ export async function submitSmsTxn(input: {
  */
 async function creditSmsPayment(
   paymentId: number,
-  smsId: number | null
+  smsId: number | null,
+  opts: { amountLocal?: number } = {}
 ): Promise<{ creditedNow: boolean; userId: number | null }> {
   let creditedUserId: number | null = null;
 
@@ -424,6 +452,16 @@ async function creditSmsPayment(
     if (!payment || payment.status === "credited") return;
     if (payment.status === "rejected") return;
 
+    // Le montant réellement encaissé (SMS de l'opérateur) prime sur le montant
+    // demandé : le joueur peut avoir ajouté les frais ou arrondi son transfert.
+    const receivedLocal = Math.round(Number(opts.amountLocal ?? 0));
+    const overrideAmount =
+      Number.isFinite(receivedLocal) && receivedLocal > 0 && receivedLocal !== payment.amountLocal;
+    const creditLocal = overrideAmount ? receivedLocal : payment.amountLocal;
+    const creditEur = overrideAmount
+      ? roundEurPivot(localToEur(creditLocal, SMS_PAYMENT_CURRENCY))
+      : payment.amountEur;
+
     await tx
       .select({ id: appUser.id })
       .from(appUser)
@@ -436,7 +474,7 @@ async function creditSmsPayment(
         userId: payment.userId,
         provider: SMS_DEPOSIT_PROVIDER,
         providerRef: `sms:${payment.ref}`,
-        amount: payment.amountEur,
+        amount: creditEur,
         currency: "EUR",
         status: "credited",
       })
@@ -455,11 +493,11 @@ async function creditSmsPayment(
     await tx
       .update(appUser)
       .set({
-        balance: sql`ROUND((${appUser.balance} + ${payment.amountEur})::numeric, 6)::float8`,
+        balance: sql`ROUND((${appUser.balance} + ${creditEur})::numeric, 6)::float8`,
       })
       .where(eq(appUser.id, payment.userId));
 
-    await grantDepositBonusInTx(tx, payment.userId, payment.amountEur);
+    await grantDepositBonusInTx(tx, payment.userId, creditEur);
 
     await tx
       .update(smsPayments)
@@ -467,6 +505,7 @@ async function creditSmsPayment(
         status: "credited",
         smsId: smsId ?? null,
         depositId: deposit.id,
+        ...(overrideAmount ? { amountLocal: creditLocal, amountEur: creditEur } : {}),
         updatedAt: new Date(),
       })
       .where(eq(smsPayments.id, payment.id));
@@ -482,7 +521,15 @@ async function creditSmsPayment(
   return { creditedNow: creditedUserId != null, userId: creditedUserId };
 }
 
-type MatchResult =
+/**
+ * Écart toléré entre le montant demandé et le montant réellement encaissé
+ * **lorsque la référence de transaction concorde** (frais opérateur, arrondis,
+ * bonus envoyé par le joueur). Hors bornes : validation manuelle.
+ */
+const REF_CREDIT_MIN_RATIO = 0.5;
+const REF_CREDIT_MAX_RATIO = 3;
+
+export type MatchResult =
   | "matched"
   | "amount_mismatch"
   | "txn_mismatch"
@@ -491,7 +538,105 @@ type MatchResult =
   | "ambiguous"
   | "none";
 
-/** Vérifie la cohérence SMS ↔ paiement puis crédite si tout est exact. */
+export interface SmsMatchDecision {
+  result: MatchResult;
+  note?: string;
+  /** Montant à créditer s'il diffère du montant demandé (encaissé réel). */
+  creditAmountLocal?: number;
+}
+
+/**
+ * Règle de rapprochement SMS ↔ demande de paiement (pure, testable).
+ *
+ * 1. Le SMS doit tomber dans la fenêtre de validité de la demande.
+ * 2. La référence de transaction de l'opérateur est la clé : quand elle
+ *    concorde, le montant réellement encaissé peut différer du montant demandé
+ *    (frais opérateur, arrondi) dans des bornes plausibles — c'est ce montant
+ *    qui sera crédité.
+ * 3. Sans référence concordante, l'égalité stricte du montant reste exigée.
+ * 4. Le crédit automatique n'a lieu qu'après soumission de l'ID par le joueur.
+ */
+export function decideSmsMatch(input: {
+  payment: {
+    amountLocal: number;
+    clientTxnRef: string | null;
+    operator: string | null;
+    createdAt: Date;
+  };
+  inbox: {
+    parsedAmount: number | null;
+    parsedTxnRef: string | null;
+    parsedOperator: string | null;
+    receivedAt: Date;
+  };
+  windowMinutes: number;
+  requireSubmittedTxn?: boolean;
+}): SmsMatchDecision {
+  const { payment, inbox, windowMinutes } = input;
+  const createdAt = payment.createdAt.getTime();
+  const receivedAt = inbox.receivedAt.getTime();
+  const windowMs = Math.max(1, windowMinutes) * 60_000;
+
+  if (receivedAt < createdAt - CLOCK_SKEW_MS) {
+    return { result: "expired", note: "SMS antérieur à la création du paiement" };
+  }
+  if (receivedAt > createdAt + windowMs + CLOCK_SKEW_MS) {
+    return {
+      result: "expired",
+      note: `SMS reçu après la fenêtre de validité (${formatSmsWindow(windowMinutes)})`,
+    };
+  }
+  if (inbox.parsedAmount == null) {
+    return { result: "none", note: "Montant illisible dans le SMS" };
+  }
+  if (input.requireSubmittedTxn !== false && !payment.clientTxnRef) {
+    return {
+      result: "none",
+      note: "ID de transaction non soumis par le joueur — validation manuelle",
+    };
+  }
+
+  const clientRef = normalizeTxnRef(payment.clientTxnRef);
+  const smsRef = normalizeTxnRef(inbox.parsedTxnRef);
+  if (clientRef && smsRef && clientRef !== smsRef) {
+    return {
+      result: "txn_mismatch",
+      note: `ID saisi ${payment.clientTxnRef} ≠ ID du SMS ${inbox.parsedTxnRef}`,
+    };
+  }
+
+  const sameRef = Boolean(clientRef && smsRef && clientRef === smsRef);
+  if (sameRef) {
+    const ratio = inbox.parsedAmount / payment.amountLocal;
+    if (ratio < REF_CREDIT_MIN_RATIO || ratio > REF_CREDIT_MAX_RATIO) {
+      return {
+        result: "amount_mismatch",
+        note: `Montant reçu ${inbox.parsedAmount} FCFA hors bornes pour une demande de ${payment.amountLocal} FCFA`,
+      };
+    }
+  } else if (inbox.parsedAmount !== payment.amountLocal) {
+    return {
+      result: "amount_mismatch",
+      note: `SMS ${inbox.parsedAmount} FCFA ≠ attendu ${payment.amountLocal} FCFA`,
+    };
+  }
+
+  if (inbox.parsedOperator && payment.operator && inbox.parsedOperator !== payment.operator) {
+    return {
+      result: "txn_mismatch",
+      note: `Opérateur du SMS (${inbox.parsedOperator}) ≠ opérateur du paiement (${payment.operator})`,
+    };
+  }
+
+  return {
+    result: "matched",
+    ...(sameRef && inbox.parsedAmount !== payment.amountLocal
+      ? { creditAmountLocal: inbox.parsedAmount }
+      : {}),
+  };
+}
+
+/** Applique `decideSmsMatch` puis crédite le paiement si tout concorde. */
 async function evaluatePair(
   payment: SmsPaymentRow,
   inbox: Pick<
@@ -501,53 +646,24 @@ async function evaluatePair(
   opts: { requireSubmittedTxn?: boolean } = { requireSubmittedTxn: true }
 ): Promise<{ result: MatchResult; note?: string }> {
   const settings = smsPaymentSettings();
-  const windowMs = settings.windowMinutes * 60_000;
-  const createdAt = payment.createdAt.getTime();
-  const receivedAt = inbox.receivedAt.getTime();
-
-  if (receivedAt < createdAt - CLOCK_SKEW_MS) {
-    return { result: "expired", note: "SMS antérieur à la création du paiement" };
-  }
-  if (receivedAt > createdAt + windowMs + CLOCK_SKEW_MS) {
-    return { result: "expired", note: "SMS reçu après la fenêtre de 30 minutes" };
-  }
-  if (inbox.parsedAmount == null) {
-    return { result: "none", note: "Montant illisible dans le SMS" };
-  }
-  // Sécurité : le crédit automatique n'a lieu qu'après soumission de l'ID par le
-  // joueur. Sans ID, un simple montant identique suffirait — un SMS tiers du même
-  // montant pourrait créditer la mauvaise demande. Le SMS reste en attente de
-  // validation manuelle dans l'admin.
-  if (opts.requireSubmittedTxn !== false && !payment.clientTxnRef) {
-    return {
-      result: "none",
-      note: "ID de transaction non soumis par le joueur — validation manuelle",
-    };
-  }
-  if (inbox.parsedAmount !== payment.amountLocal) {
-    return {
-      result: "amount_mismatch",
-      note: `SMS ${inbox.parsedAmount} FCFA ≠ attendu ${payment.amountLocal} FCFA`,
-    };
-  }
-  if (
-    payment.clientTxnRef &&
-    inbox.parsedTxnRef &&
-    normalizeTxnRef(payment.clientTxnRef) !== normalizeTxnRef(inbox.parsedTxnRef)
-  ) {
-    return {
-      result: "txn_mismatch",
-      note: `ID saisi ${payment.clientTxnRef} ≠ ID du SMS ${inbox.parsedTxnRef}`,
-    };
-  }
-  if (inbox.parsedOperator && payment.operator && inbox.parsedOperator !== payment.operator) {
-    return {
-      result: "txn_mismatch",
-      note: `Opérateur du SMS (${inbox.parsedOperator}) ≠ opérateur du paiement (${payment.operator})`,
-    };
+  const decision = decideSmsMatch({
+    payment: {
+      amountLocal: payment.amountLocal,
+      clientTxnRef: payment.clientTxnRef,
+      operator: payment.operator,
+      createdAt: payment.createdAt,
+    },
+    inbox,
+    windowMinutes: settings.windowMinutes,
+    requireSubmittedTxn: opts.requireSubmittedTxn,
+  });
+  if (decision.result !== "matched") {
+    return { result: decision.result, note: decision.note };
   }
 
-  const { creditedNow } = await creditSmsPayment(payment.id, inbox.id);
+  const { creditedNow } = await creditSmsPayment(payment.id, inbox.id, {
+    amountLocal: decision.creditAmountLocal,
+  });
   return creditedNow
     ? { result: "matched" }
     : { result: "duplicate_use", note: "Paiement déjà crédité" };
