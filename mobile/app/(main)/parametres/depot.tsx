@@ -469,9 +469,11 @@ export default function DepositScreen() {
                 {
                   id: "sms" as const,
                   label: "Paiement par SMS",
-                  sub: smsConfig?.enabled
-                    ? "USSD + confirmation SMS"
-                    : "Non configuré",
+                  sub: smsConfig
+                    ? smsConfig.enabled
+                      ? "USSD + confirmation SMS"
+                      : "Désactivé par l'admin"
+                    : "Indisponible — vérifiez la connexion",
                   Icon: MessageSquare,
                   available: Boolean(smsConfig?.enabled),
                 },

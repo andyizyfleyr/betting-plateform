@@ -9,10 +9,44 @@ import {
 import { ensureSeeded } from "@/db/seed";
 import { matches, predictionQuestions } from "@/db/schema";
 import { classifyServerError } from "@/lib/db-error";
+import { ensureAdminSettingsWarm } from "@/lib/admin-settings-server";
 import { fcmStatus } from "@/lib/fcm";
+import { smsPaymentSettings, smsGatewayConfigured, usableAccounts } from "@/lib/sms-payment/config";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+function maskNumber(value: string | undefined): string | null {
+  const clean = (value ?? "").trim();
+  if (!clean) return null;
+  if (clean.length <= 5) return `${clean.slice(0, 1)}…`;
+  return `${clean.slice(0, 5)}…${clean.slice(-3)}`;
+}
+
+/**
+ * Voyant du canal « Paiement par SMS » : permet de vérifier, sans session
+ * admin, que le réglage enregistré est bien celui qui est servi aux clients
+ * (et donc de distinguer un problème de configuration d'un problème d'app).
+ * Aucune donnée sensible : numéro masqué, booléens et compteurs uniquement.
+ */
+async function smsChannelProbe() {
+  try {
+    await ensureAdminSettingsWarm({ keys: ["sms_payment"] });
+    const settings = smsPaymentSettings();
+    const usable = usableAccounts();
+    return {
+      enabled: settings.enabled,
+      accountsWithNumber: usable.length,
+      operator: usable[0]?.operator ?? null,
+      payTo: maskNumber(usable[0]?.number),
+      ussd: usable[0]?.ussd || null,
+      windowMinutes: settings.windowMinutes,
+      gateway: smsGatewayConfigured(),
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "probe failed" };
+  }
+}
 
 export async function GET() {
   const envKeys = getCandidateDatabaseUrls().map((c) => c.envName);
@@ -50,6 +84,7 @@ export async function GET() {
       pool: getActiveDbPoolInfo(),
       envKeys,
       push,
+      sms: await smsChannelProbe(),
       matchesCount: matchTotal?.n ?? 0,
       predictionsCount: predTotal?.n ?? 0,
       liveMatch: live ?? null,

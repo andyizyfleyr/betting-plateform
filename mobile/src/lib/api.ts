@@ -1168,7 +1168,10 @@ export const api = {
     /** Paiement par SMS / Mobile Money USSD + confirmation SMS. */
     sms: {
       config: () =>
-        requestJson<SmsPublicConfig>("/api/payments/sms", { bypassEtag: true }),
+        requestJson<SmsPublicConfig>("/api/payments/sms", {
+          bypassEtag: true,
+          forceRefresh: true,
+        }),
       create: (payload: {
         amountLocal: number;
         operator?: string | null;
