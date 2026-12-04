@@ -24,6 +24,7 @@ import type {
   AdminSmsPayment,
 } from "@/lib/admin-types";
 import { useApp } from "@/context/app-context";
+import { AdminPushCard } from "@/components/admin-push-card";
 import { formatPlacedAt } from "@/lib/format";
 import { COLORS } from "@/theme/tokens";
 
@@ -518,6 +519,9 @@ export function AdminSmsTab() {
           <Text style={styles.btnGhostText}>Actualiser le canal</Text>
         </Pressable>
       </Card>
+
+      {/* 6 — Alertes push administrateur */}
+      <AdminPushCard />
     </View>
   );
 }
