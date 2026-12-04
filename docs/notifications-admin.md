@@ -25,9 +25,23 @@ Le balayage tourne :
 
 1. dans `/api/cron/tick` (modes light et complet) ;
 2. à chaque `GET /api/admin/push` ;
-3. à chaque ouverture de l'onglet SMS (`GET /api/admin/sms-payments`), en tâche de fond.
+3. à chaque ouverture de l'onglet SMS (`GET /api/admin/sms-payments`) ;
+4. **à chaque heartbeat de la passerelle SMS** (~1 min) — c'est le déclencheur
+   nominal des dépôts à valider ;
+5. **sur le flux public des matchs**, throttlé à 2 minutes : filet de sécurité
+   quand la passerelle est muette (le cas qu'on veut justement détecter).
 
-Ainsi les alertes partent même si le déclencheur planifié est indisponible.
+Ces deux derniers points rendent les alertes indépendantes d'un cron externe —
+le workflow GitHub historique de heartbeat n'est plus opérationnel.
+
+## État validé le 2026-12-04
+
+| Élément | Valeur |
+|---|---|
+| APK | profil `apk`, commit `5259076`, fingerprint `29862c8` (google-services inclus) |
+| OTA | `447b49cb-973f-4553-a653-29dad32897f0` |
+| Serveur | `fcmConfigured: true`, `fcmSource: FCM_SERVICE_ACCOUNT_JSON` |
+| Test réel | notification « Pulse Admin · test » reçue sur le téléphone ✔ |
 
 ## Routes serveur
 

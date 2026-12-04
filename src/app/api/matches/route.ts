@@ -23,6 +23,8 @@ import {
   setMatchesPayloadCache,
 } from "@/lib/response-cache";
 import { syncLiveMatchesThrottled } from "@/lib/sync-throttle";
+import { sweepAdminAlertsThrottled } from "@/lib/admin-push";
+import { waitUntil } from "@vercel/functions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -36,6 +38,9 @@ const MATCHES_EDGE_POLICY = {
 
 export async function GET(req: NextRequest) {
   enterDbEgressRoute("GET /api/matches");
+  // Filet de sécurité : si la passerelle SMS ne donne plus signe de vie, les
+  // alertes admin partent quand même grâce au trafic joueur (throttlé 2 min).
+  waitUntil(sweepAdminAlertsThrottled().catch(() => {}));
   try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {
       return rejectUnexpectedQueryParams();
