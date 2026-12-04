@@ -21,7 +21,19 @@ import {
  * le montant reçu — le montant est capturé juste après « reçu ».
  */
 const RECEIVED_AMOUNT = new RegExp(
-  `(?:recu|received|reception de)\\s+(?:un (?:transfert|montant) de\\s+)?([0-9][0-9\\s.,]{0,14})\\s*${AMOUNT_UNITS}`,
+  // « reçu 19 750 FCFA », « reçu un dépôt de 2 000 FCFA », « reçu un versement de … »
+  `(?:recu|received|reception de)\\s+(?:(?:un|une)\\s+(?:transfert|montant|depot|versement|rechargement|paiement)\\s+(?:de\\s+)?)?([0-9][0-9\\s.,]{0,14})\\s*${AMOUNT_UNITS}`,
+  "i"
+);
+
+/**
+ * Gabarit de secours : premier montant suivi d'une devise après le mot « reçu ».
+ * Couvre les formulations que l'opérateur change sans prévenir ; une date
+ * (« 2026-11-27 ») ne peut pas être prise pour un montant, la devise devant
+ * suivre immédiatement le nombre.
+ */
+const RECEIVED_AMOUNT_LOOSE = new RegExp(
+  `(?:recu|received)\\s+[^0-9]{0,40}?([0-9][0-9\\s.,]{0,14})\\s*${AMOUNT_UNITS}`,
   "i"
 );
 const TXN_REF =
@@ -40,7 +52,7 @@ export const moovParser: SmsOperatorParser = {
     if (!looksLikeCredit(normalized)) return null;
     if (!normalized.includes("moov") && !normalized.includes("flooz") && !senderText.includes("moov")) return null;
 
-    const amountMatch = normalized.match(RECEIVED_AMOUNT);
+    const amountMatch = normalized.match(RECEIVED_AMOUNT) ?? normalized.match(RECEIVED_AMOUNT_LOOSE);
     const amount = amountMatch ? parseAmountToken(amountMatch[1]) : null;
 
     const readable = readableText(body);

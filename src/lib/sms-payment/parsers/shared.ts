@@ -58,7 +58,8 @@ export function readableText(raw: string): string {
  */
 export function parseAmountToken(token: string): number | null {
   const digits = token.replace(/[^\d]/g, "");
-  if (digits.length < 2 || digits.length > 9) return null;
+  // Un montant d'un seul chiffre est valide (« Vous avez reçu 1 FCFA… »).
+  if (digits.length < 1 || digits.length > 9) return null;
   const value = Number(digits);
   return Number.isFinite(value) && value > 0 ? value : null;
 }
