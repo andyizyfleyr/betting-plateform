@@ -395,6 +395,20 @@ export async function sweepAdminAlerts(): Promise<{ enqueued: number; sent: numb
   return { enqueued, sent };
 }
 
+/**
+ * Même balayage, mais au plus une fois toutes les 2 minutes par instance.
+ * Branché sur des routes très fréquentées (heartbeat de la passerelle, flux des
+ * matchs) pour que les alertes partent sans dépendre d'un cron externe : le
+ * déclencheur planifié historique (workflow GitHub) n'est plus opérationnel.
+ */
+let lastThrottledSweepAt = 0;
+export async function sweepAdminAlertsThrottled(minIntervalMs = 120_000): Promise<void> {
+  const now = Date.now();
+  if (now - lastThrottledSweepAt < minIntervalMs) return;
+  lastThrottledSweepAt = now;
+  await sweepAdminAlerts();
+}
+
 /** Envoi immédiat d'un test à tous les appareils admin enregistrés. */
 export async function sendAdminTestPush(
   userId: number
