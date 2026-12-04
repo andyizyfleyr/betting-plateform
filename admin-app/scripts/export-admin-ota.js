@@ -60,9 +60,19 @@ function md5ToUuidV4(hex) {
 }
 
 function readEasProjectId() {
+  // Priorité aux variables d'environnement, puis à `app.json` (`eas init`
+  // écrit `extra.eas.projectId` dans le fichier).
+  let fromAppJson = "";
+  try {
+    const appJson = JSON.parse(fs.readFileSync(path.join(ADMIN_ROOT, "app.json"), "utf8"));
+    fromAppJson = String(appJson?.expo?.extra?.eas?.projectId ?? "").trim();
+  } catch {
+    fromAppJson = "";
+  }
   const candidates = [
     process.env.EXPO_PUBLIC_ADMIN_EAS_PROJECT_ID,
     process.env.EAS_BUILD_PROJECT_ID,
+    fromAppJson,
   ]
     .map((v) => (v || "").trim())
     .filter(Boolean);
