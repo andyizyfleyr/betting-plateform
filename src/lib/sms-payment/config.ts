@@ -47,13 +47,13 @@ export function smsPaymentSettings(): SmsPaymentSettings {
     senderWhitelist: Array.isArray(raw.senderWhitelist) ? raw.senderWhitelist : [],
   };
   const byOperator = new Map(merged.accounts.map((a) => [a.operator, a]));
-  // Compatibilité : l'ancien formulaire exprimait la fenêtre en minutes et son
-  // défaut était 30 min — trop court, le SMS de l'opérateur arrive souvent
-  // après. La valeur 30 ne peut plus être saisie (le champ est en jours, ≥ 1),
-  // elle ne peut donc venir que d'un réglage hérité : on applique 30 jours.
-  const LEGACY_WINDOW_MINUTES = 30;
+  // Compatibilité : l'ancien formulaire exprimait la fenêtre en minutes, bornée
+  // à 120 min. Une valeur inférieure à un jour ne peut donc venir que de cet
+  // héritage (le champ actuel est en jours, minimum 1) : on applique 30 jours,
+  // sinon le SMS de l'opérateur arrive systématiquement hors fenêtre.
+  const MIN_DAY_MINUTES = 24 * 60;
   const storedWindow =
-    Number.isFinite(merged.windowMinutes) && merged.windowMinutes === LEGACY_WINDOW_MINUTES
+    Number.isFinite(merged.windowMinutes) && merged.windowMinutes < MIN_DAY_MINUTES
       ? DEFAULT_SMS_PAYMENT.windowMinutes
       : merged.windowMinutes;
   return {
