@@ -1,7 +1,7 @@
 import { PaymentMethodMark } from "@/components/payment-method-mark";
 import { MobileMoneyBrandStrip } from "@/components/mobile-money-brand-strip";
 import { GiftCardMark } from "@/components/gift-card-mark";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -81,6 +81,12 @@ export default function DepositScreen() {
   // Canal « Paiement par SMS » (Mobile Money USSD) piloté par l'admin.
   const [smsConfig, setSmsConfig] = useState<SmsPublicConfig | null>(null);
   const [smsSheetOpen, setSmsSheetOpen] = useState(false);
+  // Canal ouvert d'après `/api/payments` (source déjà chargée par l'écran) et
+  // état de chargement détaillé de `/api/payments/sms`.
+  const [smsRemoteEnabled, setSmsRemoteEnabled] = useState(false);
+  const [smsConfigState, setSmsConfigState] = useState<"loading" | "ready" | "error">(
+    "loading"
+  );
   useEffect(() => {
     let active = true;
     api
@@ -124,6 +130,7 @@ export default function DepositScreen() {
       .then((r) => {
         if (!active) return;
         setProviders(r.providers);
+        setSmsRemoteEnabled(Boolean(r.manualMethods?.sms));
         const autoOnline = r.providers.find((p) => p.enabled);
         if (autoOnline) setMethod(autoOnline.id);
       })
@@ -134,6 +141,32 @@ export default function DepositScreen() {
       active = false;
     };
   }, []);
+
+  /**
+   * Configuration du canal SMS avec réessais : au premier montage l'instance
+   * serverless peut être froide et la requête expirer (12 s). Sans cela la
+   * tuile restait bloquée sur « Non configuré » jusqu'au redémarrage de l'app.
+   */
+  const loadSmsConfig = useCallback(async (): Promise<SmsPublicConfig | null> => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const c = await api.payments.sms.config();
+        setSmsConfig(c);
+        setSmsConfigState("ready");
+        return c;
+      } catch {
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+        }
+      }
+    }
+    setSmsConfigState("error");
+    return null;
+  }, []);
+
+  useEffect(() => {
+    void loadSmsConfig();
+  }, [loadSmsConfig]);
 
   if ((!authReady || sessionRestoring) && !user) {
     return (
@@ -172,6 +205,7 @@ export default function DepositScreen() {
   const localFormatted = validLocalLabel(localAmount, currency);
   const isManual = method === "mobile_money" || method === "sepa" || method === "gift_card";
   const isSms = method === "sms";
+  const smsAvailable = Boolean(smsConfig?.enabled) || smsRemoteEnabled;
   const effectiveMinLocal = isManual || isSms
     ? currencyConfig.minDepositLocal
     : Math.max(
@@ -194,15 +228,25 @@ export default function DepositScreen() {
     validAmount &&
     (isManual ||
       Boolean(onlineProvider?.enabled) ||
-      (isSms && Boolean(smsConfig?.enabled)));
+      (isSms && smsAvailable));
 
   const openCheckoutSheet = async () => {
     if (!canOpenCheckout || inFlightRef.current) return;
     setError(null);
 
     if (isSms) {
-      if (!smsConfig?.enabled || smsConfig.accounts.length === 0) {
-        setError("Le paiement par SMS n'est pas disponible pour le moment.");
+      let channel = smsConfig;
+      if (!channel || channel.accounts.length === 0) {
+        setLoading(true);
+        channel = await loadSmsConfig();
+        setLoading(false);
+      }
+      if (!channel?.enabled || channel.accounts.length === 0) {
+        setError(
+          channel
+            ? "Le paiement par SMS est désactivé par l'administrateur."
+            : "Canal SMS injoignable. Vérifiez votre connexion puis réessayez."
+        );
         return;
       }
       triggerHaptic("light", hapticsEnabled);
@@ -469,13 +513,15 @@ export default function DepositScreen() {
                 {
                   id: "sms" as const,
                   label: "Paiement par SMS",
-                  sub: smsConfig
-                    ? smsConfig.enabled
-                      ? "USSD + confirmation SMS"
-                      : "Désactivé par l'admin"
-                    : "Indisponible — vérifiez la connexion",
+                  sub: smsAvailable
+                    ? "USSD + confirmation SMS"
+                    : smsConfigState === "loading"
+                      ? "Chargement…"
+                      : smsConfig
+                        ? "Désactivé par l'admin"
+                        : "Indisponible — réessayez",
                   Icon: MessageSquare,
-                  available: Boolean(smsConfig?.enabled),
+                  available: smsAvailable,
                 },
                 {
                   id: "sepa" as const,
