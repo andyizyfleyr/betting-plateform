@@ -524,6 +524,13 @@ function SmsSheetBody({
                 </Text>
               </View>
 
+              <View style={styles.steps}>
+                <Text style={styles.stepsLine}>
+                  Un SMS reçu il y a moins de {formatWindowLabel(windowMinutes)} est accepté, même
+                  s&apos;il est arrivé avant la création de cette demande.
+                </Text>
+              </View>
+
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
               <Pressable

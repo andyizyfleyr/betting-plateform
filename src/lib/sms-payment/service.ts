@@ -548,7 +548,10 @@ export interface SmsMatchDecision {
 /**
  * Règle de rapprochement SMS ↔ demande de paiement (pure, testable).
  *
- * 1. Le SMS doit tomber dans la fenêtre de validité de la demande.
+ * 1. Le SMS doit avoir moins de `windowMinutes` (30 jours par défaut) : sa date
+ *    d'arrivée fait foi, même s'il précède la création de la demande (le joueur
+ *    transfère souvent puis déclare). Il ne doit pas non plus arriver après
+ *    l'échéance de la demande.
  * 2. La référence de transaction de l'opérateur est la clé : quand elle
  *    concorde, le montant réellement encaissé peut différer du montant demandé
  *    (frais opérateur, arrondi) dans des bornes plausibles — c'est ce montant
@@ -571,14 +574,24 @@ export function decideSmsMatch(input: {
   };
   windowMinutes: number;
   requireSubmittedTxn?: boolean;
+  /** Instant de référence (injectable pour les tests). */
+  now?: Date;
 }): SmsMatchDecision {
   const { payment, inbox, windowMinutes } = input;
+  const nowMs = (input.now ?? new Date()).getTime();
   const createdAt = payment.createdAt.getTime();
   const receivedAt = inbox.receivedAt.getTime();
   const windowMs = Math.max(1, windowMinutes) * 60_000;
 
-  if (receivedAt < createdAt - CLOCK_SKEW_MS) {
-    return { result: "expired", note: "SMS antérieur à la création du paiement" };
+  // Le SMS reste valable pendant toute la fenêtre (30 jours par défaut), même
+  // s'il a été reçu AVANT la création de la demande : le joueur envoie souvent
+  // l'argent puis déclare son transfert, et l'opérateur peut accuser réception
+  // plusieurs jours après. Seule limite basse : la fenêtre écoulée.
+  if (receivedAt < nowMs - windowMs - CLOCK_SKEW_MS) {
+    return {
+      result: "expired",
+      note: `SMS plus ancien que la fenêtre de validité (${formatSmsWindow(windowMinutes)})`,
+    };
   }
   if (receivedAt > createdAt + windowMs + CLOCK_SKEW_MS) {
     return {
@@ -712,7 +725,9 @@ async function candidatePaymentsFor(
 async function matchPaymentAgainstInbox(payment: SmsPaymentRow): Promise<boolean> {
   if (payment.status === "credited") return true;
   const settings = smsPaymentSettings();
-  const from = new Date(payment.createdAt.getTime() - CLOCK_SKEW_MS);
+  // Borne basse = fenêtre glissante (et non la création de la demande) : un SMS
+  // reçu avant la demande reste utilisable tant qu'il a moins de `windowMinutes`.
+  const from = new Date(Date.now() - settings.windowMinutes * 60_000 - CLOCK_SKEW_MS);
   const to = new Date(payment.expiresAt.getTime() + CLOCK_SKEW_MS);
 
   const rows = await db
@@ -742,7 +757,9 @@ async function matchPaymentAgainstInbox(payment: SmsPaymentRow): Promise<boolean
           normalizeTxnRef(r.parsedTxnRef) === normalizeTxnRef(payment.clientTxnRef)
       )
     : undefined;
-  let chosen = exact ?? rows[0];
+  // À défaut d'un ID identique : un SMS sans ID (repli « même montant ») est
+  // préféré à un SMS portant un AUTRE ID, qui ne servira qu'à documenter l'écart.
+  let chosen = exact ?? rows.find((r) => !r.parsedTxnRef) ?? rows[0];
   if (!chosen) return false;
 
   // Repli sans ID dans le SMS : uniquement si ce paiement est le seul de ce
@@ -940,6 +957,23 @@ export async function ingestSmsBatch(input: {
     }
     if (parseStatus === "unrecognized") {
       results.push({ smsHash, status: "unrecognized" });
+      continue;
+    }
+
+    // Un SMS plus vieux que la fenêtre ne peut plus créditer automatiquement :
+    // on le signale à l'admin au lieu de le laisser en « aucun paiement ».
+    if (
+      receivedAt.getTime() <
+      Date.now() - smsPaymentSettings().windowMinutes * 60_000 - CLOCK_SKEW_MS
+    ) {
+      await db
+        .update(smsInbox)
+        .set({
+          matchResult: "expired",
+          matchNote: "SMS plus ancien que la fenêtre de validité — validation manuelle possible",
+        })
+        .where(eq(smsInbox.id, inserted.id));
+      results.push({ smsHash, status: "accepted", matchResult: "expired" });
       continue;
     }
 
