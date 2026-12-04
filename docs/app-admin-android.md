@@ -48,10 +48,49 @@ nouveaux.
   rétention) et bouton « Archiver maintenant » ;
 - tables triées par taille, purge d'une table avec **confirmation par saisie du
   nom exact** ;
-- purge d'historique par ancienneté (jours).
+- purge d'historique par ancienneté (jours) ;
+- **sauvegarde complète `.sql`** téléchargée puis partagée via Android ;
+- **autre base de données** : test de connexion, sens `push`/`pull`, option
+  « vider la cible avant copie », résultat table par table ;
+- **changement de `DATABASE_URL` (production)** : test de connexion, écriture
+  de la variable Vercel, puis **redéploiement automatique** (une instance
+  serverless ne peut pas changer de base à chaud).
 
-Restent web uniquement (opérations destructives) : changement de
-`DATABASE_URL`, transfert entre deux bases, téléchargement de sauvegarde.
+### Pourquoi passer par l'API Vercel pour la bascule
+
+Une fonction serverless ne voit que les variables de son déploiement : changer
+l'URL dans le processus courant ne toucherait que l'instance ayant traité la
+requête. La bascule fiable est donc « variable Vercel + nouveau déploiement ».
+
+| Élément | Valeur |
+|---|---|
+| Action API | `POST /api/admin/database` · `switch-database` puis `redeploy` |
+| Prérequis serveur | `VERCEL_TOKEN` (projet `be-plateform`, accès production) |
+| Confirmation | saisie exacte de `DATABASE_URL` dans l'app |
+| Retour à l'app | hôte précédent → nouvel hôte, id du déploiement, jamais l'URL |
+| Si token absent | `503 VERCEL_TOKEN_MISSING`, bascule manuelle dans Vercel |
+
+## 3bis. OTA (mises à jour sans réinstallation)
+
+| Élément | Valeur |
+|---|---|
+| URL | `https://be-plateform.vercel.app/api/admin-expo` |
+| Route | `src/app/api/admin-expo/route.ts` |
+| Meta | `src/lib/admin-expo-meta.json` (généré) |
+| Bundle | `public/admin-expo/AppEntry-*.hbc` |
+| runtimeVersion | `pulse-admin-sdk52-v1` |
+| Canal | `admin` |
+
+Publication :
+
+```bash
+cd admin-app && node scripts/export-admin-ota.js
+```
+
+La route répond au protocole `expo-updates` (JSON, multipart v1, `204 no-update`
+si `expo-current-update-id` est déjà à jour) et affiche une page de contrôle dans
+un navigateur. Un binaire d'un autre `runtimeVersion` — app joueur comprise —
+reçoit systématiquement `204` : aucun bundle ne peut être mélangé.
 
 ## 3. Installation & build
 
@@ -69,7 +108,7 @@ Variables utiles :
 |---|---|
 | `EXPO_PUBLIC_API_URL` | URL de l'API (défaut `https://be-plateform.vercel.app`) |
 | `EXPO_PUBLIC_ADMIN_EAS_PROJECT_ID` | projet EAS de l'app admin |
-| `EXPO_PUBLIC_ADMIN_UPDATES_URL` | active l'OTA **uniquement** sur un canal dédié |
+| `EXPO_PUBLIC_ADMIN_UPDATES_URL` | cible un autre canal OTA (défaut : `/api/admin-expo`) |
 
 ## 4. Sécurité
 

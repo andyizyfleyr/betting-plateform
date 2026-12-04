@@ -19,6 +19,14 @@ export function publicAssetUrl(path: string): string {
 
 /** Les fichiers OTA ont un interrupteur distinct, pour ne jamais publier un manifeste
  * pointant vers un bundle pas encore transféré/vérifié. */
+/** Assets OTA de l'app admin (canal séparé : jamais ceux de l'app joueur). */
+export function adminOtaAssetUrl(path: string, fallbackOrigin: string): string {
+  if (!/^\/admin-expo\/(?:AppEntry-[a-f0-9]+\.hbc|assets\/[a-zA-Z0-9_]+)$/.test(path)) {
+    throw new Error("Chemin d'asset OTA admin invalide");
+  }
+  return `${normalizeAssetOrigin(process.env.R2_OTA_ASSETS_ORIGIN) ?? fallbackOrigin}${path}`;
+}
+
 export function otaAssetUrl(path: string, fallbackOrigin: string): string {
   if (!/^\/expo-sdk52\/(?:AppEntry-[a-f0-9]+\.hbc|assets\/[a-f0-9]+)$/.test(path)) {
     throw new Error("Chemin d'asset OTA invalide");

@@ -9,7 +9,7 @@ mêmes APIs Next.js.
 |---|---|---|
 | Package Android | `app.pulsebets.admin` | `app.pulsebets.android` |
 | Écran d'accueil | `/admin` (aucun écran joueur embarqué) | `/matchs` |
-| OTA | **désactivé** par défaut (canal séparé obligatoire) | `/api/expo` canal `production` |
+| OTA | `/api/admin-expo` (canal `admin`, runtimeVersion dédié) | `/api/expo` canal `production` |
 | Accès | compte `role = "admin"` uniquement | joueurs |
 
 Les deux applications peuvent être installées côte à côte sur le même
@@ -28,15 +28,17 @@ téléphone : identifiants Android, runtimeVersion et canaux OTA distincts.
 | Paris | `/admin/bets` | Paris | ✅ |
 | Finance (dépôts/retraits) | `/admin/deposits` | Finance | ✅ |
 | Paiement SMS | `/admin/sms-payments` | Paiement SMS | ✅ (état du canal, téléphone marchand, validation/rejet motivé, boîte SMS) |
-| Base de données | `/admin/database` | Base de données | ✅ (état, egress, archivage R2, purge ciblée) |
+| Base de données | `/admin/database` | Base de données | ✅ (état, egress, archivage R2, purge ciblée, **sauvegarde .sql**, **transfert entre bases**, **bascule DATABASE_URL + redéploiement**) |
 | Réglages | `/admin/settings` | Réglages | ✅ |
 
-Restent **volontairement côté web** :
+Tout l'admin web est donc disponible sur le téléphone. Les trois opérations
+sensibles ont leurs garde-fous côté app **et** côté serveur :
 
-- le changement d'`DATABASE_URL` et le transfert entre deux bases
-  (`/admin/database`, actions `test-target` / `transfer`) — opérations
-  destructives qui n'ont pas leur place sur un téléphone ;
-- la sauvegarde téléchargeable (`/api/admin/database/backup`).
+| Opération | Garde-fou |
+|---|---|
+| Sauvegarde `.sql` | fichier écrit dans le cache puis partagé (Drive, e-mail…) ; aucun secret dans le fichier |
+| Transfert entre bases | URL jamais persistée, test de connexion préalable, case « vider la cible » explicite, résultats table par table |
+| Bascule `DATABASE_URL` | connexion testée avant écriture, confirmation textuelle `DATABASE_URL`, redéploiement automatique, hôte seul renvoyé à l'app (jamais l'URL) |
 
 ## Démarrage
 
@@ -65,16 +67,33 @@ Le projet EAS doit être créé une première fois (`npx eas init`) puis son
 identifiant exporté dans `EXPO_PUBLIC_ADMIN_EAS_PROJECT_ID` (ou laissé à
 `eas-link-project.js`, qui le lit depuis l'environnement du build).
 
-## Configuration OTA
+## OTA (mises à jour sans réinstallation)
 
-`updates.enabled = false` par défaut : l'app admin **ne partage jamais** le
-canal OTA de l'app joueur (`/api/expo`), sinon elle recevrait un bundle joueur
-incompatible. Pour activer des mises à jour OTA, il faut d'abord un canal
-serveur dédié, puis :
+L'OTA est **activé** et pointe sur le canal dédié `/api/admin-expo` (jamais
+`/api/expo`, réservé à l'app joueur) :
+
+| Élément | Valeur |
+|---|---|
+| URL OTA | `https://be-plateform.vercel.app/api/admin-expo` |
+| runtimeVersion | `pulse-admin-sdk52-v1` |
+| Canal (`expo-channel-name`) | `admin` |
+| Vérification | `ON_LOAD` (à chaque démarrage) |
+
+Publier une mise à jour (depuis `admin-app/`) :
 
 ```bash
-EXPO_PUBLIC_ADMIN_UPDATES_URL=https://be-plateform.vercel.app/api/admin-expo
+node scripts/export-admin-ota.js   # bundle + public/admin-expo/ + src/lib/admin-expo-meta.json
+git add ../public/admin-expo ../src/lib/admin-expo-meta.json && git commit -m "OTA admin" && git push
 ```
+
+Après le déploiement Vercel, l'app installée télécharge la mise à jour au
+prochain lancement. Contrôle du canal : ouvrir
+`https://be-plateform.vercel.app/api/admin-expo` dans un navigateur.
+
+Un APK d'un autre `runtimeVersion` (app joueur incluse) reçoit `204 no-update` :
+aucun mélange de bundles n'est possible.
+
+Pour viser un autre canal (préversion), `EXPO_PUBLIC_ADMIN_UPDATES_URL`.
 
 ## Sécurité
 
@@ -82,5 +101,8 @@ EXPO_PUBLIC_ADMIN_UPDATES_URL=https://be-plateform.vercel.app/api/admin-expo
   affiche alors « Accès réservé » et n'expose aucun écran joueur.
 - Aucun secret n'est embarqué dans le bundle : uniquement l'URL publique de
   l'API.
+- La bascule `DATABASE_URL` exige `VERCEL_TOKEN` côté serveur (token Vercel
+  limité au projet `be-plateform`, accès production). Sans ce token, l'app
+  affiche « Vercel non connecté » et la bascule reste manuelle dans Vercel.
 - La biométrie (déverrouillage) et le mode « mot de passe » restent actifs
   comme dans l'app joueur.

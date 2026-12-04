@@ -17,6 +17,13 @@ import {
 } from "@/lib/db-admin";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { getArchiveStatus, runHistoryArchive } from "@/lib/archive-history";
+import {
+  hostOfDatabaseUrl,
+  redeployProduction,
+  switchProductionDatabaseUrl,
+  vercelAdminConfigured,
+  vercelEnvStatus,
+} from "@/lib/vercel-env";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -49,6 +56,8 @@ export async function GET(req: NextRequest) {
       ...info,
       purgeable: [...PURGEABLE_TABLES],
       envEditable: true,
+      // Bascule de la base de production depuis l'app admin (API Vercel).
+      envSwitch: { configured: vercelAdminConfigured() },
       archive,
       // Compteur mémoire des octets lus en base par route (0 requête SQL).
       egress: getDbEgressSnapshot(),
@@ -75,6 +84,7 @@ export async function POST(req: NextRequest) {
       replace?: boolean;
       tables?: string[];
       direction?: string;
+      redeploy?: boolean;
     };
     try {
       body = await req.json();
@@ -133,6 +143,67 @@ export async function POST(req: NextRequest) {
       const days = Number(body.days);
       const deleted = await purgeTableBefore(table, column, days);
       return NextResponse.json({ ok: true, deleted });
+    }
+
+    if (action === "env-status") {
+      return NextResponse.json({ ok: true, ...(await vercelEnvStatus()) });
+    }
+
+    if (action === "switch-database") {
+      // Remplace DATABASE_URL (production) puis relance un déploiement.
+      // Double garde : connexion testée + confirmation textuelle.
+      const target = String(body.url ?? "").trim();
+      if (String(body.confirm ?? "").trim() !== "DATABASE_URL") {
+        return NextResponse.json(
+          { error: "Pour confirmer, saisis exactement « DATABASE_URL »" },
+          { status: 400 }
+        );
+      }
+      if (!vercelAdminConfigured()) {
+        return NextResponse.json(
+          {
+            error:
+              "Bascule indisponible : ajoute la variable VERCEL_TOKEN (token Vercel limité au projet be-plateform, accès production) puis redéploie.",
+            code: "VERCEL_TOKEN_MISSING",
+          },
+          { status: 503 }
+        );
+      }
+      const probe = await testTargetDatabase(target);
+      if (!probe.ok) {
+        return NextResponse.json(
+          { error: `Base cible injoignable : ${probe.error ?? "connexion refusée"}` },
+          { status: 400 }
+        );
+      }
+      const switched = await switchProductionDatabaseUrl(target, {
+        redeploy: body.redeploy !== false,
+      });
+      return NextResponse.json({
+        ok: switched.ok,
+        host: switched.host,
+        previousHost: hostOfDatabaseUrl(getDatabaseUrl() ?? ""),
+        redeployStarted: switched.redeployStarted,
+        deploymentId: switched.deploymentId,
+        warning: switched.warning,
+        tables: probe.tables ?? null,
+        hasSchema: probe.hasSchema ?? false,
+      });
+    }
+
+    if (action === "redeploy") {
+      if (!vercelAdminConfigured()) {
+        return NextResponse.json(
+          { error: "Redéploiement indisponible : VERCEL_TOKEN absent", code: "VERCEL_TOKEN_MISSING" },
+          { status: 503 }
+        );
+      }
+      const deployed = await redeployProduction();
+      return NextResponse.json({
+        ok: deployed.ok,
+        deploymentId: deployed.deploymentId,
+        url: deployed.url,
+      });
     }
 
     return NextResponse.json({ error: "Action inconnue" }, { status: 400 });

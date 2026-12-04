@@ -152,6 +152,45 @@ export interface AdminDbArchiveStatus {
   trigger?: string;
 }
 
+export interface AdminDbTargetProbe {
+  ok: boolean;
+  error?: string;
+  host?: string;
+  version?: string;
+  tables?: number;
+  hasSchema?: boolean;
+}
+
+export interface AdminDbTransferResult {
+  ok: boolean;
+  error?: string;
+  targetHost?: string;
+  sourceHost?: string;
+  direction?: "push" | "pull";
+  copied: Array<{ table: string; rows: number; error?: string }>;
+  skipped: string[];
+}
+
+export interface AdminDbEnvSwitchResult {
+  ok: boolean;
+  host: string;
+  previousHost: string;
+  redeployStarted: boolean;
+  deploymentId: string | null;
+  warning?: string;
+  tables: number | null;
+  hasSchema: boolean;
+}
+
+export interface AdminDbEnvStatus {
+  ok: boolean;
+  configured: boolean;
+  projectId: string;
+  teamId: string;
+  databaseUrlManaged: boolean;
+  databaseVarId: string | null;
+}
+
 export interface AdminDbOverviewResponse {
   host: string;
   database: string;
@@ -162,6 +201,8 @@ export interface AdminDbOverviewResponse {
   tables: AdminDbTable[];
   purgeable: string[];
   envEditable: boolean;
+  /** Bascule Vercel disponible (VERCEL_TOKEN configuré ou non). */
+  envSwitch?: { configured: boolean };
   archive: AdminDbArchiveStatus | null;
   egress: AdminDbEgressSnapshot;
 }

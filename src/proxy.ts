@@ -84,6 +84,8 @@ export async function proxy(req: NextRequest) {
     if (
       pathname === "/api/expo" ||
       pathname.startsWith("/api/expo/") ||
+      // Canal OTA dédié à l'app admin (expo-updates n'envoie pas de session).
+      pathname === "/api/admin-expo" ||
       pathname === "/api/matches" ||
       pathname === "/api/matches/slim" ||
       /^\/api\/matches\/[1-9]\d{0,9}$/.test(pathname) ||
@@ -171,6 +173,6 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|expo-sdk52/|api/expo$|api/matches$|api/matches/slim$|api/matches/[1-9][0-9]*$|api/matches/history$|api/predictions/catalog$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|expo-sdk52/|admin-expo/|api/expo$|api/admin-expo$|api/matches$|api/matches/slim$|api/matches/[1-9][0-9]*$|api/matches/history$|api/predictions/catalog$).*)",
   ],
 };

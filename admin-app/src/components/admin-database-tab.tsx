@@ -10,14 +10,23 @@ import {
 import {
   AlertTriangle,
   Archive,
+  Copy,
   Database,
   HardDrive,
   RefreshCw,
+  Server,
   Trash2,
   Wifi,
 } from "lucide-react-native";
 import { api } from "@/lib/api";
-import type { AdminDbOverviewResponse, AdminDbTable } from "@/lib/admin-types";
+import type {
+  AdminDbEnvSwitchResult,
+  AdminDbOverviewResponse,
+  AdminDbTable,
+  AdminDbTargetProbe,
+  AdminDbTransferResult,
+} from "@/lib/admin-types";
+import { downloadAdminBackup, type BackupResult } from "@/lib/admin-backup";
 import { useApp } from "@/context/app-context";
 import { COLORS } from "@/theme/tokens";
 
@@ -88,6 +97,18 @@ export function AdminDatabaseTab() {
   const [purgeTarget, setPurgeTarget] = useState<AdminDbTable | null>(null);
   const [purgeConfirm, setPurgeConfirm] = useState("");
   const [historyDays, setHistoryDays] = useState("365");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backup, setBackup] = useState<BackupResult | null>(null);
+  const [targetUrl, setTargetUrl] = useState("");
+  const [showUrl, setShowUrl] = useState(false);
+  const [direction, setDirection] = useState<"push" | "pull">("push");
+  const [replaceTarget, setReplaceTarget] = useState(false);
+  const [probe, setProbe] = useState<AdminDbTargetProbe | null>(null);
+  const [transfer, setTransfer] = useState<AdminDbTransferResult | null>(null);
+  const [envUrl, setEnvUrl] = useState("");
+  const [envConfirm, setEnvConfirm] = useState("");
+  const [envBusy, setEnvBusy] = useState<"switch" | "redeploy" | null>(null);
+  const [envResult, setEnvResult] = useState<AdminDbEnvSwitchResult | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
   const load = useCallback(async (mode: "init" | "refresh") => {
@@ -129,6 +150,139 @@ export function AdminDatabaseTab() {
     },
     [load, toast]
   );
+
+  const runBackup = useCallback(async () => {
+    setBackupBusy(true);
+    setBackup(null);
+    try {
+      const result = await downloadAdminBackup();
+      setBackup(result);
+      if (result.ok) {
+        toast({
+          kind: "success",
+          title: result.shared ? "Sauvegarde prête à partager" : "Sauvegarde téléchargée",
+          description: `${result.fileName} · ${bytesFr(result.sizeBytes)}`,
+        });
+      } else {
+        toast({ kind: "error", title: "Sauvegarde impossible", description: result.error });
+      }
+    } finally {
+      setBackupBusy(false);
+    }
+  }, [toast]);
+
+  const runProbe = useCallback(async () => {
+    const url = targetUrl.trim();
+    if (!url) {
+      toast({ kind: "error", title: "Collez d'abord l'URL de la base cible" });
+      return;
+    }
+    setBusy("test");
+    setProbe(null);
+    setTransfer(null);
+    try {
+      const result = await api.admin.databaseTestTarget(url);
+      setProbe(result);
+      toast({
+        kind: result.ok ? "success" : "error",
+        title: result.ok ? "Connexion réussie" : "Connexion impossible",
+        description: result.ok
+          ? `${result.host} · ${result.tables ?? 0} table(s)`
+          : result.error,
+      });
+    } catch (err) {
+      toast({
+        kind: "error",
+        title: "Test impossible",
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setBusy(null);
+    }
+  }, [targetUrl, toast]);
+
+  const runTransfer = useCallback(async () => {
+    const url = targetUrl.trim();
+    if (!url) {
+      toast({ kind: "error", title: "Collez d'abord l'URL de la base cible" });
+      return;
+    }
+    setBusy("transfer");
+    setTransfer(null);
+    try {
+      const result = await api.admin.databaseTransfer(url, direction, replaceTarget);
+      setTransfer(result);
+      toast({
+        kind: result.ok ? "success" : "error",
+        title: result.ok ? "Transfert terminé" : "Transfert incomplet",
+        description: result.error,
+      });
+      await load("refresh");
+    } catch (err) {
+      toast({
+        kind: "error",
+        title: "Transfert impossible",
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setBusy(null);
+    }
+  }, [direction, load, replaceTarget, targetUrl, toast]);
+
+  const runSwitch = useCallback(async () => {
+    const url = envUrl.trim();
+    if (!url) {
+      toast({ kind: "error", title: "Collez l'URL de la nouvelle base" });
+      return;
+    }
+    if (envConfirm.trim() !== "DATABASE_URL") {
+      toast({ kind: "error", title: "Saisissez DATABASE_URL pour confirmer" });
+      return;
+    }
+    setEnvBusy("switch");
+    setEnvResult(null);
+    try {
+      const result = await api.admin.databaseSwitch(url);
+      setEnvResult(result);
+      toast({
+        kind: "success",
+        title: result.redeployStarted ? "Bascule lancée" : "Variable mise à jour",
+        description: result.redeployStarted
+          ? `Production en cours de redéploiement vers ${result.host}`
+          : result.warning,
+      });
+      setEnvConfirm("");
+    } catch (err) {
+      toast({
+        kind: "error",
+        title: "Bascule impossible",
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setEnvBusy(null);
+    }
+  }, [envConfirm, envUrl, toast]);
+
+  const runRedeploy = useCallback(async () => {
+    setEnvBusy("redeploy");
+    try {
+      const result = await api.admin.databaseRedeploy();
+      toast({
+        kind: "success",
+        title: "Redéploiement lancé",
+        description: result.deploymentId,
+      });
+      await load("refresh");
+    } catch (err) {
+      toast({
+        kind: "error",
+        title: "Redéploiement impossible",
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setEnvBusy(null);
+    }
+  }, [load, toast]);
 
   if (loading && !data) {
     return (
@@ -272,7 +426,256 @@ export function AdminDatabaseTab() {
         </Pressable>
       </Card>
 
-      {/* 4 — Tables */}
+      {/* 4 — Sauvegarde complète */}
+      <Card
+        title="Sauvegarde complète"
+        right={
+          <View style={styles.badge}>
+            <Copy size={11} color={COLORS.dim} strokeWidth={2.2} />
+            <Text style={styles.badgeText}>.sql</Text>
+          </View>
+        }
+        hint="Exporte toutes les données (joueurs, paris, dépôts, retraits, réglages…) dans un fichier SQL, puis ouvre le partage Android (Drive, e-mail…). À restaurer sur une base où l'app a déjà créé ses tables."
+      >
+        <Pressable
+          disabled={backupBusy}
+          onPress={() => void runBackup()}
+          style={[styles.btn, styles.btnOk, backupBusy && { opacity: 0.6 }]}
+        >
+          {backupBusy ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Text style={styles.btnText}>Télécharger la sauvegarde</Text>
+          )}
+        </Pressable>
+        {backup && !backup.ok ? (
+          <Text style={styles.errorText}>{backup.error}</Text>
+        ) : null}
+        {backup?.ok ? (
+          <Text style={styles.cardHint}>
+            {backup.fileName} · {bytesFr(backup.sizeBytes)} ·{" "}
+            {backup.shared ? "partagée" : "enregistrée dans le cache de l'app"}
+          </Text>
+        ) : null}
+      </Card>
+
+      {/* 5 — Autre base : test + transfert */}
+      <Card
+        title="Autre base de données"
+        right={
+          <View style={styles.badge}>
+            <Server size={11} color={COLORS.dim} strokeWidth={2.2} />
+            <Text style={styles.badgeText}>transfert</Text>
+          </View>
+        }
+        hint="Testez une URL PostgreSQL puis copiez les données dans un sens ou dans l'autre. L'URL n'est jamais enregistrée côté serveur."
+      >
+        <View style={styles.stack}>
+          <TextInput
+            value={targetUrl}
+            onChangeText={(value) => {
+              setTargetUrl(value);
+              setProbe(null);
+              setTransfer(null);
+            }}
+            placeholder="postgresql://user:motdepasse@host:5432/base"
+            placeholderTextColor={COLORS.dim}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry={!showUrl}
+            style={styles.input}
+          />
+          <Pressable onPress={() => setShowUrl((v) => !v)} style={styles.linkBtn}>
+            <Text style={styles.linkBtnText}>
+              {showUrl ? "Masquer l'URL" : "Afficher l'URL"}
+            </Text>
+          </Pressable>
+
+          <View style={styles.segment}>
+            {(
+              [
+                { id: "push" as const, label: "Base active → URL" },
+                { id: "pull" as const, label: "URL → base active" },
+              ]
+            ).map((opt) => (
+              <Pressable
+                key={opt.id}
+                onPress={() => {
+                  setDirection(opt.id);
+                  setTransfer(null);
+                }}
+                style={[styles.segmentItem, direction === opt.id && styles.segmentItemActive]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    direction === opt.id && styles.segmentTextActive,
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Pressable
+            onPress={() => setReplaceTarget((v) => !v)}
+            style={styles.checkRow}
+          >
+            <View style={[styles.checkBox, replaceTarget && styles.checkBoxOn]}>
+              {replaceTarget ? <Text style={styles.checkMark}>✓</Text> : null}
+            </View>
+            <Text style={styles.checkLabel}>
+              Vider la cible avant copie (remplacement complet)
+            </Text>
+          </Pressable>
+
+          <View style={styles.reviewActions}>
+            <Pressable
+              disabled={busy === "test"}
+              onPress={() => void runProbe()}
+              style={[styles.btn, styles.btnGhost, busy === "test" && { opacity: 0.6 }]}
+            >
+              {busy === "test" ? (
+                <ActivityIndicator size="small" color={COLORS.ink} />
+              ) : (
+                <Text style={styles.btnGhostText}>Tester</Text>
+              )}
+            </Pressable>
+            <Pressable
+              disabled={busy === "transfer"}
+              onPress={() => void runTransfer()}
+              style={[styles.btn, styles.btnBad, busy === "transfer" && { opacity: 0.6 }]}
+            >
+              {busy === "transfer" ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={styles.btnText}>Transférer</Text>
+              )}
+            </Pressable>
+          </View>
+
+          {probe ? (
+            <Text style={[styles.cardHint, !probe.ok && { color: COLORS.betclicRed }]}>
+              {probe.ok
+                ? `Connexion OK · ${probe.host} · ${probe.version ?? "?"} · ${
+                    probe.tables ?? 0
+                  } table(s)${probe.hasSchema ? " · schéma Pulse présent" : " · schéma Pulse absent"}`
+                : `Échec : ${probe.error ?? "connexion refusée"}`}
+            </Text>
+          ) : null}
+
+          {transfer ? (
+            <View style={styles.stack}>
+              <Text style={[styles.cardHint, !transfer.ok && { color: COLORS.betclicRed }]}>
+                {transfer.ok ? "Transfert terminé" : `Transfert incomplet : ${transfer.error ?? "?"}`}
+                {transfer.direction ? ` · sens ${transfer.direction}` : ""}
+              </Text>
+              {transfer.copied.slice(0, 12).map((row) => (
+                <View key={row.table} style={styles.row}>
+                  <Text style={styles.rowBodyText} numberOfLines={1}>
+                    {row.table}
+                  </Text>
+                  <Text style={styles.rowValue}>
+                    {row.error ? "erreur" : `${numberFr(row.rows)} ligne(s)`}
+                  </Text>
+                </View>
+              ))}
+              {transfer.skipped.length > 0 ? (
+                <Text style={styles.cardHint}>
+                  Ignorées : {transfer.skipped.slice(0, 8).join(", ")}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </Card>
+
+      {/* 6 — Changer DATABASE_URL (production) */}
+      <Card
+        title="Changer DATABASE_URL (production)"
+        right={
+          <View style={styles.badge}>
+            <Database size={11} color={COLORS.dim} strokeWidth={2.2} />
+            <Text style={styles.badgeText}>
+              {data?.envSwitch?.configured ? "Vercel connecté" : "Vercel non connecté"}
+            </Text>
+          </View>
+        }
+        hint={
+          data?.envSwitch?.configured
+            ? "La connexion est testée, la variable de production est remplacée, puis la production est redéployée (une instance serverless ne peut pas changer de base à chaud : il faut un nouveau déploiement)."
+            : "Ajoutez la variable VERCEL_TOKEN (token Vercel limité au projet be-plateform, accès production) puis redéployez : la bascule depuis l'app deviendra disponible. En attendant, la variable se change à la main dans Vercel."
+        }
+      >
+        <View style={styles.stack}>
+          <TextInput
+            value={envUrl}
+            onChangeText={setEnvUrl}
+            placeholder="postgresql://… (nouvelle base de production)"
+            placeholderTextColor={COLORS.dim}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            style={styles.input}
+          />
+          <TextInput
+            value={envConfirm}
+            onChangeText={setEnvConfirm}
+            placeholder="Saisissez DATABASE_URL pour confirmer"
+            placeholderTextColor={COLORS.dim}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            style={styles.input}
+          />
+          <View style={styles.reviewActions}>
+            <Pressable
+              disabled={envBusy !== null || !data?.envSwitch?.configured}
+              onPress={() => void runSwitch()}
+              style={[
+                styles.btn,
+                styles.btnBad,
+                (envBusy !== null || !data?.envSwitch?.configured) && { opacity: 0.5 },
+              ]}
+            >
+              {envBusy === "switch" ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={styles.btnText}>Appliquer + redéployer</Text>
+              )}
+            </Pressable>
+            <Pressable
+              disabled={envBusy !== null || !data?.envSwitch?.configured}
+              onPress={() => void runRedeploy()}
+              style={[
+                styles.btn,
+                styles.btnGhost,
+                (envBusy !== null || !data?.envSwitch?.configured) && { opacity: 0.5 },
+              ]}
+            >
+              {envBusy === "redeploy" ? (
+                <ActivityIndicator size="small" color={COLORS.ink} />
+              ) : (
+                <Text style={styles.btnGhostText}>Redéployer</Text>
+              )}
+            </Pressable>
+          </View>
+          {envResult ? (
+            <Text style={styles.cardHint}>
+              Bascule enregistrée : {envResult.previousHost} → {envResult.host}
+              {envResult.redeployStarted
+                ? ` · déploiement ${envResult.deploymentId ?? "lancé"}`
+                : ""}
+              {envResult.warning ? ` · ${envResult.warning}` : ""}
+              {envResult.tables != null && !envResult.hasSchema
+                ? " · attention : schéma Pulse absent sur la cible"
+                : ""}
+            </Text>
+          ) : null}
+        </View>
+      </Card>
+
+      {/* 7 — Tables */}
       <Card
         title="Tables"
         right={<Text style={styles.badgeText}>{numberFr(tables.length)}</Text>}
@@ -352,7 +755,7 @@ export function AdminDatabaseTab() {
         </View>
       </Card>
 
-      {/* 5 — Purge d'historique */}
+      {/* 8 — Purge d'historique */}
       <Card
         title="Purge d'historique"
         hint="Supprime définitivement les lignes historiques plus anciennes que le nombre de jours choisi (archivage R2 préalable recommandé)."
@@ -495,6 +898,38 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     backgroundColor: COLORS.elev,
   },
+  linkBtn: { alignSelf: "flex-start", paddingVertical: 2 },
+  linkBtnText: { color: COLORS.betclicRed, fontSize: 10.5, fontWeight: "600" },
+  segment: {
+    flexDirection: "row",
+    backgroundColor: COLORS.elev,
+    borderRadius: 10,
+    padding: 3,
+    gap: 3,
+  },
+  segmentItem: {
+    flex: 1,
+    borderRadius: 8,
+    paddingVertical: 7,
+    alignItems: "center",
+  },
+  segmentItemActive: { backgroundColor: COLORS.surface },
+  segmentText: { color: COLORS.dim, fontSize: 10, fontWeight: "600" },
+  segmentTextActive: { color: COLORS.ink },
+  checkRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  checkBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
+    backgroundColor: COLORS.elev,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkBoxOn: { backgroundColor: COLORS.ink, borderColor: COLORS.ink },
+  checkMark: { color: "#fff", fontSize: 11, lineHeight: 13 },
+  checkLabel: { flex: 1, color: COLORS.mist, fontSize: 10.5 },
   errorCard: {
     flexDirection: "row",
     alignItems: "center",
