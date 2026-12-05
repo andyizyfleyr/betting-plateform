@@ -23,6 +23,7 @@ import {
 import { COLORS } from "@/theme/tokens";
 import { InAppBrowserSheet } from "@/components/in-app-browser-sheet";
 import { PushCoordinator } from "@/components/push-coordinator";
+import { AutoOtaUpdateCoordinator } from "@/lib/ota-updates";
 
 import IndexRedirect from "./app/index";
 import AdminShellLayout from "./app/(main)/_layout";
@@ -200,6 +201,7 @@ export default function App() {
               <AppProvider>
                 <PushCoordinator />
                 <RootBootCoordinator />
+                <AutoOtaUpdateCoordinator />
               </AppProvider>
             </RouterProvider>
           </SafeAreaProvider>
