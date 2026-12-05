@@ -9,7 +9,6 @@ import {
   Clock,
   Copy,
   Loader2,
-  MessageSquare,
   Send,
   ShieldCheck,
   Smartphone,
@@ -331,10 +330,6 @@ function SmsPaymentSheetBody({
                 {title}
                 {step !== "done" && step !== "failed" ? ` · ${amountBadge}` : ""}
               </h2>
-              <p className="mt-0.5 flex items-center gap-1 text-[10px] text-mist">
-                <MessageSquare className="h-2.5 w-2.5 text-win" strokeWidth={2.4} />
-                Validation automatique par SMS de confirmation
-              </p>
             </div>
             <button
               type="button"
@@ -622,13 +617,6 @@ function SmsPaymentSheetBody({
                     <Loader2 className="h-5 w-5 animate-spin text-betclic-red" strokeWidth={2.4} />
                   </span>
                 </div>
-                <h3 className="mt-2 font-display text-[13px] font-bold text-ink">
-                  Vérification automatique
-                </h3>
-                <p className="mt-1 max-w-[300px] text-[10.5px] leading-relaxed text-mist">
-                  Dès que le SMS de confirmation du marchand arrive, votre solde est crédité
-                  automatiquement. Cette page se met à jour toute les 5 secondes.
-                </p>
               </div>
 
               <div className="space-y-1.5 rounded-xl border border-edge bg-elev/50 p-3 text-[10.5px]">
@@ -636,15 +624,6 @@ function SmsPaymentSheetBody({
                 <Row label="Montant" value={amountBadge} />
                 <Row label="Référence SMS" value={txnRef || "—"} mono />
                 <Row label="Numéro payé" value={account?.number ?? "—"} mono />
-                <Row
-                  label="Temps restant"
-                  value={
-                    secondsLeft != null
-                      ? `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`
-                      : "—"
-                  }
-                  accent={secondsLeft != null && secondsLeft < 300}
-                />
               </div>
 
               <div className="flex items-start gap-1.5 rounded-xl bg-win/8 px-3 py-2 text-[9.5px] leading-relaxed text-mist">
@@ -675,9 +654,9 @@ function SmsPaymentSheetBody({
                   setWaitTicks(0);
                   setStep("submit");
                 }}
-                className="h-8 w-full rounded-xl text-center font-display text-[9.5px] font-medium text-mist underline decoration-edge underline-offset-2"
+                className="w-full text-center font-display text-[10px] font-medium text-win underline decoration-win/40 underline-offset-2"
               >
-                Modifier la référence
+                Modifier les infos ?
               </button>
             </div>
           ) : null}

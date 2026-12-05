@@ -593,13 +593,15 @@ export default function DepositPage() {
                   </>
                 )}
               </button>
-              <p className="mt-2 text-center text-[10px] text-dim lg:hidden">
-                {isManual
-                  ? "Dépôt soumis à validation"
-                  : isSms
-                    ? "Validation automatique par SMS de confirmation"
-                    : "Paiement sécurisé par le prestataire"}
-              </p>
+              {isManual ? (
+                <p className="mt-2 text-center text-[10px] text-dim lg:hidden">
+                  Dépôt soumis à validation
+                </p>
+              ) : isSms ? null : (
+                <p className="mt-2 text-center text-[10px] text-dim lg:hidden">
+                  Paiement sécurisé par le prestataire
+                </p>
+              )}
               {method === "stripe" && <p className="mt-2 text-center text-[10px] text-mist">Les cartes prépayées Visa, Mastercard ou American Express peuvent être refusées selon l’émetteur et le prestataire. La saisie et la validation se font chez le prestataire.</p>}
             </section>
           </div>

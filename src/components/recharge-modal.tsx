@@ -660,14 +660,14 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
               )}
             </button>
 
-            <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[10px] text-dim">
-              <Lock className="h-3 w-3" strokeWidth={2.2} />
-              {isSms
-                ? "Validation automatique par SMS de confirmation"
-                : isManual
+            {isSms ? null : (
+              <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[10px] text-dim">
+                <Lock className="h-3 w-3" strokeWidth={2.2} />
+                {isManual
                   ? "Vérification rapide et crédit sécurisé dans votre portefeuille"
                   : "Transaction chiffrée · crédit immédiat"}
-            </p>
+              </p>
+            )}
           </div>
         )}
       </motion.div>

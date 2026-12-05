@@ -13,9 +13,7 @@ import {
 import {
   Check,
   CheckCircle2,
-  Clock,
   Copy,
-  MessageSquare,
   Send,
   X,
   XCircle,
@@ -53,24 +51,6 @@ function formatWindowLabel(minutes: number): string {
     return rest > 0 ? `${hours} h ${rest} min` : `${hours} h`;
   }
   return `${total} min`;
-}
-
-/** Temps restant lisible, quel que soit l'ordre de grandeur de la fenêtre. */
-function mmss(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  if (safe >= 86_400) {
-    const days = Math.floor(safe / 86_400);
-    const hours = Math.floor((safe % 86_400) / 3_600);
-    return hours > 0 ? `${days} j ${hours} h` : `${days} j`;
-  }
-  if (safe >= 3_600) {
-    const hours = Math.floor(safe / 3_600);
-    const minutes = Math.floor((safe % 3_600) / 60);
-    return `${hours} h ${String(minutes).padStart(2, "0")} min`;
-  }
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 /**
@@ -140,8 +120,6 @@ function SmsSheetBody({
   const account = accounts[accountIndex] ?? accounts[0] ?? null;
 
   const [payment, setPayment] = useState<SmsPaymentInfo | null>(null);
-  const [expiresAt, setExpiresAt] = useState<number | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [txnRef, setTxnRef] = useState("");
   const [declared, setDeclared] = useState(String(amountLocal));
   const [busy, setBusy] = useState(false);
@@ -193,8 +171,6 @@ function SmsSheetBody({
           idempotencyKey: idempotencyRef.current,
         });
         setPayment(res.payment);
-        setExpiresAt(new Date(res.payment.expiresAt).getTime());
-        setSecondsLeft(res.payment.secondsLeft);
         if (res.payment.credited) {
           markCredited();
         } else if (res.payment.status === "submitted") {
@@ -222,16 +198,6 @@ function SmsSheetBody({
     void createPayment(account?.operator ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Compte à rebours local (l'API reste la source de vérité).
-  useEffect(() => {
-    if (!expiresAt) return;
-    const tick = () =>
-      setSecondsLeft(Math.max(0, Math.round((expiresAt - Date.now()) / 1000)));
-    tick();
-    const id = setInterval(tick, 1_000);
-    return () => clearInterval(id);
-  }, [expiresAt]);
 
   // Suivi automatique : une lecture du statut toutes les 5 s tant que la
   // demande est ouverte et non résolue.
@@ -325,8 +291,6 @@ function SmsSheetBody({
     creditedRef.current = false;
     idempotencyRef.current = null;
     setPayment(null);
-    setExpiresAt(null);
-    setSecondsLeft(null);
     setFailReason(null);
     setError(null);
     setTxnRef("");
@@ -361,12 +325,6 @@ function SmsSheetBody({
               {title}
               {step !== "done" && step !== "failed" ? ` · ${amountLabel}` : ""}
             </Text>
-            <View style={styles.headerSubRow}>
-              <MessageSquare size={11} color={COLORS.win} strokeWidth={2.4} />
-              <Text numberOfLines={1} style={styles.headerSub}>
-                Validation automatique par SMS de confirmation
-              </Text>
-            </View>
           </View>
           <Pressable onPress={close} style={styles.closeBtn} accessibilityLabel="Fermer">
             <X size={15} color={COLORS.ink} strokeWidth={2.3} />
@@ -628,19 +586,6 @@ function SmsSheetBody({
             <View style={{ gap: 12, alignItems: "center" }}>
               <ActivityIndicator size="large" color={COLORS.betclicRed} />
               <Text style={styles.waitTitle}>Nous vérifions votre transfert</Text>
-              <Text style={styles.hintCenter}>
-                L&apos;application lit les SMS de l&apos;opérateur et crédite votre solde
-                automatiquement dès que le paiement est reconnu.
-              </Text>
-              <View style={styles.countdownRow}>
-                <Clock size={13} color={COLORS.mist} strokeWidth={2.3} />
-                <Text style={styles.countdownText}>
-                  {secondsLeft != null ? mmss(secondsLeft) : "—"} restantes
-                </Text>
-                {payment && payment.attempts > 0 ? (
-                  <Text style={styles.attemptsText}>· {payment.attempts} essai(s)</Text>
-                ) : null}
-              </View>
               {waitTicks >= 12 ? (
                 <Text style={styles.hintCenter}>
                   Aucun SMS correspondant pour l&apos;instant. Vérifiez que la référence saisie
@@ -654,11 +599,10 @@ function SmsSheetBody({
                   setWaitTicks(0);
                   setStep("submit");
                 }}
-                style={styles.primaryBtnReady}
+                style={styles.linkBtn}
               >
-                <Text style={styles.primaryBtnText}>Saisir la référence du SMS</Text>
+                <Text style={styles.linkBtnText}>Modifier les infos ?</Text>
               </Pressable>
-              <Text style={styles.footNote}>Vérification automatique toutes les 5 secondes</Text>
             </View>
           ) : null}
 
@@ -730,9 +674,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 8,
   },
-  headerSubRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
   title: { color: COLORS.ink, fontSize: 13.5, fontWeight: "700" },
-  headerSub: { color: COLORS.mist, fontSize: 10.5 },
   closeBtn: {
     height: 30,
     width: 30,
@@ -869,6 +811,14 @@ const styles = StyleSheet.create({
   ghostBtn: { alignItems: "center", justifyContent: "center", height: 34 },
   ghostBtnText: { color: COLORS.mist, fontSize: 11, fontWeight: "600" },
   footNote: { color: COLORS.dim, fontSize: 9.5, textAlign: "center" },
+  /** Lien texte vert : « Modifier les infos ? ». */
+  linkBtn: { alignItems: "center", justifyContent: "center", paddingVertical: 6 },
+  linkBtnText: {
+    color: COLORS.win,
+    fontSize: 11,
+    fontWeight: "600",
+    textDecorationLine: "underline",
+  },
 
   blockTitle: { color: COLORS.ink, fontSize: 12, fontWeight: "700" },
   input: {
@@ -884,9 +834,6 @@ const styles = StyleSheet.create({
   },
 
   waitTitle: { color: COLORS.ink, fontSize: 14, fontWeight: "700", textAlign: "center" },
-  countdownRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  countdownText: { color: COLORS.ink, fontSize: 12, fontWeight: "700" },
-  attemptsText: { color: COLORS.dim, fontSize: 10.5 },
 
   doneCircle: {
     height: 54,
