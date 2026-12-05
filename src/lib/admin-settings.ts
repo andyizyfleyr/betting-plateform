@@ -31,7 +31,8 @@ export type AdminSettingKey =
   | "notifications"
   | "security"
   | "players"
-  | "sms_payment";
+  | "sms_payment"
+  | "maintenance";
 
 /* ------------------------------------------------------------------ */
 /* Typedefs et valeurs par défaut                                   */
@@ -59,6 +60,41 @@ export const DEFAULT_COMBO_BOOST: ComboBoostSettings = {
     { legs: 7, pct: 16 },
     { legs: 8, pct: 20 },
   ],
+};
+
+/** Mode maintenance + annonce : pilotage « boutique ouverte / fermée » sans déploiement. */
+export interface MaintenanceSettings {
+  /** Coupe-circuit général : affiche le bandeau et bloque les zones cochées. */
+  enabled: boolean;
+  /** Message affiché aux joueurs (vide = message par défaut). */
+  message: string;
+  blockBets: boolean;
+  blockDeposits: boolean;
+  blockWithdrawals: boolean;
+  blockSignups: boolean;
+  /** Fin prévue (ISO) affichée aux joueurs — purement informatif. */
+  endsAt: string | null;
+  /** Annonce libre, indépendante de la maintenance (promo, incident réseau…). */
+  announceEnabled: boolean;
+  announceMessage: string;
+  /** `info` = bleu, `warning` = orange, `critical` = rouge. */
+  announceTone: "info" | "warning" | "critical";
+  /** Fin d'affichage de l'annonce (ISO) — passée, elle disparaît seule. */
+  announceUntil: string | null;
+}
+
+export const DEFAULT_MAINTENANCE: MaintenanceSettings = {
+  enabled: false,
+  message: "",
+  blockBets: true,
+  blockDeposits: true,
+  blockWithdrawals: true,
+  blockSignups: false,
+  endsAt: null,
+  announceEnabled: false,
+  announceMessage: "",
+  announceTone: "info",
+  announceUntil: null,
 };
 
 export interface MarketMarginSettings {
@@ -513,6 +549,24 @@ export const ADMIN_SETTINGS_CATALOG: Record<
     description: "Mot de passe, codes de transfert, sessions, 2FA",
     default: DEFAULT_SECURITY as unknown as Record<string, unknown>,
     validate: (v) => !!v && typeof v === "object",
+  },
+  maintenance: {
+    label: "Maintenance & annonce",
+    description: "Fermer les paris/dépôts en un clic et afficher un message aux joueurs",
+    default: DEFAULT_MAINTENANCE as unknown as Record<string, unknown>,
+    validate: (v: unknown) => {
+      if (!v || typeof v !== "object") return false;
+      const m = v as MaintenanceSettings;
+      return (
+        typeof m.enabled === "boolean" &&
+        typeof m.blockBets === "boolean" &&
+        typeof m.blockDeposits === "boolean" &&
+        typeof m.blockWithdrawals === "boolean" &&
+        typeof m.blockSignups === "boolean" &&
+        typeof m.announceEnabled === "boolean" &&
+        ["info", "warning", "critical"].includes(m.announceTone)
+      );
+    },
   },
   sms_payment: {
     label: "Paiement par SMS",

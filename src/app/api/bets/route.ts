@@ -81,6 +81,7 @@ import { syncLiveMatchesThrottled } from "@/lib/sync-throttle";
 import { teamLogo } from "@/lib/team-logos";
 import { decodeHistoryCursor, getFinishedBetPageKeys } from "@/lib/bet-pagination";
 import { readPrivateHistoryCache, writePrivateHistoryCache } from "@/lib/private-history-cache";
+import { maintenanceBlock } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -719,6 +720,8 @@ export async function POST(req: NextRequest) {
   const auth = await requireUserId(req);
   if (typeof auth !== "number") return auth;
   const uid = auth;
+  const closed = await maintenanceBlock(req, "bets");
+  if (closed) return closed;
   await ensureMlLoaded();
   await syncLiveMatchesThrottled();
 

@@ -66,6 +66,7 @@ import {
 import { requireUserId } from "@/lib/session";
 import { syncLiveMatchesThrottled } from "@/lib/sync-throttle";
 import { teamLogo } from "@/lib/team-logos";
+import { maintenanceBlock } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,8 @@ export async function POST(req: NextRequest) {
   const auth = await requireUserId(req);
   if (typeof auth !== "number") return auth;
   const uid = auth;
+  const closed = await maintenanceBlock(req, "bets");
+  if (closed) return closed;
   await ensureMlLoaded();
   await syncLiveMatchesThrottled();
 

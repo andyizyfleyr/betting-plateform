@@ -24,6 +24,7 @@ import {
   getGiftCardDef,
   validateGiftCard,
 } from "@/lib/gift-cards";
+import { maintenanceBlock } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,8 @@ export async function POST(req: NextRequest) {
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;
     const uid = auth;
+    const closed = await maintenanceBlock(req, "deposits");
+    if (closed) return closed;
 
     let body: {
       method?: string;
