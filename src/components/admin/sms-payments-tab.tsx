@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, CircleSlash, Copy, Loader2, MessageSquare, Radio, RefreshCw, Save, Send, Smartphone, ThumbsDown, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Copy, Inbox, Loader2, MessageSquare, Radio, RefreshCw, Save, Send, Smartphone, ThumbsDown, Trash2 } from "lucide-react";
 import { cn } from "@/lib/format";
 
 interface SmsAccount {
@@ -106,12 +106,48 @@ function when(iso: string | null): string {
   });
 }
 
+function SmsCard({ sms }: { sms: SmsOverview["inbox"][number] }) {
+  const match = MATCH_LABEL[sms.matchResult ?? "none"] ?? sms.matchResult;
+  const pending = !sms.matchedPaymentId;
+  return (
+    <div
+      className={cn(
+        "rounded-lg border p-2.5",
+        pending ? "border-amber-200 bg-amber-50/60" : "border-edge-soft bg-surface"
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 font-display text-[10.5px] font-semibold text-ink">
+          <span className="font-mono text-[9.5px] text-mist">{sms.sender}</span>
+          <span className="rounded-full bg-win/12 px-1.5 py-0.5 text-[9px] font-semibold text-win">
+            Analysé
+          </span>
+        </p>
+        <span className="text-[9px] text-mist">{when(sms.receivedAt)}</span>
+      </div>
+      <p className="mt-0.5 font-mono text-[9px] text-mist">
+        {sms.parsedAmount != null ? money(sms.parsedAmount) : "Montant illisible"} · ID :{" "}
+        {sms.parsedTxnRef ?? "—"} · {match ?? "—"}
+      </p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-[9.5px] leading-relaxed text-ink/80">
+        {sms.body}
+      </p>
+      {sms.matchNote ? (
+        <p className={cn("mt-1 text-[9px]", pending ? "text-amber-800" : "text-mist")}>
+          {sms.matchNote}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function SmsPaymentsTab() {
   const [data, setData] = useState<SmsOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [showAllSms, setShowAllSms] = useState(false);
 
   // Formulaire de configuration (brouillon local).
   const [config, setConfig] = useState<SmsOverview["config"] | null>(null);
@@ -190,14 +226,22 @@ export function SmsPaymentsTab() {
     () => (data?.payments ?? []).filter((p) => p.status !== "submitted" && p.status !== "awaiting_transfer"),
     [data?.payments]
   );
-  const unmatchedSms = useMemo(
-    () => (data?.inbox ?? []).filter((s) => s.parseStatus === "parsed" && !s.matchedPaymentId),
+  // Seuls les SMS réellement analysés par le moteur de parsing sont affichés ;
+  // les « unrecognized » (promos opérateur, formats inconnus) restent en base
+  // pour l'analyse mais ne polluent plus l'écran.
+  const analysedSms = useMemo(
+    () => (data?.inbox ?? []).filter((s) => s.parseStatus === "parsed"),
     [data?.inbox]
   );
-  const unknownSms = useMemo(
-    () => (data?.inbox ?? []).filter((s) => s.parseStatus === "unrecognized"),
-    [data?.inbox]
-  );
+
+  useEffect(() => {
+    if (!showAllSms) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowAllSms(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showAllSms]);
 
   const device = data?.device;
   const offlineAlert = !device || !device.online;
@@ -311,7 +355,7 @@ export function SmsPaymentsTab() {
         <Stat label="Crédités aujourd'hui" value={String(data?.stats.todayCredited ?? 0)} sub={money(data?.stats.todayAmountLocal ?? 0)} tone="win" />
         <Stat label="En attente" value={String(data?.stats.pending ?? 0)} sub="transfert ou ID" />
         <Stat label="SMS non rapprochés" value={String(data?.stats.unmatchedSms ?? 0)} sub="à vérifier" tone={data?.stats.unmatchedSms ? "warn" : undefined} />
-        <Stat label="SMS non reconnus" value={String(data?.stats.unrecognizedSms ?? 0)} sub="format inconnu" tone={data?.stats.unrecognizedSms ? "warn" : undefined} />
+        <Stat label="SMS analysés" value={String(analysedSms.length)} sub="lus et compris" tone="win" />
       </div>
 
       {/* État du téléphone */}
@@ -561,62 +605,39 @@ export function SmsPaymentsTab() {
         )}
       </section>
 
-      {/* SMS non rapprochés */}
+      {/* SMS analysés (5 max + « Voir tout » en bottom sheet) */}
       <section className="glass-card rounded-xl p-3">
-        <h3 className="flex items-center gap-1.5 font-display text-[11.5px] font-bold text-ink">
-          <CircleSlash className="h-3.5 w-3.5 text-mist" />
-          SMS reçus sans rapprochement ({unmatchedSms.length})
-        </h3>
-        {unmatchedSms.length === 0 ? (
-          <p className="mt-2 text-[10.5px] text-mist">Tous les SMS reconnus ont été rapprochés.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 font-display text-[11.5px] font-bold text-ink">
+            <MessageSquare className="h-3.5 w-3.5 text-mist" />
+            SMS analysés ({analysedSms.length})
+          </h3>
+          <span className="rounded-full bg-win/12 px-2 py-0.5 text-[9.5px] font-semibold text-win">
+            Reconnus par le parseur
+          </span>
+        </div>
+        {analysedSms.length === 0 ? (
+          <p className="mt-2 text-[10.5px] text-mist">
+            Aucun SMS analysé pour le moment.
+          </p>
         ) : (
-          <div className="mt-2 space-y-2">
-            {unmatchedSms.slice(0, 20).map((s) => (
-              <div key={s.id} className="rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-display text-[10.5px] font-semibold text-ink">
-                    {s.parsedAmount != null ? money(s.parsedAmount) : "Montant illisible"} ·{" "}
-                    {s.parsedSenderName ?? "expéditeur inconnu"}
-                  </p>
-                  <span className="text-[9px] text-mist">{when(s.receivedAt)}</span>
-                </div>
-                <p className="mt-0.5 font-mono text-[9px] text-mist">
-                  {s.sender} · ID : {s.parsedTxnRef ?? "—"} · {MATCH_LABEL[s.matchResult ?? "none"] ?? s.matchResult}
-                </p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-[9.5px] leading-relaxed text-ink/80">
-                  {s.body}
-                </p>
-                {s.matchNote ? <p className="mt-1 text-[9px] text-amber-800">{s.matchNote}</p> : null}
-              </div>
-            ))}
-          </div>
+          <>
+            <div className="mt-2 space-y-2">
+              {analysedSms.slice(0, 5).map((s) => (
+                <SmsCard key={s.id} sms={s} />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllSms(true)}
+              className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-elev px-3 font-display text-[10px] font-medium text-ink hover:bg-edge"
+            >
+              <Inbox className="h-3.5 w-3.5" />
+              Voir tout
+              <span className="text-mist">({analysedSms.length})</span>
+            </button>
+          </>
         )}
-      </section>
-
-      {/* SMS non reconnus */}
-      <section className="glass-card rounded-xl p-3">
-        <h3 className="font-display text-[11.5px] font-bold text-ink">
-          SMS non reconnus ({unknownSms.length})
-        </h3>
-        <p className="mt-0.5 text-[10px] text-mist">
-          Conservés pour analyse : complétez l&apos;analyseur de l&apos;opérateur dans{" "}
-          <code>src/lib/sms-payment/parsers/</code>.
-        </p>
-        {unknownSms.length > 0 ? (
-          <div className="mt-2 max-h-64 space-y-1.5 overflow-y-auto pr-1">
-            {unknownSms.slice(0, 30).map((s) => (
-              <div key={s.id} className="rounded-lg bg-elev/60 px-2.5 py-1.5">
-                <p className="flex items-center justify-between gap-2 text-[9px] text-mist">
-                  <span className="font-mono">{s.sender}</span>
-                  <span>{when(s.receivedAt)}</span>
-                </p>
-                <p className="mt-0.5 whitespace-pre-wrap break-words text-[9.5px] leading-relaxed text-ink/80">
-                  {s.body}
-                </p>
-              </div>
-            ))}
-          </div>
-        ) : null}
       </section>
 
       {/* Historique */}
@@ -753,6 +774,49 @@ export function SmsPaymentsTab() {
         boîte SMS » dans l&apos;app Pulse Admin (onglet « Paiement SMS ») ou dans l&apos;application
         Pulse SMS : elle relit les 30 derniers jours et renvoie les messages jamais transmis.
       </p>
+
+      {/* Bottom sheet : liste complète des SMS analysés */}
+      {showAllSms ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <button
+            type="button"
+            aria-label="Fermer"
+            onClick={() => setShowAllSms(false)}
+            className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
+          />
+          <div className="relative flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-edge bg-surface shadow-2xl">
+            <div className="border-b border-edge px-4 pb-3 pt-2.5">
+              <div className="mx-auto h-1 w-10 rounded-full bg-edge" />
+              <div className="mt-2.5 flex items-center justify-between gap-3">
+                <h3 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
+                  <Inbox className="h-3.5 w-3.5 text-mist" />
+                  SMS analysés
+                  <span className="rounded-full bg-elev px-2 py-0.5 text-[9.5px] font-semibold text-mist">
+                    {analysedSms.length}
+                  </span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowAllSms(false)}
+                  className="inline-flex h-7 items-center rounded-full border border-edge bg-elev px-3 font-display text-[10px] font-medium text-ink hover:bg-edge"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              <div className="space-y-2">
+                {analysedSms.map((s) => (
+                  <SmsCard key={s.id} sms={s} />
+                ))}
+              </div>
+              {analysedSms.length === 0 ? (
+                <p className="py-3 text-center text-[10.5px] text-mist">Aucun SMS analysé.</p>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
