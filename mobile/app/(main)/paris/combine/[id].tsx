@@ -266,7 +266,7 @@ export default function ComboDetailScreen() {
   if ((!authReady || sessionRestoring) && !user) {
     return (
       <View style={styles.page}>
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       </View>
     );
   }

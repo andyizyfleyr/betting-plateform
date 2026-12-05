@@ -16,6 +16,7 @@ import {
   Check,
   Flame,
   Layers,
+  Lock,
   X,
 } from "lucide-react-native";
 import { BetslipCouponActions } from "@/components/betslip-coupon-actions";
@@ -796,10 +797,11 @@ export default function BetslipScreen() {
                           </View>
                         ) : null}
                         {leg.suspended && !leg.closed ? (
-                          <View style={styles.suspendedPill}>
-                            <Text style={styles.suspendedPillText}>
-                              Suspendu
-                            </Text>
+                          <View
+                            accessibilityLabel="Sélection suspendue"
+                            style={styles.suspendedPill}
+                          >
+                            <Lock size={10} color="#b45309" strokeWidth={2.5} />
                           </View>
                         ) : null}
                       </View>

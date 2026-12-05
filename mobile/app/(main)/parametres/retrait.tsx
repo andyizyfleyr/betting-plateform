@@ -145,7 +145,7 @@ export default function WithdrawScreen() {
   if ((!authReady || sessionRestoring) && !user) {
     return (
       <View style={styles.page}>
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       </View>
     );
   }

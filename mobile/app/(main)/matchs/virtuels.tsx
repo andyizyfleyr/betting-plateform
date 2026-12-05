@@ -398,7 +398,7 @@ export default function VirtualMatchesScreen() {
 
       {/* 3 : Contenu */}
       {matches === null ? (
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       ) : loadError && matches.length === 0 ? (
         <View style={styles.errorCard}>
           <View style={styles.errorIconCircle}>

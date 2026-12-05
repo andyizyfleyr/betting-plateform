@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   BarChart3,
   ChevronRight,
+  Lock,
   Radio,
   RefreshCw,
 } from "lucide-react-native";
@@ -163,9 +164,7 @@ export default function MatchDetailScreen() {
   const isLive = match?.status === "live";
   // Horloge du bandeau : lisible sur photo (texte blanc sur pastille rouge).
   const heroClock = useLiveMatchClock(match, match?.minute, "badge");
-  const heroLiveLabel = match?.suspended
-    ? `Suspendu · ${heroClock || "LIVE"}`
-    : heroClock || "LIVE";
+  const heroLiveLabel = heroClock || "LIVE";
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -224,7 +223,7 @@ export default function MatchDetailScreen() {
   if (match === undefined && !loadError) {
     return (
       <View style={styles.page}>
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       </View>
     );
   }
@@ -330,8 +329,14 @@ export default function MatchDetailScreen() {
                 <View style={styles.heroStatusRow}>
                   {isLive ? (
                     <View style={styles.heroLivePill}>
-                      <View style={styles.heroLiveDot} />
-                      <Text style={styles.heroLiveText}>{heroLiveLabel}</Text>
+                      {match.suspended ? (
+                        <Lock size={11} color="#ffffff" strokeWidth={2.6} />
+                      ) : (
+                        <>
+                          <View style={styles.heroLiveDot} />
+                          <Text style={styles.heroLiveText}>{heroLiveLabel}</Text>
+                        </>
+                      )}
                     </View>
                   ) : (
                     <View style={styles.heroChip}>

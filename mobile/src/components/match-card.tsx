@@ -32,12 +32,13 @@ export function LiveStatusBadge({
     clockLabel === "Mi-temps" || clockLabel === "MT" || clockLabel === "HT";
 
   if (suspended) {
+    // Marché suspendu : uniquement le cadenas, aucun texte.
     return (
-      <View style={styles.suspendedPill}>
+      <View
+        accessibilityLabel="Marché suspendu"
+        style={styles.suspendedLockPill}
+      >
         <Lock size={10} color="#b45309" strokeWidth={2.5} />
-        <Text style={[styles.suspendedText, { fontVariant: ["tabular-nums"] }]}>
-          Suspendu · {clockLabel || "LIVE"}
-        </Text>
       </View>
     );
   }
@@ -542,6 +543,14 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: COLORS.betclicRed,
     fontVariant: ["tabular-nums"],
+  },
+  suspendedLockPill: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 999,
+    backgroundColor: "rgba(245, 158, 11, 0.15)",
+    paddingHorizontal: 5,
+    paddingVertical: 3,
   },
   suspendedPill: {
     flexDirection: "row",

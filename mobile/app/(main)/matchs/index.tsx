@@ -356,7 +356,7 @@ export default function MatchsHomeScreen() {
       </View>
 
       {activeMatches === null ? (
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       ) : loadError ? (
         <View style={styles.errorCard}>
           <View style={styles.errorIconCircle}>

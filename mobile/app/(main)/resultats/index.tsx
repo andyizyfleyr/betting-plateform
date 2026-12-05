@@ -723,7 +723,7 @@ export default function ResultatsScreen() {
 
       {/* 5 : Liste groupée par journée */}
       {history === null ? (
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       ) : loadError && history.length === 0 ? (
         <View style={styles.emptyState}>
           <View style={styles.emptyCircle}>

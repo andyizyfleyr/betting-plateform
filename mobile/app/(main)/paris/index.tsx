@@ -336,7 +336,7 @@ export default function ParisScreen() {
   if ((!authReady || sessionRestoring) && !user) {
     return (
       <View style={styles.page}>
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       </View>
     );
   }
@@ -503,7 +503,7 @@ export default function ParisScreen() {
 
         {/* 2 : Liste des tickets */}
         {bets === null ? (
-          <PulseFlashLoader compact />
+          <PulseFlashLoader />
         ) : loadError ? (
           <View style={styles.errorCard}>
             <View style={styles.errorIconCircle}>
