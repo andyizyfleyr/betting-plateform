@@ -10,6 +10,7 @@ import {
   Flame,
   Layers,
   Loader2,
+  Lock,
   Trash2,
   TrendingUp,
   Trophy,
@@ -773,8 +774,13 @@ export default function BetslipPage() {
                         </span>
                       )}
                       {leg.suspended && !leg.closed && (
-                        <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0 font-display text-[9px] font-medium text-amber-700">
-                          Suspendu
+                        <span
+                          role="img"
+                          aria-label="Sélection suspendue"
+                          title="Sélection suspendue"
+                          className="inline-flex shrink-0 items-center rounded-full bg-amber-500/15 px-1 py-0.5 text-amber-700"
+                        >
+                          <Lock className="h-2.5 w-2.5" strokeWidth={2.5} />
                         </span>
                       )}
                     </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { Animated, Easing, StyleSheet, View } from "react-native";
+import { Animated, Easing, Modal, StyleSheet, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { COLORS } from "@/theme/tokens";
 
@@ -61,7 +61,7 @@ export function PulseFlashLoader({
     outputRange: [0.28, 1],
   });
 
-  return (
+  const body = (
     <View
       accessibilityRole="progressbar"
       accessibilityLabel="Chargement"
@@ -131,9 +131,32 @@ export function PulseFlashLoader({
       </View>
     </View>
   );
+
+  // `compact` : loader intégré dans un bloc de page (section, onglet, liste).
+  if (compact || fullScreen) return body;
+
+  // Chargement d'une page entière : overlay plein écran, contenu centré.
+  return (
+    <Modal
+      visible
+      transparent={false}
+      statusBarTranslucent
+      animationType="fade"
+      onRequestClose={() => {}}
+    >
+      <View style={styles.overlayRoot}>{body}</View>
+    </Modal>
+  );
 }
 
 const styles = StyleSheet.create({
+  overlayRoot: {
+    flex: 1,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.deep,
+  },
   container: {
     flex: 1,
     minHeight: 420,

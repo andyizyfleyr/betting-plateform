@@ -34,10 +34,12 @@ export function PulseFlashLoader({
       aria-live="polite"
       aria-label="Chargement"
       className={cn(
-        "flex w-full items-center justify-center select-none",
+        "flex items-center justify-center select-none",
         compact
-          ? "min-h-[260px] py-12"
-          : "min-h-[calc(100dvh-132px)] py-10 lg:min-h-[64vh]",
+          ? "w-full min-h-[240px] py-10"
+          : // Page en chargement : le loader occupe tout l'écran et reste
+            // parfaitement centré, quel que soit le conteneur de la page.
+            "fixed inset-0 z-[80] h-dvh w-full bg-deep",
         className
       )}
     >

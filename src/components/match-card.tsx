@@ -37,10 +37,15 @@ export function LiveStatusBadge({
     clockLabel === "Mi-temps" || clockLabel === "MT" || clockLabel === "HT";
 
   if (suspended) {
+    // Marché suspendu : uniquement le cadenas, aucun texte.
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-display text-[10px] font-medium tabular-nums text-amber-700">
+      <span
+        role="img"
+        aria-label="Marché suspendu"
+        title="Marché suspendu"
+        className="inline-flex items-center justify-center rounded-full bg-amber-500/15 px-1.5 py-1 text-amber-700"
+      >
         <Lock className="h-2.5 w-2.5" strokeWidth={2.5} />
-        Suspendu · {clockLabel || "LIVE"}
       </span>
     );
   }

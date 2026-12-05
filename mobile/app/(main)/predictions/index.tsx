@@ -421,7 +421,7 @@ export default function PredictionsScreen() {
 
         {/* 2 : Liste des questions */}
         {questions === null ? (
-          <PulseFlashLoader compact />
+          <PulseFlashLoader />
         ) : loadError && questions.length === 0 ? (
           <View style={styles.errorCard}>
             <View style={styles.errorIconCircle}>

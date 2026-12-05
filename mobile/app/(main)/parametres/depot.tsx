@@ -172,7 +172,7 @@ export default function DepositScreen() {
   if ((!authReady || sessionRestoring) && !user) {
     return (
       <View style={styles.page}>
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       </View>
     );
   }

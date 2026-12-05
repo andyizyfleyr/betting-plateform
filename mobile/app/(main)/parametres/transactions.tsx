@@ -240,7 +240,7 @@ export default function TransactionsScreen() {
   if ((!authReady || sessionRestoring) && !user) {
     return (
       <View style={styles.page}>
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       </View>
     );
   }
@@ -303,7 +303,7 @@ export default function TransactionsScreen() {
 
       {/* 2 : Liste */}
       {wallet === null ? (
-        <PulseFlashLoader compact />
+        <PulseFlashLoader />
       ) : visibleTx.length === 0 ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyTitle}>

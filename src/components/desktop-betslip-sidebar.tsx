@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Flame,
   Loader2,
+  Lock,
   Sparkles,
   Trash2,
   X,
@@ -934,8 +935,13 @@ export function DesktopBetslipSidebar() {
                           Fermé
                         </span>
                       ) : leg.suspended ? (
-                        <span className="shrink-0 rounded-md bg-warn/15 px-2 py-0.5 font-display text-[10px] font-medium text-warn">
-                          Suspendu
+                        <span
+                          role="img"
+                          aria-label="Sélection suspendue"
+                          title="Sélection suspendue"
+                          className="inline-flex shrink-0 items-center rounded-md bg-warn/15 px-1.5 py-1 text-warn"
+                        >
+                          <Lock className="h-3 w-3" strokeWidth={2.5} />
                         </span>
                       ) : (
                         <div className="flex shrink-0 items-center gap-1">
