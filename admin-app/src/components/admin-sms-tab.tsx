@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -44,6 +46,17 @@ const STATUS_LABEL: Record<string, { label: string; tone: Tone }> = {
   validated: { label: "Validé", tone: "ok" },
   rejected: { label: "Rejeté", tone: "bad" },
   expired: { label: "Expiré", tone: "muted" },
+};
+
+/** Nombre de SMS analysés affichés directement dans la carte. */
+const SMS_PREVIEW_COUNT = 5;
+
+const MATCH_RESULT_LABEL: Record<string, string> = {
+  matched: "Rapproché",
+  none: "Sans paiement associé",
+  ambiguous: "Ambigu",
+  expired: "Expiré",
+  already: "Déjà traité",
 };
 
 function numberFr(value: number): string {
@@ -123,6 +136,28 @@ function Kpi({
   );
 }
 
+function SmsRow({ sms }: { sms: AdminSmsInboxItem }) {
+  const match =
+    sms.matchResult != null
+      ? MATCH_RESULT_LABEL[sms.matchResult] ?? sms.matchResult
+      : null;
+  return (
+    <View style={styles.smsCard}>
+      <View style={styles.paymentHead}>
+        <Text style={styles.rowTitle}>{sms.sender}</Text>
+        <Pill label="Analysé" tone="ok" />
+      </View>
+      <Text style={styles.smsBody}>{sms.body}</Text>
+      <Text style={styles.rowMeta}>
+        {formatPlacedAt(sms.receivedAt)}
+        {sms.parsedAmount != null ? ` · ${numberFr(sms.parsedAmount)} F` : ""}
+        {sms.parsedTxnRef ? ` · réf. ${sms.parsedTxnRef}` : ""}
+        {match ? ` · ${match}` : ""}
+      </Text>
+    </View>
+  );
+}
+
 export function AdminSmsTab() {
   const { toast } = useApp();
   const [data, setData] = useState<AdminSmsOverviewResponse | null>(null);
@@ -134,7 +169,7 @@ export function AdminSmsTab() {
     kind: "validate" | "reject";
     note: string;
   } | null>(null);
-  const [onlyUnrecognized, setOnlyUnrecognized] = useState(false);
+  const [showAllSms, setShowAllSms] = useState(false);
 
   const load = useCallback(async (mode: "init" | "refresh") => {
     if (mode === "init") setLoading(true);
@@ -187,10 +222,11 @@ export function AdminSmsTab() {
     [load, toast]
   );
 
-  const inbox = useMemo(() => {
-    const rows = data?.inbox ?? [];
-    return onlyUnrecognized ? rows.filter((row) => row.parseStatus !== "parsed") : rows;
-  }, [data?.inbox, onlyUnrecognized]);
+  // On n'affiche que les SMS réellement analysés par le moteur de parsing.
+  const analysedSms = useMemo(
+    () => (data?.inbox ?? []).filter((row) => row.parseStatus === "parsed"),
+    [data?.inbox]
+  );
 
   const payments = data?.payments ?? [];
   const pending = payments.filter(
@@ -270,9 +306,9 @@ export function AdminSmsTab() {
           <View style={styles.kpiRow}>
             <Kpi label="En attente" value={numberFr(data?.stats.pending ?? 0)} tone="warn" />
             <Kpi
-              label="SMS non reconnus"
-              value={numberFr(data?.stats.unrecognizedSms ?? 0)}
-              tone="warn"
+              label="SMS analysés"
+              value={numberFr(analysedSms.length)}
+              tone="ok"
             />
           </View>
         </View>
@@ -472,52 +508,38 @@ export function AdminSmsTab() {
         </View>
       </Card>
 
-      {/* 5 — Boîte SMS */}
+      {/* 5 — Boîte SMS : uniquement les SMS analysés */}
       <Card
         title="Boîte SMS reçus"
         right={
-          <Pressable
-            onPress={() => setOnlyUnrecognized((v) => !v)}
-            style={[styles.chip, onlyUnrecognized && styles.chipActive]}
-          >
-            <Inbox size={12} color={onlyUnrecognized ? "#fff" : COLORS.dim} strokeWidth={2.2} />
-            <Text style={[styles.chipText, onlyUnrecognized && { color: "#fff" }]}>
-              Non reconnus
-            </Text>
-          </Pressable>
+          <Pill
+            label={`${numberFr(analysedSms.length)} analysé${analysedSms.length > 1 ? "s" : ""}`}
+            tone={analysedSms.length > 0 ? "ok" : "muted"}
+          />
         }
-        hint={`${numberFr(data?.stats.unmatchedSms ?? 0)} SMS sans paiement associé · ${numberFr(
-          data?.stats.unrecognizedSms ?? 0
-        )} non reconnus`}
+        hint={
+          analysedSms.length > SMS_PREVIEW_COUNT
+            ? `${SMS_PREVIEW_COUNT} derniers SMS analysés sur ${numberFr(analysedSms.length)}`
+            : "SMS analysés par le moteur de parsing"
+        }
       >
         <View style={styles.stack}>
-          {inbox.length === 0 ? (
-            <Text style={styles.muted}>Aucun SMS dans la boîte.</Text>
+          {analysedSms.length === 0 ? (
+            <Text style={styles.muted}>Aucun SMS analysé pour le moment.</Text>
           ) : null}
-          {inbox.map((sms: AdminSmsInboxItem) => {
-            const parsed = sms.parseStatus === "parsed";
-            return (
-              <View key={sms.id} style={styles.smsCard}>
-                <View style={styles.paymentHead}>
-                  <Text style={styles.rowTitle}>{sms.sender}</Text>
-                  <Pill
-                    label={parsed ? "Analysé" : sms.parseStatus}
-                    tone={parsed ? "ok" : "bad"}
-                  />
-                </View>
-                <Text style={styles.smsBody} numberOfLines={4}>
-                  {sms.body}
-                </Text>
-                <Text style={styles.rowMeta}>
-                  {formatPlacedAt(sms.receivedAt)}
-                  {sms.parsedAmount != null ? ` · ${numberFr(sms.parsedAmount)}` : ""}
-                  {sms.parsedTxnRef ? ` · réf. ${sms.parsedTxnRef}` : ""}
-                  {sms.matchResult ? ` · ${sms.matchResult}` : ""}
-                </Text>
-              </View>
-            );
-          })}
+          {analysedSms.slice(0, SMS_PREVIEW_COUNT).map((sms) => (
+            <SmsRow key={sms.id} sms={sms} />
+          ))}
         </View>
+        {analysedSms.length > SMS_PREVIEW_COUNT ? (
+          <Pressable
+            onPress={() => setShowAllSms(true)}
+            style={[styles.btn, styles.btnGhost]}
+          >
+            <Inbox size={13} color={COLORS.ink} strokeWidth={2.2} />
+            <Text style={styles.btnGhostText}>Voir tout</Text>
+          </Pressable>
+        ) : null}
         <Pressable onPress={() => void load("refresh")} style={[styles.btn, styles.btnGhost]}>
           <RefreshCw size={13} color={COLORS.ink} strokeWidth={2.2} />
           <Text style={styles.btnGhostText}>Actualiser le canal</Text>
@@ -526,6 +548,50 @@ export function AdminSmsTab() {
 
       {/* 6 — Alertes push administrateur */}
       <AdminPushCard />
+
+      {/* Bottom sheet : liste complète des SMS analysés */}
+      <Modal
+        visible={showAllSms}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowAllSms(false)}
+      >
+        <View style={styles.sheetOverlay}>
+          <Pressable
+            style={styles.sheetBackdrop}
+            onPress={() => setShowAllSms(false)}
+          />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHead}>
+              <View style={styles.grabber} />
+              <View style={styles.sheetTitleRow}>
+                <Text style={styles.sheetTitle}>SMS analysés</Text>
+                <View style={styles.sheetHeadActions}>
+                  <Pill label={numberFr(analysedSms.length)} tone="muted" />
+                  <Pressable
+                    onPress={() => setShowAllSms(false)}
+                    style={styles.sheetClose}
+                    hitSlop={10}
+                  >
+                    <Text style={styles.sheetCloseText}>Fermer</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+            <ScrollView
+              contentContainerStyle={styles.sheetBody}
+              showsVerticalScrollIndicator
+            >
+              {analysedSms.map((sms) => (
+                <SmsRow key={sms.id} sms={sms} />
+              ))}
+              {analysedSms.length === 0 ? (
+                <Text style={styles.muted}>Aucun SMS analysé.</Text>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -685,5 +751,54 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   chipActive: { backgroundColor: COLORS.ink, borderColor: COLORS.ink },
+  sheetOverlay: { flex: 1, justifyContent: "flex-end" },
+  sheetBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  sheet: {
+    maxHeight: "85%",
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderColor: COLORS.edge,
+    overflow: "hidden",
+  },
+  sheetHead: {
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.edge,
+  },
+  grabber: {
+    width: 40,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: COLORS.edge,
+    alignSelf: "center",
+  },
+  sheetTitleRow: {
+    marginTop: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  sheetTitle: { color: COLORS.ink, fontSize: 14, fontWeight: "700" },
+  sheetHeadActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sheetClose: {
+    height: 26,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.elev,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
+  },
+  sheetCloseText: { color: COLORS.ink, fontSize: 10.5, fontWeight: "600" },
+  sheetBody: { padding: 12, gap: 8, paddingBottom: 40 },
   chipText: { color: COLORS.dim, fontSize: 9.5, fontWeight: "600" },
 });
