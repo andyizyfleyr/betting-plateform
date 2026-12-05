@@ -398,18 +398,21 @@ function ComboBetTicket({
           </View>
 
           <View style={styles.headRight}>
-            <Pressable
-              hitSlop={6}
-              onPress={(e) => {
-                e.stopPropagation?.();
-                if (onShare) onShare(bet);
-                else openShareTicket(bet);
-              }}
-              style={styles.flexPill}
-            >
-              <Share2 size={12} color={COLORS.mist} strokeWidth={2.2} />
-              <Text style={styles.flexText}>Flex</Text>
-            </Pressable>
+            {/* Le bouton « Flex » n'a de sens que sur un coupon encore en jeu. */}
+            {bet.status === "pending" ? (
+              <Pressable
+                hitSlop={6}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  if (onShare) onShare(bet);
+                  else openShareTicket(bet);
+                }}
+                style={styles.flexPill}
+              >
+                <Share2 size={12} color={COLORS.mist} strokeWidth={2.2} />
+                <Text style={styles.flexText}>Flex</Text>
+              </Pressable>
+            ) : null}
             <StatusPill
               status={bet.status}
               live={Boolean(anyLive)}
@@ -629,18 +632,21 @@ function SingleBetTicket({
                 {formatKickoff(bet.matchStartsAt)}
               </Text>
             ) : null}
-            <Pressable
-              hitSlop={6}
-              onPress={(e) => {
-                e.stopPropagation?.();
-                if (onShare) onShare(bet);
-                else openShareTicket(bet);
-              }}
-              style={styles.flexPill}
-            >
-              <Share2 size={12} color={COLORS.mist} strokeWidth={2.2} />
-              <Text style={styles.flexText}>Flex</Text>
-            </Pressable>
+            {/* Le bouton « Flex » n'a de sens que sur un coupon encore en jeu. */}
+            {bet.status === "pending" ? (
+              <Pressable
+                hitSlop={6}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  if (onShare) onShare(bet);
+                  else openShareTicket(bet);
+                }}
+                style={styles.flexPill}
+              >
+                <Share2 size={12} color={COLORS.mist} strokeWidth={2.2} />
+                <Text style={styles.flexText}>Flex</Text>
+              </Pressable>
+            ) : null}
             <StatusPill
               status={bet.status}
               live={live}
