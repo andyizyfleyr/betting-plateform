@@ -11,7 +11,6 @@ import {
   Loader2,
   Send,
   ShieldCheck,
-  Smartphone,
   X,
   XCircle,
 } from "lucide-react";
@@ -55,23 +54,6 @@ function formatWindowLabel(minutes: number): string {
     return rest > 0 ? `${hours} h ${rest} min` : `${hours} h`;
   }
   return `${total} min`;
-}
-
-/** Temps restant lisible, quel que soit l'ordre de grandeur de la fenêtre. */
-function formatRemaining(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
-  if (total >= 86_400) {
-    const days = Math.floor(total / 86_400);
-    const hours = Math.floor((total % 86_400) / 3_600);
-    return hours > 0 ? `${days} j ${hours} h` : `${days} j`;
-  }
-  if (total >= 3_600) {
-    const hours = Math.floor(total / 3_600);
-    const minutes = Math.floor((total % 3_600) / 60);
-    return `${hours} h ${String(minutes).padStart(2, "0")} min`;
-  }
-  const minutes = Math.floor(total / 60);
-  return `${minutes}:${String(total % 60).padStart(2, "0")}`;
 }
 
 
@@ -124,7 +106,6 @@ function SmsPaymentSheetBody({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"number" | "ussd" | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [failReason, setFailReason] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
   // Lectures du statut depuis l'entrée en attente (message d'aide après ~60 s).
@@ -175,7 +156,6 @@ function SmsPaymentSheetBody({
         });
         setRef(res.payment.ref);
         setExpiresAt(new Date(res.payment.expiresAt).getTime());
-        setSecondsLeft(res.payment.secondsLeft);
         if (res.payment.status === "credited") {
           await creditSucceeded();
         } else if (res.payment.status === "submitted") {
@@ -457,38 +437,6 @@ function SmsPaymentSheetBody({
                 </div>
               </div>
 
-              <div>
-                <label className="text-[9.5px] font-medium uppercase tracking-wider text-mist">
-                  Code USSD
-                </label>
-                <div className="mt-1 flex items-center gap-1.5">
-                  <div className="flex h-10 flex-1 items-center rounded-xl border border-edge bg-white px-3 font-mono text-[13px] font-bold tracking-wider text-ink">
-                    {account?.ussd ?? "—"}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => account && void copy(account.ussd, "ussd")}
-                    className="flex h-10 items-center gap-1 rounded-xl bg-elev px-3 font-display text-[10px] font-medium text-ink active:scale-[0.98]"
-                  >
-                    {copied === "ussd" ? <Check className="h-3 w-3 text-win" /> : <Copy className="h-3 w-3" />}
-                    {copied === "ussd" ? "Copié" : "Copier"}
-                  </button>
-                </div>
-              </div>
-
-              <ol className="space-y-1 rounded-xl bg-elev/60 px-3 py-2 text-[10px] leading-relaxed text-mist">
-                <li>1. Composez le code USSD, choisissez « transfert d&apos;argent ».</li>
-                <li>
-                  2. Envoyez exactement {amountBadge} au {account?.number ?? "numéro affiché"}.
-                </li>
-                <li>3. Notez la référence indiquée après « Ref : » dans le SMS, puis continuez.</li>
-              </ol>
-
-              <p className="rounded-xl bg-win/8 px-3 py-2 text-[9.5px] leading-relaxed text-mist">
-                Un SMS reçu il y a moins de {formatWindowLabel(session.windowMinutes)} est accepté,
-                même s&apos;il est arrivé <b>avant</b> la création de cette demande.
-              </p>
-
               {error ? (
                 <p className="rounded-lg bg-betclic-red/10 px-2.5 py-1.5 text-[10px] font-medium text-betclic-red">
                   {error}
@@ -509,12 +457,6 @@ function SmsPaymentSheetBody({
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                 J&apos;ai envoyé l&apos;argent
               </button>
-              <p className="flex items-center justify-center gap-1 text-[9.5px] text-dim">
-                <Clock className="h-2.5 w-2.5" />
-                {ref
-                  ? `Demande ${ref} · valable ${formatRemaining(secondsLeft ?? session.windowMinutes * 60)}`
-                  : "Création de la demande…"}
-              </p>
             </div>
           ) : null}
 
@@ -542,10 +484,6 @@ function SmsPaymentSheetBody({
                   placeholder="032549536824"
                   className="mt-1 h-10 w-full rounded-xl border border-edge bg-white px-3 font-mono text-[12px] font-medium tracking-wide uppercase text-ink outline-none focus:border-betclic-red"
                 />
-                <p className="mt-1 text-[9.5px] text-dim">
-                  4 à 40 caractères, chiffres et lettres. Repérez-la après « Ref : » (Moov
-                  Money : 12 chiffres). Une référence ne peut servir qu&apos;une seule fois.
-                </p>
               </div>
 
               <div>
@@ -603,7 +541,7 @@ function SmsPaymentSheetBody({
                 onClick={() => setStep("prepare")}
                 className="h-9 w-full rounded-xl bg-elev font-display text-[10px] font-medium text-ink"
               >
-                Revoir les instructions
+                Revoir le numéro à payer
               </button>
             </div>
           ) : null}
