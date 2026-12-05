@@ -19,9 +19,10 @@ import {
   Radio,
   RefreshCw,
 } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useQueryClient } from "@tanstack/react-query";
 import { LiveMatchTracker } from "@/components/live-match-tracker";
-import { LiveStatusBadge } from "@/components/match-card";
+import { useLiveMatchClock } from "@/components/live-match-clock";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
 import {
   forceRefreshMobileMatchDetail,
@@ -160,6 +161,11 @@ export default function MatchDetailScreen() {
 
   const isFinished = match?.status === "finished";
   const isLive = match?.status === "live";
+  // Horloge du bandeau : lisible sur photo (texte blanc sur pastille rouge).
+  const heroClock = useLiveMatchClock(match, match?.minute, "badge");
+  const heroLiveLabel = match?.suspended
+    ? `Suspendu · ${heroClock || "LIVE"}`
+    : heroClock || "LIVE";
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -307,139 +313,168 @@ export default function MatchDetailScreen() {
           </View>
         ) : (
           <View style={styles.stack}>
-            {/* Scoreboard compact */}
-            <View style={styles.scoreCardWrap}>
-              <Image source={STADIUM_BG} style={styles.scoreBg} resizeMode="cover" />
-              <View style={[styles.scoreCard, { backgroundColor: "rgba(8,10,14,0.45)" }]}>
-              <View style={styles.scoreGrid}>
-                <View style={styles.teamCol}>
-                  <TeamAvatar
-                    name={match.homeTeam}
-                    logo={match.homeLogo}
-                    size="sm"
-                  />
-                  <Text style={styles.teamName}>{match.homeTeam}</Text>
-                  {(match.redHome ?? 0) > 0 ? (
-                    <View style={styles.redCardPill}>
-                      <Text style={styles.redCardText}>🟥 ×{match.redHome}</Text>
+            {/* Bandeau du match : logos, score et actions */}
+            <View style={styles.heroWrap}>
+              <Image source={STADIUM_BG} style={styles.heroBg} resizeMode="cover" />
+              <LinearGradient
+                colors={[
+                  "rgba(6,8,12,0.82)",
+                  "rgba(6,8,12,0.46)",
+                  "rgba(6,8,12,0.92)",
+                ]}
+                locations={[0, 0.4, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+
+              <View style={styles.heroBody}>
+                <View style={styles.heroStatusRow}>
+                  {isLive ? (
+                    <View style={styles.heroLivePill}>
+                      <View style={styles.heroLiveDot} />
+                      <Text style={styles.heroLiveText}>{heroLiveLabel}</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.heroChip}>
+                      <Text style={styles.heroChipText}>
+                        {isFinished ? "Terminé" : "À venir"}
+                      </Text>
+                    </View>
+                  )}
+                  {match.source === "virtual" ? (
+                    <View style={styles.heroChip}>
+                      <Text style={styles.heroChipText}>FIFA</Text>
                     </View>
                   ) : null}
                 </View>
 
-                <View style={styles.scoreCenter}>
-                  {isLive ? (
-                    <View style={{ marginBottom: 6 }}>
-                      <LiveStatusBadge match={match} minute={match.minute} />
-                    </View>
-                  ) : null}
+                <View style={styles.heroTeams}>
+                  <View style={styles.heroTeam}>
+                    <TeamAvatar
+                      name={match.homeTeam}
+                      logo={match.homeLogo}
+                      size="lg"
+                    />
+                    <Text numberOfLines={2} style={styles.heroTeamName}>
+                      {match.homeTeam}
+                    </Text>
+                    {(match.redHome ?? 0) > 0 ? (
+                      <View style={styles.redCardPill}>
+                        <Text style={styles.redCardText}>🟥 ×{match.redHome}</Text>
+                      </View>
+                    ) : null}
+                  </View>
 
-                  {isLive || isFinished ? (
-                    <>
-                      <View style={styles.scorePill}>
+                  <View style={styles.heroScoreBox}>
+                    {isLive || isFinished ? (
+                      <View style={styles.heroScorePill}>
                         <Text
                           style={[
-                            styles.scoreDigit,
+                            styles.heroScoreDigit,
                             isFinished &&
                               (match.homeScore ?? 0) > (match.awayScore ?? 0) &&
-                              { color: COLORS.betclicRed },
+                              styles.heroScoreDigitWin,
                           ]}
                         >
                           {match.homeScore ?? 0}
                         </Text>
-                        <Text style={styles.scoreDash}>-</Text>
+                        <Text style={styles.heroScoreSep}>-</Text>
                         <Text
                           style={[
-                            styles.scoreDigit,
+                            styles.heroScoreDigit,
                             isFinished &&
                               (match.awayScore ?? 0) > (match.homeScore ?? 0) &&
-                              { color: COLORS.betclicRed },
+                              styles.heroScoreDigitWin,
                           ]}
                         >
                           {match.awayScore ?? 0}
                         </Text>
                       </View>
-                    </>
-                  ) : (
-                    <View style={styles.vsPill}>
-                      <Text style={styles.vsText}>VS</Text>
-                    </View>
-                  )}
+                    ) : (
+                      <Text style={styles.heroVs}>VS</Text>
+                    )}
+                  </View>
+
+                  <View style={styles.heroTeam}>
+                    <TeamAvatar
+                      name={match.awayTeam}
+                      logo={match.awayLogo}
+                      size="lg"
+                    />
+                    <Text numberOfLines={2} style={styles.heroTeamName}>
+                      {match.awayTeam}
+                    </Text>
+                    {(match.redAway ?? 0) > 0 ? (
+                      <View style={styles.redCardPill}>
+                        <Text style={styles.redCardText}>🟥 ×{match.redAway}</Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
 
-                <View style={styles.teamCol}>
-                  <TeamAvatar
-                    name={match.awayTeam}
-                    logo={match.awayLogo}
-                    size="sm"
-                  />
-                  <Text style={styles.teamName}>{match.awayTeam}</Text>
-                  {(match.redAway ?? 0) > 0 ? (
-                    <View style={styles.redCardPill}>
-                      <Text style={styles.redCardText}>🟥 ×{match.redAway}</Text>
-                    </View>
-                  ) : null}
-                </View>
-              </View>
-
-              {canToggleTracker || isFinished ? (
-                <View style={styles.scoreFooter}>
-                  {canToggleTracker ? (
-                    <Pressable
-                      onPress={() => setShowTracker((s) => !s)}
-                      style={[
-                        styles.trackerToggleBtn,
-                        showTracker && styles.trackerToggleBtnActive,
-                      ]}
-                    >
-                      {isReal ? (
-                        <BarChart3
-                          size={12}
-                          color={showTracker ? "#34d399" : "#059669"}
-                          strokeWidth={2.3}
-                        />
-                      ) : (
-                        <Radio
-                          size={12}
-                          color={COLORS.betclicRed}
-                          strokeWidth={2.3}
-                        />
-                      )}
-                      <Text
+                {canToggleTracker || isFinished ? (
+                  <View style={styles.heroActions}>
+                    {canToggleTracker ? (
+                      <Pressable
+                        onPress={() => setShowTracker((s) => !s)}
                         style={[
-                          styles.trackerToggleText,
-                          showTracker && { color: "#ffffff" },
+                          styles.heroAction,
+                          showTracker && styles.heroActionActive,
                         ]}
                       >
-                        {isReal
-                          ? showTracker
-                            ? "Masquer stats"
-                            : "Stats officielles"
-                          : showTracker
-                            ? "Masquer 2D"
-                            : "Terrain 2D"}
-                      </Text>
-                    </Pressable>
-                  ) : null}
+                        {isReal ? (
+                          <BarChart3
+                            size={13}
+                            color={showTracker ? "#ffffff" : "#0f766e"}
+                            strokeWidth={2.4}
+                          />
+                        ) : (
+                          <Radio
+                            size={13}
+                            color={showTracker ? "#ffffff" : COLORS.betclicRed}
+                            strokeWidth={2.4}
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.heroActionText,
+                            showTracker && styles.heroActionTextActive,
+                          ]}
+                        >
+                          {isReal
+                            ? showTracker
+                              ? "Masquer stats"
+                              : "Stats officielles"
+                            : showTracker
+                              ? "Masquer 2D"
+                              : "Terrain 2D"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
 
-                  {isFinished ? (
-                    <Pressable
-                      onPress={() => router.push(`/resultats/${match.id}`)}
-                      style={styles.resultLinkPill}
-                    >
-                      <Text style={styles.resultLinkText}>
-                        Bilan du résultat
-                      </Text>
-                      <ChevronRight
-                        size={12}
-                        color={COLORS.betclicRed}
-                        strokeWidth={2.4}
-                      />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
+                    {isFinished ? (
+                      <Pressable
+                        onPress={() => router.push(`/resultats/${match.id}`)}
+                        style={[styles.heroAction, styles.heroActionGhost]}
+                      >
+                        <Text
+                          style={[
+                            styles.heroActionText,
+                            styles.heroActionTextGhost,
+                          ]}
+                        >
+                          Bilan du résultat
+                        </Text>
+                        <ChevronRight
+                          size={13}
+                          color="#ffffff"
+                          strokeWidth={2.4}
+                        />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
             </View>
-          </View>
 
             {/* Terrain 2D ou Stats officielles à la demande */}
             {showTracker && !isReal && isLive ? (
@@ -780,132 +815,174 @@ const styles = StyleSheet.create({
   stack: {
     gap: 10,
   },
-  scoreCardWrap: {
-    borderRadius: 12,
+  heroWrap: {
+    borderRadius: 20,
     overflow: "hidden",
-    borderWidth: 1,
-    borderColor: COLORS.edge,
     backgroundColor: "#0b0e14",
+    shadowColor: "#0b0e14",
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
-  scoreBg: {
+  heroBg: {
     position: "absolute",
     top: 0,
     left: 0,
     width: "100%",
     height: "100%",
   },
-  scoreCard: {
-    borderRadius: 12,
-    backgroundColor: "rgba(8,10,14,0.45)",
-    padding: 12,
-    minHeight: 140,
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "center",
+  heroBody: {
+    padding: 14,
+    gap: 14,
+    minHeight: 178,
+    justifyContent: "space-between",
   },
-  scoreGrid: {
+  heroStatusRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
   },
-  teamCol: {
+  heroLivePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(225,0,20,0.92)",
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  heroLiveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#ffffff",
+  },
+  heroLiveText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#ffffff",
+    fontVariant: ["tabular-nums"],
+    letterSpacing: 0.2,
+  },
+  heroChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.26)",
+    backgroundColor: "rgba(255,255,255,0.14)",
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  heroChipText: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    color: "#ffffff",
+    letterSpacing: 0.3,
+  },
+  heroTeams: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  heroTeam: {
     flex: 1,
     alignItems: "center",
-    gap: 4,
+    gap: 7,
   },
-  teamName: {
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: COLORS.white,
+  heroTeamName: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#ffffff",
     textAlign: "center",
-    lineHeight: 13,
+    lineHeight: 15,
+    textShadowColor: "rgba(0,0,0,0.45)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  heroScoreBox: {
+    minWidth: 88,
+    alignItems: "center",
+    paddingTop: 6,
+  },
+  heroScorePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.30)",
+    backgroundColor: "rgba(255,255,255,0.16)",
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+  },
+  heroScoreDigit: {
+    fontSize: 23,
+    fontWeight: "800",
+    color: "#ffffff",
+    fontVariant: ["tabular-nums"],
+    lineHeight: 27,
+  },
+  heroScoreDigitWin: {
+    color: "#fecdd3",
+  },
+  heroScoreSep: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "rgba(255,255,255,0.55)",
+    marginTop: -2,
+  },
+  heroVs: {
+    fontSize: 13,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    color: "rgba(255,255,255,0.92)",
   },
   redCardPill: {
-    borderRadius: 4,
-    backgroundColor: COLORS.betclicRed,
-    paddingHorizontal: 4,
+    borderRadius: 5,
+    backgroundColor: "rgba(225,0,20,0.9)",
+    paddingHorizontal: 5,
     paddingVertical: 2,
   },
   redCardText: {
     fontSize: 8.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#ffffff",
   },
-  scoreCenter: {
-    alignItems: "center",
-  },
-  scorePill: {
-    borderRadius: 8,
-    backgroundColor: COLORS.elev,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+  heroActions: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
+    gap: 8,
   },
-  scoreDigit: {
-    fontSize: 13.5,
-    fontWeight: "500",
-    color: COLORS.ink,
-    fontVariant: ["tabular-nums"],
-  },
-  scoreDash: {
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: COLORS.dim,
-  },
-  vsPill: {
-    borderRadius: 8,
-    backgroundColor: COLORS.elev,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  vsText: {
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: COLORS.mist,
-  },
-  scoreFooter: {
-    marginTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(228,230,235,0.7)",
-    paddingTop: 8,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 6,
-  },
-  trackerToggleBtn: {
-    height: 28,
+  heroAction: {
+    flex: 1,
+    height: 34,
     borderRadius: 999,
-    backgroundColor: COLORS.elev,
-    paddingHorizontal: 10,
+    backgroundColor: "rgba(255,255,255,0.95)",
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    justifyContent: "center",
+    gap: 5,
   },
-  trackerToggleBtnActive: {
-    backgroundColor: COLORS.ink,
+  heroActionActive: {
+    backgroundColor: "rgba(10,14,22,0.88)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.24)",
   },
-  trackerToggleText: {
-    fontSize: 10,
-    fontWeight: "500",
+  heroActionGhost: {
+    backgroundColor: "rgba(225,0,20,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.20)",
+  },
+  heroActionText: {
+    fontSize: 11,
+    fontWeight: "700",
     color: COLORS.ink,
   },
-  resultLinkPill: {
-    height: 28,
-    borderRadius: 999,
-    backgroundColor: "rgba(225,0,20,0.10)",
-    paddingHorizontal: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
+  heroActionTextActive: {
+    color: "#ffffff",
   },
-  resultLinkText: {
-    fontSize: 10,
-    fontWeight: "500",
-    color: COLORS.betclicRed,
+  heroActionTextGhost: {
+    color: "#ffffff",
   },
   closedMarketsCard: {
     borderRadius: 12,
