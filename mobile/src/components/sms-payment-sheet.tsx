@@ -455,47 +455,6 @@ function SmsSheetBody({
                 </View>
               </View>
 
-              <View>
-                <Text style={styles.caps}>Code USSD</Text>
-                <View style={styles.valueRow}>
-                  <View style={styles.valueBox}>
-                    <Text selectable style={[styles.valueText, styles.ussdText]}>
-                      {account?.ussd || "—"}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={() => void copy(account?.ussd ?? "", "ussd")}
-                    style={styles.copyBtn}
-                  >
-                    {copied === "ussd" ? (
-                      <Check size={13} color={COLORS.win} strokeWidth={2.4} />
-                    ) : (
-                      <Copy size={13} color={COLORS.ink} strokeWidth={2.2} />
-                    )}
-                    <Text style={styles.copyText}>
-                      {copied === "ussd" ? "Copié" : "Copier"}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={styles.steps}>
-                <Text style={styles.stepsLine}>1. Composez le code USSD, choisissez « transfert d&apos;argent ».</Text>
-                <Text style={styles.stepsLine}>
-                  2. Envoyez exactement {amountLabel} au {account?.number || "numéro affiché"}.
-                </Text>
-                <Text style={styles.stepsLine}>
-                  3. Notez la référence indiquée après « Ref : » dans le SMS, puis continuez.
-                </Text>
-              </View>
-
-              <View style={styles.steps}>
-                <Text style={styles.stepsLine}>
-                  Un SMS reçu il y a moins de {formatWindowLabel(windowMinutes)} est accepté, même
-                  s&apos;il est arrivé avant la création de cette demande.
-                </Text>
-              </View>
-
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
               <Pressable
@@ -530,19 +489,12 @@ function SmsSheetBody({
                   </>
                 )}
               </Pressable>
-              <Text style={styles.footNote}>
-                Demande valable {formatWindowLabel(windowMinutes)} · validation automatique
-              </Text>
             </View>
           ) : null}
 
           {step === "submit" ? (
             <View style={{ gap: 12 }}>
               <Text style={styles.blockTitle}>Référence du SMS (Ref)</Text>
-              <Text style={styles.hint}>
-                C&apos;est le numéro indiqué après « Ref : » dans le SMS de votre opérateur —
-                par exemple 032549536824 pour Moov Money.
-              </Text>
               <TextInput
                 value={txnRef}
                 onChangeText={setTxnRef}
@@ -768,15 +720,6 @@ const styles = StyleSheet.create({
   },
   copyText: { color: COLORS.ink, fontSize: 10, fontWeight: "600" },
 
-  steps: {
-    backgroundColor: COLORS.edgeSoft,
-    borderRadius: 11,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    gap: 3,
-  },
-  stepsLine: { color: COLORS.mist, fontSize: 10, lineHeight: 14 },
-
   errorText: {
     color: COLORS.betclicRed,
     fontSize: 10.5,
@@ -810,7 +753,6 @@ const styles = StyleSheet.create({
   primaryBtnTextDisabled: { color: COLORS.dim },
   ghostBtn: { alignItems: "center", justifyContent: "center", height: 34 },
   ghostBtnText: { color: COLORS.mist, fontSize: 11, fontWeight: "600" },
-  footNote: { color: COLORS.dim, fontSize: 9.5, textAlign: "center" },
   /** Lien texte vert : « Modifier les infos ? ». */
   linkBtn: { alignItems: "center", justifyContent: "center", paddingVertical: 6 },
   linkBtnText: {
