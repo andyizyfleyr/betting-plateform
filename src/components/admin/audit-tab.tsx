@@ -51,6 +51,8 @@ const ACTION_LABELS: Record<string, string> = {
   grantAdmin: "Accès admin accordé",
   revokeAdmin: "Accès admin retiré",
   exportBackup: "Sauvegarde téléchargée",
+  sendBroadcast: "Message aux joueurs",
+  exportCsv: "Export CSV",
   exportSettings: "Réglages exportés",
   restoreSettings: "Réglages restaurés",
   approveDeposit: "Dépôt validé",

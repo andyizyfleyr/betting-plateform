@@ -26,6 +26,7 @@ export type AuditTargetType =
   | "admin"
   | "bet"
   | "ml"
+  | "broadcast"
   | "platform";
 
 export interface AuditInput {

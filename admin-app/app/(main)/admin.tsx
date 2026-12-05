@@ -42,6 +42,7 @@ import { AdminDatabaseTab } from "@/components/admin-database-tab";
 import { AdminAuditTab } from "@/components/admin-audit-tab";
 import { AdminMaintenanceCard } from "@/components/admin-maintenance-card";
 import { AdminDiagnosticCard } from "@/components/admin-diagnostic-card";
+import { AdminBroadcastCard } from "@/components/admin-broadcast-card";
 import { AdminDisputes } from "@/components/admin-disputes";
 import { AdminMonitoring } from "@/components/admin-monitoring";
 import { PaymentIncidents } from "@/components/payment-incidents";
@@ -573,6 +574,7 @@ export default function AdminScreen() {
             onSaved={(msg) => setNotice({ kind: "ok", msg })}
           />
           <AdminDiagnosticCard />
+          <AdminBroadcastCard onSaved={(msg) => setNotice({ kind: "ok", msg })} />
           <View style={styles.statsGrid}>
             {[
               { label: "Joueurs", value: String(panel.stats.totalUsers) },

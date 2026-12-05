@@ -7,6 +7,7 @@ import { eur, formatFullDateTime, formatOdds } from "@/lib/format";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 import { BetStatusBadge } from "./bet-ticket";
 import { PulseMark } from "./pulse-logo";
+import { usePlayerTexts } from "@/lib/player-texts";
 
 export function ShareTicketModal({
   bet: betProp,
@@ -16,6 +17,7 @@ export function ShareTicketModal({
   onClose?: () => void;
 } = {}) {
   const { shareTicketBet, closeShareTicket, oddsFormat, user } = useApp();
+  const texts = usePlayerTexts();
   const activeBet = betProp !== undefined ? betProp : shareTicketBet;
   const handleClose = onClose ?? closeShareTicket;
   const [couponCode, setCouponCode] = useState<string | null>(null);
@@ -112,7 +114,7 @@ export function ShareTicketModal({
   const handleNativeShare = async () => {
     try {
       await Share.share({
-        message: `Ticket PULSE #${bet.id}\n${title}\n${bet.selectionLabel} @ ${formatOdds(bet.odds, oddsFormat)}\nMise : ${eur(bet.stake)} · Gain potentiel : ${eur(bet.potentialWin)}${couponMessage}\nhttps://be-plateform.vercel.app`,
+        message: `${texts.shareFooter ? `${texts.shareFooter}\n` : ""}Ticket PULSE #${bet.id}\n${title}\n${bet.selectionLabel} @ ${formatOdds(bet.odds, oddsFormat)}\nMise : ${eur(bet.stake)} · Gain potentiel : ${eur(bet.potentialWin)}${couponMessage}\nhttps://be-plateform.vercel.app`,
       });
     } catch {
       /* annulé */
