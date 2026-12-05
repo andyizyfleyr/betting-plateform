@@ -2947,15 +2947,20 @@ export function BetsTab({
   bets,
   predBets,
   comboBets,
+  busy,
+  act,
 }: {
   bets: AdminBet[];
   predBets: PanelData["predictionBets"];
   comboBets: NonNullable<PanelData["comboBets"]>;
+  busy: Record<string, boolean>;
+  act: (payload: Record<string, unknown>, key: string, okMsg: string) => Promise<boolean>;
 }) {
   const rows = [
     ...bets.map((b) => ({
       id: b.id,
       kind: "Sport" as const,
+      kindKey: "sport" as const,
       label: `${b.homeTeam} – ${b.awayTeam}`,
       homeTeam: b.homeTeam,
       awayTeam: b.awayTeam,
@@ -2972,6 +2977,7 @@ export function BetsTab({
     ...predBets.map((p) => ({
       id: p.id,
       kind: "Préd." as const,
+      kindKey: "prediction" as const,
       label: p.question,
       homeTeam: null as string | null,
       awayTeam: null as string | null,
@@ -2988,6 +2994,7 @@ export function BetsTab({
     ...comboBets.map((c) => ({
       id: c.id,
       kind: "Combiné" as const,
+      kindKey: "combo" as const,
       label: `Combiné ${(c.legs ?? []).length} sél.`,
       homeTeam: null as string | null,
       awayTeam: null as string | null,
@@ -3179,7 +3186,26 @@ export function BetsTab({
           </div>
           <div className="mt-2 flex items-center justify-between border-t border-edge pt-2 text-[10.5px]">
             <span className="text-mist">Mise {eur(b.stake)}</span>
-            <span className="font-display font-medium tabular-nums text-ink">→ {eur(b.win)}</span>
+            <div className="flex items-center gap-2">
+              <span className="font-display font-medium tabular-nums text-ink">→ {eur(b.win)}</span>
+              {(b.status === "pending" || b.status === "lost") && (
+                <button
+                  type="button"
+                  disabled={busy[`void-${b.kindKey}-${b.id}`]}
+                  onClick={() =>
+                    void act(
+                      { action: "voidBet", kind: b.kindKey, id: b.id },
+                      `void-${b.kindKey}-${b.id}`,
+                      `Pari annulé : ${eur(b.stake)} remboursés`
+                    )
+                  }
+                  className="rounded-lg border border-edge bg-white px-2 py-1 text-[9.5px] font-semibold text-ink active:scale-[0.98] disabled:opacity-50"
+                  title="Annuler ce pari et rendre la mise au joueur"
+                >
+                  Annuler & rembourser
+                </button>
+              )}
+            </div>
           </div>
         </div>
       ))}

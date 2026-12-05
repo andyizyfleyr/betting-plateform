@@ -411,6 +411,105 @@ async function handleAdminPost(
       return NextResponse.json({ ok: true, user: publicUser(u) });
     }
 
+    /**
+     * Annulation + remboursement d'un pari (sport, pronostic ou combiné).
+     * Cas d'usage : cote erronée, sélection mal réglée, geste commercial.
+     * Refusé si le pari est déjà gagné, vendu (cash out) ou déjà annulé.
+     */
+    if (action === "voidBet") {
+      const kind = String(body.kind ?? "");
+      const betId = Number(body.id);
+      if (!Number.isSafeInteger(betId) || betId <= 0 || !["sport", "prediction", "combo"].includes(kind)) {
+        return NextResponse.json({ error: "Pari invalide" }, { status: 400 });
+      }
+
+      const outcome = await db.transaction(async (tx) => {
+        let userId = 0;
+        let stake = 0;
+        let status = "";
+        let label = "";
+        let playerName = "";
+
+        if (kind === "sport") {
+          const [row] = await tx.select().from(bets).where(eq(bets.id, betId));
+          if (!row) return { error: "Pari introuvable", code: 404 as const };
+          ({ userId, stake, status } = row);
+          label = `${row.homeTeam} – ${row.awayTeam} · ${row.selectionLabel}`;
+        } else if (kind === "prediction") {
+          const [row] = await tx.select().from(predictionBets).where(eq(predictionBets.id, betId));
+          if (!row) return { error: "Pronostic introuvable", code: 404 as const };
+          ({ userId, stake, status } = row);
+          label = `Pronostic · ${row.selectionLabel}`;
+        } else {
+          const [row] = await tx.select().from(comboBets).where(eq(comboBets.id, betId));
+          if (!row) return { error: "Combiné introuvable", code: 404 as const };
+          ({ userId, stake, status } = row);
+          label = `Combiné ${(row.legs ?? []).length} sélections`;
+        }
+
+        if (status === "void") return { error: "Ce pari est déjà annulé", code: 400 as const };
+        if (status === "won" || status === "cashed") {
+          return {
+            error:
+              status === "cashed"
+                ? "Pari déjà vendu (cash out) : le rembourser créerait un double paiement"
+                : "Pari déjà gagné et payé : utilise plutôt un crédit de solde",
+            code: 400 as const,
+          };
+        }
+
+        const now = new Date();
+        if (kind === "sport") {
+          await tx
+            .update(bets)
+            .set({ status: "void", settledAt: now, stakeReturned: stake })
+            .where(eq(bets.id, betId));
+        } else if (kind === "prediction") {
+          await tx
+            .update(predictionBets)
+            .set({ status: "void", settledAt: now })
+            .where(eq(predictionBets.id, betId));
+        } else {
+          await tx
+            .update(comboBets)
+            .set({ status: "void", settledAt: now })
+            .where(eq(comboBets.id, betId));
+        }
+
+        const [player] = await tx
+          .update(appUser)
+          .set({ balance: sql`${appUser.balance} + ${stake}` })
+          .where(eq(appUser.id, userId))
+          .returning({ id: appUser.id, name: appUser.name, balance: appUser.balance });
+        playerName = player?.name ?? "";
+
+        await tx.insert(walletAdjustments).values({
+          userId,
+          amount: stake,
+          reason: `Pari annulé par l'administration (remboursement de la mise)`,
+        });
+
+        return { userId, stake, label, playerName, balance: player?.balance ?? 0, code: 200 as const };
+      });
+
+      if ("error" in outcome) {
+        return NextResponse.json({ error: outcome.error }, { status: outcome.code });
+      }
+
+      await logAdminAction({
+        actorId,
+        action: "voidBet",
+        targetType: "bet",
+        targetId: betId,
+        summary: `${kind === "combo" ? "Combiné" : kind === "prediction" ? "Pronostic" : "Pari"} n°${betId} annulé et ${outcome.stake} € remboursés à ${outcome.playerName}`,
+        details: { kind, stake: outcome.stake, label: outcome.label, userId: outcome.userId },
+      });
+      invalidateAdminPanelCache();
+      invalidateAllActiveCaches();
+      schedulePushNotifications();
+      return NextResponse.json({ ok: true, refunded: outcome.stake, balance: outcome.balance });
+    }
+
     // --- Gestion avancée des joueurs (suspension, plafond, mot de passe) ---
     if (action === "suspendUser") {
       const userId = Number(body.userId);

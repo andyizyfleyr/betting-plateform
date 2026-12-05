@@ -252,6 +252,8 @@ export function AdminShell() {
               bets={panel.bets}
               predBets={panel.predictionBets}
               comboBets={panel.comboBets ?? []}
+              busy={busy}
+              act={act}
             />
           )}
           {tab === "deposits" && (
