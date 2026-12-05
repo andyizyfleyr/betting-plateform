@@ -570,9 +570,10 @@ function WonStage({
         style={[
           styles.stack,
           {
-            paddingTop: 44,
+            paddingTop: 38,
+            paddingBottom: 40,
             paddingHorizontal: 0,
-            justifyContent: "flex-start",
+            justifyContent: "space-between",
             transform: [
               {
                 translateX: shake.interpolate({
@@ -613,6 +614,7 @@ function WonStage({
           />
         </Animated.View>
 
+        <View style={styles.middleGroup}>
         {/* BOOOOMMMM incline */}
         <Animated.Image
           source={BOOOM_WORD}
@@ -648,8 +650,9 @@ function WonStage({
             </Text>
           </View>
         </Animated.View>
+        </View>
 
-        <Animated.View style={{ opacity: ctaOpacity, marginTop: 24 }}>
+        <Animated.View style={{ opacity: ctaOpacity }}>
           <Pressable
             onPress={onClose}
             style={({ pressed }) => [styles.cta, pressed && { transform: [{ scale: 0.97 }] }]}
@@ -769,7 +772,12 @@ function LostStage({
       <Rain width={W} height={H} />
       <FallingBits width={W} height={H} kind="lost" />
 
-      <View style={styles.stack}>
+      <View
+        style={[
+          styles.stack,
+          { paddingTop: 26, paddingBottom: 38, justifyContent: "space-between" },
+        ]}
+      >
         <Animated.View
           style={{
             transform: [
@@ -798,12 +806,13 @@ function LostStage({
           />
         </Animated.View>
 
+        <View style={styles.middleGroup}>
         <Animated.Image
           source={NO_LUCK_WORD}
           style={{
             width: wordWidth,
             height: wordWidth * (202 / 1709),
-            marginTop: 30,
+            marginTop: 0,
             opacity: wordOpacity,
             transform: [{ translateY: wordY }],
           }}
@@ -839,6 +848,7 @@ function LostStage({
             </View>
           ) : null}
         </Animated.View>
+        </View>
 
         <Animated.View style={[styles.lostActions, { opacity: ctaOpacity }]}>
           {onRetry ? (
@@ -1007,6 +1017,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  middleGroup: {
+    width: "100%",
+    alignItems: "center",
+    paddingVertical: 8,
+  },
   stack: {
     flex: 1,
     alignItems: "center",
@@ -1015,7 +1030,7 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   amount: {
-    marginTop: 4,
+    marginTop: 6,
     fontSize: 33,
     fontWeight: "900",
     color: "#ffd11a",
@@ -1025,7 +1040,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 8,
   },
   cheer: {
-    marginTop: 12,
+    marginTop: 20,
     fontSize: 25,
     fontWeight: "800",
     color: "#ffffff",
@@ -1036,7 +1051,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 6,
   },
   amountSub: {
-    marginTop: 4,
+    marginTop: 8,
     fontSize: 13.5,
     fontWeight: "700",
     color: "rgba(255,255,255,0.94)",
@@ -1046,7 +1061,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
   },
   lostName: {
-    marginTop: 18,
+    marginTop: 22,
     fontSize: 22,
     fontWeight: "800",
     color: "#f4f7ff",
@@ -1061,7 +1076,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   lostCard: {
-    marginTop: 20,
+    marginTop: 24,
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 12,
@@ -1094,7 +1109,7 @@ const styles = StyleSheet.create({
     color: "#eef3ff",
   },
   lostActions: {
-    marginTop: 26,
+    marginTop: 0,
     alignItems: "center",
     gap: 10,
   },
@@ -1142,7 +1157,7 @@ const styles = StyleSheet.create({
     color: "#e8eefb",
   },
   oddsChip: {
-    marginTop: 14,
+    marginTop: 20,
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 999,
