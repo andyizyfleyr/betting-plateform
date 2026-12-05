@@ -1,6 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
-import { X } from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -25,7 +24,7 @@ import { triggerHaptic } from "@/theme/tokens";
 
 const MONEY = require("../../assets/boom/money-wings.png");
 const TICKET_LOST = require("../../assets/boom/no-luck.png");
-const BOOM_WORD = require("../../assets/boom/boom-word.png");
+const BOOOM_WORD = require("../../assets/boom/boooom-word.png");
 const NO_LUCK_WORD = require("../../assets/boom/pas-de-chance.png");
 const COIN = require("../../assets/boom/coin.png");
 const BANKNOTE = require("../../assets/boom/banknote.png");
@@ -310,10 +309,14 @@ function Drop({
 
 function WonStage({
   amount,
+  odds,
+  stake,
   firstName,
   onClose,
 }: {
   amount: number;
+  odds: number;
+  stake: number;
   firstName: string | null;
   onClose: () => void;
 }) {
@@ -526,7 +529,8 @@ function WonStage({
     wordScale,
   ]);
 
-  const moneyWidth = Math.min(W * 0.66, 330);
+  const moneyWidth = Math.min(W * 0.46, 210);
+  const boomWidth = Math.min(W * 1.02, 450);
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
@@ -563,8 +567,24 @@ function WonStage({
       <FallingBits width={W} height={H} kind="won" />
 
       <Animated.View
-        style={[styles.stack, { transform: [{ translateX: shake.interpolate({ inputRange: [-1, 0, 1], outputRange: [-11, 0, 11] }) }] }]}
+        style={[
+          styles.stack,
+          {
+            paddingTop: 44,
+            paddingHorizontal: 0,
+            justifyContent: "flex-start",
+            transform: [
+              {
+                translateX: shake.interpolate({
+                  inputRange: [-1, 0, 1],
+                  outputRange: [-11, 0, 11],
+                }),
+              },
+            ],
+          },
+        ]}
       >
+        {/* L'argent, en haut au milieu */}
         <Animated.View
           style={{
             transform: [
@@ -585,7 +605,7 @@ function WonStage({
               width: moneyWidth,
               height: moneyWidth * (578 / 640),
               transform: [
-                { translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -12] }) },
+                { translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -9] }) },
                 { rotate: bob.interpolate({ inputRange: [0, 1], outputRange: ["-2deg", "2deg"] }) },
               ],
             }}
@@ -593,27 +613,43 @@ function WonStage({
           />
         </Animated.View>
 
+        {/* BOOOOMMMM incline */}
         <Animated.Image
-          source={BOOM_WORD}
+          source={BOOOM_WORD}
           style={{
-            width: Math.min(W * 0.88, 380),
-            height: Math.min(W * 0.88, 380) * (422 / 1688),
-            marginTop: -Math.max(W * 0.05, 12),
+            width: boomWidth,
+            height: boomWidth * (382 / 3382),
+            alignSelf: "center",
+            marginTop: -Math.max(W * 0.035, 6),
             opacity: wordOpacity,
-            transform: [{ scale: wordScale }],
+            transform: [{ rotate: "-6deg" }, { scale: wordScale }],
           }}
           resizeMode="contain"
         />
 
-        <Animated.View style={{ opacity: amountOpacity, transform: [{ translateY: amountY }], alignItems: "center" }}>
-          <Text style={styles.amount}>+{eur(shown)}</Text>
+        {/* Bien joué + prénom, en grand */}
+        <Animated.View
+          style={{
+            opacity: amountOpacity,
+            transform: [{ translateY: amountY }],
+            alignItems: "center",
+            paddingHorizontal: 10,
+          }}
+        >
           <Text style={styles.cheer}>
             {firstName ? `Bien joué, ${firstName} !` : "Bien joué !"}
           </Text>
+          <Text style={styles.amount}>+{eur(shown)}</Text>
           <Text style={styles.amountSub}>Ton ticket est gagné.</Text>
+
+          <View style={styles.oddsChip}>
+            <Text style={styles.oddsChipText}>
+              Cote totale {formatOdds(odds)} · Mise {eur(stake)}
+            </Text>
+          </View>
         </Animated.View>
 
-        <Animated.View style={{ opacity: ctaOpacity, marginTop: 26 }}>
+        <Animated.View style={{ opacity: ctaOpacity, marginTop: 24 }}>
           <Pressable
             onPress={onClose}
             style={({ pressed }) => [styles.cta, pressed && { transform: [{ scale: 0.97 }] }]}
@@ -627,10 +663,6 @@ function WonStage({
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { backgroundColor: "#ffffff", opacity: flash }]}
       />
-
-      <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
-        <X size={18} color="#ffffff" strokeWidth={2.6} />
-      </Pressable>
     </Animated.View>
   );
 }
@@ -826,9 +858,6 @@ function LostStage({
         </Animated.View>
       </View>
 
-      <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
-        <X size={18} color="#e8eefb" strokeWidth={2.4} />
-      </Pressable>
     </Animated.View>
   );
 }
@@ -948,6 +977,8 @@ export function CouponCelebration({
         {kind === "won" ? (
           <WonStage
             amount={Math.max(0, Math.round(bet.potentialWin))}
+            odds={typeof bet.odds === "number" && Number.isFinite(bet.odds) ? bet.odds : 0}
+            stake={Math.max(0, Math.round(bet.stake))}
             firstName={firstName}
             onClose={close}
           />
@@ -984,8 +1015,8 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   amount: {
-    marginTop: 10,
-    fontSize: 34,
+    marginTop: 4,
+    fontSize: 33,
     fontWeight: "900",
     color: "#ffd11a",
     letterSpacing: -0.5,
@@ -994,8 +1025,8 @@ const styles = StyleSheet.create({
     textShadowRadius: 8,
   },
   cheer: {
-    marginTop: 10,
-    fontSize: 20,
+    marginTop: 12,
+    fontSize: 25,
     fontWeight: "800",
     color: "#ffffff",
     textAlign: "center",
@@ -1110,15 +1141,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#e8eefb",
   },
-  closeBtn: {
-    position: "absolute",
-    top: 54,
-    right: 20,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.22)",
+  oddsChip: {
+    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.4)",
+    backgroundColor: "rgba(0,0,0,0.14)",
+  },
+  oddsChipText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#ffffff",
   },
 });
