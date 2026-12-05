@@ -13,9 +13,10 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Svg, { Polygon } from "react-native-svg";
+import Svg, { Circle, Defs, Polygon, RadialGradient, Stop } from "react-native-svg";
 
-import { eur } from "@/lib/format";
+import { useApp } from "@/context/app-context";
+import { eur, formatOdds } from "@/lib/format";
 import { triggerHaptic } from "@/theme/tokens";
 
 /* -------------------------------------------------------------------------- */
@@ -26,8 +27,6 @@ const MONEY = require("../../assets/boom/money-wings.png");
 const TICKET_LOST = require("../../assets/boom/no-luck.png");
 const BOOM_WORD = require("../../assets/boom/boom-word.png");
 const NO_LUCK_WORD = require("../../assets/boom/pas-de-chance.png");
-const GLOW = require("../../assets/boom/glow.png");
-const GLOW_COOL = require("../../assets/boom/glow-cool.png");
 const COIN = require("../../assets/boom/coin.png");
 const BANKNOTE = require("../../assets/boom/banknote.png");
 
@@ -77,6 +76,30 @@ function Rays({ size, opacity }: { size: number; opacity: number }) {
           opacity={index % 2 === 0 ? opacity : opacity * 0.35}
         />
       ))}
+    </Svg>
+  );
+}
+
+function Halo({
+  size,
+  color,
+  opacity = 0.9,
+}: {
+  size: number;
+  color: string;
+  opacity?: number;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100">
+      <Defs>
+        <RadialGradient id="pulse-halo" cx="50" cy="50" r="50" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={color} stopOpacity={opacity} />
+          <Stop offset="0.4" stopColor={color} stopOpacity={opacity * 0.5} />
+          <Stop offset="0.72" stopColor={color} stopOpacity={opacity * 0.16} />
+          <Stop offset="1" stopColor={color} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx="50" cy="50" r="50" fill="url(#pulse-halo)" />
     </Svg>
   );
 }
@@ -185,24 +208,19 @@ function FallingBits({
       const r3 = rnd(i + 77);
       const r4 = rnd(i + 113);
       const r5 = rnd(i + 151);
-      const asset: BitConfig["asset"] =
-        kind === "won" && r5 > 0.86 ? "banknote" : kind === "won" && r5 > 0.7 ? "coin" : null;
+      const asset: BitConfig["asset"] = kind === "won" && r5 > 0.78 ? "coin" : null;
       const palette = kind === "won" ? WON_COLORS : LOST_COLORS;
       return {
         key: i,
         left: r1 * width,
-        size: asset
-          ? asset === "banknote"
-            ? 26 + r3 * 18
-            : 16 + r3 * 12
-          : 5 + r3 * 9,
+        size: asset === "coin" ? 16 + r3 * 12 : 5 + r3 * 9,
         delay: r2 * 2400,
         duration: 2500 + r4 * 2300,
         drift: (r3 - 0.5) * 130,
         spin: r4 > 0.5 ? 1 : -1,
         color: palette[Math.floor(r5 * palette.length)],
         asset,
-        round: r2 > 0.45,
+        round: r2 > 0.35,
       };
     });
   }, [kind, width]);
@@ -292,11 +310,11 @@ function Drop({
 
 function WonStage({
   amount,
-  onDone,
+  firstName,
   onClose,
 }: {
   amount: number;
-  onDone: () => void;
+  firstName: string | null;
   onClose: () => void;
 }) {
   const { width: W, height: H } = useWindowDimensions();
@@ -483,8 +501,6 @@ function WonStage({
       }).start();
     });
 
-    at(6600, onDone);
-
     return () => {
       timers.forEach(clearTimeout);
       if (countTimer) clearTimeout(countTimer);
@@ -503,7 +519,6 @@ function WonStage({
     moneyRotate,
     moneyScale,
     moneyY,
-    onDone,
     raysOpacity,
     raysSpin,
     shake,
@@ -542,7 +557,7 @@ function WonStage({
       </Animated.View>
 
       <Animated.View pointerEvents="none" style={[styles.absoluteCenter, { opacity: glow }]}>
-        <Image source={GLOW} style={{ width: W * 1.05, height: W * 1.05 }} />
+        <Halo size={Math.max(W, H) * 1.15} color="#ffb377" opacity={0.75} />
       </Animated.View>
 
       <FallingBits width={W} height={H} kind="won" />
@@ -592,7 +607,10 @@ function WonStage({
 
         <Animated.View style={{ opacity: amountOpacity, transform: [{ translateY: amountY }], alignItems: "center" }}>
           <Text style={styles.amount}>+{eur(shown)}</Text>
-          <Text style={styles.amountSub}>Félicitations, ton ticket est gagné</Text>
+          <Text style={styles.cheer}>
+            {firstName ? `Bien joué, ${firstName} !` : "Bien joué !"}
+          </Text>
+          <Text style={styles.amountSub}>Ton ticket est gagné.</Text>
         </Animated.View>
 
         <Animated.View style={{ opacity: ctaOpacity, marginTop: 26 }}>
@@ -623,21 +641,28 @@ function WonStage({
 
 function LostStage({
   stake,
-  onDone,
+  odds,
+  potentialWin,
+  firstName,
   onClose,
+  onRetry,
 }: {
   stake: number;
-  onDone: () => void;
+  odds: number;
+  potentialWin: number;
+  firstName: string | null;
   onClose: () => void;
+  onRetry?: () => void;
 }) {
   const { width: W, height: H } = useWindowDimensions();
 
   const fade = useRef(new Animated.Value(0)).current;
-  const ticketY = useRef(new Animated.Value(-140)).current;
+  const halo = useRef(new Animated.Value(0)).current;
+  const ticketY = useRef(new Animated.Value(-170)).current;
   const ticketOpacity = useRef(new Animated.Value(0)).current;
   const ticketRotate = useRef(new Animated.Value(0)).current;
   const wordOpacity = useRef(new Animated.Value(0)).current;
-  const wordY = useRef(new Animated.Value(20)).current;
+  const wordY = useRef(new Animated.Value(24)).current;
   const subOpacity = useRef(new Animated.Value(0)).current;
   const ctaOpacity = useRef(new Animated.Value(0)).current;
 
@@ -647,62 +672,67 @@ function LostStage({
       timers.push(setTimeout(fn, ms));
     };
 
-    Animated.timing(fade, { toValue: 1, duration: 260, useNativeDriver: true }).start();
+    Animated.timing(fade, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+    Animated.timing(halo, {
+      toValue: 1,
+      duration: 900,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
 
-    at(180, () => {
+    at(160, () => {
       triggerHaptic("warning");
       Animated.parallel([
         Animated.spring(ticketY, {
           toValue: 0,
           friction: 7,
-          tension: 55,
+          tension: 52,
           useNativeDriver: true,
         }),
-        Animated.timing(ticketOpacity, { toValue: 1, duration: 320, useNativeDriver: true }),
+        Animated.timing(ticketOpacity, { toValue: 1, duration: 340, useNativeDriver: true }),
         Animated.timing(ticketRotate, {
           toValue: 1,
-          duration: 620,
+          duration: 700,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
       ]).start();
     });
 
-    at(760, () => {
+    at(800, () => {
       Animated.parallel([
-        Animated.timing(wordOpacity, { toValue: 1, duration: 380, useNativeDriver: true }),
-        Animated.spring(wordY, { toValue: 0, friction: 8, tension: 60, useNativeDriver: true }),
+        Animated.timing(wordOpacity, { toValue: 1, duration: 400, useNativeDriver: true }),
+        Animated.spring(wordY, { toValue: 0, friction: 8, tension: 55, useNativeDriver: true }),
       ]).start();
     });
 
-    at(1150, () => {
-      Animated.timing(subOpacity, { toValue: 1, duration: 420, useNativeDriver: true }).start();
+    at(1200, () => {
+      Animated.timing(subOpacity, { toValue: 1, duration: 460, useNativeDriver: true }).start();
     });
 
-    at(1600, () => {
-      Animated.timing(ctaOpacity, { toValue: 1, duration: 320, useNativeDriver: true }).start();
+    at(1680, () => {
+      Animated.timing(ctaOpacity, { toValue: 1, duration: 340, useNativeDriver: true }).start();
     });
-
-    at(5400, onDone);
 
     return () => {
       timers.forEach(clearTimeout);
     };
-  }, [ctaOpacity, fade, onDone, subOpacity, ticketOpacity, ticketRotate, ticketY, wordOpacity, wordY]);
+  }, [ctaOpacity, fade, halo, subOpacity, ticketOpacity, ticketRotate, ticketY, wordOpacity, wordY]);
 
-  const ticketWidth = Math.min(W * 0.44, 200);
+  const ticketWidth = Math.min(W * 0.5, 215);
+  const wordWidth = Math.min(W * 0.82, 345);
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
       <LinearGradient
-        colors={["#1c2638", "#121a2b", "#070b14"]}
-        locations={[0, 0.5, 1]}
+        colors={["#1d2a44", "#101827", "#05080f"]}
+        locations={[0, 0.52, 1]}
         style={StyleSheet.absoluteFill}
       />
 
-      <View pointerEvents="none" style={[styles.absoluteCenter, { opacity: 0.24 }]}>
-        <Image source={GLOW_COOL} style={{ width: W * 0.9, height: W * 0.9 }} />
-      </View>
+      <Animated.View pointerEvents="none" style={[styles.absoluteCenter, { opacity: halo }]}>
+        <Halo size={Math.max(W, H) * 0.95} color="#6f8fc4" opacity={0.55} />
+      </Animated.View>
 
       <Rain width={W} height={H} />
       <FallingBits width={W} height={H} kind="lost" />
@@ -715,7 +745,7 @@ function LostStage({
               {
                 rotate: ticketRotate.interpolate({
                   inputRange: [0, 1],
-                  outputRange: ["-18deg", "-7deg"],
+                  outputRange: ["-20deg", "-8deg"],
                 }),
               },
             ],
@@ -724,7 +754,14 @@ function LostStage({
         >
           <Image
             source={TICKET_LOST}
-            style={{ width: ticketWidth, height: ticketWidth * (768 / 640) }}
+            style={{
+              width: ticketWidth,
+              height: ticketWidth * (768 / 640),
+              shadowColor: "#000000",
+              shadowOpacity: 0.45,
+              shadowRadius: 18,
+              shadowOffset: { width: 0, height: 10 },
+            }}
             resizeMode="contain"
           />
         </Animated.View>
@@ -732,26 +769,54 @@ function LostStage({
         <Animated.Image
           source={NO_LUCK_WORD}
           style={{
-            width: Math.min(W * 0.8, 340),
-            height: Math.min(W * 0.8, 340) * (202 / 1709),
-            marginTop: 34,
+            width: wordWidth,
+            height: wordWidth * (202 / 1709),
+            marginTop: 30,
             opacity: wordOpacity,
             transform: [{ translateY: wordY }],
           }}
           resizeMode="contain"
         />
 
-        <Animated.Text style={[styles.lostSub, { opacity: subOpacity }]}>
-          Ce sera pour la prochaine.
-        </Animated.Text>
+        <Animated.View style={{ opacity: subOpacity, alignItems: "center", paddingHorizontal: 12 }}>
+          <Text style={styles.lostName}>
+            {firstName ? `Dommage, ${firstName}.` : "Dommage."}
+          </Text>
+          <Text style={styles.lostSub}>Ce sera pour la prochaine.</Text>
 
-        {stake > 0 ? (
-          <Animated.Text style={[styles.lostMeta, { opacity: subOpacity }]}>
-            Mise perdue : {eur(stake)}
-          </Animated.Text>
-        ) : null}
+          {stake > 0 ? (
+            <View style={styles.lostCard}>
+              <View style={styles.lostCol}>
+                <Text style={styles.lostLabel}>MISE</Text>
+                <Text style={styles.lostValue}>{eur(stake)}</Text>
+              </View>
+              <View style={styles.lostSep} />
+              <View style={styles.lostCol}>
+                <Text style={styles.lostLabel}>COTE</Text>
+                <Text style={styles.lostValue}>{formatOdds(odds)}</Text>
+              </View>
+              {potentialWin > 0 ? (
+                <>
+                  <View style={styles.lostSep} />
+                  <View style={styles.lostCol}>
+                    <Text style={styles.lostLabel}>GAIN VISÉ</Text>
+                    <Text style={styles.lostValue}>{eur(potentialWin)}</Text>
+                  </View>
+                </>
+              ) : null}
+            </View>
+          ) : null}
+        </Animated.View>
 
-        <Animated.View style={{ opacity: ctaOpacity, marginTop: 30 }}>
+        <Animated.View style={[styles.lostActions, { opacity: ctaOpacity }]}>
+          {onRetry ? (
+            <Pressable
+              onPress={onRetry}
+              style={({ pressed }) => [styles.retryCta, pressed && { transform: [{ scale: 0.97 }] }]}
+            >
+              <Text style={styles.retryCtaText}>Réessayer</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={onClose}
             style={({ pressed }) => [styles.ghostCta, pressed && { transform: [{ scale: 0.97 }] }]}
@@ -778,6 +843,7 @@ export interface CouponCelebrationBet {
   status: string;
   potentialWin: number;
   stake: number;
+  odds?: number;
   placedAt?: string | null;
   settledAt?: string | null;
 }
@@ -793,13 +859,26 @@ function isFresh(bet: CouponCelebrationBet): boolean {
   return Date.now() - time <= MAX_AGE_MS;
 }
 
+/** Prénom affiché dans la fête : « Bien joué, Koffi ! ». */
+function friendlyFirstName(raw: string | null | undefined): string | null {
+  const value = (raw ?? "").trim();
+  if (!value || value.includes("@") || /\d{4,}/.test(value)) return null;
+  const first = value.split(/\s+/)[0];
+  if (!first) return null;
+  return first.charAt(0).toUpperCase() + first.slice(1);
+}
+
 export function CouponCelebration({
   bet,
   onClose,
+  onRetry,
 }: {
   bet: CouponCelebrationBet | null | undefined;
   onClose?: () => void;
+  onRetry?: () => void;
 }) {
+  const { user } = useApp();
+  const firstName = useMemo(() => friendlyFirstName(user?.name), [user?.name]);
   const [kind, setKind] = useState<Kind | null>(null);
   const [visible, setVisible] = useState(false);
   const exit = useRef(new Animated.Value(1)).current;
@@ -867,9 +946,20 @@ export function CouponCelebration({
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={close}>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: exit }]}>
         {kind === "won" ? (
-          <WonStage amount={Math.max(0, Math.round(bet.potentialWin))} onDone={close} onClose={close} />
+          <WonStage
+            amount={Math.max(0, Math.round(bet.potentialWin))}
+            firstName={firstName}
+            onClose={close}
+          />
         ) : (
-          <LostStage stake={Math.max(0, Math.round(bet.stake))} onDone={close} onClose={close} />
+          <LostStage
+            stake={Math.max(0, Math.round(bet.stake))}
+            odds={typeof bet.odds === "number" && Number.isFinite(bet.odds) ? bet.odds : 0}
+            potentialWin={Math.max(0, Math.round(bet.potentialWin))}
+            firstName={firstName}
+            onClose={close}
+            onRetry={onRetry}
+          />
         )}
       </Animated.View>
     </Modal>
@@ -903,6 +993,17 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 8,
   },
+  cheer: {
+    marginTop: 10,
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#ffffff",
+    textAlign: "center",
+    letterSpacing: 0.2,
+    textShadowColor: "rgba(0,0,0,0.4)",
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 6,
+  },
   amountSub: {
     marginTop: 4,
     fontSize: 13.5,
@@ -913,12 +1014,70 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
-  lostSub: {
-    marginTop: 16,
-    fontSize: 15,
-    fontWeight: "600",
-    color: "rgba(232,238,251,0.85)",
+  lostName: {
+    marginTop: 18,
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#f4f7ff",
     textAlign: "center",
+    letterSpacing: 0.2,
+  },
+  lostSub: {
+    marginTop: 6,
+    fontSize: 14.5,
+    fontWeight: "600",
+    color: "rgba(214,224,242,0.72)",
+    textAlign: "center",
+  },
+  lostCard: {
+    marginTop: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(190,210,240,0.18)",
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  lostCol: {
+    alignItems: "center",
+    paddingHorizontal: 8,
+    minWidth: 72,
+  },
+  lostSep: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: "stretch",
+    backgroundColor: "rgba(190,210,240,0.22)",
+  },
+  lostLabel: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    letterSpacing: 1,
+    color: "rgba(170,190,220,0.75)",
+  },
+  lostValue: {
+    marginTop: 3,
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#eef3ff",
+  },
+  lostActions: {
+    marginTop: 26,
+    alignItems: "center",
+    gap: 10,
+  },
+  retryCta: {
+    paddingHorizontal: 30,
+    paddingVertical: 12,
+    borderRadius: 999,
+    backgroundColor: "#eef3ff",
+  },
+  retryCtaText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#101827",
+    letterSpacing: 0.2,
   },
   lostMeta: {
     marginTop: 8,

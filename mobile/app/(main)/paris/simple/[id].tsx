@@ -286,7 +286,7 @@ export default function SingleBetDetailScreen() {
 
   return (
     <>
-      <CouponCelebration bet={bet} />
+      <CouponCelebration bet={bet} onRetry={() => router.push("/matchs")} />
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
