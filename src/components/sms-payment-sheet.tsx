@@ -100,7 +100,6 @@ function SmsPaymentSheetBody({
   const account = accounts[accountIndex] ?? accounts[0] ?? null;
 
   const [ref, setRef] = useState<string | null>(session.initialRef ?? null);
-  const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [txnRef, setTxnRef] = useState("");
   const [declared, setDeclared] = useState(String(session.amountLocal));
   const [busy, setBusy] = useState(false);
@@ -155,7 +154,6 @@ function SmsPaymentSheetBody({
           idempotencyKey: idempotencyRef.current,
         });
         setRef(res.payment.ref);
-        setExpiresAt(new Date(res.payment.expiresAt).getTime());
         if (res.payment.status === "credited") {
           await creditSucceeded();
         } else if (res.payment.status === "submitted") {
@@ -177,15 +175,6 @@ function SmsPaymentSheetBody({
     // Une seule création par ouverture : le changement d'opérateur n'en recrée pas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Compte à rebours local (l'API reste la source de vérité).
-  useEffect(() => {
-    if (!expiresAt) return;
-    const tick = () => setSecondsLeft(Math.max(0, Math.round((expiresAt - Date.now()) / 1000)));
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [expiresAt]);
 
   // Suivi en direct : une requête toutes les 5 secondes, arrêtée dès l'issue.
   useEffect(() => {
