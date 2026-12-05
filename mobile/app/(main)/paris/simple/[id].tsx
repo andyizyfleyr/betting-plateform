@@ -22,6 +22,7 @@ import {
   TicketTeamRow,
 } from "@/components/bet-ticket";
 import { LiveMatchClock } from "@/components/live-match-clock";
+import { CouponCelebration } from "@/components/coupon-celebration";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
 import { ShareTicketModal } from "@/components/share-ticket-modal";
 import { SlideToCashOut } from "@/components/slide-to-cashout";
@@ -285,6 +286,7 @@ export default function SingleBetDetailScreen() {
 
   return (
     <>
+      <CouponCelebration bet={bet} />
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
