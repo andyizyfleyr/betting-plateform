@@ -42,6 +42,7 @@ import { AdminDatabaseTab } from "@/components/admin-database-tab";
 import { AdminAuditTab } from "@/components/admin-audit-tab";
 import { AdminMaintenanceCard } from "@/components/admin-maintenance-card";
 import { AdminDiagnosticCard } from "@/components/admin-diagnostic-card";
+import { AdminAppVersionCard } from "@/components/admin-app-version-card";
 import { AdminBroadcastCard } from "@/components/admin-broadcast-card";
 import { AdminDisputes } from "@/components/admin-disputes";
 import { AdminMonitoring } from "@/components/admin-monitoring";
@@ -570,6 +571,7 @@ export default function AdminScreen() {
         </View>
       ) : tab === "dashboard" ? (
         <View style={styles.stack}>
+          <AdminAppVersionCard />
           <AdminMaintenanceCard
             onSaved={(msg) => setNotice({ kind: "ok", msg })}
           />
