@@ -39,7 +39,7 @@ export type MatchStatus = "live" | "upcoming" | "finished";
 export type MatchSource = "virtual" | "manual";
 export type BetStatus = "pending" | "won" | "lost" | "cashed" | "void";
 export type BetKind = "sport" | "prediction" | "combo";
-export type OddsChangePolicy = "confirm_all" | "accept_higher";
+export type OddsChangePolicy = "confirm_all" | "accept_higher" | "accept_all";
 export type OddsLockPolicy = OddsChangePolicy;
 
 export interface MarketOutcome {

@@ -37,7 +37,7 @@ export function OddsLockControls({
 
   const serverTime = getLastPublicServerTime(feedKind);
   const freshness = formatFeedAge(serverTime, nowMs);
-  const acceptHigher = oddsPolicy === "accept_higher";
+  const autoAccept = oddsPolicy !== "confirm_all";
 
   return (
     <div
@@ -67,13 +67,13 @@ export function OddsLockControls({
         <label className="flex cursor-pointer select-none items-center gap-1.5 font-medium text-ink/85">
           <input
             type="checkbox"
-            checked={acceptHigher}
+            checked={autoAccept}
             onChange={(e) =>
-              onChangePolicy(e.target.checked ? "accept_higher" : "confirm_all")
+              onChangePolicy(e.target.checked ? "accept_all" : "confirm_all")
             }
             className="h-3.5 w-3.5 rounded border-edge accent-betclic-red"
           />
-          <span>Accepter les hausses</span>
+          <span>Accepter les changements de cote</span>
         </label>
       </div>
 
@@ -113,13 +113,13 @@ export function OddsLockControls({
             <label className="mt-1.5 flex cursor-pointer select-none items-center gap-1.5 text-[10px] font-medium text-ink/85 lg:hidden">
               <input
                 type="checkbox"
-                checked={acceptHigher}
+                checked={autoAccept}
                 onChange={(e) =>
-                  onChangePolicy(e.target.checked ? "accept_higher" : "confirm_all")
+                  onChangePolicy(e.target.checked ? "accept_all" : "confirm_all")
                 }
                 className="h-3.5 w-3.5 rounded border-edge accent-betclic-red"
               />
-              <span>Accepter automatiquement les prochaines hausses</span>
+              <span>Accepter automatiquement les changements de cote</span>
             </label>
           </div>
         </div>

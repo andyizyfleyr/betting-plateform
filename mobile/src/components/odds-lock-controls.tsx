@@ -28,7 +28,7 @@ export function OddsLockControls({
   if (!oddsChanged) return null;
 
   const isUp = oddsChanged.direction === "up";
-  const acceptHigher = oddsPolicy === "accept_higher";
+  const autoAccept = oddsPolicy !== "confirm_all";
 
   return (
     <View
@@ -63,22 +63,19 @@ export function OddsLockControls({
 
         <Pressable
           onPress={() =>
-            onChangePolicy(acceptHigher ? "confirm_all" : "accept_higher")
+            onChangePolicy(autoAccept ? "confirm_all" : "accept_all")
           }
           style={styles.policyRow}
         >
           <View
-            style={[
-              styles.checkbox,
-              acceptHigher && styles.checkboxChecked,
-            ]}
+            style={[styles.checkbox, autoAccept && styles.checkboxChecked]}
           >
-            {acceptHigher ? (
+            {autoAccept ? (
               <Check size={10} color="#ffffff" strokeWidth={3} />
             ) : null}
           </View>
           <Text style={styles.policyText}>
-            Accepter automatiquement les prochaines hausses
+            Accepter automatiquement les changements de cote
           </Text>
         </Pressable>
       </View>
