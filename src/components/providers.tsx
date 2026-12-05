@@ -92,6 +92,7 @@ export type AdminTabKey =
   | "sms"
   | "database"
   | "audit"
+  | "content"
   | "settings";
 
 export type SportUniverse = "real" | "virtual";

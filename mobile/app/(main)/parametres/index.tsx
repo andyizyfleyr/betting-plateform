@@ -19,6 +19,7 @@ import {
   Eye,
   EyeOff,
   History,
+  Info,
   Lock,
   LogOut,
   Pencil,
@@ -45,6 +46,7 @@ import {
 } from "@/lib/ota-updates";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
+import { API_BASE_URL } from "@/lib/http";
 
 function walletSignature(w: ClientWalletData | null): string {
   if (!w) return "";
@@ -492,6 +494,26 @@ export default function ParametresScreen() {
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.navRowTitle}>Dernières opérations</Text>
+              </View>
+              <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
+            </Pressable>
+
+            {/* Pages d'information rédigées par l'administrateur (règles, CGU, FAQ…) */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ouvrir les informations, règles et aide"
+              onPress={() => router.push(`${API_BASE_URL}/info`)}
+              style={({ pressed }) => [
+                styles.navRow,
+                styles.rowBottomDivider,
+                pressed && { backgroundColor: COLORS.elev },
+              ]}
+            >
+              <View style={styles.grayIconBox}>
+                <Info size={16} color={COLORS.ink} strokeWidth={2.1} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.navRowTitle}>Informations, règles et aide</Text>
               </View>
               <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
             </Pressable>

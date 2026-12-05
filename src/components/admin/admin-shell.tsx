@@ -54,6 +54,7 @@ import { AuditTab } from "./audit-tab";
 import { MaintenanceCard } from "./maintenance-card";
 import { DiagnosticCard } from "./diagnostic-card";
 import { BroadcastCard } from "./broadcast-card";
+import { ContentTab } from "./content-tab";
 import { SmsPaymentsTab } from "./sms-payments-tab";
 
 const NAV: { key: TabKey; label: string; href: string; Icon: typeof Trophy }[] = [
@@ -264,6 +265,7 @@ export function AdminShell() {
               act={act}
             />
           )}
+          {tab === "content" && <ContentTab />}
           {tab === "settings" && <SettingsTab />}
         </div>
       )}

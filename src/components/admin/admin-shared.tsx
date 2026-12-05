@@ -33,6 +33,7 @@ export type TabKey =
   | "sms"
   | "database"
   | "audit"
+  | "content"
   | "settings";
 
 export const POLL_INTERVAL = 5_000;

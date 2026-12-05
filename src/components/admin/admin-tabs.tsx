@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  Brain, CalendarPlus, CheckCircle2, ChevronDown, CircleDollarSign, Dices, Eye,
+  Brain, CalendarPlus, CheckCircle2, ChevronDown, CircleDollarSign, Dices, Eye, FileText,
   Flag, Goal, HelpCircle, Lock, Loader2, Plus, Play, RefreshCw, RotateCcw,
   Search, ShieldCheck, Target, Ticket, Trash2, TrendingUp, Trophy, Unlock,
   Users, X,

@@ -54,6 +54,8 @@ const ACTION_LABELS: Record<string, string> = {
   sendBroadcast: "Message aux joueurs",
   exportCsv: "Export CSV",
   voidBet: "Pari annulé (remboursé)",
+  savePage: "Page de contenu enregistrée",
+  deletePage: "Page de contenu supprimée",
   exportSettings: "Réglages exportés",
   restoreSettings: "Réglages restaurés",
   approveDeposit: "Dépôt validé",

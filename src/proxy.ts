@@ -14,7 +14,10 @@ function isPublicVisitorPage(pathname: string): boolean {
     pathname === "/resultats" ||
     pathname.startsWith("/resultats/") ||
     pathname === "/betslip" ||
-    pathname.startsWith("/betslip/")
+    pathname.startsWith("/betslip/") ||
+    // Pages d'information (règles, conditions, jeu responsable…) : lecture libre.
+    pathname === "/info" ||
+    pathname.startsWith("/info/")
   );
 }
 
@@ -97,6 +100,8 @@ export async function proxy(req: NextRequest) {
 
     const unauthedAllowedApi =
       pathname === "/api/health" ||
+      // Sommaire public des pages d'information.
+      pathname === "/api/pages" ||
       pathname === "/api/coupons" ||
       pathname === "/api/realtime" ||
       pathname.startsWith("/api/realtime/") ||

@@ -2,6 +2,7 @@ import { backfillCorruptFinishedOdds } from "@/db/odds-backfill";
 import { ensureSmsPaymentSchema } from "@/lib/sms-payment/schema";
 import { ensureAdminAuditSchema } from "@/lib/admin-audit-schema";
 import { ensureBroadcastSchema } from "@/lib/broadcast";
+import { ensureContentPages } from "@/lib/content-pages";
 import { eq, sql } from "drizzle-orm";
 import { db, ensureHealthyDbConnection } from "@/db";
 import {
@@ -342,6 +343,8 @@ async function runSeedInternal(): Promise<void> {
     await ensureAdminAuditSchema();
     // Historique des messages envoyés aux joueurs : DDL idempotente.
     await ensureBroadcastSchema();
+    // Pages de contenu éditables (règles, CGU, FAQ…) : DDL + modèles de départ.
+    await ensureContentPages();
     await backfillCorruptFinishedOdds();
     await ensureDemoPurged();
 
