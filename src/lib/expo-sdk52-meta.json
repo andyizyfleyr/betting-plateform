@@ -1,17 +1,17 @@
 {
-  "id": "a6b56334-0298-4a4d-a22a-25ee402480a0",
-  "createdAt": "2026-12-05T13:20:53.149Z",
+  "id": "491ba308-74ed-4c3e-a3a0-5895298343f0",
+  "createdAt": "2026-12-05T13:34:43.028Z",
   "appVersion": "1.2.6",
   "versionCode": 9,
   "runtimeVersion": "pulse-sdk52-v1",
   "expoGoRuntimeVersion": "exposdk:52.0.0",
   "sdkVersion": "52.0.0",
   "launchAsset": {
-    "hash": "6XjUP_uai-2dSY82A-AkSmlKtTEWprELzViqY45j3fY",
-    "key": "a6b5633402984a4d122a25ee402480a0",
+    "hash": "05hc_kvhuVjCxmkrjCF_975o4vzWs_DTYM8z1H5fXRU",
+    "key": "491ba30874ed4c3e93a05895298343f0",
     "contentType": "application/javascript",
     "fileExtension": ".hbc",
-    "relativePath": "/expo-sdk52/AppEntry-a6b563340298.hbc"
+    "relativePath": "/expo-sdk52/AppEntry-491ba30874ed.hbc"
   },
   "assets": [
     {
@@ -629,20 +629,6 @@
       "contentType": "image/png",
       "fileExtension": ".png",
       "relativePath": "/expo-sdk52/assets/a341733ff3f5e3145f279cf264b0ad7c"
-    },
-    {
-      "hash": "Kft_BLRC6LjhyVdm2RfK5bPxrpNTbvLcb0MTRgYd4II",
-      "key": "8f983f927de47937b88b89384884e4fa",
-      "contentType": "image/png",
-      "fileExtension": ".png",
-      "relativePath": "/expo-sdk52/assets/8f983f927de47937b88b89384884e4fa"
-    },
-    {
-      "hash": "ewFn6WN0aksyyBm3BXMRWM6kMpmf7L-Hxhvur2M4-jI",
-      "key": "a74b3b5715d0893aa7b11537a5298e8b",
-      "contentType": "image/png",
-      "fileExtension": ".png",
-      "relativePath": "/expo-sdk52/assets/a74b3b5715d0893aa7b11537a5298e8b"
     },
     {
       "hash": "jOyM2glZhA0PULFXHK6S2BEBHySYeCcOvBFtQw9HE9k",
