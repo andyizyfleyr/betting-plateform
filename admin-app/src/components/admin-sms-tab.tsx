@@ -531,7 +531,7 @@ export function AdminSmsTab() {
             <SmsRow key={sms.id} sms={sms} />
           ))}
         </View>
-        {analysedSms.length > SMS_PREVIEW_COUNT ? (
+        {analysedSms.length > 0 ? (
           <Pressable
             onPress={() => setShowAllSms(true)}
             style={[styles.btn, styles.btnGhost]}
