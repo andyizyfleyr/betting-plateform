@@ -41,6 +41,15 @@ export const SMS_PAYMENT_CURRENCY = "XOF" as const;
 const MAX_ATTEMPTS_PER_PAYMENT = 3;
 /** Marge de tolérance d'horloge pour l'horodatage du téléphone (2 min). */
 const CLOCK_SKEW_MS = 2 * 60_000;
+/**
+ * Marge tolérée entre l'arrivée du SMS et la création de la demande pour un
+ * rapprochement **automatique** (sans référence saisie par le joueur).
+ *
+ * Un SMS plus ancien reste utilisable, mais seulement si le joueur saisit sa
+ * référence : sans cette borne, n'importe quel ancien SMS du même montant
+ * pourrait créditer une demande créée plus tard.
+ */
+const AUTO_MATCH_GRACE_MS = 15 * 60_000;
 
 /**
  * Masque les codes à usage unique dans le corps conservé en base.
@@ -601,6 +610,12 @@ export function decideSmsMatch(input: {
    * référence : le montant exact et l'unicité du candidat font foi.
    */
   ignoreOperator?: boolean;
+  /**
+   * Rapprochement automatique : le SMS doit être arrivé au plus tard 15 min
+   * avant la création de la demande. Sinon : saisie de la référence ou
+   * validation manuelle.
+   */
+  requireSmsAfterCreation?: boolean;
   /** Instant de référence (injectable pour les tests). */
   now?: Date;
 }): SmsMatchDecision {
@@ -618,6 +633,13 @@ export function decideSmsMatch(input: {
     return {
       result: "expired",
       note: `SMS plus ancien que la fenêtre de validité (${formatSmsWindow(windowMinutes)})`,
+    };
+  }
+  if (input.requireSmsAfterCreation && receivedAt < createdAt - AUTO_MATCH_GRACE_MS) {
+    return {
+      result: "none",
+      note:
+        "SMS antérieur à la demande — rapprochement automatique impossible, saisie de la référence ou validation manuelle",
     };
   }
   if (receivedAt > createdAt + windowMs + CLOCK_SKEW_MS) {
@@ -693,7 +715,11 @@ async function evaluatePair(
     SmsInboxRow,
     "id" | "parsedAmount" | "parsedTxnRef" | "parsedOperator" | "receivedAt"
   >,
-  opts: { requireSubmittedTxn?: boolean; ignoreOperator?: boolean } = {
+  opts: {
+    requireSubmittedTxn?: boolean;
+    ignoreOperator?: boolean;
+    requireSmsAfterCreation?: boolean;
+  } = {
     requireSubmittedTxn: true,
   }
 ): Promise<{ result: MatchResult; note?: string }> {
@@ -709,6 +735,7 @@ async function evaluatePair(
     windowMinutes: settings.windowMinutes,
     requireSubmittedTxn: opts.requireSubmittedTxn,
     ...(opts.ignoreOperator ? { ignoreOperator: true } : {}),
+    ...(opts.requireSmsAfterCreation ? { requireSmsAfterCreation: true } : {}),
   });
   if (decision.result !== "matched") {
     return { result: decision.result, note: decision.note };
@@ -847,6 +874,7 @@ async function matchPaymentAgainstInbox(payment: SmsPaymentRow): Promise<boolean
   const outcome = await evaluatePair(payment, chosen, {
     requireSubmittedTxn: Boolean(payment.clientTxnRef),
     ignoreOperator: !payment.clientTxnRef,
+    requireSmsAfterCreation: !payment.clientTxnRef,
   });
   await db
     .update(smsInbox)
@@ -1089,6 +1117,7 @@ export async function ingestSmsBatch(input: {
       // et l'unicité du candidat ; l'opérateur déclaré ne bloque pas.
       requireSubmittedTxn: Boolean(target.clientTxnRef),
       ignoreOperator: !target.clientTxnRef,
+      requireSmsAfterCreation: !target.clientTxnRef,
     });
     await db
       .update(smsInbox)
