@@ -20,6 +20,7 @@ import {
   Dices,
   Eye,
   HelpCircle,
+  History,
   Lock,
   MessageSquare,
   Plus,
@@ -38,6 +39,7 @@ import { LiveMatchClock } from "@/components/live-match-clock";
 import { AdminSettingsTab } from "@/components/admin-settings-tab";
 import { AdminSmsTab } from "@/components/admin-sms-tab";
 import { AdminDatabaseTab } from "@/components/admin-database-tab";
+import { AdminAuditTab } from "@/components/admin-audit-tab";
 import { AdminDisputes } from "@/components/admin-disputes";
 import { AdminMonitoring } from "@/components/admin-monitoring";
 import { PaymentIncidents } from "@/components/payment-incidents";
@@ -73,6 +75,7 @@ type TabKey =
   | "deposits"
   | "sms"
   | "database"
+  | "audit"
   | "settings";
 
 const TABS: { key: TabKey; label: string; Icon: typeof Trophy }[] = [
@@ -86,6 +89,7 @@ const TABS: { key: TabKey; label: string; Icon: typeof Trophy }[] = [
   { key: "deposits", label: "Finance", Icon: CircleDollarSign },
   { key: "sms", label: "Paiement SMS", Icon: MessageSquare },
   { key: "database", label: "Base de données", Icon: Database },
+  { key: "audit", label: "Journal", Icon: History },
   { key: "settings", label: "Réglages", Icon: SlidersHorizontal },
 ];
 
@@ -1267,6 +1271,36 @@ export default function AdminScreen() {
                   >
                     <Text style={styles.smallDarkBtnText}>Définir</Text>
                   </Pressable>
+
+                  {/* Rôle administrateur : promotion / révocation sans SQL. */}
+                  <Pressable
+                    onPress={() =>
+                      void act(
+                        {
+                          action: "setUserRole",
+                          userId: u.id,
+                          role: u.role === "admin" ? "user" : "admin",
+                        },
+                        `role-${u.id}`,
+                        u.role === "admin"
+                          ? `Accès admin retiré à ${u.name}`
+                          : `${u.name} est administrateur`
+                      )
+                    }
+                    style={[
+                      styles.smallDarkBtn,
+                      { backgroundColor: u.role === "admin" ? "#ede9fe" : COLORS.ink },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.smallDarkBtnText,
+                        u.role === "admin" && { color: "#6d28d9" },
+                      ]}
+                    >
+                      {u.role === "admin" ? "Retirer admin" : "Nommer admin"}
+                    </Text>
+                  </Pressable>
                 </View>
               </View>
             );
@@ -1274,6 +1308,8 @@ export default function AdminScreen() {
         </View>
       ) : tab === "sms" ? (
         <AdminSmsTab />
+      ) : tab === "audit" ? (
+        <AdminAuditTab />
       ) : tab === "database" ? (
         <AdminDatabaseTab />
       ) : tab === "settings" ? (

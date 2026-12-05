@@ -650,6 +650,29 @@ export const smsDevices = pgTable("sms_devices", {
   createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
 });
 
+/**
+ * Journal d'audit de l'administration : une ligne par action sensible.
+ * Aucune donnée bancaire, uniquement de quoi savoir qui a fait quoi et quand.
+ */
+export const adminAuditLog = pgTable("admin_audit_log", {
+  id: serial("id").primaryKey(),
+  /** Auteur de l'action. */
+  actorId: integer("actor_id").notNull(),
+  actorLabel: text("actor_label").notNull().default(""),
+  /** Code technique : `setBalance`, `suspendUser`, `approveDeposit`, … */
+  action: text("action").notNull(),
+  /** `user` | `match` | `question` | `deposit` | `withdrawal` | `sms` | `setting` | `database` | `admin` */
+  targetType: text("target_type").notNull().default(""),
+  targetId: text("target_id").notNull().default(""),
+  /** Phrase lisible affichée dans le journal. */
+  summary: text("summary").notNull().default(""),
+  /** Détails bruts (avant/après, montants) pour l'enquête. */
+  details: jsonb("details"),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+export type AdminAuditRow = typeof adminAuditLog.$inferSelect;
+
 export type SmsPaymentRow = typeof smsPayments.$inferSelect;
 export type SmsInboxRow = typeof smsInbox.$inferSelect;
 export type SmsDeviceRow = typeof smsDevices.$inferSelect;

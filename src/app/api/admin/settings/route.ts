@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { appUser } from "@/db/schema";
 import { clearAuthCookie, getAuthUserId } from "@/lib/session";
+import { logAdminAction } from "@/lib/admin-audit";
 import {
   getAllAdminSettings,
   saveAdminSetting,
@@ -95,6 +96,14 @@ export async function PUT(req: NextRequest) {
     invalidateAdminSettingsCache();
     // Rafraîchit immédiatement les overrides devises (taux + paliers).
     await refreshCurrencyAdminOverrides().catch(() => undefined);
+    await logAdminAction({
+      actorId: auth,
+      action: "updateSetting",
+      targetType: "setting",
+      targetId: key,
+      summary: `Réglage « ${ADMIN_SETTINGS_CATALOG[key as AdminSettingKey].label} » modifié (${key})`,
+      details: { key, value: value as Record<string, unknown> },
+    });
     return NextResponse.json({ ok: true, key, value });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erreur serveur";

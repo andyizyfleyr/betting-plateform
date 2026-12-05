@@ -16,6 +16,7 @@ import {
   assertTableName,
 } from "@/lib/db-admin";
 import { formatServerErrorResponse } from "@/lib/db-error";
+import { logAdminAction } from "@/lib/admin-audit";
 import { getArchiveStatus, runHistoryArchive } from "@/lib/archive-history";
 import {
   hostOfDatabaseUrl,
@@ -128,12 +129,27 @@ export async function POST(req: NextRequest) {
         );
       }
       const deleted = await purgeTable(table);
+      await logAdminAction({
+        actorId: auth,
+        action: "purgeTable",
+        targetType: "database",
+        targetId: table,
+        summary: `Table « ${table} » vidée · ${deleted} ligne(s) supprimée(s)`,
+        details: { table, deleted },
+      });
       return NextResponse.json({ ok: true, deleted });
     }
 
     if (action === "purge-history-all") {
       const deleted = await purgeAllHistory(Number(body.days));
       const total = Object.values(deleted).reduce((sum, n) => sum + n, 0);
+      await logAdminAction({
+        actorId: auth,
+        action: "purgeHistory",
+        targetType: "database",
+        summary: `Purge d'historique (${Number(body.days)} j) · ${total} ligne(s) supprimée(s)`,
+        details: { days: Number(body.days), deleted },
+      });
       return NextResponse.json({ ok: true, deleted, total });
     }
 
@@ -142,6 +158,14 @@ export async function POST(req: NextRequest) {
       const column = assertTableName(String(body.column ?? ""));
       const days = Number(body.days);
       const deleted = await purgeTableBefore(table, column, days);
+      await logAdminAction({
+        actorId: auth,
+        action: "purgeHistory",
+        targetType: "database",
+        targetId: table,
+        summary: `Purge de « ${table} » avant ${days} j · ${deleted} ligne(s) supprimée(s)`,
+        details: { table, column, days, deleted },
+      });
       return NextResponse.json({ ok: true, deleted });
     }
 
