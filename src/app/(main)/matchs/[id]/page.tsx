@@ -15,14 +15,12 @@ import {
 import { LiveMatchTracker } from "@/components/live-match-tracker";
 import {
   AccordionItem,
+  CATEGORY_TABS,
+  inferCategory,
   sanitizeMatchMarkets,
+  type SheetCategory,
 } from "@/components/market-sheet";
-import {
-  isHalfPeriodMarket,
-  MatchHero,
-  type MatchHeroTab,
-} from "@/components/match-hero";
-import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
+import { MatchHero, type MatchHeroTab } from "@/components/match-hero";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   PulseFlashLoader,
@@ -40,6 +38,22 @@ function detailQueryStatusFinished(
   b?: ClientMatch | null
 ): boolean {
   return a?.status === "finished" || b?.status === "finished";
+}
+
+function defaultOpenMarkets(match: ClientMatch | null | undefined): Record<string, boolean> {
+  const groups = match?.markets ?? [];
+  const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
+  const preferred = isDesktop
+    ? ["result", "total_ou", "double_chance", "btts"]
+    : ["result", "total_ou"];
+  const initial: Record<string, boolean> = {};
+  for (const key of preferred) {
+    if (groups.some((g) => g.key === key)) initial[key] = true;
+  }
+  if (Object.keys(initial).length === 0) {
+    for (const g of groups.slice(0, 2)) initial[g.key] = true;
+  }
+  return initial;
 }
 
 export default function MatchDetailPage() {
@@ -76,7 +90,7 @@ export default function MatchDetailPage() {
 
   const [prevId, setPrevId] = useState(matchId);
   const [topTab, setTopTab] = useState<MatchHeroTab>("info");
-  const [period, setPeriod] = useState<"ft" | "ht">("ft");
+  const [category, setCategory] = useState<SheetCategory>("all");
   const [initializedMatchId, setInitializedMatchId] = useState<number | null>(
     () => {
       const c = paramPending || invalidId ? null : getCachedClientMatch(matchId);
@@ -89,7 +103,11 @@ export default function MatchDetailPage() {
       return c && (c.markets?.length ?? 0) > 1 ? matchId : null;
     }
   );
-  const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
+    defaultOpenMarkets(
+      paramPending || invalidId ? null : getCachedClientMatch(matchId)
+    )
+  );
 
   if (matchId !== prevId) {
     setPrevId(matchId);
@@ -98,14 +116,14 @@ export default function MatchDetailPage() {
         ? null
         : (getCachedClientMatch(matchId) ?? undefined);
     setTopTab("info");
-    setPeriod("ft");
+    setCategory("all");
     setInitializedMatchId(
       cached && (cached.markets?.length ?? 0) > 0 ? matchId : null
     );
     setFullMarketsOpenedId(
       cached && (cached.markets?.length ?? 0) > 1 ? matchId : null
     );
-    setOpenMap({});
+    setOpenMap(defaultOpenMarkets(cached));
   }
 
   const cachedInitialMatch = useMemo<ClientMatch | undefined>(
@@ -188,13 +206,10 @@ export default function MatchDetailPage() {
     }
   }, [detailQuery, invalidId, matchId, queryClient]);
 
-  const filteredGroups = useMemo(
-    () =>
-      period === "ht"
-        ? groups.filter((g) => isHalfPeriodMarket(g.key))
-        : groups.filter((g) => !isHalfPeriodMarket(g.key)),
-    [groups, period]
-  );
+  const filteredGroups = useMemo(() => {
+    if (category === "all") return groups;
+    return groups.filter((g) => inferCategory(g) === category);
+  }, [groups, category]);
 
   const cleanEvents = useMemo(
     () => (match ? sanitizeMatchEvents(match.events) : []),
@@ -204,11 +219,6 @@ export default function MatchDetailPage() {
   const isLive = match?.status === "live";
   const isFinished = match?.status === "finished";
   const isReal = match?.source === "manual";
-  const clockSnap = useLiveMatchClockSnapshot(match ?? null, match?.minute);
-  const halfPillLabel =
-    isLive && !clockSnap.isHalfTime && clockSnap.gameMinute > 45
-      ? "2ème mi-temps"
-      : "1ère mi-temps";
   const realStatsAvailable = Boolean(isReal && hasAnyRealStats(match?.realStats));
   const suspended = Boolean(match?.suspended);
 
@@ -299,148 +309,156 @@ export default function MatchDetailPage() {
               </div>
             )}
 
-            {/* Panneau blanc : périodes + marchés */}
             {topTab === "info" && (
-              <section className="overflow-hidden rounded-2xl bg-white lg:rounded-3xl">
-                <div className="flex items-center justify-center gap-2 px-3 pb-3 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => setPeriod("ft")}
-                    className={cn(
-                      "max-w-[220px] flex-1 rounded-full border px-3 py-2 font-display text-[12.5px] transition-colors",
-                      period === "ft"
-                        ? "border-betclic-red bg-betclic-red font-bold text-white"
-                        : "border-[#e6e8ee] bg-white font-semibold text-ink hover:border-edge"
-                    )}
-                  >
-                    Temps réglementaire
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPeriod("ht")}
-                    className={cn(
-                      "max-w-[220px] flex-1 rounded-full border px-3 py-2 font-display text-[12.5px] transition-colors",
-                      period === "ht"
-                        ? "border-betclic-red bg-betclic-red font-bold text-white"
-                        : "border-[#e6e8ee] bg-white font-semibold text-ink hover:border-edge"
-                    )}
-                  >
-                    {halfPillLabel}
-                  </button>
+              <>
+                {/* Onglets de catégories compacts + accordéons */}
+            {isFinished || groups.length === 0 ? (
+              <div className="glass-card rounded-xl p-3.5 text-center">
+                <p className="font-display text-[11px] font-medium text-ink">
+                  {isFinished
+                    ? "Rencontre terminée — marchés clôturés."
+                    : "Aucun marché ouvert pour le moment."}
+                </p>
+              </div>
+            ) : (
+              <section className="space-y-2 lg:space-y-3">
+                <div className="no-scrollbar -mx-2 flex gap-1.5 overflow-x-auto px-2 py-0.5 lg:mx-0 lg:px-0">
+                  {CATEGORY_TABS.map((t) => {
+                    const count =
+                      t.key === "all"
+                        ? groups.length
+                        : groups.filter((g) => inferCategory(g) === t.key).length;
+                    if (t.key !== "all" && count === 0) return null;
+                    const active = category === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => setCategory(t.key)}
+                        className={cn(
+                          "inline-flex h-7.5 shrink-0 items-center gap-1 rounded-full px-2.5 font-display text-[10px] font-medium transition-colors lg:h-9 lg:px-3.5 lg:text-[10.5px]",
+                          active
+                            ? "bg-betclic-red text-white shadow-xs"
+                            : "bg-elev text-mist hover:text-ink"
+                        )}
+                      >
+                        {t.label}
+                        <span
+                          className={cn(
+                            "text-[9.5px] font-medium tabular-nums",
+                            active ? "text-white/80" : "text-dim"
+                          )}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {isFinished || groups.length === 0 ? (
-                  <p className="px-4 py-7 text-center font-display text-[12px] font-medium text-mist">
-                    {isFinished
-                      ? "Rencontre terminée — marchés clôturés."
-                      : "Aucun marché ouvert pour le moment."}
-                  </p>
-                ) : filteredGroups.length === 0 ? (
-                  <p className="px-4 py-7 text-center font-display text-[12px] font-medium text-mist">
-                    Aucun marché pour cette période.
-                  </p>
-                ) : (
-                  <>
-                    {suspended && (
-                      <div className="mx-4 mb-2 rounded-lg border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-center font-display text-[10px] font-medium text-amber-800">
-                        Marchés suspendus momentanément…
-                      </div>
-                    )}
+                {suspended && (
+                  <div className="rounded-lg border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-center font-display text-[10px] font-medium text-amber-800">
+                    Marchés suspendus momentanément…
+                  </div>
+                )}
 
-                    <div>
-                      {filteredGroups.map((g) => {
-                        const isOpen = Boolean(openMap[g.key]);
-                        const comboSelectedKey =
-                          comboLegs.find(
-                            (l) =>
-                              l.uid === `sport-${match.id}` &&
-                              l.market === g.key
-                          )?.selection ?? null;
+                <div className="space-y-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
+                  {filteredGroups.map((g) => {
+                    const isOpen =
+                      category !== "all"
+                        ? (openMap[g.key] ?? true)
+                        : Boolean(openMap[g.key]);
+                    const comboSelectedKey =
+                      comboLegs.find(
+                        (l) => l.uid === `sport-${match.id}` && l.market === g.key
+                      )?.selection ?? null;
 
-                        return (
-                          <AccordionItem
-                            key={g.key}
-                            variant="list"
-                            match={match}
-                            group={g}
-                            suspended={suspended}
-                            open={isOpen}
-                            oddsFormat={oddsFormat}
-                            selectedKey={
-                              target &&
-                              target.match.id === match.id &&
-                              target.market === g.key
-                                ? target.selection
-                                : null
-                            }
-                            comboSelectedKey={comboSelectedKey}
-                            onToggle={() =>
-                              setOpenMap((prev) => ({
-                                ...prev,
-                                [g.key]: !Boolean(prev[g.key]),
-                              }))
-                            }
-                            onPick={(outcome) => {
-                              if (comboQuickMode) {
-                                const res = toggleComboLeg({
-                                  uid: `sport-${match.id}`,
-                                  kind: "sport",
-                                  matchId: match.id,
-                                  matchSource: match.source,
-                                  title: `${match.homeTeam} – ${match.awayTeam}`,
-                                  homeTeam: match.homeTeam,
-                                  awayTeam: match.awayTeam,
-                                  homeLogo: match.homeLogo,
-                                  awayLogo: match.awayLogo,
-                                  league: match.league,
-                                  market: g.key,
-                                  selection: outcome.key,
-                                  selectionLabel: outcome.label,
-                                  odds: outcome.odds,
-                                  startsAt: match.startsAt,
-                                  isLive: match.status === "live",
-                                });
-                                if (res === "full") {
-                                  toast({
-                                    kind: "error",
-                                    title: "Betslip complet",
-                                  });
-                                } else if (res === "source_conflict") {
-                                  toast({
-                                    kind: "error",
-                                    title: "Mélange interdit",
-                                    description:
-                                      "Impossible de mélanger match réel et match virtuel.",
-                                  });
-                                }
-                                return;
-                              }
-                              openBet({
-                                match,
-                                selection: outcome.key,
-                                odds: outcome.odds,
-                                label: outcome.label,
-                                market: g.key,
-                                marketLabel: g.label,
+                    return (
+                      <AccordionItem
+                        key={g.key}
+                        match={match}
+                        group={g}
+                        suspended={suspended}
+                        open={isOpen}
+                        oddsFormat={oddsFormat}
+                        selectedKey={
+                          target &&
+                          target.match.id === match.id &&
+                          target.market === g.key
+                            ? target.selection
+                            : null
+                        }
+                        comboSelectedKey={comboSelectedKey}
+                        onToggle={() =>
+                          setOpenMap((prev) => ({
+                            ...prev,
+                            [g.key]: !(category !== "all"
+                              ? (prev[g.key] ?? true)
+                              : Boolean(prev[g.key])),
+                          }))
+                        }
+                        onPick={(outcome) => {
+                          if (comboQuickMode) {
+                            const res = toggleComboLeg({
+                              uid: `sport-${match.id}`,
+                              kind: "sport",
+                              matchId: match.id,
+                              matchSource: match.source,
+                              title: `${match.homeTeam} – ${match.awayTeam}`,
+                              homeTeam: match.homeTeam,
+                              awayTeam: match.awayTeam,
+                              homeLogo: match.homeLogo,
+                              awayLogo: match.awayLogo,
+                              league: match.league,
+                              market: g.key,
+                              selection: outcome.key,
+                              selectionLabel: outcome.label,
+                              odds: outcome.odds,
+                              startsAt: match.startsAt,
+                              isLive: match.status === "live",
+                            });
+                            if (res === "full") {
+                              toast({
+                                kind: "error",
+                                title: "Betslip complet",
                               });
-                            }}
-                          />
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-
-                {isFinished && (
-                  <Link
-                    href={`/resultats/${match.id}`}
-                    className="mx-4 mb-3 mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-betclic-red/8 px-3 py-2.5 font-display text-[12px] font-bold text-betclic-red"
-                  >
-                    Bilan du résultat
-                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-                  </Link>
-                )}
+                            } else if (res === "source_conflict") {
+                              toast({
+                                kind: "error",
+                                title: "Mélange interdit",
+                                description:
+                                  "Impossible de mélanger match réel et match virtuel.",
+                              });
+                            }
+                            return;
+                          }
+                          openBet({
+                            match,
+                            selection: outcome.key,
+                            odds: outcome.odds,
+                            label: outcome.label,
+                            market: g.key,
+                            marketLabel: g.label,
+                          });
+                        }}
+                      />
+                    );
+                  })}
+                </div>
               </section>
+            )}
+
+              </>
+            )}
+
+            {topTab === "info" && isFinished && (
+              <Link
+                href={`/resultats/${match.id}`}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-betclic-red/8 px-3 py-2.5 font-display text-[12px] font-bold text-betclic-red"
+              >
+                Bilan du résultat
+                <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
+              </Link>
             )}
 
             {/* Chronologie compacte */}
