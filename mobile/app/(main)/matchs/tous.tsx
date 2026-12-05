@@ -43,7 +43,7 @@ import { sortRealLeaguesByPriority } from "@/lib/real-leagues";
 import { useRouter, useSearchParams } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
-const POLL_INTERVAL = 12_000;
+const POLL_INTERVAL = 25_000;
 
 export default function AllMatchesScreen() {
   const router = useRouter();

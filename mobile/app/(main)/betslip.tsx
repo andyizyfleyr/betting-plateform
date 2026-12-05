@@ -54,7 +54,7 @@ import { createIdempotencyKey } from "@/lib/http";
 import { useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
-const LIVE_ODDS_POLL_MS = 2_500;
+const LIVE_ODDS_POLL_MS = 8_000;
 
 function LegLiveOddsBadge({
   odds,

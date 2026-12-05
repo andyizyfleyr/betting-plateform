@@ -30,7 +30,7 @@ import { COLORS, triggerHaptic } from "@/theme/tokens";
 
 type Step = "prepare" | "submit" | "wait" | "done" | "failed";
 
-const POLL_INTERVAL_MS = 5_000;
+const POLL_INTERVAL_MS = 10_000;
 
 const OPERATOR_TINT: Record<string, string> = {
   mtn: "#8a6d00",

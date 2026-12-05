@@ -37,9 +37,9 @@ import { mobileQueryKeys } from "@/lib/query-client";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
-const POLL_LIVE = 3_500;
-const POLL_PENDING = 6_000;
-const POLL_IDLE = 18_000;
+const POLL_LIVE = 9_000;
+const POLL_PENDING = 25_000;
+const POLL_IDLE = 45_000;
 
 type Tab = "ongoing" | "finished";
 type KindFilter = "all" | "simple" | "combo";

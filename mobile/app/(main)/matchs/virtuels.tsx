@@ -41,7 +41,7 @@ import {
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
-const POLL_INTERVAL = 2_000;
+const POLL_INTERVAL = 7_000;
 
 export default function VirtualMatchesScreen() {
   const router = useRouter();

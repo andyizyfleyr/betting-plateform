@@ -48,8 +48,8 @@ import { sanitizeMatchEvents } from "@/lib/match-events";
 import { useParams, useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
-const POLL_LIVE_MS = 3_500;
-const POLL_IDLE_MS = 15_000;
+const POLL_LIVE_MS = 9_000;
+const POLL_IDLE_MS = 30_000;
 
 export default function MatchDetailScreen() {
   const params = useParams<{ id: string }>();
