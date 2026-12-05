@@ -52,6 +52,7 @@ import {
   validateGiftCard,
 } from "@/lib/gift-cards";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
+import { PlayerNotice } from "@/components/player-notice";
 
 type DepositMethod =
   | "mobile_money"
@@ -439,6 +440,8 @@ export default function DepositScreen() {
             <Text style={styles.historyPillText}>Historique</Text>
           </Pressable>
         </View>
+
+        <PlayerNotice kind="deposit" />
 
         <View style={{ marginTop: 10, gap: 10 }}>
           {/* Bonus de dépôt : 50 % / 75 % / 100 % sur les trois premiers dépôts */}

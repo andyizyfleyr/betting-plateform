@@ -92,8 +92,10 @@ export async function enqueueRecentPushEvents(): Promise<void> {
 }
 
 type PushRow = { id: number; token: string; event_key: string; title: string; body: string; data: Record<string, unknown> };
-export async function flushPushNotifications(): Promise<void> {
-  await enqueueRecentPushEvents();
+export async function flushPushNotifications(opts?: { skipEnqueue?: boolean }): Promise<void> {
+  // `skipEnqueue` : lors d'une diffusion volontaire, on n'a pas besoin de rescanner
+  // tous les événements récents (coût Neon) avant d'envoyer la file.
+  if (!opts?.skipEnqueue) await enqueueRecentPushEvents();
   const claim = await db.execute(sql`
     WITH chosen AS (
       SELECT o.id FROM push_outbox o JOIN push_devices d ON d.token=o.token

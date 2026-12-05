@@ -18,6 +18,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { cn } from "@/lib/format";
+import { ExportCard } from "@/components/admin/export-card";
 
 interface TableRow {
   name: string;
@@ -440,6 +441,9 @@ export function DatabaseTab() {
           ) : null}
         </div>
       </section>
+
+      {/* ── Exports comptables ── */}
+      <ExportCard />
 
       {/* ── Autre base : test + transfert ── */}
       <section className="glass-card rounded-xl p-4">

@@ -37,6 +37,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { createIdempotencyKey } from "@/lib/http";
 import { useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
+import { PlayerNotice } from "@/components/player-notice";
 
 const METHODS = [
   {
@@ -304,6 +305,8 @@ export default function WithdrawScreen() {
           <Text style={styles.historyPillText}>Historique</Text>
         </Pressable>
       </View>
+
+      <PlayerNotice kind="withdrawal" />
 
       <View style={{ marginTop: 10 }}>
         {done ? (
