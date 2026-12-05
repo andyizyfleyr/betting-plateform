@@ -555,6 +555,12 @@ export const api = {
     requestJson<{
       transferCodesEnabled?: boolean;
       depositBonus?: { enabled: boolean; percents: number[]; maxBonusEur: number };
+      texts?: {
+        supportContact: string;
+        depositHelp: string;
+        withdrawalHelp: string;
+        shareFooter: string;
+      };
       maintenance?: {
         active: boolean;
         message: string;

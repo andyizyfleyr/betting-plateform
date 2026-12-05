@@ -44,8 +44,8 @@ const GROUPS: { title: string; description: string; keys: AdminSettingKey[] }[] 
   },
   {
     title: "Simulateur & contenu",
-    description: "Simulateur virtuel, branding et notifications",
-    keys: ["virtual_simulator", "branding", "notifications"],
+    description: "Simulateur virtuel, branding, notifications et textes joueurs",
+    keys: ["virtual_simulator", "branding", "notifications", "player_texts"],
   },
   {
     title: "Sécurité & gestion",
@@ -414,6 +414,7 @@ function SettingsBody({
     "notifications",
     "security",
     "players",
+    "player_texts",
   ].includes(keyName);
 
   if (hasSpecialized) {
@@ -436,6 +437,7 @@ function SettingsBody({
         {keyName === "notifications" && <NotificationsEditor draft={draft} set={set} expanded={expanded} />}
         {keyName === "security" && <SecurityEditor draft={draft} set={set} expanded={expanded} />}
         {keyName === "players" && <PlayersEditor draft={draft} set={set} />}
+        {keyName === "player_texts" && <PlayerTextsEditor draft={draft} set={set} />}
       </>
     );
   }
@@ -1080,6 +1082,75 @@ function VirtualSimulatorEditor({
       <ToggleRow label="Activer le simulateur virtuel" value={draft.enabled as boolean} onChange={set} keyName="enabled" />
       <NumberRow label="Matchs live simultanés" unit="matchs" value={draft.maxLive as number} onChange={set} keyName="maxLive" />
       <NumberRow label="Écart entre coups d'envoi" unit="ms" value={draft.kickoffGapMs as number} onChange={set} keyName="kickoffGapMs" />
+    </>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────── */
+/*  Éditeur : Textes pour les joueurs                                         */
+/* ─────────────────────────────────────────────────────────────────────────── */
+
+function TextsArea({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="text-[11px] font-medium text-ink">{label}</label>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={3}
+        className="w-full resize-y rounded-xl border border-edge bg-white px-3 py-2 text-[11.5px] text-ink outline-none focus:border-ink"
+        placeholder={hint}
+      />
+      <p className="text-[9.5px] text-mist">{hint}</p>
+    </div>
+  );
+}
+
+function PlayerTextsEditor({
+  draft,
+  set,
+}: {
+  draft: Record<string, unknown>;
+  set: (k: string, v: unknown) => void;
+}) {
+  return (
+    <>
+      <AdminInput
+        label="Contact du support"
+        value={String(draft.supportContact ?? "")}
+        onChange={(v) => set("supportContact", v)}
+      />
+      <p className="-mt-1 text-[9.5px] text-mist">
+        Affiché dans la messagerie du joueur. Ex. « WhatsApp +229 01 97 00 00 00 · 7h–23h ».
+      </p>
+      <TextsArea
+        label="Consignes de dépôt"
+        hint="Affiché en haut de la page Dépôt : numéro à créditer, délai, marche à suivre…"
+        value={String(draft.depositHelp ?? "")}
+        onChange={(v) => set("depositHelp", v)}
+      />
+      <TextsArea
+        label="Consignes de retrait"
+        hint="Affiché en haut de la page Retrait : délai de traitement, conditions, frais…"
+        value={String(draft.withdrawalHelp ?? "")}
+        onChange={(v) => set("withdrawalHelp", v)}
+      />
+      <TextsArea
+        label="Phrase ajoutée au partage d'un ticket"
+        hint="Ex. « Jouez sur Pulse Bet : paris sportifs 24h/24 »."
+        value={String(draft.shareFooter ?? "")}
+        onChange={(v) => set("shareFooter", v)}
+      />
     </>
   );
 }

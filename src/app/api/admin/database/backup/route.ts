@@ -6,6 +6,7 @@ import { appUser } from "@/db/schema";
 import { clearAuthCookie, getAuthUserId } from "@/lib/session";
 import { getDatabaseInfo, streamSqlBackup } from "@/lib/db-admin";
 import { formatServerErrorResponse } from "@/lib/db-error";
+import { logAdminAction } from "@/lib/admin-audit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -45,6 +46,16 @@ export async function GET(req: NextRequest) {
     const tables = selected.length
       ? info.tables.filter((t) => selected.includes(t.name))
       : info.tables;
+
+    // Trace de la sauvegarde : le diagnostic s'en sert pour rappeler de la refaire.
+    await logAdminAction({
+      actorId: auth,
+      action: "exportBackup",
+      targetType: "database",
+      targetId: null,
+      summary: `Sauvegarde téléchargée (${tables.length} table(s))`,
+      details: { tables: tables.map((t) => t.name), rows: tables.reduce((n, t) => n + t.rows, 0) },
+    }).catch(() => undefined);
 
     const stream = streamSqlBackup(tables);
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");

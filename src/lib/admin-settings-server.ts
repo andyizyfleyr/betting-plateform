@@ -30,6 +30,7 @@ import {
   DEFAULT_SECURITY,
   DEFAULT_PLAYERS,
   DEFAULT_MAINTENANCE,
+  DEFAULT_PLAYER_TEXTS,
   type AdminSettingKey,
 } from "@/lib/admin-settings";
 
@@ -243,6 +244,15 @@ export async function getPlayerManagementSettings(): Promise<import("@/lib/admin
 export async function getMaintenanceSettings(): Promise<import("@/lib/admin-settings").MaintenanceSettings> {
   const raw = await getAdminSetting("maintenance");
   return { ...DEFAULT_MAINTENANCE, ...(raw as Partial<import("@/lib/admin-settings").MaintenanceSettings>) };
+}
+
+/** Textes affichés aux joueurs (contact support, consignes dépôt/retrait, partage). */
+export async function getPlayerTexts(): Promise<import("@/lib/admin-settings").PlayerTextsSettings> {
+  const raw = await getAdminSetting("player_texts");
+  return {
+    ...DEFAULT_PLAYER_TEXTS,
+    ...(raw as Partial<import("@/lib/admin-settings").PlayerTextsSettings>),
+  };
 }
 
 export async function getSmsPaymentSettings(): Promise<import("@/lib/admin-settings").SmsPaymentSettings> {

@@ -17,6 +17,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { ApiRequestError, api } from "@/lib/api";
+import { PlayerNotice } from "@/components/player-notice";
 import { getCachedWallet } from "@/lib/client-entity-cache";
 import { playUiSound, triggerHaptic } from "@/lib/feedback";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
@@ -273,6 +274,8 @@ export default function WithdrawPage() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
+      <PlayerNotice kind="withdrawal" />
+      <div className="h-2" />
       {/* En-tête compact en ligne */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">

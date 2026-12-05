@@ -32,7 +32,8 @@ export type AdminSettingKey =
   | "security"
   | "players"
   | "sms_payment"
-  | "maintenance";
+  | "maintenance"
+  | "player_texts";
 
 /* ------------------------------------------------------------------ */
 /* Typedefs et valeurs par défaut                                   */
@@ -97,6 +98,25 @@ export const DEFAULT_MAINTENANCE: MaintenanceSettings = {
   announceUntil: null,
 };
 
+
+/** Textes affichés aux joueurs, modifiables par l'administrateur (sans déploiement). */
+export interface PlayerTextsSettings {
+  /** Contact affiché dans la messagerie / l'aide (ex. « WhatsApp +229 01 97 00 00 00, 7h–23h »). */
+  supportContact: string;
+  /** Message en haut de la page Dépôt (consignes, numéro à créditer…). */
+  depositHelp: string;
+  /** Message en haut de la page Retrait (délai, conditions…). */
+  withdrawalHelp: string;
+  /** Petit texte ajouté au partage d'un ticket de pari. */
+  shareFooter: string;
+}
+
+export const DEFAULT_PLAYER_TEXTS: PlayerTextsSettings = {
+  supportContact: "",
+  depositHelp: "",
+  withdrawalHelp: "",
+  shareFooter: "",
+};
 export interface MarketMarginSettings {
   default: number;
   markets: Record<string, number>;
@@ -573,6 +593,17 @@ export const ADMIN_SETTINGS_CATALOG: Record<
     description: "Numéros Mobile Money, codes USSD et expéditeurs SMS autorisés",
     default: DEFAULT_SMS_PAYMENT as unknown as Record<string, unknown>,
     validate: (v) => !!v && typeof v === "object" && Array.isArray((v as SmsPaymentSettings).accounts),
+  },
+  player_texts: {
+    label: "Textes pour les joueurs",
+    description: "Contact du support, consignes de dépôt et de retrait, texte de partage",
+    default: DEFAULT_PLAYER_TEXTS as unknown as Record<string, unknown>,
+    validate: (v: unknown) =>
+      !!v &&
+      typeof v === "object" &&
+      ["supportContact", "depositHelp", "withdrawalHelp", "shareFooter"].every(
+        (k) => typeof (v as Record<string, unknown>)[k] === "string"
+      ),
   },
   players: {
     label: "Gestion joueurs",

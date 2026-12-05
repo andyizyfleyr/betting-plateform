@@ -42,6 +42,7 @@ const CATALOG: Record<string, { label: string; description: string }> = {
   notifications: { label: "Notifications", description: "Catégories actives, préfixe push et pied de page e-mail" },
   security: { label: "Sécurité", description: "Mot de passe, codes de transfert, sessions, 2FA" },
   players: { label: "Gestion joueurs", description: "Plafonds manuels et seuil VIP" },
+  player_texts: { label: "Textes pour les joueurs", description: "Contact support, consignes dépôt/retrait, partage" },
 };
 
 /* ─────────────────────────────────────────────────────────────────────────── */
@@ -52,11 +53,15 @@ const GROUPS: { title: string; description: string; keys: string[] }[] = [
   { title: "Paris & gains", description: "Bonus, marges du bookmaker et cash out", keys: ["combo_boost", "market_margins", "cashout"] },
   { title: "Bonus & offres", description: "Bonus de bienvenue et moyens de paiement", keys: ["welcome_bonus", "payments"] },
   { title: "Devises & marchés", description: "Taux de change, paliers par devise et catalogue des marchés", keys: ["currency_rates", "currency_presets", "markets_catalog"] },
-  { title: "Simulateur & contenu", description: "Simulateur virtuel, branding et notifications", keys: ["virtual_simulator", "branding", "notifications"] },
+  { title: "Simulateur & contenu", description: "Simulateur, branding, notifications et textes joueurs", keys: ["virtual_simulator", "branding", "notifications", "player_texts"] },
   { title: "Sécurité & gestion", description: "Sécurité des comptes et gestion des joueurs", keys: ["security", "players"] },
 ];
 
 const FIELD_LABELS: Record<string, { label: string; unit?: string; hint?: string }> = {
+  supportContact: { label: "Contact du support", hint: "Ex. WhatsApp +229 … · 7h–23h" },
+  depositHelp: { label: "Consignes de dépôt", hint: "Affiché en haut de la page Dépôt" },
+  withdrawalHelp: { label: "Consignes de retrait", hint: "Affiché en haut de la page Retrait" },
+  shareFooter: { label: "Phrase de partage", hint: "Ajoutée au partage d'un ticket" },
   enabled: { label: "Fonctionnel", hint: "Activer ou désactiver la fonctionnalité" },
   minEligibleOdds: { label: "Cote minimale éligible", hint: "Cote minimale pour qu'un combiné touche le bonus" },
   tiers: { label: "Paliers de bonus" },

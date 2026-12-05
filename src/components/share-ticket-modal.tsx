@@ -7,6 +7,7 @@ import { api, type ClientBet, type ClientSavedCouponLeg } from "@/lib/api";
 import { triggerHaptic } from "@/lib/feedback";
 import { cn, eur, formatOdds } from "@/lib/format";
 import { PulseMark } from "@/components/pulse-logo";
+import { usePlayerTexts } from "@/lib/player-texts-client";
 
 interface Props {
   bet: ClientBet | null;
@@ -150,7 +151,8 @@ export function ShareTicketModal({ bet, onClose }: Props) {
     setTimeout(() => setCouponCopied(false), 2000);
   };
 
-  const shareMessage = `Ticket PULSE #${bet.id}\n${title}\n${bet.selectionLabel} @ ${formatOdds(bet.odds)}\nMise : ${eur(bet.stake)} · Gain potentiel : ${eur(bet.potentialWin)}${couponMessage}\nhttps://be-plateform.vercel.app`;
+  const { shareFooter } = usePlayerTexts();
+  const shareMessage = `${shareFooter ? `${shareFooter}\n` : ""}Ticket PULSE #${bet.id}\n${title}\n${bet.selectionLabel} @ ${formatOdds(bet.odds)}\nMise : ${eur(bet.stake)} · Gain potentiel : ${eur(bet.potentialWin)}${couponMessage}\nhttps://be-plateform.vercel.app`;
 
   const handleShare = async () => {
     triggerHaptic(false, 10);
