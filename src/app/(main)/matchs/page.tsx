@@ -48,6 +48,7 @@ import {
 import {
   matchesSearchAndOdds,
   sortByKickoffAsc,
+  sortFinishedByRecency,
   sortRealLiveByPopularity,
   sortRealUpcomingByPopularity,
   VIRTUAL_FILTER_VALUE,
@@ -310,7 +311,7 @@ export default function MatchsPage() {
   }, [visible, isRealUniverse]);
 
   const finishedList = useMemo(
-    () => visible.filter((m) => m.status === "finished"),
+    () => sortFinishedByRecency(visible.filter((m) => m.status === "finished")),
     [visible]
   );
 

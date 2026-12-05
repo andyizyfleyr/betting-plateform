@@ -36,6 +36,7 @@ import {
   matchesSearchAndOdds,
   type OddsProfile,
   sortByKickoffAsc,
+  sortFinishedByRecency,
   type StatusFilter,
 } from "@/lib/matches-catalog";
 import { useRouter } from "@/lib/router";
@@ -183,11 +184,7 @@ export default function VirtualMatchesScreen() {
     [filteredPool]
   );
   const finishedOrdered = useMemo(
-    () =>
-      [...filteredPool.filter((m) => m.status === "finished")].sort(
-        (a, b) =>
-          new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
-      ),
+    () => sortFinishedByRecency(filteredPool.filter((m) => m.status === "finished")),
     [filteredPool]
   );
 

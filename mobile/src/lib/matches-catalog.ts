@@ -109,39 +109,15 @@ function leaguePopularityScore(league: string): number {
   return 18;
 }
 
-function scoreRealMatchBasePopularity(m: ClientMatch): number {
-  const leaguePts = leaguePopularityScore(m.league);
-  const clubsPts = clubPopularityScore(m.homeTeam) + clubPopularityScore(m.awayTeam);
-  const oddsGap = Math.abs(m.oddsHome - m.oddsAway);
-  const suspensePts = oddsGap <= 0.8 ? 8 : oddsGap <= 1.6 ? 4 : 0;
-  return leaguePts + clubsPts + suspensePts;
-}
-
-function scoreRealLivePopularity(m: ClientMatch): number {
-  const base = scoreRealMatchBasePopularity(m);
-  const openBonus = m.suspended ? 0 : 12;
-  const goalsBonus = Math.min(8, ((m.homeScore ?? 0) + (m.awayScore ?? 0)) * 2);
-  return base + openBonus + goalsBonus;
-}
-
-function scoreRealPreMatchPopularity(
-  m: ClientMatch,
-  earliestUpcomingMs: number
-): number {
-  const base = scoreRealMatchBasePopularity(m);
-  const kickoffMs = new Date(m.startsAt).getTime();
-  const hoursAfterNext = Math.max(0, (kickoffMs - earliestUpcomingMs) / 3_600_000);
-  const proximityPts =
-    hoursAfterNext <= 10 ? 24 : hoursAfterNext <= 26 ? 15 : hoursAfterNext <= 54 ? 7 : 0;
-  return base + proximityPts;
-}
-
-export function sortRealLiveByPopularity(list: ClientMatch[]): ClientMatch[] {
-  if (list.length <= 1) return list;
-  return list
-    .map((m) => ({ m, s: scoreRealLivePopularity(m) }))
-    .sort((a, b) => b.s - a.s || a.m.id - b.m.id)
-    .map((x) => x.m);
+/** Notoriété **stable** d'un match : ligue + clubs uniquement.
+ *  Le score, la minute, les cotes ou la suspension changent en cours de match
+ *  et faisaient sauter les cartes de place à chaque rafraîchissement. */
+function scoreRealStablePopularity(m: ClientMatch): number {
+  return (
+    leaguePopularityScore(m.league) +
+    clubPopularityScore(m.homeTeam) +
+    clubPopularityScore(m.awayTeam)
+  );
 }
 
 function parseKickoffMs(iso: string | null | undefined): number {
@@ -151,28 +127,33 @@ function parseKickoffMs(iso: string | null | undefined): number {
 }
 
 /**
+ * Matchs en direct : notoriété (ligue + clubs, immuable) puis coup d'envoi
+ * croissant, puis identifiant. Aucune donnée vivante n'entre dans le tri :
+ * une carte ne bouge plus quand un but tombe ou qu'une cote se met à jour.
+ */
+export function sortRealLiveByPopularity(list: ClientMatch[]): ClientMatch[] {
+  if (list.length <= 1) return list;
+  return list
+    .map((m) => ({ m, s: scoreRealStablePopularity(m), t: parseKickoffMs(m.startsAt) }))
+    .sort((a, b) => b.s - a.s || a.t - b.t || a.m.id - b.m.id)
+    .map((x) => x.m);
+}
+
+/** Matchs en direct (univers virtuel) : chronologie stable côté serveur. */
+export function sortLiveStable(list: ClientMatch[]): ClientMatch[] {
+  if (list.length <= 1) return list;
+  return list
+    .map((m) => ({ m, t: parseKickoffMs(m.startsAt) }))
+    .sort((a, b) => a.t - b.t || a.m.id - b.m.id)
+    .map((x) => x.m);
+}
+
+/**
  * Trie les matchs à venir strictement par date et heure de coup d'envoi
- * la plus proche d'abord (du plus présent au plus futur).
- * La notoriété ne départage que deux matchs programmés exactement à la même minute.
+ * la plus proche d'abord (du plus présent au plus futur), puis par identifiant.
  */
 export function sortRealUpcomingByPopularity(list: ClientMatch[]): ClientMatch[] {
-  if (list.length <= 1) return list;
-  const withTime = list.map((m) => ({
-    m,
-    t: parseKickoffMs(m.startsAt),
-  }));
-  let earliestMs = Infinity;
-  for (const x of withTime) {
-    if (x.t < earliestMs) earliestMs = x.t;
-  }
-  return withTime
-    .map((x) => ({
-      m: x.m,
-      t: x.t,
-      s: scoreRealPreMatchPopularity(x.m, earliestMs),
-    }))
-    .sort((a, b) => a.t - b.t || b.s - a.s || a.m.id - b.m.id)
-    .map((x) => x.m);
+  return sortByKickoffAsc(list);
 }
 
 export function sortByKickoffAsc(list: ClientMatch[]): ClientMatch[] {
@@ -182,6 +163,16 @@ export function sortByKickoffAsc(list: ClientMatch[]): ClientMatch[] {
     .sort((a, b) => a.t - b.t || a.m.id - b.m.id)
     .map((x) => x.m);
 }
+
+/** Matchs terminés : les plus récents d'abord, identifiant en départage. */
+export function sortFinishedByRecency(list: ClientMatch[]): ClientMatch[] {
+  if (list.length <= 1) return list;
+  return list
+    .map((m) => ({ m, t: parseKickoffMs(m.startsAt) }))
+    .sort((a, b) => b.t - a.t || b.m.id - a.m.id)
+    .map((x) => x.m);
+}
+
 
 export function matchesSearchAndOdds(
   m: ClientMatch,

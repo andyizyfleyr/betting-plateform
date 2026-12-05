@@ -44,6 +44,7 @@ import {
   isClearFavoriteMatch,
   matchesLeagueChoice,
   matchesSearchAndOdds,
+  sortFinishedByRecency,
   sortRealLiveByPopularity,
   sortRealUpcomingByPopularity,
   type MatchStatusFilter,
@@ -203,7 +204,7 @@ function AllMatchesContent() {
     [visible]
   );
   const finishedOrdered = useMemo(
-    () => visible.filter((m) => m.status === "finished"),
+    () => sortFinishedByRecency(visible.filter((m) => m.status === "finished")),
     [visible]
   );
 

@@ -37,6 +37,8 @@ import {
   matchesSearchAndOdds,
   type OddsProfile,
   sortByKickoffAsc,
+  sortFinishedByRecency,
+  sortLiveStable,
   type StatusFilter,
 } from "@/lib/matches-catalog";
 import { sortRealLeaguesByPriority } from "@/lib/real-leagues";
@@ -190,7 +192,7 @@ export default function AllMatchesScreen() {
   );
 
   const liveOrdered = useMemo(
-    () => filteredPool.filter((m) => m.status === "live"),
+    () => sortLiveStable(filteredPool.filter((m) => m.status === "live")),
     [filteredPool]
   );
   const upcomingOrdered = useMemo(
@@ -198,11 +200,7 @@ export default function AllMatchesScreen() {
     [filteredPool]
   );
   const finishedOrdered = useMemo(
-    () =>
-      [...filteredPool.filter((m) => m.status === "finished")].sort(
-        (a, b) =>
-          new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
-      ),
+    () => sortFinishedByRecency(filteredPool.filter((m) => m.status === "finished")),
     [filteredPool]
   );
 
