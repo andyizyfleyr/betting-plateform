@@ -27,6 +27,7 @@ import {
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
+  Ticket,
   User,
   X,
 } from "lucide-react-native";
@@ -38,7 +39,7 @@ import { getCachedWallet } from "@/lib/entity-cache";
 import { eur, formatPlacedAt } from "@/lib/format";
 import { writeUserPreferences } from "@/lib/user-preferences";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
-import { createIdempotencyKey, isBiometricLoginEnabled, setBiometricLoginEnabled } from "@/lib/http";
+import { createIdempotencyKey, isBiometricLoginEnabled, requestJson, setBiometricLoginEnabled } from "@/lib/http";
 import { registerPushDevice, unregisterPushDevice } from "@/lib/push-notifications";
 import {
   getOtaRuntimeDiagnostics,
@@ -88,6 +89,36 @@ export default function ParametresScreen() {
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [promoCode, setPromoCode] = useState("");
+  const [promoBusy, setPromoBusy] = useState(false);
+
+  /** Code promo : crédit immédiat, une seule fois par code. */
+  const redeemPromo = async () => {
+    const value = promoCode.trim().toUpperCase();
+    if (!value || promoBusy) return;
+    setPromoBusy(true);
+    try {
+      const res = await requestJson<{ amount: number; balance: number }>("/api/promo/redeem", {
+        method: "POST",
+        body: { code: value },
+      });
+      setBalance(res.balance);
+      setPromoCode("");
+      toast({
+        kind: "success",
+        title: "Code accepté",
+        description: `${eur(res.amount)} crédités sur ton solde.`,
+      });
+    } catch (e) {
+      toast({
+        kind: "error",
+        title: "Code refusé",
+        description: e instanceof Error ? e.message : "Vérifie le code saisi.",
+      });
+    } finally {
+      setPromoBusy(false);
+    }
+  };
   const [transferCodesEnabled, setTransferCodesEnabled] = useState(false);
   const balanceVisible = !useBalanceHidden();
   const [checkingOta, setCheckingOta] = useState(false);
@@ -498,6 +529,44 @@ export default function ParametresScreen() {
               <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
             </Pressable>
 
+            {/* Code promo */}
+            <View style={[styles.prefRow, styles.rowBottomDivider, { alignItems: "flex-start" }]}>
+              <View style={[styles.grayIconBox, { marginTop: 2 }]}>
+                <Ticket size={16} color={COLORS.ink} strokeWidth={2.1} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.navRowTitle}>J&apos;ai un code promo</Text>
+                <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+                  <TextInput
+                    value={promoCode}
+                    onChangeText={(v) => setPromoCode(v.toUpperCase())}
+                    placeholder="BONUS123"
+                    placeholderTextColor={COLORS.dim}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    maxLength={32}
+                    style={styles.promoInput}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={promoBusy || !promoCode.trim()}
+                    onPress={() => void redeemPromo()}
+                    style={({ pressed }) => [
+                      styles.promoBtn,
+                      (promoBusy || !promoCode.trim()) && { opacity: 0.5 },
+                      pressed && { transform: [{ scale: 0.98 }] },
+                    ]}
+                  >
+                    {promoBusy ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <Text style={styles.promoBtnText}>Utiliser</Text>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+
             {/* Pages d'information rédigées par l'administrateur (règles, CGU, FAQ…) */}
             <Pressable
               accessibilityRole="button"
@@ -694,6 +763,29 @@ function SwitchRow({
 }
 
 const styles = StyleSheet.create({
+  promoInput: {
+    flex: 1,
+    height: 38,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
+    borderRadius: 10,
+    backgroundColor: "#ffffff",
+    paddingHorizontal: 10,
+    color: COLORS.ink,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 1,
+  },
+  promoBtn: {
+    height: 38,
+    minWidth: 74,
+    borderRadius: 10,
+    backgroundColor: COLORS.ink,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  promoBtnText: { color: "#ffffff", fontSize: 11, fontWeight: "700" },
   page: {
     flex: 1,
     backgroundColor: COLORS.deep,

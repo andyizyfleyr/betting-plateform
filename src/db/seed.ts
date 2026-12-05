@@ -3,6 +3,7 @@ import { ensureSmsPaymentSchema } from "@/lib/sms-payment/schema";
 import { ensureAdminAuditSchema } from "@/lib/admin-audit-schema";
 import { ensureBroadcastSchema } from "@/lib/broadcast";
 import { ensureContentPages } from "@/lib/content-pages";
+import { ensurePromoSchema } from "@/lib/promo-codes";
 import { eq, sql } from "drizzle-orm";
 import { db, ensureHealthyDbConnection } from "@/db";
 import {
@@ -345,6 +346,8 @@ async function runSeedInternal(): Promise<void> {
     await ensureBroadcastSchema();
     // Pages de contenu éditables (règles, CGU, FAQ…) : DDL + modèles de départ.
     await ensureContentPages();
+    // Codes promo créés par l'administrateur : DDL idempotente.
+    await ensurePromoSchema();
     await backfillCorruptFinishedOdds();
     await ensureDemoPurged();
 
