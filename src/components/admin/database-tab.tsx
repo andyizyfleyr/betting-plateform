@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ServerCog,
   Trash2,
+  Upload,
   UploadCloud,
 } from "lucide-react";
 import { cn } from "@/lib/format";
@@ -172,6 +173,47 @@ export function DatabaseTab() {
 
   const backupAll = () => {
     window.location.href = "/api/admin/database/backup";
+  };
+
+  /* ── Réglages : export / restauration ── */
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreMsg, setRestoreMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const restoreSettings = async (file: File) => {
+    setRestoreBusy(true);
+    setRestoreMsg(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as { settings?: Record<string, unknown> };
+      const payload = parsed.settings ?? (parsed as unknown as Record<string, unknown>);
+      const res = await fetch("/api/admin/settings/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings: payload }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        applied?: string[];
+        rejected?: string[];
+        unknown?: string[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setRestoreMsg({ kind: "err", text: body.error ?? "Restauration refusée" });
+        return;
+      }
+      const applied = body.applied?.length ?? 0;
+      const rejected = (body.rejected?.length ?? 0) + (body.unknown?.length ?? 0);
+      setRestoreMsg({
+        kind: applied ? "ok" : "err",
+        text: applied
+          ? `${applied} réglage(s) restauré(s)${rejected ? `, ${rejected} ignoré(s) car invalide(s)` : ""}.`
+          : "Aucun réglage reconnu dans ce fichier.",
+      });
+    } catch {
+      setRestoreMsg({ kind: "err", text: "Fichier illisible (JSON attendu)" });
+    } finally {
+      setRestoreBusy(false);
+    }
   };
 
   const testConnection = async () => {
@@ -350,6 +392,53 @@ export function DatabaseTab() {
           <Download className="h-4 w-4" strokeWidth={2.4} />
           Télécharger la sauvegarde (.sql)
         </button>
+
+        <div className="mt-3 border-t border-edge pt-3">
+          <p className="text-[10.5px] font-semibold text-ink">Réglages (plus léger, rejouable en un clic)</p>
+          <p className="mt-0.5 text-[10px] leading-relaxed text-mist">
+            Exporte tes réglages dans un petit fichier JSON : bonus, marges, maintenance, paiement
+            SMS, textes… Le restaurer remet tout en place. Les valeurs douteuses sont ignorées.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <a
+              href="/api/admin/settings/export"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-edge bg-white px-3 font-display text-[10.5px] font-semibold text-ink active:scale-[0.99]"
+            >
+              <Download className="h-3.5 w-3.5" strokeWidth={2.4} />
+              Exporter les réglages
+            </a>
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-edge bg-white px-3 font-display text-[10.5px] font-semibold text-ink active:scale-[0.99]">
+              {restoreBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" strokeWidth={2.4} />
+              )}
+              Restaurer depuis un fichier
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void restoreSettings(f);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+          {restoreMsg ? (
+            <p
+              className={cn(
+                "mt-2 rounded-lg px-2.5 py-1.5 text-[10.5px] font-medium",
+                restoreMsg.kind === "ok"
+                  ? "bg-emerald-500/12 text-emerald-700"
+                  : "bg-betclic-red/10 text-betclic-red"
+              )}
+            >
+              {restoreMsg.text}
+            </p>
+          ) : null}
+        </div>
       </section>
 
       {/* ── Autre base : test + transfert ── */}

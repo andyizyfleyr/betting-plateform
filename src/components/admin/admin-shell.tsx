@@ -52,6 +52,7 @@ import { SettingsTab } from "./settings-tab";
 import { DatabaseTab } from "./database-tab";
 import { AuditTab } from "./audit-tab";
 import { MaintenanceCard } from "./maintenance-card";
+import { DiagnosticCard } from "./diagnostic-card";
 import { SmsPaymentsTab } from "./sms-payments-tab";
 
 const NAV: { key: TabKey; label: string; href: string; Icon: typeof Trophy }[] = [
@@ -181,6 +182,8 @@ export function AdminShell() {
           {tab === "dashboard" && (
             <>
               <MaintenanceCard onSaved={(msg) => setNotice({ kind: "ok", msg })} />
+              <div className="h-3" />
+              <DiagnosticCard />
               <div className="h-3" />
               <Dashboard stats={panel.stats} />
               <AdminMonitoring />

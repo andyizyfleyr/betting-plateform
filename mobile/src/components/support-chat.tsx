@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { usePlayerTexts } from "@/lib/player-texts";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { ArrowLeft, MessageCircle, Send, X } from "lucide-react-native";
 import { useApp } from "@/context/app-context";
@@ -24,6 +25,7 @@ export function SupportChat() {
   return user ? <Chat key={user.id} isAdmin={user.role === "admin"} showButton={pathname === "/parametres"} /> : null;
 }
 function Chat({ isAdmin, showButton }: { isAdmin: boolean; showButton: boolean }) {
+  const texts = usePlayerTexts();
   const [open, setOpen] = useState(false); const [selected, setSelected] = useState<number | null>(null);
   const [rows, setRows] = useState<Conversation[]>([]); const [messages, setMessages] = useState<Message[]>([]);
   const [unread, setUnread] = useState(0); const [online, setOnline] = useState(false);
@@ -62,7 +64,7 @@ function Chat({ isAdmin, showButton }: { isAdmin: boolean; showButton: boolean }
       <View style={{ flex: 1, backgroundColor: "white", paddingTop: 35 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderBottomWidth: 1, borderColor: COLORS.edge }}>
           {isAdmin && selected !== null ? <Pressable onPress={() => setSelected(null)} accessibilityLabel="Retour"><ArrowLeft size={20} color={COLORS.ink} /></Pressable> : null}
-          <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: "#fff0f1", alignItems: "center", justifyContent: "center" }}><MessageCircle size={18} color={COLORS.betclicRed}/></View><View style={{ flex: 1 }}><Text style={{ color: COLORS.ink, fontSize: 12, fontWeight: "700" }}>{isAdmin && selected !== null ? rows.find(x => x.id === selected)?.name ?? "Discussion" : "Messagerie"}</Text>{!isAdmin ? <Text style={{ fontSize: 11, color: COLORS.mist }}>{online ? "Support en ligne" : "Support indisponible pour le moment"}</Text> : null}</View>
+          <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: "#fff0f1", alignItems: "center", justifyContent: "center" }}><MessageCircle size={18} color={COLORS.betclicRed}/></View><View style={{ flex: 1 }}><Text style={{ color: COLORS.ink, fontSize: 12, fontWeight: "700" }}>{isAdmin && selected !== null ? rows.find(x => x.id === selected)?.name ?? "Discussion" : "Messagerie"}</Text>{!isAdmin ? <Text style={{ fontSize: 11, color: COLORS.mist }}>{texts.supportContact || (online ? "Support en ligne" : "Support indisponible pour le moment")}</Text> : null}</View>
           <Pressable onPress={() => setOpen(false)} accessibilityLabel="Fermer"><X size={20} color={COLORS.ink} /></Pressable>
         </View>
         {error ? <Text style={{ padding: 8, color: COLORS.betclicRed, fontSize: 11 }}>{error}</Text> : null}
