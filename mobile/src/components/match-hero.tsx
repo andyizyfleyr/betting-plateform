@@ -117,14 +117,17 @@ export function MatchHero({
 
   return (
     <View style={styles.hero}>
-      <Image source={STADIUM_BG} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      {/* Photo ancrée en bas : on voit les tribunes puis la pelouse, jamais le toit */}
+      <View pointerEvents="none" style={styles.photoWrap}>
+        <Image source={STADIUM_BG} style={styles.photo} resizeMode="cover" />
+      </View>
       <LinearGradient
         colors={[
-          "rgba(3,12,18,0.94)",
-          "rgba(5,20,22,0.55)",
-          "rgba(6,46,24,0.32)",
+          "rgba(3,10,16,0.92)",
+          "rgba(5,22,18,0.42)",
+          "rgba(6,46,24,0.18)",
         ]}
-        locations={[0, 0.45, 1]}
+        locations={[0, 0.42, 1]}
         style={StyleSheet.absoluteFill}
       />
 
@@ -247,7 +250,21 @@ const styles = StyleSheet.create({
   hero: {
     borderRadius: 20,
     overflow: "hidden",
-    paddingBottom: 16,
+    minHeight: 214,
+    paddingBottom: 14,
+    backgroundColor: "#0a1a12",
+  },
+  photoWrap: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: "hidden",
+  },
+  photo: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: "100%",
+    height: "195%",
   },
   topRow: {
     flexDirection: "row",
@@ -292,20 +309,22 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   body: {
-    paddingHorizontal: 12,
-    paddingTop: 10,
+    paddingHorizontal: 14,
+    paddingTop: 12,
   },
   league: {
     textAlign: "center",
     fontSize: 11.5,
     fontWeight: "500",
-    color: "rgba(255,255,255,0.7)",
+    color: "rgba(255,255,255,0.75)",
+    textShadowColor: "rgba(0,0,0,0.45)",
+    textShadowRadius: 6,
   },
   teamsRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 12,
-    gap: 6,
+    marginTop: 18,
+    gap: 8,
   },
   side: {
     flex: 1,
@@ -321,10 +340,13 @@ const styles = StyleSheet.create({
   },
   teamName: {
     flexShrink: 1,
-    fontSize: 14.5,
+    maxWidth: 104,
+    fontSize: 15,
     fontWeight: "700",
     color: "#ffffff",
     textAlign: "center",
+    textShadowColor: "rgba(0,0,0,0.5)",
+    textShadowRadius: 8,
   },
   scoreWrap: {
     paddingHorizontal: 4,
@@ -351,7 +373,7 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.9)",
   },
   elapsedLabel: {
-    marginTop: 14,
+    marginTop: 18,
     textAlign: "center",
     fontSize: 11,
     fontWeight: "500",
@@ -377,7 +399,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   clockBox: {
-    minWidth: 40,
+    minWidth: 46,
     paddingVertical: 3,
     paddingHorizontal: 8,
     borderRadius: 8,
@@ -385,7 +407,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   clockText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "700",
     color: "#ffffff",
     fontVariant: ["tabular-nums"],
@@ -397,18 +419,18 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.85)",
   },
   periodLine: {
-    marginTop: 11,
+    marginTop: 14,
     textAlign: "center",
     fontSize: 11.5,
     fontWeight: "500",
     color: "rgba(255,255,255,0.88)",
   },
   periodLineKickoff: {
-    marginTop: 12,
+    marginTop: 16,
     color: "rgba(255,255,255,0.78)",
   },
   dotsRow: {
-    marginTop: 13,
+    marginTop: 16,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

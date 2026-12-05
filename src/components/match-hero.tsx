@@ -112,16 +112,19 @@ export function MatchHero({
     : formatMatchDateTime(match.startsAt);
 
   return (
-    <section className="relative overflow-hidden rounded-2xl pb-4 lg:rounded-3xl">
+    <section className="relative min-h-[214px] overflow-hidden rounded-2xl bg-[#0a1a12] pb-3.5 lg:min-h-[240px] lg:rounded-3xl">
       {/* Photo du stade en arrière-plan */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/stadium-bg.jpg"
-        alt=""
-        aria-hidden="true"
-        className="absolute inset-0 h-full w-full object-cover"
-      />
-      <div className="absolute inset-0 bg-gradient-to-b from-[#030c12]/94 via-[#051416]/55 to-[#062e18]/32" />
+      {/* Photo ancrée en bas : on voit les tribunes puis la pelouse, jamais le toit */}
+      <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/stadium-bg.jpg"
+          alt=""
+          className="absolute bottom-0 left-0 w-full object-cover"
+          style={{ height: "195%" }}
+        />
+      </div>
+      <div className="absolute inset-0 bg-gradient-to-b from-[#030a10]/92 via-[#051612]/42 to-[#062e18]/18" />
 
       <div className="relative z-10 flex items-center gap-2 px-2.5 pt-2.5">
         <button
@@ -160,14 +163,14 @@ export function MatchHero({
         </div>
       </div>
 
-      <div className="relative z-10 px-3 pt-2.5">
-        <p className="text-center font-display text-[11.5px] font-medium text-white/70">
+      <div className="relative z-10 px-3.5 pt-3">
+        <p className="text-center font-display text-[11.5px] font-medium text-white/75 [text-shadow:0_1px_6px_rgba(0,0,0,0.5)]">
           {match.league}
         </p>
 
-        <div className="mt-3 flex items-center gap-1.5">
+        <div className="mt-4 flex items-center gap-2">
           <div className="flex flex-1 items-center justify-end gap-2">
-            <span className="max-w-[104px] shrink text-right font-display text-[14.5px] font-bold leading-tight text-white">
+            <span className="max-w-[104px] shrink text-right font-display text-[15px] font-bold leading-tight text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.5)]">
               {match.homeTeam}
             </span>
             <TeamAvatar name={match.homeTeam} logo={match.homeLogo} size="md" />
@@ -195,7 +198,7 @@ export function MatchHero({
 
           <div className="flex flex-1 items-center gap-2">
             <TeamAvatar name={match.awayTeam} logo={match.awayLogo} size="md" />
-            <span className="max-w-[104px] shrink font-display text-[14.5px] font-bold leading-tight text-white">
+            <span className="max-w-[104px] shrink font-display text-[15px] font-bold leading-tight text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.5)]">
               {match.awayTeam}
             </span>
           </div>
@@ -203,7 +206,7 @@ export function MatchHero({
 
         {hasScore && (
           <>
-            <p className="mt-3.5 text-center font-display text-[11px] font-medium text-white/60">
+            <p className="mt-4 text-center font-display text-[11px] font-medium text-white/60">
               temps écoulé :
             </p>
             <div className="mt-1 flex items-center justify-center gap-1.5">
@@ -212,13 +215,13 @@ export function MatchHero({
                   <Lock className="h-3 w-3 text-white" strokeWidth={2.6} />
                 </span>
               )}
-              <span className="min-w-[40px] rounded-lg bg-[#04060a]/90 px-2 py-[3px] text-center font-display text-[15px] font-bold tabular-nums text-white">
+              <span className="min-w-[46px] rounded-lg bg-[#04060a]/90 px-2 py-1 text-center font-display text-[16px] font-bold tabular-nums text-white">
                 {pad2(gameMinute)}
               </span>
               <span className="font-display text-[14px] font-bold text-white/85">
                 :
               </span>
-              <span className="min-w-[40px] rounded-lg bg-[#04060a]/90 px-2 py-[3px] text-center font-display text-[15px] font-bold tabular-nums text-white">
+              <span className="min-w-[46px] rounded-lg bg-[#04060a]/90 px-2 py-1 text-center font-display text-[16px] font-bold tabular-nums text-white">
                 {pad2(seconds)}
               </span>
             </div>
@@ -228,13 +231,13 @@ export function MatchHero({
         <p
           className={cn(
             "text-center font-display text-[11.5px] font-medium text-white/88",
-            hasScore ? "mt-2.5" : "mt-3 text-white/78"
+            hasScore ? "mt-3.5" : "mt-4 text-white/78"
           )}
         >
           {periodLine}
         </p>
 
-        <div className="mt-3 flex items-center justify-center gap-[5px]">
+        <div className="mt-4 flex items-center justify-center gap-[5px]">
           {Array.from({ length: 8 }).map((_, i) => (
             <span
               key={i}
