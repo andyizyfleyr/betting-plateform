@@ -43,6 +43,7 @@ import {
   matchesLeagueChoice,
   matchesSearchAndOdds,
   sortByKickoffAsc,
+  sortFinishedByRecency,
   type MatchStatusFilter,
   type OddsProfileFilter,
 } from "@/lib/matches-catalog";
@@ -197,7 +198,7 @@ export default function VirtualMatchesPage() {
   );
 
   const finishedOrdered = useMemo(
-    () => visible.filter((m) => m.status === "finished"),
+    () => sortFinishedByRecency(visible.filter((m) => m.status === "finished")),
     [visible]
   );
 
