@@ -23,6 +23,7 @@ const ADMIN_TAB_TITLES: Record<AdminTabKey, string> = {
   ml: "Intelligence artificielle & Modèles",
   database: "Base de données",
   audit: "Journal d'audit",
+  content: "Contenu & pages d'information",
   settings: "Réglages",
 };
 

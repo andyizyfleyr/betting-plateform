@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, Brain, CircleDollarSign, Database, Eye, HelpCircle, History, Layers, Loader2, LogOut, MessageSquare, Plus, ShieldCheck, SlidersHorizontal, Ticket, TrendingUp, Trophy, Users, Wallet, Zap } from "lucide-react";
+import { BarChart3, Brain, CircleDollarSign, Database, Eye, FileText, HelpCircle, History, Layers, Loader2, LogOut, MessageSquare, Plus, ShieldCheck, SlidersHorizontal, Ticket, TrendingUp, Trophy, Users, Wallet, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 import { computeComboQuote } from "@/lib/combo-math";
 import { cn, eur, formatOdds, initials, teamHue } from "@/lib/format";
@@ -36,6 +36,7 @@ const ADMIN_NAV: { key: AdminTabKey; label: string; Icon: typeof Trophy }[] = [
   { key: "ml", label: "IA & ML", Icon: Brain },
   { key: "database", label: "Base de données", Icon: Database },
   { key: "audit", label: "Journal", Icon: History },
+  { key: "content", label: "Contenu", Icon: FileText },
   { key: "settings", label: "Réglages", Icon: SlidersHorizontal },
 ];
 
