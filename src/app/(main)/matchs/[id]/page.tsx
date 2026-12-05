@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  BarChart3,
+  ChevronRight,
+  Radio,
+  RefreshCw,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiRequestError, type ClientMatch } from "@/lib/api";
 import { getCachedClientMatch } from "@/lib/client-entity-cache";
@@ -15,14 +22,13 @@ import {
 import { LiveMatchTracker } from "@/components/live-match-tracker";
 import {
   AccordionItem,
+  CATEGORY_TABS,
+  formatMatchDateTime,
+  inferCategory,
   sanitizeMatchMarkets,
+  type SheetCategory,
 } from "@/components/market-sheet";
-import {
-  isHalfPeriodMarket,
-  MatchHero,
-  type MatchHeroTab,
-} from "@/components/match-hero";
-import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
+import { LiveStatusBadge } from "@/components/match-card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   PulseFlashLoader,
@@ -33,6 +39,8 @@ import {
   hasAnyRealStats,
   RealMatchStatsCard,
 } from "@/components/real-match-stats-card";
+import { SportIcon } from "@/components/sport-icon";
+import { TeamAvatar } from "@/components/team-avatar";
 import { cn } from "@/lib/format";
 
 function detailQueryStatusFinished(
@@ -40,6 +48,22 @@ function detailQueryStatusFinished(
   b?: ClientMatch | null
 ): boolean {
   return a?.status === "finished" || b?.status === "finished";
+}
+
+function defaultOpenMarkets(match: ClientMatch | null | undefined): Record<string, boolean> {
+  const groups = match?.markets ?? [];
+  const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
+  const preferred = isDesktop
+    ? ["result", "total_ou", "double_chance", "btts"]
+    : ["result", "total_ou"];
+  const initial: Record<string, boolean> = {};
+  for (const key of preferred) {
+    if (groups.some((g) => g.key === key)) initial[key] = true;
+  }
+  if (Object.keys(initial).length === 0) {
+    for (const g of groups.slice(0, 2)) initial[g.key] = true;
+  }
+  return initial;
 }
 
 export default function MatchDetailPage() {
@@ -75,8 +99,10 @@ export default function MatchDetailPage() {
   );
 
   const [prevId, setPrevId] = useState(matchId);
-  const [topTab, setTopTab] = useState<MatchHeroTab>("info");
-  const [period, setPeriod] = useState<"ft" | "ht">("ft");
+  const [category, setCategory] = useState<SheetCategory>("all");
+  const [showTracker, setShowTracker] = useState(
+    () => typeof window !== "undefined" && window.innerWidth >= 1024
+  );
   const [initializedMatchId, setInitializedMatchId] = useState<number | null>(
     () => {
       const c = paramPending || invalidId ? null : getCachedClientMatch(matchId);
@@ -89,7 +115,11 @@ export default function MatchDetailPage() {
       return c && (c.markets?.length ?? 0) > 1 ? matchId : null;
     }
   );
-  const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
+    defaultOpenMarkets(
+      paramPending || invalidId ? null : getCachedClientMatch(matchId)
+    )
+  );
 
   if (matchId !== prevId) {
     setPrevId(matchId);
@@ -97,15 +127,14 @@ export default function MatchDetailPage() {
       paramPending || invalidId
         ? null
         : (getCachedClientMatch(matchId) ?? undefined);
-    setTopTab("info");
-    setPeriod("ft");
+    setCategory("all");
     setInitializedMatchId(
       cached && (cached.markets?.length ?? 0) > 0 ? matchId : null
     );
     setFullMarketsOpenedId(
       cached && (cached.markets?.length ?? 0) > 1 ? matchId : null
     );
-    setOpenMap({});
+    setOpenMap(defaultOpenMarkets(cached));
   }
 
   const cachedInitialMatch = useMemo<ClientMatch | undefined>(
@@ -173,10 +202,10 @@ export default function MatchDetailPage() {
     if (groups.length > 1) {
       setFullMarketsOpenedId(match.id);
     }
-    setOpenMap({});
+    setOpenMap(defaultOpenMarkets(match));
   } else if (match && groups.length > 1 && fullMarketsOpenedId !== match.id) {
     setFullMarketsOpenedId(match.id);
-    setOpenMap((prev) => prev);
+    setOpenMap((prev) => ({ ...defaultOpenMarkets(match), ...prev }));
   }
 
   const fetchMatch = useCallback(async () => {
@@ -188,13 +217,10 @@ export default function MatchDetailPage() {
     }
   }, [detailQuery, invalidId, matchId, queryClient]);
 
-  const filteredGroups = useMemo(
-    () =>
-      period === "ht"
-        ? groups.filter((g) => isHalfPeriodMarket(g.key))
-        : groups.filter((g) => !isHalfPeriodMarket(g.key)),
-    [groups, period]
-  );
+  const filteredGroups = useMemo(() => {
+    if (category === "all") return groups;
+    return groups.filter((g) => inferCategory(g) === category);
+  }, [groups, category]);
 
   const cleanEvents = useMemo(
     () => (match ? sanitizeMatchEvents(match.events) : []),
@@ -204,11 +230,6 @@ export default function MatchDetailPage() {
   const isLive = match?.status === "live";
   const isFinished = match?.status === "finished";
   const isReal = match?.source === "manual";
-  const clockSnap = useLiveMatchClockSnapshot(match ?? null, match?.minute);
-  const halfPillLabel =
-    isLive && !clockSnap.isHalfTime && clockSnap.gameMinute > 45
-      ? "2ème mi-temps"
-      : "1ère mi-temps";
   const realStatsAvailable = Boolean(isReal && hasAnyRealStats(match?.realStats));
   const suspended = Boolean(match?.suspended);
 
@@ -219,6 +240,46 @@ export default function MatchDetailPage() {
   return (
     <PullToRefresh onRefresh={fetchMatch}>
     <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
+      {/* En-tête compact en ligne (sans double barre collante) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== "undefined" && window.history.length > 1) {
+                router.back();
+              } else {
+                triggerRouteLoader("/matchs");
+                router.push("/matchs");
+              }
+            }}
+            aria-label="Retour aux matchs"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-ink ring-1 ring-edge active:scale-95 lg:h-9 lg:w-9"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 lg:h-4 lg:w-4" strokeWidth={2.3} />
+          </button>
+
+          <div className="flex min-w-0 items-center gap-1.5">
+            <SportIcon
+              sport={match?.sport ?? "football"}
+              className="h-3.5 w-3.5 shrink-0 text-betclic-red"
+            />
+            <h1 className="truncate font-display text-[11.5px] font-bold text-ink lg:text-[13.5px]">
+              {match?.league ?? "Match"}
+            </h1>
+            {match?.source === "virtual" && <span className="shrink-0 rounded bg-emerald-600/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700">FIFA</span>}
+          </div>
+        </div>
+
+        {match && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="shrink-0 rounded-full bg-elev px-2 py-0.5 font-display text-[10px] font-medium tabular-nums text-mist lg:px-2.5 lg:py-1 lg:text-[10px]">
+              {formatMatchDateTime(match.startsAt)}
+            </span>
+          </div>
+        )}
+      </div>
+
       <div className="mt-2.5 lg:mt-4">
         {match === undefined ? (
           <PulseFlashLoader compact />
@@ -250,196 +311,289 @@ export default function MatchDetailPage() {
           </div>
         ) : (
           <div className="space-y-2.5 lg:space-y-4">
-            <MatchHero
-              match={match}
-              events={cleanEvents}
-              tab={topTab}
-              onChangeTab={setTopTab}
-              onBack={() => {
-                if (typeof window !== "undefined" && window.history.length > 1) {
-                  router.back();
-                } else {
-                  triggerRouteLoader("/matchs");
-                  router.push("/matchs");
-                }
-              }}
-            />
-
-            {topTab === "diffusion" && (
-              <div className="space-y-2.5 lg:space-y-4">
-                {isLive && !isReal && <LiveMatchTracker match={match} />}
-                {realStatsAvailable && (
-                  <RealMatchStatsCard
-                    stats={match.realStats}
-                    homeTeam={match.homeTeam}
-                    awayTeam={match.awayTeam}
-                    homeLogo={match.homeLogo}
-                    awayLogo={match.awayLogo}
-                    htHomeScore={match.htHomeScore}
-                    htAwayScore={match.htAwayScore}
-                    compact
+            {/* Scoreboard compact sur mobile (écussons sm, noms intégraux) */}
+            <section className="relative flex flex-col justify-center overflow-hidden rounded-xl border border-edge bg-[#0b0e14] p-3 min-h-[140px] lg:rounded-2xl lg:p-4 lg:min-h-[160px]">
+              <img src="/stadium-bg.jpg" alt="" aria-hidden="true"
+                   className="absolute inset-0 h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-black/45" />
+              <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <div className="flex flex-col items-center gap-1 text-center">
+                  <TeamAvatar
+                    name={match.homeTeam}
+                    logo={match.homeLogo}
+                    size="sm"
+                    className="lg:hidden"
                   />
-                )}
-                {!(isLive && !isReal) && !realStatsAvailable && (
-                  <div className="rounded-2xl border border-edge bg-white p-4 text-center">
-                    <p className="font-display text-[12px] font-medium text-ink">
-                      Diffusion indisponible pour cette rencontre.
-                    </p>
-                  </div>
-                )}
-                {isFinished && (
-                  <Link
-                    href={`/resultats/${match.id}`}
-                    className="inline-flex items-center gap-1 rounded-full bg-betclic-red/10 px-3 py-2 font-display text-[11px] font-medium text-betclic-red"
-                  >
-                    Bilan du résultat
-                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-                  </Link>
-                )}
-              </div>
-            )}
-
-            {/* Panneau blanc : périodes + marchés */}
-            {topTab === "info" && (
-              <section className="overflow-hidden rounded-2xl bg-white lg:rounded-3xl">
-                <div className="flex items-center justify-center gap-2 px-3 pb-3 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => setPeriod("ft")}
-                    className={cn(
-                      "max-w-[220px] flex-1 rounded-full border px-3 py-2 font-display text-[12.5px] transition-colors",
-                      period === "ft"
-                        ? "border-betclic-red bg-betclic-red font-bold text-white"
-                        : "border-[#e6e8ee] bg-white font-semibold text-ink hover:border-edge"
-                    )}
-                  >
-                    Temps réglementaire
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPeriod("ht")}
-                    className={cn(
-                      "max-w-[220px] flex-1 rounded-full border px-3 py-2 font-display text-[12.5px] transition-colors",
-                      period === "ht"
-                        ? "border-betclic-red bg-betclic-red font-bold text-white"
-                        : "border-[#e6e8ee] bg-white font-semibold text-ink hover:border-edge"
-                    )}
-                  >
-                    {halfPillLabel}
-                  </button>
+                  <TeamAvatar
+                    name={match.homeTeam}
+                    logo={match.homeLogo}
+                    size="md"
+                    className="hidden lg:grid"
+                  />
+                  <span className="font-display text-[10.5px] font-medium leading-tight text-white lg:text-[11px]">
+                    {match.homeTeam}
+                  </span>
+                  {(match.redHome ?? 0) > 0 && (
+                    <span className="rounded bg-betclic-red px-1 py-0.5 font-display text-[8.5px] font-medium text-white">
+                      🟥 ×{match.redHome}
+                    </span>
+                  )}
                 </div>
 
-                {isFinished || groups.length === 0 ? (
-                  <p className="px-4 py-7 text-center font-display text-[12px] font-medium text-mist">
-                    {isFinished
-                      ? "Rencontre terminée — marchés clôturés."
-                      : "Aucun marché ouvert pour le moment."}
-                  </p>
-                ) : filteredGroups.length === 0 ? (
-                  <p className="px-4 py-7 text-center font-display text-[12px] font-medium text-mist">
-                    Aucun marché pour cette période.
-                  </p>
-                ) : (
-                  <>
-                    {suspended && (
-                      <div className="mx-4 mb-2 rounded-lg border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-center font-display text-[10px] font-medium text-amber-800">
-                        Marchés suspendus momentanément…
-                      </div>
-                    )}
-
-                    <div>
-                      {filteredGroups.map((g) => {
-                        const isOpen = Boolean(openMap[g.key]);
-                        const comboSelectedKey =
-                          comboLegs.find(
-                            (l) =>
-                              l.uid === `sport-${match.id}` &&
-                              l.market === g.key
-                          )?.selection ?? null;
-
-                        return (
-                          <AccordionItem
-                            key={g.key}
-                            variant="list"
-                            match={match}
-                            group={g}
-                            suspended={suspended}
-                            open={isOpen}
-                            oddsFormat={oddsFormat}
-                            selectedKey={
-                              target &&
-                              target.match.id === match.id &&
-                              target.market === g.key
-                                ? target.selection
-                                : null
-                            }
-                            comboSelectedKey={comboSelectedKey}
-                            onToggle={() =>
-                              setOpenMap((prev) => ({
-                                ...prev,
-                                [g.key]: !Boolean(prev[g.key]),
-                              }))
-                            }
-                            onPick={(outcome) => {
-                              if (comboQuickMode) {
-                                const res = toggleComboLeg({
-                                  uid: `sport-${match.id}`,
-                                  kind: "sport",
-                                  matchId: match.id,
-                                  matchSource: match.source,
-                                  title: `${match.homeTeam} – ${match.awayTeam}`,
-                                  homeTeam: match.homeTeam,
-                                  awayTeam: match.awayTeam,
-                                  homeLogo: match.homeLogo,
-                                  awayLogo: match.awayLogo,
-                                  league: match.league,
-                                  market: g.key,
-                                  selection: outcome.key,
-                                  selectionLabel: outcome.label,
-                                  odds: outcome.odds,
-                                  startsAt: match.startsAt,
-                                  isLive: match.status === "live",
-                                });
-                                if (res === "full") {
-                                  toast({
-                                    kind: "error",
-                                    title: "Betslip complet",
-                                  });
-                                } else if (res === "source_conflict") {
-                                  toast({
-                                    kind: "error",
-                                    title: "Mélange interdit",
-                                    description:
-                                      "Impossible de mélanger match réel et match virtuel.",
-                                  });
-                                }
-                                return;
-                              }
-                              openBet({
-                                match,
-                                selection: outcome.key,
-                                odds: outcome.odds,
-                                label: outcome.label,
-                                market: g.key,
-                                marketLabel: g.label,
-                              });
-                            }}
-                          />
-                        );
-                      })}
+                <div className="flex flex-col items-center">
+                  {isLive ? (
+                    <div className="mb-1.5">
+                      <LiveStatusBadge match={match} minute={match.minute} />
                     </div>
-                  </>
+                  ) : null}
+
+                  {isLive || isFinished ? (
+                    <div className="flex items-center gap-1 rounded-lg bg-elev px-2.5 py-1 font-display text-[13.5px] font-medium tabular-nums leading-none text-ink lg:rounded-xl lg:px-4 lg:py-2 lg:text-[16px]">
+                      <span
+                        className={cn(
+                          isFinished &&
+                            (match.homeScore ?? 0) > (match.awayScore ?? 0) &&
+                            "text-betclic-red"
+                        )}
+                      >
+                        {match.homeScore ?? 0}
+                      </span>
+                      <span className="text-[10.5px] text-dim lg:text-[12px]">-</span>
+                      <span
+                        className={cn(
+                          isFinished &&
+                            (match.awayScore ?? 0) > (match.homeScore ?? 0) &&
+                            "text-betclic-red"
+                        )}
+                      >
+                        {match.awayScore ?? 0}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-elev px-2.5 py-1 text-center font-display text-[10.5px] font-medium text-mist lg:rounded-xl lg:px-3.5 lg:py-2 lg:text-[11px]">
+                      VS
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col items-center gap-1 text-center">
+                  <TeamAvatar
+                    name={match.awayTeam}
+                    logo={match.awayLogo}
+                    size="sm"
+                    className="lg:hidden"
+                  />
+                  <TeamAvatar
+                    name={match.awayTeam}
+                    logo={match.awayLogo}
+                    size="md"
+                    className="hidden lg:grid"
+                  />
+                  <span className="font-display text-[10.5px] font-medium leading-tight text-white lg:text-[11px]">
+                    {match.awayTeam}
+                  </span>
+                  {(match.redAway ?? 0) > 0 && (
+                    <span className="rounded bg-betclic-red px-1 py-0.5 font-display text-[8.5px] font-medium text-white">
+                      🟥 ×{match.redAway}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Bascules compactes (Terrain 2D / Stats / Rapport) */}
+              {(isLive && !isReal) || realStatsAvailable || isFinished ? (
+                <div className="relative z-10 mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-edge/70 pt-2">
+                  {((isLive && !isReal) || realStatsAvailable) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowTracker((v) => !v)}
+                      className={cn(
+                        "inline-flex h-7 items-center gap-1 rounded-full px-2.5 font-display text-[10px] font-medium transition-colors",
+                        showTracker
+                          ? "bg-ink text-white"
+                          : "bg-elev text-ink hover:bg-edge"
+                      )}
+                    >
+                      {isReal ? (
+                        <BarChart3 className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Radio className="h-3 w-3 text-betclic-red" />
+                      )}
+                      {showTracker
+                        ? isReal
+                          ? "Masquer stats"
+                          : "Masquer 2D"
+                        : isReal
+                          ? "Stats officielles"
+                          : "Terrain 2D"}
+                    </button>
+                  )}
+
+                  {isFinished && (
+                    <Link
+                      href={`/resultats/${match.id}`}
+                      className="inline-flex h-7 items-center gap-1 rounded-full bg-betclic-red/10 px-2.5 font-display text-[10px] font-medium text-betclic-red"
+                    >
+                      Bilan du résultat
+                      <ChevronRight className="h-3 w-3" strokeWidth={2.4} />
+                    </Link>
+                  )}
+                </div>
+              ) : null}
+            </section>
+
+            {/* Terrain 2D live ou statistiques ESPN (replié par défaut sur mobile) */}
+            {showTracker && isLive && !isReal && (
+              <LiveMatchTracker match={match} />
+            )}
+
+            {showTracker && realStatsAvailable && (
+              <RealMatchStatsCard
+                stats={match.realStats}
+                homeTeam={match.homeTeam}
+                awayTeam={match.awayTeam}
+                homeLogo={match.homeLogo}
+                awayLogo={match.awayLogo}
+                htHomeScore={match.htHomeScore}
+                htAwayScore={match.htAwayScore}
+                compact
+              />
+            )}
+
+            {/* Onglets de catégories compacts + accordéons */}
+            {isFinished || groups.length === 0 ? (
+              <div className="glass-card rounded-xl p-3.5 text-center">
+                <p className="font-display text-[11px] font-medium text-ink">
+                  {isFinished
+                    ? "Rencontre terminée — marchés clôturés."
+                    : "Aucun marché ouvert pour le moment."}
+                </p>
+              </div>
+            ) : (
+              <section className="space-y-2 lg:space-y-3">
+                <div className="no-scrollbar -mx-2 flex gap-1.5 overflow-x-auto px-2 py-0.5 lg:mx-0 lg:px-0">
+                  {CATEGORY_TABS.map((t) => {
+                    const count =
+                      t.key === "all"
+                        ? groups.length
+                        : groups.filter((g) => inferCategory(g) === t.key).length;
+                    if (t.key !== "all" && count === 0) return null;
+                    const active = category === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => setCategory(t.key)}
+                        className={cn(
+                          "inline-flex h-7.5 shrink-0 items-center gap-1 rounded-full px-2.5 font-display text-[10px] font-medium transition-colors lg:h-9 lg:px-3.5 lg:text-[10.5px]",
+                          active
+                            ? "bg-betclic-red text-white shadow-xs"
+                            : "bg-elev text-mist hover:text-ink"
+                        )}
+                      >
+                        {t.label}
+                        <span
+                          className={cn(
+                            "text-[9.5px] font-medium tabular-nums",
+                            active ? "text-white/80" : "text-dim"
+                          )}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {suspended && (
+                  <div className="rounded-lg border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-center font-display text-[10px] font-medium text-amber-800">
+                    Marchés suspendus momentanément…
+                  </div>
                 )}
 
-                {isFinished && (
-                  <Link
-                    href={`/resultats/${match.id}`}
-                    className="mx-4 mb-3 mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-betclic-red/8 px-3 py-2.5 font-display text-[12px] font-bold text-betclic-red"
-                  >
-                    Bilan du résultat
-                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-                  </Link>
-                )}
+                <div className="space-y-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
+                  {filteredGroups.map((g) => {
+                    const isOpen =
+                      category !== "all"
+                        ? (openMap[g.key] ?? true)
+                        : Boolean(openMap[g.key]);
+                    const comboSelectedKey =
+                      comboLegs.find(
+                        (l) => l.uid === `sport-${match.id}` && l.market === g.key
+                      )?.selection ?? null;
+
+                    return (
+                      <AccordionItem
+                        key={g.key}
+                        match={match}
+                        group={g}
+                        suspended={suspended}
+                        open={isOpen}
+                        oddsFormat={oddsFormat}
+                        selectedKey={
+                          target &&
+                          target.match.id === match.id &&
+                          target.market === g.key
+                            ? target.selection
+                            : null
+                        }
+                        comboSelectedKey={comboSelectedKey}
+                        onToggle={() =>
+                          setOpenMap((prev) => ({
+                            ...prev,
+                            [g.key]: !(category !== "all"
+                              ? (prev[g.key] ?? true)
+                              : Boolean(prev[g.key])),
+                          }))
+                        }
+                        onPick={(outcome) => {
+                          if (comboQuickMode) {
+                            const res = toggleComboLeg({
+                              uid: `sport-${match.id}`,
+                              kind: "sport",
+                              matchId: match.id,
+                              matchSource: match.source,
+                              title: `${match.homeTeam} – ${match.awayTeam}`,
+                              homeTeam: match.homeTeam,
+                              awayTeam: match.awayTeam,
+                              homeLogo: match.homeLogo,
+                              awayLogo: match.awayLogo,
+                              league: match.league,
+                              market: g.key,
+                              selection: outcome.key,
+                              selectionLabel: outcome.label,
+                              odds: outcome.odds,
+                              startsAt: match.startsAt,
+                              isLive: match.status === "live",
+                            });
+                            if (res === "full") {
+                              toast({
+                                kind: "error",
+                                title: "Betslip complet",
+                              });
+                            } else if (res === "source_conflict") {
+                              toast({
+                                kind: "error",
+                                title: "Mélange interdit",
+                                description:
+                                  "Impossible de mélanger match réel et match virtuel.",
+                              });
+                            }
+                            return;
+                          }
+                          openBet({
+                            match,
+                            selection: outcome.key,
+                            odds: outcome.odds,
+                            label: outcome.label,
+                            market: g.key,
+                            marketLabel: g.label,
+                          });
+                        }}
+                      />
+                    );
+                  })}
+                </div>
               </section>
             )}
 

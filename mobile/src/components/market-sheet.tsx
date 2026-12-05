@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { BarChart3, ChevronDown, Lock, Paintbrush, Radio, X } from "lucide-react-native";
+import { BarChart3, ChevronDown, Lock, Radio, X } from "lucide-react-native";
 import { useApp, type ComboSelection } from "@/context/app-context";
 import {
   type ClientMatch,
@@ -251,7 +251,6 @@ export function AccordionItem({
   comboSelectedKey,
   onToggle,
   onPick,
-  variant = "card",
 }: {
   match: ClientMatch;
   group: MarketGroup;
@@ -262,13 +261,7 @@ export function AccordionItem({
   comboSelectedKey: string | null;
   onToggle: () => void;
   onPick: (o: MarketOutcome) => void;
-  /** `list` : ligne de liste pleine largeur (fiche match), `card` : carte arrondie. */
-  variant?: "card" | "list";
 }) {
-  const isList = variant === "list";
-  const outcomesCount =
-    group.outcomes.length ||
-    (group.rows ? group.rows.reduce((n, r) => n + r.outcomes.length, 0) : 0);
   const isScoreExact =
     group.key === "score_exact" ||
     group.key === "correct_score" ||
@@ -307,41 +300,26 @@ export function AccordionItem({
   }
 
   return (
-    <View style={isList ? styles.accListRow : styles.accCard}>
+    <View style={styles.accCard}>
       <Pressable
         onPress={onToggle}
         style={({ pressed }) => [
-          isList ? styles.accListHeader : styles.accHeader,
-          !isList && (open ? styles.accHeaderOpen : styles.accHeaderClosed),
-          pressed && { backgroundColor: isList ? "#f7f8fa" : COLORS.elev },
+          styles.accHeader,
+          open ? styles.accHeaderOpen : styles.accHeaderClosed,
+          pressed && { backgroundColor: COLORS.elev },
         ]}
       >
-        <Text style={isList ? styles.accListTitle : styles.accTitle}>
-          {group.label}
-        </Text>
-        {isList ? (
-          <View style={styles.accListMeta}>
-            <Text style={styles.accListCount}>({outcomesCount})</Text>
-            <Paintbrush size={13} color="#9aa1ad" strokeWidth={2} />
-            <ChevronDown
-              size={17}
-              color={COLORS.betclicRed}
-              strokeWidth={2.6}
-              style={open ? { transform: [{ rotate: "180deg" }] } : undefined}
-            />
-          </View>
-        ) : (
-          <ChevronDown
-            size={14}
-            color={open ? COLORS.ink : COLORS.dim}
-            strokeWidth={2.2}
-            style={open ? { transform: [{ rotate: "180deg" }] } : undefined}
-          />
-        )}
+        <Text style={styles.accTitle}>{group.label}</Text>
+        <ChevronDown
+          size={14}
+          color={open ? COLORS.ink : COLORS.dim}
+          strokeWidth={2.2}
+          style={open ? { transform: [{ rotate: "180deg" }] } : undefined}
+        />
       </Pressable>
 
       {open ? (
-        <View style={isList ? styles.accListBody : styles.accBody}>
+        <View style={styles.accBody}>
           {group.rows && group.rows.length > 0 ? (
             <View style={{ gap: 6 }}>
               {(group.rows[0]?.outcomes.length ?? 2) === 3 ? (
@@ -1119,42 +1097,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 11,
     color: COLORS.mist,
-  },
-  accListRow: {
-    backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#eef0f4",
-  },
-  accListHeader: {
-    minHeight: 54,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  accListTitle: {
-    flex: 1,
-    paddingRight: 10,
-    fontSize: 14.5,
-    fontWeight: "500",
-    color: "#111827",
-  },
-  accListMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-  },
-  accListCount: {
-    fontSize: 13.5,
-    fontWeight: "500",
-    color: "#6b7280",
-    fontVariant: ["tabular-nums"],
-  },
-  accListBody: {
-    backgroundColor: "#ffffff",
-    paddingHorizontal: 12,
-    paddingBottom: 12,
   },
   accCard: {
     borderRadius: 12,

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
-import { BarChart3, ChevronDown, Lock, Paintbrush, Radio, X } from "lucide-react";
+import { BarChart3, ChevronDown, Lock, Radio, X } from "lucide-react";
 import type { ClientMatch, MarketGroup, MarketOutcome } from "@/lib/api";
 import { useMatchDetailQuery } from "@/lib/party-realtime";
 import { useLongPressOdds } from "@/lib/use-long-press-odds";
@@ -544,7 +544,6 @@ export function AccordionItem({
   comboSelectedKey,
   onToggle,
   onPick,
-  variant = "card",
 }: {
   match: ClientMatch;
   group: MarketGroup;
@@ -555,13 +554,7 @@ export function AccordionItem({
   comboSelectedKey: string | null;
   onToggle: () => void;
   onPick: (o: MarketOutcome) => void;
-  /** `list` : ligne de liste pleine largeur (fiche match), `card` : carte arrondie. */
-  variant?: "card" | "list";
 }) {
-  const isList = variant === "list";
-  const outcomesCount =
-    group.outcomes.length ||
-    (group.rows ? group.rows.reduce((n, r) => n + r.outcomes.length, 0) : 0);
   const isScoreExact = group.key === "score_exact";
   const twoCols =
     !group.rows &&
@@ -587,77 +580,78 @@ export function AccordionItem({
     isLive: match.status === "live",
   });
 
-  const body = (
-    <>
-        {group.rows ? (
-          <div className="space-y-1.5 lg:space-y-2">
-            {(group.rows[0]?.outcomes.length ?? 2) === 3 ? (
-              <div className="grid grid-cols-[44px_1fr_1fr_1fr] items-center gap-1.5 px-1 text-[9.5px] font-medium uppercase tracking-wider text-dim lg:grid-cols-[50px_1fr_1fr_1fr] lg:gap-2 lg:text-[9.5px]">
-                <span className="text-center">Hcap</span>
-                <span className="text-center">V1</span>
-                <span className="text-center">X</span>
-                <span className="text-center">V2</span>
-              </div>
-            ) : (
-              <div className="grid grid-cols-[44px_1fr_1fr] items-center gap-1.5 px-1 text-[9.5px] font-medium uppercase tracking-wider text-dim lg:grid-cols-[50px_1fr_1fr] lg:gap-2 lg:text-[9.5px]">
-                <span className="text-center">Total</span>
-                <span className="text-center">Plus de</span>
-                <span className="text-center">Moins de</span>
-              </div>
-            )}
-            {group.rows.map((row) => (
-              <div
-                key={row.label}
-                className={cn(
-                  "grid items-center gap-1.5 lg:gap-2",
-                  row.outcomes.length === 3
-                    ? "grid-cols-[44px_1fr_1fr_1fr] lg:grid-cols-[50px_1fr_1fr_1fr]"
-                    : "grid-cols-[44px_1fr_1fr] lg:grid-cols-[50px_1fr_1fr]"
-                )}
-              >
-                <span className="flex h-9 items-center justify-center rounded-lg bg-elev font-display text-[10px] font-medium tabular-nums text-ink lg:h-11 lg:rounded-xl lg:text-[10.5px]">
-                  {row.label}
-                </span>
-                {row.outcomes.map((o) => (
-                  <OutcomeCell
-                    key={o.key}
-                    o={o}
-                    suspended={suspended}
-                    selected={selectedKey === o.key}
-                    inCombo={comboSelectedKey === o.key}
-                    oddsFormat={oddsFormat}
-                    comboSelection={makeComboSelection(o)}
-                    onPick={() => onPick(o)}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        ) : isScoreExact ? (
-          <div className="grid grid-cols-3 gap-1.5 lg:gap-2">
-            {group.outcomes.map((o) => (
-              <OutcomeCell
-                key={o.key}
-                o={o}
-                suspended={suspended}
-                selected={selectedKey === o.key}
-                inCombo={comboSelectedKey === o.key}
-                oddsFormat={oddsFormat}
-                comboSelection={makeComboSelection(o)}
-                onPick={() => onPick(o)}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className={cn("grid gap-1.5 lg:gap-2", twoCols ? "grid-cols-2" : "grid-cols-3")}>
-            {group.outcomes.map((o, idx) => {
-              // Si marché à 2 colonnes avec un nombre impair d'issues ouvertes, la dernière prend toute la ligne
-              const spanFull =
-                twoCols &&
-                group.outcomes.length > 2 &&
-                group.outcomes.length % 2 === 1 &&
-                idx === group.outcomes.length - 1;
-              return (
+  return (
+    <div className="rounded-xl border border-edge bg-white lg:rounded-2xl">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className={cn(
+          "flex min-h-[38px] w-full items-center justify-between bg-elev/40 px-3 py-2 text-left transition-colors active:bg-elev/80 lg:min-h-[46px] lg:px-3.5 lg:py-2.5",
+          open ? "rounded-t-xl lg:rounded-t-2xl" : "rounded-xl lg:rounded-2xl"
+        )}
+      >
+        <span className="pr-2 font-display text-[10.5px] font-medium leading-snug text-ink lg:text-[11px]">
+          {group.label}
+        </span>
+        <ChevronDown
+          className={cn(
+            "h-3.5 w-3.5 shrink-0 text-dim transition-transform duration-200 lg:h-4 lg:w-4",
+            open && "rotate-180 text-ink"
+          )}
+          strokeWidth={2.2}
+        />
+      </button>
+
+      {open && (
+        <div className="rounded-b-xl border-t border-edge/70 bg-white p-2 lg:rounded-b-2xl lg:p-3">
+          {group.rows ? (
+            <div className="space-y-1.5 lg:space-y-2">
+              {(group.rows[0]?.outcomes.length ?? 2) === 3 ? (
+                <div className="grid grid-cols-[44px_1fr_1fr_1fr] items-center gap-1.5 px-1 text-[9.5px] font-medium uppercase tracking-wider text-dim lg:grid-cols-[50px_1fr_1fr_1fr] lg:gap-2 lg:text-[9.5px]">
+                  <span className="text-center">Hcap</span>
+                  <span className="text-center">V1</span>
+                  <span className="text-center">X</span>
+                  <span className="text-center">V2</span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-[44px_1fr_1fr] items-center gap-1.5 px-1 text-[9.5px] font-medium uppercase tracking-wider text-dim lg:grid-cols-[50px_1fr_1fr] lg:gap-2 lg:text-[9.5px]">
+                  <span className="text-center">Total</span>
+                  <span className="text-center">Plus de</span>
+                  <span className="text-center">Moins de</span>
+                </div>
+              )}
+              {group.rows.map((row) => (
+                <div
+                  key={row.label}
+                  className={cn(
+                    "grid items-center gap-1.5 lg:gap-2",
+                    row.outcomes.length === 3
+                      ? "grid-cols-[44px_1fr_1fr_1fr] lg:grid-cols-[50px_1fr_1fr_1fr]"
+                      : "grid-cols-[44px_1fr_1fr] lg:grid-cols-[50px_1fr_1fr]"
+                  )}
+                >
+                  <span className="flex h-9 items-center justify-center rounded-lg bg-elev font-display text-[10px] font-medium tabular-nums text-ink lg:h-11 lg:rounded-xl lg:text-[10.5px]">
+                    {row.label}
+                  </span>
+                  {row.outcomes.map((o) => (
+                    <OutcomeCell
+                      key={o.key}
+                      o={o}
+                      suspended={suspended}
+                      selected={selectedKey === o.key}
+                      inCombo={comboSelectedKey === o.key}
+                      oddsFormat={oddsFormat}
+                      comboSelection={makeComboSelection(o)}
+                      onPick={() => onPick(o)}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : isScoreExact ? (
+            <div className="grid grid-cols-3 gap-1.5 lg:gap-2">
+              {group.outcomes.map((o) => (
                 <OutcomeCell
                   key={o.key}
                   o={o}
@@ -665,83 +659,36 @@ export function AccordionItem({
                   selected={selectedKey === o.key}
                   inCombo={comboSelectedKey === o.key}
                   oddsFormat={oddsFormat}
-                  className={spanFull ? "col-span-2" : undefined}
                   comboSelection={makeComboSelection(o)}
                   onPick={() => onPick(o)}
                 />
-              );
-            })}
-          </div>
-        )}
-    </>
-  );
-
-  return (
-    <div
-      className={cn(
-        isList
-          ? "border-b border-[#eef0f4] bg-white last:border-b-0"
-          : "rounded-xl border border-edge bg-white lg:rounded-2xl"
-      )}
-    >
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className={cn(
-          "flex w-full items-center justify-between text-left transition-colors",
-          isList
-            ? "min-h-[54px] px-4 py-3.5 hover:bg-[#f7f8fa] active:bg-[#f2f4f7]"
-            : "min-h-[38px] bg-elev/40 px-3 py-2 active:bg-elev/80 lg:min-h-[46px] lg:px-3.5 lg:py-2.5",
-          !isList &&
-            (open
-              ? "rounded-t-xl lg:rounded-t-2xl"
-              : "rounded-xl lg:rounded-2xl")
-        )}
-      >
-        <span
-          className={
-            isList
-              ? "flex-1 pr-2.5 font-display text-[14.5px] font-medium leading-snug text-ink"
-              : "pr-2 font-display text-[10.5px] font-medium leading-snug text-ink lg:text-[11px]"
-          }
-        >
-          {group.label}
-        </span>
-        {isList ? (
-          <span className="flex shrink-0 items-center gap-2.5">
-            <span className="font-display text-[13.5px] font-medium tabular-nums text-[#6b7280]">
-              ({outcomesCount})
-            </span>
-            <Paintbrush className="h-3.5 w-3.5 text-[#9aa1ad]" strokeWidth={2} />
-            <ChevronDown
-              className={cn(
-                "h-4 w-4 text-betclic-red transition-transform duration-200",
-                open && "rotate-180"
-              )}
-              strokeWidth={2.6}
-            />
-          </span>
-        ) : (
-          <ChevronDown
-            className={cn(
-              "h-3.5 w-3.5 shrink-0 text-dim transition-transform duration-200 lg:h-4 lg:w-4",
-              open && "rotate-180 text-ink"
-            )}
-            strokeWidth={2.2}
-          />
-        )}
-      </button>
-
-      {open && (
-        <div
-          className={
-            isList
-              ? "bg-white px-3 pb-3"
-              : "rounded-b-xl border-t border-edge/70 bg-white p-2 lg:rounded-b-2xl lg:p-3"
-          }
-        >
-          {body}
+              ))}
+            </div>
+          ) : (
+            <div className={cn("grid gap-1.5 lg:gap-2", twoCols ? "grid-cols-2" : "grid-cols-3")}>
+              {group.outcomes.map((o, idx) => {
+                // Si marché à 2 colonnes avec un nombre impair d'issues ouvertes, la dernière prend toute la ligne
+                const spanFull =
+                  twoCols &&
+                  group.outcomes.length > 2 &&
+                  group.outcomes.length % 2 === 1 &&
+                  idx === group.outcomes.length - 1;
+                return (
+                  <OutcomeCell
+                    key={o.key}
+                    o={o}
+                    suspended={suspended}
+                    selected={selectedKey === o.key}
+                    inCombo={comboSelectedKey === o.key}
+                    oddsFormat={oddsFormat}
+                    className={spanFull ? "col-span-2" : undefined}
+                    comboSelection={makeComboSelection(o)}
+                    onPick={() => onPick(o)}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>
