@@ -24,7 +24,6 @@ import { triggerHaptic } from "@/theme/tokens";
 
 const MONEY = require("../../assets/boom/money-wings.png");
 const TICKET_LOST = require("../../assets/boom/no-luck.png");
-const BOOOM_WORD = require("../../assets/boom/boooom-word.png");
 const NO_LUCK_WORD = require("../../assets/boom/pas-de-chance.png");
 const COIN = require("../../assets/boom/coin.png");
 const BANKNOTE = require("../../assets/boom/banknote.png");
@@ -100,6 +99,71 @@ function Halo({
       </Defs>
       <Circle cx="50" cy="50" r="50" fill="url(#pulse-halo)" />
     </Svg>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  BOOOOM écrit lettre par lettre                                            */
+/* -------------------------------------------------------------------------- */
+
+const BOOM_LETTERS = ["B", "O", "O", "O", "O", "M"];
+
+function BoomWord({ startDelay, fontSize }: { startDelay: number; fontSize: number }) {
+  const values = useRef(BOOM_LETTERS.map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    const animation = Animated.stagger(
+      105,
+      values.map((value) =>
+        Animated.spring(value, {
+          toValue: 1,
+          friction: 5,
+          tension: 130,
+          useNativeDriver: true,
+        })
+      )
+    );
+    const timer = setTimeout(() => {
+      triggerHaptic("light");
+      animation.start();
+    }, startDelay);
+    return () => {
+      clearTimeout(timer);
+      animation.stop();
+    };
+  }, [startDelay, values]);
+
+  return (
+    <View style={styles.boomRow}>
+      {BOOM_LETTERS.map((letter, index) => (
+        <Animated.Text
+          key={`${letter}-${index}`}
+          style={[
+            styles.boomLetter,
+            {
+              fontSize,
+              opacity: values[index],
+              transform: [
+                {
+                  scale: values[index].interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [2.1, 1],
+                  }),
+                },
+                {
+                  translateY: values[index].interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-18, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          {letter}
+        </Animated.Text>
+      ))}
+    </View>
   );
 }
 
@@ -331,8 +395,6 @@ function WonStage({
   const moneyScale = useRef(new Animated.Value(0.72)).current;
   const moneyRotate = useRef(new Animated.Value(0)).current;
   const bob = useRef(new Animated.Value(0)).current;
-  const wordOpacity = useRef(new Animated.Value(0)).current;
-  const wordScale = useRef(new Animated.Value(3.4)).current;
   const flash = useRef(new Animated.Value(0)).current;
   const shake = useRef(new Animated.Value(0)).current;
   const amountOpacity = useRef(new Animated.Value(0)).current;
@@ -428,7 +490,8 @@ function WonStage({
       float.start();
     });
 
-    at(760, () => {
+    // Le mot finit de s'écrire : impact, éclair et secousse.
+    at(1160, () => {
       triggerHaptic("success");
       Animated.timing(flash, {
         toValue: 0.8,
@@ -442,20 +505,6 @@ function WonStage({
         }).start();
       });
 
-      Animated.parallel([
-        Animated.timing(wordOpacity, {
-          toValue: 1,
-          duration: 80,
-          useNativeDriver: true,
-        }),
-        Animated.spring(wordScale, {
-          toValue: 1,
-          friction: 5,
-          tension: 110,
-          useNativeDriver: true,
-        }),
-      ]).start();
-
       Animated.sequence([
         Animated.timing(shake, { toValue: 1, duration: 50, useNativeDriver: true }),
         Animated.timing(shake, { toValue: -0.8, duration: 50, useNativeDriver: true }),
@@ -465,10 +514,13 @@ function WonStage({
         Animated.timing(shake, { toValue: 0, duration: 60, useNativeDriver: true }),
       ]).start();
 
+    });
+
+    at(1300, () => {
       Animated.parallel([
         Animated.timing(amountOpacity, {
           toValue: 1,
-          duration: 240,
+          duration: 260,
           useNativeDriver: true,
         }),
         Animated.spring(amountY, {
@@ -480,7 +532,7 @@ function WonStage({
       ]).start();
     });
 
-    at(820, () => {
+    at(1380, () => {
       const startedAt = Date.now();
       const duration = 900;
       const tick = () => {
@@ -496,7 +548,7 @@ function WonStage({
       tick();
     });
 
-    at(1900, () => {
+    at(2150, () => {
       Animated.timing(ctaOpacity, {
         toValue: 1,
         duration: 320,
@@ -525,12 +577,9 @@ function WonStage({
     raysOpacity,
     raysSpin,
     shake,
-    wordOpacity,
-    wordScale,
   ]);
 
   const moneyWidth = Math.min(W * 0.46, 210);
-  const boomWidth = Math.min(W * 1.02, 450);
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]}>
@@ -588,6 +637,7 @@ function WonStage({
         {/* L'argent, en haut au milieu */}
         <Animated.View
           style={{
+            marginTop: 18,
             transform: [
               { translateY: moneyY },
               { scale: moneyScale },
@@ -615,19 +665,8 @@ function WonStage({
         </Animated.View>
 
         <View style={styles.middleGroup}>
-        {/* BOOOOMMMM incline */}
-        <Animated.Image
-          source={BOOOM_WORD}
-          style={{
-            width: boomWidth,
-            height: boomWidth * (382 / 3382),
-            alignSelf: "center",
-            marginTop: -Math.max(W * 0.035, 6),
-            opacity: wordOpacity,
-            transform: [{ rotate: "-6deg" }, { scale: wordScale }],
-          }}
-          resizeMode="contain"
-        />
+        {/* BOOOOM écrit lettre par lettre */}
+        <BoomWord startDelay={650} fontSize={Math.min(W * 0.17, 74)} />
 
         {/* Bien joué + prénom, en grand */}
         <Animated.View
@@ -644,11 +683,9 @@ function WonStage({
           <Text style={styles.amount}>+{eur(shown)}</Text>
           <Text style={styles.amountSub}>Ton ticket est gagné.</Text>
 
-          <View style={styles.oddsChip}>
-            <Text style={styles.oddsChipText}>
-              Cote totale {formatOdds(odds)} · Mise {eur(stake)}
-            </Text>
-          </View>
+          <Text style={styles.oddsLine}>
+            Cote {formatOdds(odds)} · Mise {eur(stake)}
+          </Text>
         </Animated.View>
         </View>
 
@@ -1032,6 +1069,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  boomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    transform: [{ rotate: "-6deg" }],
+    paddingVertical: 4,
+  },
+  boomLetter: {
+    color: "#ffffff",
+    fontWeight: "900",
+    letterSpacing: 1,
+    textShadowColor: "rgba(96,0,8,0.95)",
+    textShadowOffset: { width: 0, height: 5 },
+    textShadowRadius: 6,
+  },
   middleGroup: {
     width: "100%",
     alignItems: "center",
@@ -1171,18 +1223,11 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#e8eefb",
   },
-  oddsChip: {
+  oddsLine: {
     marginTop: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.4)",
-    backgroundColor: "rgba(0,0,0,0.14)",
-  },
-  oddsChipText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: "700",
-    color: "#ffffff",
+    color: "rgba(255,255,255,0.92)",
+    letterSpacing: 0.2,
   },
 });
