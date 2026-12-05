@@ -105,6 +105,7 @@ export default function ComboDetailScreen() {
   const [cashing, setCashing] = useState(false);
   const [cashoutError, setCashoutError] = useState<string | null>(null);
   const [sharingBet, setSharingBet] = useState<UnifiedBet | null>(null);
+  const [replayToken, setReplayToken] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const cashoutKeyRef = useRef<{ expected: number; key: string } | null>(null);
 
@@ -292,7 +293,11 @@ export default function ComboDetailScreen() {
 
   return (
     <>
-      <CouponCelebration bet={bet} onRetry={() => router.push("/matchs")} />
+      <CouponCelebration
+        bet={bet}
+        replayToken={replayToken}
+        onRetry={() => router.push("/matchs")}
+      />
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
@@ -381,6 +386,16 @@ export default function ComboDetailScreen() {
             </View>
           ) : null}
         </View>
+
+        {bet && (bet.status === "won" || bet.status === "lost") ? (
+          <Pressable
+            onPress={() => setReplayToken((n) => n + 1)}
+            style={({ pressed }) => [styles.replayPill, pressed && { opacity: 0.7 }]}
+          >
+            <Sparkles size={13} color={COLORS.betclicRed} strokeWidth={2.2} />
+            <Text style={styles.replayPillText}>Rejouer l'animation</Text>
+          </Pressable>
+        ) : null}
 
         <View style={{ marginTop: 14 }}>
           {bet === undefined ? (
@@ -791,6 +806,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+  },
+  replayPill: {
+    marginTop: 12,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
+    backgroundColor: "#ffffff",
+  },
+  replayPillText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: COLORS.ink,
   },
   sharePillBtn: {
     height: 36,

@@ -911,10 +911,13 @@ export function CouponCelebration({
   bet,
   onClose,
   onRetry,
+  replayToken,
 }: {
   bet: CouponCelebrationBet | null | undefined;
   onClose?: () => void;
   onRetry?: () => void;
+  /** Incrémenter ce nombre rejoue l'animation, même si le ticket a déjà été vu. */
+  replayToken?: number;
 }) {
   const { user } = useApp();
   const firstName = useMemo(() => friendlyFirstName(user?.name), [user?.name]);
@@ -923,21 +926,21 @@ export function CouponCelebration({
   const exit = useRef(new Animated.Value(1)).current;
   const closedRef = useRef(false);
 
-  const target: Kind | null =
+  const autoTarget: Kind | null =
     bet && isFresh(bet) && bet.status === "won"
       ? "won"
       : bet && isFresh(bet) && bet.status === "lost"
         ? "lost"
         : null;
+  const anyTarget: Kind | null =
+    bet && bet.status === "won" ? "won" : bet && bet.status === "lost" ? "lost" : null;
   const storageKey =
-    bet && target ? `${SEEN_PREFIX}${bet.kind}:${bet.id}:${target}` : null;
+    bet && anyTarget ? `${SEEN_PREFIX}${bet.kind}:${bet.id}:${anyTarget}` : null;
+  const forcedRef = useRef(0);
 
+  // 1) Lecture automatique : une seule fois par ticket, et seulement s'il est récent.
   useEffect(() => {
-    if (!target || !storageKey || !bet) {
-      setVisible(false);
-      setKind(null);
-      return;
-    }
+    if (!autoTarget || !storageKey || !bet) return;
     let cancelled = false;
     closedRef.current = false;
     exit.setValue(1);
@@ -956,14 +959,26 @@ export function CouponCelebration({
         /* hors-ligne : on rejoue quand même, l'utilisateur peut fermer */
       }
       if (cancelled) return;
-      setKind(target);
+      setKind(autoTarget);
       setVisible(true);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [bet, exit, storageKey, target]);
+  }, [autoTarget, bet, exit, storageKey]);
+
+  // 2) Le joueur appuie sur « Rejouer l'animation ».
+  useEffect(() => {
+    const token = replayToken ?? 0;
+    if (!token || !anyTarget || !bet || !storageKey) return;
+    if (token <= forcedRef.current) return;
+    forcedRef.current = token;
+    closedRef.current = false;
+    exit.setValue(1);
+    setKind(anyTarget);
+    setVisible(true);
+  }, [anyTarget, bet, exit, replayToken, storageKey]);
 
   const close = useCallback(() => {
     if (closedRef.current) return;
