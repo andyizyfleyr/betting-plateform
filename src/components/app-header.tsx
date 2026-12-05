@@ -22,6 +22,7 @@ const ADMIN_TAB_TITLES: Record<AdminTabKey, string> = {
   users: "Comptes joueurs",
   ml: "Intelligence artificielle & Modèles",
   database: "Base de données",
+  audit: "Journal d'audit",
   settings: "Réglages",
 };
 

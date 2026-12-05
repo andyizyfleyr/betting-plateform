@@ -2895,6 +2895,37 @@ export function UsersTab({
             >
               {busy[`rst-${u.id}`] ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Réinit. mot de passe"}
             </button>
+
+            {/* Rôle : donner ou retirer l'accès administrateur, sans SQL. */}
+            <button
+              type="button"
+              onClick={() =>
+                act(
+                  {
+                    action: "setUserRole",
+                    userId: u.id,
+                    role: u.role === "admin" ? "user" : "admin",
+                  },
+                  `role-${u.id}`,
+                  u.role === "admin" ? "Accès administrateur retiré" : "Accès administrateur accordé"
+                )
+              }
+              disabled={busy[`role-${u.id}`]}
+              className={cn(
+                "h-9 shrink-0 rounded-xl px-3 font-display text-[10.5px] font-medium active:scale-95 disabled:opacity-50",
+                u.role === "admin"
+                  ? "bg-violet-600/12 text-violet-700"
+                  : "bg-ink text-white"
+              )}
+            >
+              {busy[`role-${u.id}`] ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : u.role === "admin" ? (
+                "Retirer admin"
+              ) : (
+                "Nommer admin"
+              )}
+            </button>
           </div>
         </div>
         );

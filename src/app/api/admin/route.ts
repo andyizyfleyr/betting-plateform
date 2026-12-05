@@ -57,6 +57,7 @@ import {
 } from "@/lib/real-sports-feed";
 import { STALE_LATENCY_MS } from "@/lib/risk";
 import { clearAuthCookie, getAuthUserId, invalidateUserSessionCache } from "@/lib/session";
+import { logAdminAction } from "@/lib/admin-audit";
 import { settleFinishedBets, settleMatchBets, voidMatchBets } from "@/lib/settle";
 import { resetSyncThrottle, syncPlatformStateThrottled } from "@/lib/sync-throttle";
 import { teamLogo } from "@/lib/team-logos";
@@ -341,7 +342,7 @@ export async function POST(req: NextRequest) {
   }
 
   const action = String(body.action ?? "");
-  const res = await handleAdminPost(body, action);
+  const res = await handleAdminPost(body, action, auth);
 
   // Toute mutation admin invalide immédiatement les caches RAM et déclenche en arrière-plan
   // la purge `Vercel-Cache-Tag` (sans émettre d'en-tête HTTP synchrone trompeur).
@@ -353,7 +354,8 @@ export async function POST(req: NextRequest) {
 
 async function handleAdminPost(
   body: Record<string, unknown>,
-  action: string
+  action: string,
+  actorId: number
 ): Promise<NextResponse> {
   try {
     resetSyncThrottle();
@@ -361,6 +363,13 @@ async function handleAdminPost(
       const limits = validateBettingLimits(body.limits);
       if (!limits) return NextResponse.json({ error: "Limites de paris invalides" }, { status: 400 });
       await saveBettingLimits(limits);
+      await logAdminAction({
+        actorId,
+        action: "setBettingLimits",
+        targetType: "platform",
+        summary: "Limites de paris de la plateforme mises à jour",
+        details: limits as unknown as Record<string, unknown>,
+      });
       return NextResponse.json({ ok: true, limits });
     }
     if (action === "setBalance") {
@@ -391,6 +400,14 @@ async function handleAdminPost(
           reason: `Mise à jour manuelle du solde`,
         });
       }
+      await logAdminAction({
+        actorId,
+        action: "setBalance",
+        targetType: "user",
+        targetId: userId,
+        summary: `Solde de ${u.name} fixé à ${amount} € (${delta >= 0 ? "+" : ""}${delta} €)`,
+        details: { before: prevUser.balance ?? 0, after: amount, delta },
+      });
       return NextResponse.json({ ok: true, user: publicUser(u) });
     }
 
@@ -416,6 +433,16 @@ async function handleAdminPost(
       // Invalide immédiatement la session en cache (le tokenVersion bump invalide aussi le JWT).
       invalidateUserSessionCache(userId);
       invalidateAllActiveCaches(true);
+      await logAdminAction({
+        actorId,
+        action: suspended ? "suspendUser" : "restoreUser",
+        targetType: "user",
+        targetId: userId,
+        summary: suspended
+          ? `Joueur ${u.name} suspendu${until ? ` jusqu'au ${until.toISOString().slice(0, 10)}` : ""}`
+          : `Joueur ${u.name} rétabli`,
+        details: { until: until ? until.toISOString() : null },
+      });
       return NextResponse.json({ ok: true, user: publicUser(u) });
     }
 
@@ -431,6 +458,14 @@ async function handleAdminPost(
         .where(eq(appUser.id, userId))
         .returning();
       if (!u) return NextResponse.json({ error: "Utilisateur introuvable" }, { status: 404 });
+      await logAdminAction({
+        actorId,
+        action: "setUserStakeLimit",
+        targetType: "user",
+        targetId: userId,
+        summary: `Plafond de mise de ${u.name} fixé à ${u.stakeLimit} €`,
+        details: { stakeLimit: u.stakeLimit },
+      });
       return NextResponse.json({ ok: true, user: publicUser(u) });
     }
 
@@ -450,6 +485,72 @@ async function handleAdminPost(
         .returning();
       if (!u) return NextResponse.json({ error: "Utilisateur introuvable" }, { status: 404 });
       invalidateAllActiveCaches(true);
+      await logAdminAction({
+        actorId,
+        action: "resetUserPassword",
+        targetType: "user",
+        targetId: userId,
+        summary: `Mot de passe de ${u.name} réinitialisé par l'administration`,
+      });
+      return NextResponse.json({ ok: true, user: publicUser(u) });
+    }
+
+    // --- Rôle administrateur : promotion / révocation sans SQL ---
+    if (action === "setUserRole") {
+      const userId = Number(body.userId);
+      const nextRole = body.role === "admin" ? "admin" : "user";
+      if (!userId) return NextResponse.json({ error: "Utilisateur requis" }, { status: 400 });
+
+      const [target] = await db
+        .select({ id: appUser.id, name: appUser.name, email: appUser.email, role: appUser.role })
+        .from(appUser)
+        .where(eq(appUser.id, userId));
+      if (!target) return NextResponse.json({ error: "Utilisateur introuvable" }, { status: 404 });
+
+      const currentRole = target.role === "admin" ? "admin" : "user";
+      if (currentRole === nextRole) {
+        return NextResponse.json({ ok: true, unchanged: true, role: currentRole });
+      }
+      if (nextRole === "user") {
+        if (userId === actorId) {
+          return NextResponse.json(
+            { error: "Vous ne pouvez pas retirer votre propre accès administrateur" },
+            { status: 400 }
+          );
+        }
+        const [counts] = await db
+          .select({ admins: sql<number>`count(*)::int` })
+          .from(appUser)
+          .where(eq(appUser.role, "admin"));
+        if (Number(counts?.admins ?? 0) <= 1) {
+          return NextResponse.json(
+            { error: "Il doit rester au moins un administrateur sur la plateforme" },
+            { status: 400 }
+          );
+        }
+      }
+
+      // Le bump de `token_version` prend effet immédiatement : un admin rétrogradé
+      // perd son accès à la requête suivante, sans attendre l'expiration du jeton.
+      const [u] = await db
+        .update(appUser)
+        .set({ role: nextRole, tokenVersion: sql`${appUser.tokenVersion} + 1` })
+        .where(eq(appUser.id, userId))
+        .returning();
+      if (!u) return NextResponse.json({ error: "Utilisateur introuvable" }, { status: 404 });
+      invalidateUserSessionCache(userId);
+      invalidateAllActiveCaches(true);
+      await logAdminAction({
+        actorId,
+        action: nextRole === "admin" ? "grantAdmin" : "revokeAdmin",
+        targetType: "admin",
+        targetId: userId,
+        summary:
+          nextRole === "admin"
+            ? `${u.name} (${u.email ?? "sans e-mail"}) devient administrateur`
+            : `Accès administrateur retiré à ${u.name} (${u.email ?? "sans e-mail"})`,
+        details: { before: currentRole, after: nextRole },
+      });
       return NextResponse.json({ ok: true, user: publicUser(u) });
     }
 
@@ -861,6 +962,14 @@ async function handleAdminPost(
       const refundedCount = await voidMatchBets(matchId);
       await settlePendingCombos();
       invalidateHouseHealthCache();
+      await logAdminAction({
+        actorId,
+        action: "voidMatch",
+        targetType: "match",
+        targetId: matchId,
+        summary: `Match ${m.homeTeam} – ${m.awayTeam} annulé · ${refundedCount} pari(s) remboursé(s)`,
+        details: { refundedCount },
+      });
 
       return NextResponse.json({ ok: true, match: updated, refundedCount });
     }
@@ -945,6 +1054,13 @@ async function handleAdminPost(
       });
       await settlePendingCombos();
       invalidateHouseHealthCache();
+      await logAdminAction({
+        actorId,
+        action: "deleteMatch",
+        targetType: "match",
+        targetId: matchId,
+        summary: `Match #${matchId} supprimé (paris en cours remboursés)`,
+      });
       return NextResponse.json({ ok: true });
     }
 
@@ -1408,6 +1524,14 @@ async function handleAdminPost(
       }
 
       await settleQuestion(questionId, resolution);
+      await logAdminAction({
+        actorId,
+        action: "resolveQuestion",
+        targetType: "question",
+        targetId: questionId,
+        summary: `Pronostic « ${q.question} » réglé sur « ${resolution} »`,
+        details: { resolution },
+      });
       return NextResponse.json({ ok: true });
     }
 
@@ -1466,6 +1590,14 @@ async function handleAdminPost(
         return NextResponse.json({ error: "Ce retrait a déjà été traité" }, { status: 400 });
       }
       schedulePushNotifications();
+      await logAdminAction({
+        actorId,
+        action: "approveWithdrawal",
+        targetType: "withdrawal",
+        targetId: wid,
+        summary: `Retrait #${wid} de ${updated.amount} € (joueur #${updated.userId}) approuvé`,
+        details: { amount: updated.amount, userId: updated.userId, note },
+      });
       return NextResponse.json({ ok: true, withdrawal: updated });
     }
 
@@ -1501,6 +1633,14 @@ async function handleAdminPost(
         return NextResponse.json({ error: "Ce retrait a déjà été traité" }, { status: 400 });
       }
       schedulePushNotifications();
+      await logAdminAction({
+        actorId,
+        action: "rejectWithdrawal",
+        targetType: "withdrawal",
+        targetId: wid,
+        summary: `Retrait #${wid} de ${updated.amount} € (joueur #${updated.userId}) refusé · solde recrédité`,
+        details: { amount: updated.amount, userId: updated.userId, note },
+      });
       return NextResponse.json({ ok: true, withdrawal: updated });
     }
 
@@ -1533,6 +1673,14 @@ async function handleAdminPost(
       if (!updated) {
         return NextResponse.json({ error: "Ce dépôt a déjà été traité" }, { status: 400 });
       }
+      await logAdminAction({
+        actorId,
+        action: "approveDeposit",
+        targetType: "deposit",
+        targetId: did,
+        summary: `Dépôt #${did} de ${updated.amount} € (joueur #${updated.userId}) validé et crédité`,
+        details: { amount: updated.amount, userId: updated.userId, provider: updated.provider },
+      });
       return NextResponse.json({ ok: true, deposit: updated });
     }
 
@@ -1549,6 +1697,14 @@ async function handleAdminPost(
       if (!rejected) {
         return NextResponse.json({ error: "Ce dépôt a déjà été traité" }, { status: 400 });
       }
+      await logAdminAction({
+        actorId,
+        action: "rejectDeposit",
+        targetType: "deposit",
+        targetId: did,
+        summary: `Dépôt #${did} de ${rejected.amount} € (joueur #${rejected.userId}) refusé`,
+        details: { amount: rejected.amount, userId: rejected.userId, provider: rejected.provider },
+      });
       return NextResponse.json({ ok: true, deposit: rejected });
     }
 
@@ -1561,6 +1717,16 @@ async function handleAdminPost(
     if (action === "setScenarioMode") {
       const nextMode = body.mode === "locked" ? "locked" : "dynamic";
       const applied = await setScenarioMode(nextMode);
+      await logAdminAction({
+        actorId,
+        action: "setScenarioMode",
+        targetType: "platform",
+        summary:
+          applied === "locked"
+            ? "Mode « scénarios verrouillés » activé (résultats figés avant le coup d'envoi)"
+            : "Mode « scénarios dynamiques » activé",
+        details: { mode: applied },
+      });
       return NextResponse.json({ ok: true, scenarioMode: applied });
     }
 
@@ -1608,6 +1774,14 @@ async function handleAdminPost(
       if (!forecast) {
         return NextResponse.json({ error: "Match introuvable ou déjà terminé" }, { status: 400 });
       }
+      await logAdminAction({
+        actorId,
+        action: "forceMatchFinalScore",
+        targetType: "match",
+        targetId: mid,
+        summary: `Score final du match #${mid} forcé à ${hs} – ${as}`,
+        details: { homeScore: hs, awayScore: as },
+      });
       return NextResponse.json({ ok: true, forecast });
     }
 

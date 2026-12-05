@@ -10,7 +10,23 @@
 
 import { useEffect, useMemo } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, Brain, CheckCircle2, CircleDollarSign, Database, Eye, HelpCircle, Loader2, MessageSquare, RotateCcw, Ticket, Trophy, Users, X } from "lucide-react";
+import {
+  BarChart3,
+  Brain,
+  CheckCircle2,
+  CircleDollarSign,
+  Database,
+  Eye,
+  HelpCircle,
+  History,
+  Loader2,
+  MessageSquare,
+  RotateCcw,
+  Ticket,
+  Trophy,
+  Users,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useAdmin } from "./admin-provider";
 import { useApp } from "@/components/providers";
@@ -34,6 +50,7 @@ import { cn } from "@/lib/format";
 import type { TabKey } from "./admin-shared";
 import { SettingsTab } from "./settings-tab";
 import { DatabaseTab } from "./database-tab";
+import { AuditTab } from "./audit-tab";
 import { SmsPaymentsTab } from "./sms-payments-tab";
 
 const NAV: { key: TabKey; label: string; href: string; Icon: typeof Trophy }[] = [
@@ -47,6 +64,7 @@ const NAV: { key: TabKey; label: string; href: string; Icon: typeof Trophy }[] =
   { key: "deposits", label: "Finance", href: "/admin/deposits", Icon: CircleDollarSign },
   { key: "sms", label: "Paiement SMS", href: "/admin/sms-payments", Icon: MessageSquare },
   { key: "database", label: "Base de données", href: "/admin/database", Icon: Database },
+  { key: "audit", label: "Journal", href: "/admin/audit", Icon: History },
 ];
 
 function tabFromPathname(pathname: string): TabKey {
@@ -148,6 +166,10 @@ export function AdminShell() {
       ) : tab === "database" ? (
         <div className="mt-3">
           <DatabaseTab />
+        </div>
+      ) : tab === "audit" ? (
+        <div className="mt-3">
+          <AuditTab />
         </div>
       ) : loading || !panel ? (
         <div className="flex items-center justify-center py-12">

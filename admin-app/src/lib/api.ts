@@ -1133,6 +1133,30 @@ export const api = {
         method: "POST",
         body,
       }),
+    audit: (params?: { limit?: number; days?: number; action?: string; actorId?: number }) => {
+      const sp = new URLSearchParams();
+      sp.set("limit", String(params?.limit ?? 200));
+      sp.set("days", String(params?.days ?? 30));
+      sp.set("action", params?.action ?? "all");
+      if (params?.actorId) sp.set("actorId", String(params.actorId));
+      return requestJson<{
+        entries: Array<{
+          id: number;
+          actorId: number;
+          actorLabel: string;
+          action: string;
+          targetType: string;
+          targetId: string;
+          summary: string;
+          details: Record<string, unknown> | null;
+          createdAt: string;
+        }>;
+        actions: { action: string; count: number }[];
+        actors: { actorId: number; actorLabel: string; count: number }[];
+        total: number;
+        retentionDays: number;
+      }>(`/api/admin/audit?${sp.toString()}`, { bypassEtag: true });
+    },
     getSettings: () =>
       requestJson<{
         settings: Record<string, Record<string, unknown>>;

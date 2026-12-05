@@ -91,6 +91,7 @@ export type AdminTabKey =
   | "deposits"
   | "sms"
   | "database"
+  | "audit"
   | "settings";
 
 export type SportUniverse = "real" | "virtual";

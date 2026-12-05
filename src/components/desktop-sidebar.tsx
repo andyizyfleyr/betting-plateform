@@ -35,6 +35,7 @@ const ADMIN_NAV: { key: AdminTabKey; label: string; Icon: typeof Trophy }[] = [
   { key: "sms", label: "Paiement SMS", Icon: MessageSquare },
   { key: "ml", label: "IA & ML", Icon: Brain },
   { key: "database", label: "Base de données", Icon: Database },
+  { key: "audit", label: "Journal", Icon: History },
   { key: "settings", label: "Réglages", Icon: SlidersHorizontal },
 ];
 
