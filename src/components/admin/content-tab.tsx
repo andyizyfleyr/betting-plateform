@@ -19,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/format";
+import { PromoCodesCard } from "./promo-codes-card";
 
 interface Page {
   id: number;
@@ -165,6 +166,8 @@ export function ContentTab() {
   };
 
   return (
+    <div className="flex flex-col">
+    <PromoCodesCard />
     <div className="grid grid-cols-1 gap-3 xl:grid-cols-[300px_minmax(0,1fr)]">
       {/* ── Liste ── */}
       <aside className="flex flex-col gap-2.5">
@@ -370,6 +373,7 @@ export function ContentTab() {
           </p>
         ) : null}
       </section>
+    </div>
     </div>
   );
 }
