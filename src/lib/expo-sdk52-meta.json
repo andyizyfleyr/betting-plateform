@@ -1,17 +1,17 @@
 {
-  "id": "54c3e8e3-8d37-4780-a250-f432630491ba",
-  "createdAt": "2026-12-05T12:54:03.755Z",
+  "id": "a6b56334-0298-4a4d-a22a-25ee402480a0",
+  "createdAt": "2026-12-05T13:20:53.149Z",
   "appVersion": "1.2.6",
   "versionCode": 9,
   "runtimeVersion": "pulse-sdk52-v1",
   "expoGoRuntimeVersion": "exposdk:52.0.0",
   "sdkVersion": "52.0.0",
   "launchAsset": {
-    "hash": "HfoHPq3xCL3ROOSHOpNrWg6RK7YDHdhbMjIe5qZ0w5U",
-    "key": "54c3e8e38d37b7808250f432630491ba",
+    "hash": "6XjUP_uai-2dSY82A-AkSmlKtTEWprELzViqY45j3fY",
+    "key": "a6b5633402984a4d122a25ee402480a0",
     "contentType": "application/javascript",
     "fileExtension": ".hbc",
-    "relativePath": "/expo-sdk52/AppEntry-54c3e8e38d37.hbc"
+    "relativePath": "/expo-sdk52/AppEntry-a6b563340298.hbc"
   },
   "assets": [
     {
@@ -601,6 +601,62 @@
       "contentType": "font/ttf",
       "fileExtension": ".ttf",
       "relativePath": "/expo-sdk52/assets/1681f34aaca71b8dfb70756bca331eb2"
+    },
+    {
+      "hash": "eW4WR8y9CGghN5T8RTkkXGUzurSd-8R-hW0PbbxGEoY",
+      "key": "7d6e0dbd13ab3b4351fe2bdb1af3a3ee",
+      "contentType": "image/png",
+      "fileExtension": ".png",
+      "relativePath": "/expo-sdk52/assets/7d6e0dbd13ab3b4351fe2bdb1af3a3ee"
+    },
+    {
+      "hash": "5RQopCzkj3JWBKtjbXbiETIQ_pVBVvjYACplGJ9RLuY",
+      "key": "ef4b67e80a5d035894b1fe01cc075145",
+      "contentType": "image/png",
+      "fileExtension": ".png",
+      "relativePath": "/expo-sdk52/assets/ef4b67e80a5d035894b1fe01cc075145"
+    },
+    {
+      "hash": "O9ss5X0NDWogw3pGZtLIZckyOlJ2eWGnhUEVopTf5LQ",
+      "key": "2f8d79eb1788fb373cb990f7067daef5",
+      "contentType": "image/png",
+      "fileExtension": ".png",
+      "relativePath": "/expo-sdk52/assets/2f8d79eb1788fb373cb990f7067daef5"
+    },
+    {
+      "hash": "8N8Mn3ifQ_C0V4n2H_Pz8oQI_V3I83ODDDGIvdGlT7A",
+      "key": "a341733ff3f5e3145f279cf264b0ad7c",
+      "contentType": "image/png",
+      "fileExtension": ".png",
+      "relativePath": "/expo-sdk52/assets/a341733ff3f5e3145f279cf264b0ad7c"
+    },
+    {
+      "hash": "Kft_BLRC6LjhyVdm2RfK5bPxrpNTbvLcb0MTRgYd4II",
+      "key": "8f983f927de47937b88b89384884e4fa",
+      "contentType": "image/png",
+      "fileExtension": ".png",
+      "relativePath": "/expo-sdk52/assets/8f983f927de47937b88b89384884e4fa"
+    },
+    {
+      "hash": "ewFn6WN0aksyyBm3BXMRWM6kMpmf7L-Hxhvur2M4-jI",
+      "key": "a74b3b5715d0893aa7b11537a5298e8b",
+      "contentType": "image/png",
+      "fileExtension": ".png",
+      "relativePath": "/expo-sdk52/assets/a74b3b5715d0893aa7b11537a5298e8b"
+    },
+    {
+      "hash": "jOyM2glZhA0PULFXHK6S2BEBHySYeCcOvBFtQw9HE9k",
+      "key": "3c87db91d9a4a061516582e2e65cea92",
+      "contentType": "image/png",
+      "fileExtension": ".png",
+      "relativePath": "/expo-sdk52/assets/3c87db91d9a4a061516582e2e65cea92"
+    },
+    {
+      "hash": "pgKLjcIT05akhbP-66Enykq0f0Ryl5dOufjgcrVJxCQ",
+      "key": "3960134ab981c52c6aebeeb22033a036",
+      "contentType": "image/png",
+      "fileExtension": ".png",
+      "relativePath": "/expo-sdk52/assets/3960134ab981c52c6aebeeb22033a036"
     }
   ],
   "qrSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"248\" height=\"248\" viewBox=\"0 0 31 31\" shape-rendering=\"crispEdges\"><path fill=\"#ffffff\" d=\"M0 0h31v31H0z\"/><path stroke=\"#111827\" d=\"M1 1.5h7m1 0h1m1 0h1m3 0h3m1 0h1m3 0h7M1 2.5h1m5 0h1m3 0h1m2 0h2m2 0h4m1 0h1m5 0h1M1 3.5h1m1 0h3m1 0h1m7 0h6m2 0h1m1 0h3m1 0h1M1 4.5h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m1 0h3m1 0h1M1 5.5h1m1 0h3m1 0h1m1 0h1m5 0h3m1 0h1m3 0h1m1 0h3m1 0h1M1 6.5h1m5 0h1m1 0h1m1 0h1m1 0h1m3 0h1m2 0h1m2 0h1m5 0h1M1 7.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M9 8.5h2m1 0h1m2 0h5m1 0h1M1 9.5h1m3 0h1m1 0h7m4 0h1m1 0h7m2 0h1M1 10.5h2m3 0h1m5 0h8m2 0h5m1 0h2M3 11.5h2m2 0h1m2 0h1m4 0h2m1 0h2m3 0h1m3 0h3M1 12.5h3m1 0h2m1 0h1m2 0h2m2 0h1m2 0h1m1 0h5m3 0h2M2 13.5h1m1 0h7m1 0h1m3 0h1m1 0h3m1 0h1m3 0h1M1 14.5h1m3 0h1m4 0h2m1 0h1m2 0h1m1 0h2m3 0h3m2 0h2M1 15.5h1m1 0h3m1 0h1m2 0h1m1 0h2m2 0h1m2 0h1m3 0h2m1 0h2m1 0h1M1 16.5h1m2 0h2m3 0h1m1 0h3m3 0h2m1 0h2m1 0h1m1 0h1m2 0h2M3 17.5h1m2 0h5m6 0h2m2 0h2m3 0h1m2 0h1M1 18.5h3m2 0h1m3 0h1m1 0h3m1 0h1m2 0h1m1 0h1m1 0h3m2 0h2M4 19.5h4m8 0h3m2 0h1m1 0h2m1 0h2m1 0h1M3 20.5h2m3 0h1m1 0h1m5 0h1m1 0h2m1 0h2m1 0h1m1 0h1m2 0h1M1 21.5h8m1 0h4m3 0h2m2 0h6m1 0h1M9 22.5h1m1 0h1m1 0h1m1 0h2m3 0h2m3 0h3m1 0h1M1 23.5h7m1 0h1m2 0h7m1 0h2m1 0h1m1 0h1m1 0h1m1 0h1M1 24.5h1m5 0h1m2 0h1m2 0h1m1 0h2m1 0h1m1 0h2m3 0h2m1 0h1M1 25.5h1m1 0h3m1 0h1m1 0h1m1 0h2m1 0h2m1 0h2m1 0h7m2 0h1M1 26.5h1m1 0h3m1 0h1m2 0h2m2 0h3m3 0h1m1 0h1m1 0h1m2 0h1m1 0h1M1 27.5h1m1 0h3m1 0h1m2 0h1m1 0h1m1 0h5m3 0h1m3 0h1m1 0h2M1 28.5h1m5 0h1m3 0h2m1 0h1m2 0h2m1 0h2m6 0h2M1 29.5h7m1 0h2m1 0h2m1 0h5m1 0h4m1 0h1m1 0h1\"/></svg>\n"
