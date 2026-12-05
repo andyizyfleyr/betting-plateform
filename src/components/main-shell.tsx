@@ -9,6 +9,7 @@ import { DesktopLeaguesSidebar } from "@/components/desktop-leagues-sidebar";
 import { DesktopSidebar } from "@/components/desktop-sidebar";
 import { NavigationTransitionLayer } from "@/components/pulse-flash-loader";
 import { RouteWarmup } from "@/components/route-warmup";
+import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { useApp } from "@/components/providers";
 import { cn } from "@/lib/format";
 
@@ -25,6 +26,7 @@ export function MainShell({ children }: { children: ReactNode }) {
         <SupportChat />
         <DesktopSidebar />
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
+          <MaintenanceBanner />
           <AppHeader />
           <main className="flex-1">
             <NavigationTransitionLayer>{children}</NavigationTransitionLayer>
@@ -41,6 +43,7 @@ export function MainShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh w-full flex-col bg-deep">
       <div className={pathname === "/parametres" ? "" : "hidden lg:block"}><SupportChat /></div>
       <RouteWarmup />
+      <MaintenanceBanner />
       <AppHeader />
 
       {/* Disposition 3 colonnes sur desktop (Ligues | Matchs / Contenu | Betslip), 1 colonne sur mobile */}

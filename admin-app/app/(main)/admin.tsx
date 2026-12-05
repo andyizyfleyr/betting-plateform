@@ -40,6 +40,7 @@ import { AdminSettingsTab } from "@/components/admin-settings-tab";
 import { AdminSmsTab } from "@/components/admin-sms-tab";
 import { AdminDatabaseTab } from "@/components/admin-database-tab";
 import { AdminAuditTab } from "@/components/admin-audit-tab";
+import { AdminMaintenanceCard } from "@/components/admin-maintenance-card";
 import { AdminDisputes } from "@/components/admin-disputes";
 import { AdminMonitoring } from "@/components/admin-monitoring";
 import { PaymentIncidents } from "@/components/payment-incidents";
@@ -567,6 +568,9 @@ export default function AdminScreen() {
         </View>
       ) : tab === "dashboard" ? (
         <View style={styles.stack}>
+          <AdminMaintenanceCard
+            onSaved={(msg) => setNotice({ kind: "ok", msg })}
+          />
           <View style={styles.statsGrid}>
             {[
               { label: "Joueurs", value: String(panel.stats.totalUsers) },

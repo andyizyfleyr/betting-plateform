@@ -555,6 +555,18 @@ export const api = {
     requestJson<{
       transferCodesEnabled?: boolean;
       depositBonus?: { enabled: boolean; percents: number[]; maxBonusEur: number };
+      maintenance?: {
+        active: boolean;
+        message: string;
+        endsAt: string | null;
+        areas: string[];
+        announce: {
+          enabled: boolean;
+          message: string;
+          tone: "info" | "warning" | "critical";
+          until: string | null;
+        };
+      };
     }>("/api/config", {
       ignoreUnauthorizedRedirect: true,
     }),

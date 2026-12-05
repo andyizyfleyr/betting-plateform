@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 import { SupportChat } from "@/components/support-chat";
 import { AppHeader } from "@/components/app-header";
+import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { BetModal } from "@/components/bet-modal";
 import { BottomNav } from "@/components/bottom-nav";
 import { ComboSheet } from "@/components/combo-slip";
@@ -18,6 +19,7 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <View style={styles.root}>
+      <MaintenanceBanner />
       <AppHeader />
       <View style={styles.body}>{children}</View>
       <BottomNav />

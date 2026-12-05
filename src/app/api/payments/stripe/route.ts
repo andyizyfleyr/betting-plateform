@@ -26,6 +26,7 @@ import {
   storePendingDeposit,
 } from "@/lib/payments";
 import { requireUserId } from "@/lib/session";
+import { maintenanceBlock } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest) {
 
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;
+    const closed = await maintenanceBlock(req, "deposits");
+    if (closed) return closed;
     const uid = auth;
     let body: {
       amount?: number;

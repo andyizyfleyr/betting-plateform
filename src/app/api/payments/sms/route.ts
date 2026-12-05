@@ -7,6 +7,7 @@ import { ensureAdminSettingsWarm } from "@/lib/admin-settings-server";
 import { requireUserId } from "@/lib/session";
 import { publicSmsPaymentConfig } from "@/lib/sms-payment/config";
 import { createSmsPayment, listUserSmsPayments } from "@/lib/sms-payment/service";
+import { maintenanceBlock } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest) {
     await ensureSeeded();
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;
+    const closed = await maintenanceBlock(req, "deposits");
+    if (closed) return closed;
 
     let body: {
       amountLocal?: number;

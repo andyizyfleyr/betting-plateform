@@ -23,6 +23,7 @@ import { extractIdempotencyKey } from "@/lib/odds-lock";
 import { requireUserId } from "@/lib/session";
 import { computeWithdrawalEligibility, minWagerOddsSingle } from "@/lib/wager";
 import { forfeitDepositBonusInTx } from "@/lib/deposit-bonus";
+import { maintenanceBlock } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,8 @@ export async function GET(req: NextRequest) {
     const auth = await requireUserId(req);
     if (typeof auth !== "number") return auth;
     const uid = auth;
+    const closed = await maintenanceBlock(req, "withdrawals");
+    if (closed) return closed;
 
     const [rows, eligibility] = await Promise.all([
       db

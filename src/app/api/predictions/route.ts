@@ -37,6 +37,7 @@ import { requireUserId } from "@/lib/session";
 import { getBettingLimits } from "@/lib/betting-limits";
 import { limitsForCurrency } from "@/lib/betting-limits-shared";
 import { syncAllSettlementsThrottled } from "@/lib/sync-throttle";
+import { maintenanceBlock } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -175,6 +176,8 @@ export async function POST(req: NextRequest) {
   const auth = await requireUserId(req);
   if (typeof auth !== "number") return auth;
   const uid = auth;
+  const closed = await maintenanceBlock(req, "bets");
+  if (closed) return closed;
 
   let body: {
     questionId?: number;

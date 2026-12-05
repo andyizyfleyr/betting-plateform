@@ -21,11 +21,16 @@ import {
   setAuthCookie,
   signSession,
 } from "@/lib/session";
+import { maintenanceBlock } from "@/lib/maintenance";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  // Inscriptions fermées par l'administrateur (mode maintenance ciblé).
+  const closed = await maintenanceBlock(req, "signups");
+  if (closed) return closed;
+
   const ip = getClientIp(req);
   const rl = checkRateLimit(`register:${ip}`, 5, 15 * 60_000);
   if (!rl.allowed) {

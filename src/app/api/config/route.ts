@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/db/seed";
 import { DEPOSIT_BONUS_PERCENTS } from "@/lib/admin-settings";
+import { getMaintenanceState, publicMaintenancePayload } from "@/lib/maintenance";
 import {
   getCurrencyRatesSettings,
   getAdminSetting,
@@ -35,11 +36,12 @@ function transferCodesFlag(): boolean {
 export async function GET() {
   try {
     await ensureSeeded();
-    const [rates, presetsRaw, branding, welcome] = await Promise.all([
+    const [rates, presetsRaw, branding, welcome, maintenance] = await Promise.all([
       getCurrencyRatesSettings(),
       getAdminSetting("currency_presets"),
       getBrandingSettings(),
       getWelcomeBonusSettings(),
+      getMaintenanceState(),
     ]);
     const presets =
       (presetsRaw as unknown as CurrencyPresetsSettings).presets ?? {};
@@ -59,6 +61,7 @@ export async function GET() {
           maxBonusEur: welcome.maxBonus ?? 0,
         },
         transferCodesEnabled: transferCodesFlag(),
+        maintenance: publicMaintenancePayload(maintenance),
       },
       { headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } }
     );

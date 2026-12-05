@@ -29,6 +29,7 @@ import {
   DEFAULT_NOTIFICATIONS,
   DEFAULT_SECURITY,
   DEFAULT_PLAYERS,
+  DEFAULT_MAINTENANCE,
   type AdminSettingKey,
 } from "@/lib/admin-settings";
 
@@ -237,6 +238,11 @@ export async function getSecuritySettings(): Promise<import("@/lib/admin-setting
 export async function getPlayerManagementSettings(): Promise<import("@/lib/admin-settings").PlayerManagementSettings> {
   const raw = await getAdminSetting("players");
   return { ...DEFAULT_PLAYERS, ...(raw as Partial<import("@/lib/admin-settings").PlayerManagementSettings>) };
+}
+
+export async function getMaintenanceSettings(): Promise<import("@/lib/admin-settings").MaintenanceSettings> {
+  const raw = await getAdminSetting("maintenance");
+  return { ...DEFAULT_MAINTENANCE, ...(raw as Partial<import("@/lib/admin-settings").MaintenanceSettings>) };
 }
 
 export async function getSmsPaymentSettings(): Promise<import("@/lib/admin-settings").SmsPaymentSettings> {
