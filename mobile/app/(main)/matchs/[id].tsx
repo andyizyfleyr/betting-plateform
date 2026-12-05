@@ -166,25 +166,8 @@ export default function MatchDetailScreen() {
   if (match && match.id !== initializedMatchId && groups.length > 0) {
     setInitializedMatchId(match.id);
     if (groups.length > 1) setFullMarketsOpenedId(match.id);
-    const initial: Record<string, boolean> = {};
-    for (const k of ["result", "total_ou"]) {
-      if (groups.some((g) => g.key === k)) initial[k] = true;
-    }
-    if (Object.keys(initial).length === 0) {
-      for (const g of groups.slice(0, 2)) initial[g.key] = true;
-    }
-    setOpenMap(initial);
-  } else if (
-    match &&
-    groups.length > 1 &&
-    fullMarketsOpenedId !== match.id
-  ) {
-    setFullMarketsOpenedId(match.id);
-    const defaults: Record<string, boolean> = {};
-    for (const k of ["result", "total_ou"]) {
-      if (groups.some((g) => g.key === k)) defaults[k] = true;
-    }
-    setOpenMap((prev) => ({ ...defaults, ...prev }));
+    // Tous les marchés restent repliés, comme sur la maquette.
+    setOpenMap({});
   }
 
   const filteredGroups = useMemo(
