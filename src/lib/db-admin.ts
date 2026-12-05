@@ -208,6 +208,12 @@ export const PURGEABLE_TABLES = new Set([
   "saved_coupons",
   "password_reset_tokens",
   "bet_disputes",
+  // Canal « paiement par SMS » : purge utile pour repartir sur des tests
+  // propres (les références SMS-* et les ID de transaction sont alors libérés).
+  // Aucun impact sur `deposits`, `app_user.balance` ni les bonus.
+  "sms_payments",
+  "sms_inbox",
+  "sms_devices",
 ]);
 
 /** Purge une table entière (lignes supprimées = compteur renvoyé). */
