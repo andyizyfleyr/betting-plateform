@@ -271,8 +271,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [comboLegs, setComboLegs] = useState<ComboSelection[]>([]);
   const [comboOpen, setComboOpen] = useState(false);
   const [comboQuickMode, setComboQuickMode] = useState(false);
+  // Mode par défaut : aucun écran de confirmation de cote. Sur du live, les
+  // cotes bougent toutes les secondes ; le joueur peut revenir au mode strict
+  // depuis le bandeau « cote modifiée » ou les réglages.
   const [oddsPolicy, setOddsPolicyState] =
-    useState<OddsChangePolicy>("confirm_all");
+    useState<OddsChangePolicy>("accept_all");
   const [dataSaverMode, setDataSaverState] = useState<boolean>(false);
   const [adminPendingFinance, setAdminPendingFinance] = useState<number>(0);
   const [paymentProviders, setPaymentProviders] = useState<PaymentProvider[]>([]);
@@ -516,9 +519,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               }
               if (
                 mounted &&
-                (rawPolicy === "confirm_all" || rawPolicy === "accept_higher")
+                (rawPolicy === "accept_all" ||
+                  rawPolicy === "accept_higher" ||
+                  rawPolicy === "confirm_all")
               ) {
-                setOddsPolicyState(rawPolicy);
+                // Migration : ceux qui acceptaient déjà les hausses passent au
+                // mode « tout accepter » (plus aucune interruption).
+                const restoredPolicy: OddsChangePolicy =
+                  rawPolicy === "accept_higher" ? "accept_all" : rawPolicy;
+                setOddsPolicyState(restoredPolicy);
+                if (restoredPolicy !== rawPolicy) {
+                  void AsyncStorage.setItem(
+                    POLICY_STORAGE_KEY,
+                    restoredPolicy
+                  ).catch(() => {});
+                }
               }
               if (mounted && rawSaver === "1") {
                 setDataSaverState(true);

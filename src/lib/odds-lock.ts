@@ -9,9 +9,13 @@
  *  3. Toute baisse (`< -0,01`) exige systématiquement la confirmation du joueur (`409 ODDS_CHANGED`).
  *  4. Toute hausse (`> +0,01`) exige également la confirmation par défaut (`confirm_all`), sauf si
  *     le joueur a activé l'option « Accepter automatiquement les hausses de cotes » (`accept_higher`).
+ *  5. `accept_all` : le joueur accepte **tous** les mouvements de cote (hausses et baisses) et le
+ *     pari est posé directement à la cote courante du serveur. C'est le mode par défaut de l'app
+ *     mobile : sur un match en direct les cotes bougent en permanence, et une confirmation à chaque
+ *     mise rendait le pari impossible à utiliser.
  */
 
-export type OddsChangePolicy = "confirm_all" | "accept_higher";
+export type OddsChangePolicy = "confirm_all" | "accept_higher" | "accept_all";
 
 export const ODDS_CHANGED_CODE = "ODDS_CHANGED" as const;
 export const CASHOUT_CHANGED_CODE = "CASHOUT_CHANGED" as const;
@@ -66,7 +70,8 @@ export function roundOdds2(odds: number): number {
 }
 
 export function normalizeOddsPolicy(raw: unknown): OddsChangePolicy {
-  return raw === "accept_higher" ? "accept_higher" : "confirm_all";
+  if (raw === "accept_all" || raw === "accept_higher") return raw;
+  return "confirm_all";
 }
 
 export type OddsCheckResult =
@@ -93,6 +98,10 @@ export function checkOddsChange(params: {
   const diffCents = serverCents - expectedCents;
 
   if (Math.abs(diffCents) <= ODDS_LOCK_TOLERANCE_CENTS) {
+    return { ok: true, roundedServerOdds };
+  }
+
+  if (params.policy === "accept_all") {
     return { ok: true, roundedServerOdds };
   }
 
@@ -174,12 +183,16 @@ export function checkCashoutChange(params: {
 }
 
 export function readStoredOddsPolicy(): OddsChangePolicy {
-  if (typeof window === "undefined") return "confirm_all";
+  if (typeof window === "undefined") return "accept_all";
   try {
     const val = window.localStorage.getItem(ODDS_POLICY_STORAGE_KEY);
-    return normalizeOddsPolicy(val);
+    // Les joueurs qui avaient déjà coché « accepter les hausses » passent au
+    // mode sans interruption : c'étaient eux qui demandaient le moins de friction.
+    if (val === "accept_higher") return "accept_all";
+    const parsed = normalizeOddsPolicy(val);
+    return parsed === "confirm_all" && val == null ? "accept_all" : parsed;
   } catch {
-    return "confirm_all";
+    return "accept_all";
   }
 }
 
