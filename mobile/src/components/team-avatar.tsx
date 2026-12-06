@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { initials, teamHue } from "@/lib/format";
 import { teamLogoCandidates } from "@/lib/team-logos";
 
-export type TeamAvatarSize = "2xs" | "xs" | "sm" | "md" | "lg";
+export type TeamAvatarSize = "2xs" | "xs" | "sm" | "md" | "hero" | "lg";
 
 const SIZES: Record<
   TeamAvatarSize,
@@ -14,6 +14,7 @@ const SIZES: Record<
   xs: { box: 24, radius: 8, pad: 2, font: 9.5 },
   sm: { box: 32, radius: 10, pad: 3, font: 11 },
   md: { box: 38, radius: 12, pad: 4, font: 12 },
+  hero: { box: 46, radius: 14, pad: 5, font: 13 },
   lg: { box: 48, radius: 16, pad: 5, font: 14 },
 };
 

@@ -9,6 +9,7 @@ const SIZES = {
   xs: { box: "h-7 w-7 rounded-lg text-[9.5px]", pad: "p-1" },
   sm: { box: "h-8 w-8 rounded-[10px] text-[10px]", pad: "p-[5px]" },
   md: { box: "h-11 w-11 rounded-xl text-[10.5px]", pad: "p-1.5" },
+  hero: { box: "h-[46px] w-[46px] rounded-[14px] text-[13px]", pad: "p-[5px]" },
   lg: { box: "h-13 w-13 rounded-2xl text-[11.5px]", pad: "p-1.5" },
 } as const;
 
