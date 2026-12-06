@@ -2,7 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
-import { BarChart3, ChevronDown, Lock, Paintbrush, Radio, X } from "lucide-react";
+import {
+  BarChart3,
+  ChevronDown,
+  Lock,
+  Paintbrush,
+  Radio,
+  X,
+} from "lucide-react";
 import type { ClientMatch, MarketGroup, MarketOutcome } from "@/lib/api";
 import { useMatchDetailQuery } from "@/lib/party-realtime";
 import { useLongPressOdds } from "@/lib/use-long-press-odds";
@@ -20,7 +27,8 @@ import { hasAnyRealStats, RealMatchStatsCard } from "./real-match-stats-card";
 import { formatGoalSummary, LiveStatusBadge } from "./match-card";
 import { cn, formatOdds } from "@/lib/format";
 
-export type SheetCategory = "all" | "main" | "halftime" | "goals" | "teams" | "scores";
+export type SheetCategory =
+  "all" | "main" | "halftime" | "goals" | "teams" | "scores";
 
 export const CATEGORY_TABS: Array<{ key: SheetCategory; label: string }> = [
   { key: "all", label: "Tous" },
@@ -78,18 +86,21 @@ export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
   if (["ht_result", "ht_total_ou", "highest_scoring_half"].includes(g.key)) {
     return "halftime";
   }
-  if (["score_exact", "winning_margin", "ht_ft"].includes(g.key)) return "scores";
+  if (["score_exact", "winning_margin", "ht_ft"].includes(g.key))
+    return "scores";
   if (["total_exact", "odd_even", "goal_range"].includes(g.key)) return "goals";
   return "teams";
 }
 
-export function sanitizeMatchMarkets(raw: MarketGroup[] | undefined): MarketGroup[] {
+export function sanitizeMatchMarkets(
+  raw: MarketGroup[] | undefined,
+): MarketGroup[] {
   if (!raw) return [];
   return raw
     .map((g) =>
       g.key === "score_exact"
         ? { ...g, outcomes: g.outcomes.filter((o) => o.key !== "other") }
-        : g
+        : g,
     )
     .filter((g) => (g.rows ? g.rows.length > 0 : g.outcomes.length > 0));
 }
@@ -112,16 +123,16 @@ export function MarketSheet() {
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [prevMatchId, setPrevMatchId] = useState<number | null>(null);
   const [fullMarketsOpenedId, setFullMarketsOpenedId] = useState<number | null>(
-    null
+    null,
   );
   const [showTracker, setShowTracker] = useState(false);
 
   const sharedFromFeed = useMemo(
     () =>
       marketMatch && feedMatches
-        ? feedMatches.find((m) => m.id === marketMatch.id) ?? null
+        ? (feedMatches.find((m) => m.id === marketMatch.id) ?? null)
         : null,
-    [marketMatch, feedMatches]
+    [marketMatch, feedMatches],
   );
 
   const detailQuery = useMatchDetailQuery(marketMatch?.id ?? 0, {
@@ -150,9 +161,7 @@ export function MarketSheet() {
     setPrevMatchId(match.id);
     setFullMarketsOpenedId(groups.length > 1 ? match.id : null);
     setCategory("all");
-    setShowTracker(
-      typeof window !== "undefined" && window.innerWidth >= 1024
-    );
+    setShowTracker(typeof window !== "undefined" && window.innerWidth >= 1024);
     const initialOpen: Record<string, boolean> = {};
     // Ouvre par défaut Résultat + Total de buts (ou les 2 premiers marchés disponibles)
     for (const key of ["result", "total_ou"]) {
@@ -200,7 +209,7 @@ export function MarketSheet() {
   const { homeGoals, awayGoals } = formatGoalSummary(
     match.events,
     match.homeScore,
-    match.awayScore
+    match.awayScore,
   );
   const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
 
@@ -247,37 +256,50 @@ export function MarketSheet() {
                         Match réel
                       </span>
                     )}
-                    <SportIcon sport={match.sport} className="h-3.5 w-3.5 shrink-0 text-dim" />
+                    <SportIcon
+                      sport={match.sport}
+                      className="h-3.5 w-3.5 shrink-0 text-dim"
+                    />
                     <span className="truncate font-medium">{match.league}</span>
-                    {match.source === "virtual" && <span className="shrink-0 rounded bg-emerald-600/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700">FIFA</span>}
+                    {match.source === "virtual" && (
+                      <span className="shrink-0 rounded bg-emerald-600/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700">
+                        FIFA
+                      </span>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <span className="inline-flex h-7 items-center rounded-full bg-elev px-2.5 font-display text-[10px] font-medium tabular-nums text-ink">
                       {formatMatchDateTime(match.startsAt)}
                     </span>
-                    {(isLive || isFinished) && (isReal ? realStatsAvailable : true) && (
-                      <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => setShowTracker((s) => !s)}
-                        className={cn(
-                          "inline-flex h-7 items-center gap-1 rounded-full px-2.5 font-display text-[10px] font-medium transition-colors",
-                          showTracker ? "bg-emerald-700 text-white" : "bg-elev text-mist"
-                        )}
-                      >
-                        {isReal ? (
-                          <>
-                            <BarChart3 className="h-3 w-3" strokeWidth={2.4} />
-                            {isLive ? "Stats live" : "Stats"}
-                          </>
-                        ) : (
-                          <>
-                            <Radio className="h-3 w-3" strokeWidth={2.4} />
-                            {isLive ? "Terrain 2D" : "Stats"}
-                          </>
-                        )}
-                      </button>
-                    )}
+                    {(isLive || isFinished) &&
+                      (isReal ? realStatsAvailable : true) && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => setShowTracker((s) => !s)}
+                          className={cn(
+                            "inline-flex h-7 items-center gap-1 rounded-full px-2.5 font-display text-[10px] font-medium transition-colors",
+                            showTracker
+                              ? "bg-emerald-700 text-white"
+                              : "bg-elev text-mist",
+                          )}
+                        >
+                          {isReal ? (
+                            <>
+                              <BarChart3
+                                className="h-3 w-3"
+                                strokeWidth={2.4}
+                              />
+                              {isLive ? "Stats live" : "Stats"}
+                            </>
+                          ) : (
+                            <>
+                              <Radio className="h-3 w-3" strokeWidth={2.4} />
+                              {isLive ? "Terrain 2D" : "Stats"}
+                            </>
+                          )}
+                        </button>
+                      )}
                     <button
                       type="button"
                       onPointerDown={(e) => e.stopPropagation()}
@@ -295,7 +317,11 @@ export function MarketSheet() {
               <div className="mt-1.5 rounded-2xl border border-edge/80 bg-elev/55 px-3 py-2.5">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <TeamAvatar name={match.homeTeam} logo={match.homeLogo} size="sm" />
+                    <TeamAvatar
+                      name={match.homeTeam}
+                      logo={match.homeLogo}
+                      size="sm"
+                    />
                     <div className="min-w-0">
                       <p className="font-display text-[11px] font-medium leading-tight break-words text-ink lg:text-[11.5px]">
                         {match.homeTeam}
@@ -314,7 +340,9 @@ export function MarketSheet() {
                       <>
                         <div className="mb-1">
                           {isFinished ? (
-                            <span className="text-[9.5px] font-medium text-dim">Terminé</span>
+                            <span className="text-[9.5px] font-medium text-dim">
+                              Terminé
+                            </span>
                           ) : (
                             <LiveStatusBadge
                               match={match}
@@ -353,7 +381,11 @@ export function MarketSheet() {
                         </span>
                       )}
                     </div>
-                    <TeamAvatar name={match.awayTeam} logo={match.awayLogo} size="sm" />
+                    <TeamAvatar
+                      name={match.awayTeam}
+                      logo={match.awayLogo}
+                      size="sm"
+                    />
                   </div>
                 </div>
 
@@ -373,13 +405,15 @@ export function MarketSheet() {
                 <div className="mt-2 flex items-center gap-2 rounded-xl bg-amber-500/12 px-3 py-1.5 text-[10px] font-medium text-amber-800">
                   <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
                   <span>
-                    {isReal && !isLive && match.kickoffReached
-                      ? "Coup d'envoi officiel atteint — paris pré-match clôturés en attente du direct."
-                      : isReal && isLive
-                        ? "Action décisive ou actualisation en direct — cotes momentanément suspendues."
-                        : isReal
-                          ? "Marchés temporairement suspendus par l'opérateur."
-                          : "Action en cours — réouverture automatique des cotes…"}
+                    {isReal && !isLive && match.postponed
+                      ? "Match officiellement reporté — paris suspendus jusqu'à la nouvelle programmation."
+                      : isReal && !isLive && match.kickoffReached
+                        ? "Coup d'envoi officiel atteint — paris pré-match clôturés en attente du direct."
+                        : isReal && isLive
+                          ? "Action décisive ou actualisation en direct — cotes momentanément suspendues."
+                          : isReal
+                            ? "Marchés temporairement suspendus par l'opérateur."
+                            : "Action en cours — réouverture automatique des cotes…"}
                   </span>
                 </div>
               )}
@@ -391,7 +425,8 @@ export function MarketSheet() {
                     const count =
                       tab.key === "all"
                         ? groups.length
-                        : groups.filter((g) => inferCategory(g) === tab.key).length;
+                        : groups.filter((g) => inferCategory(g) === tab.key)
+                            .length;
                     if (tab.key !== "all" && count === 0) return null;
                     const active = category === tab.key;
                     return (
@@ -403,11 +438,16 @@ export function MarketSheet() {
                           "flex h-7.5 shrink-0 items-center gap-1 rounded-full border px-2.5 font-display text-[10px] transition-colors",
                           active
                             ? "border-ink bg-ink font-medium text-white"
-                            : "border-edge bg-white font-medium text-mist active:bg-elev"
+                            : "border-edge bg-white font-medium text-mist active:bg-elev",
                         )}
                       >
                         <span>{tab.label}</span>
-                        <span className={cn("text-[9.5px]", active ? "text-white/75" : "text-dim")}>
+                        <span
+                          className={cn(
+                            "text-[9.5px]",
+                            active ? "text-white/75" : "text-dim",
+                          )}
+                        >
                           {count}
                         </span>
                       </button>
@@ -427,19 +467,22 @@ export function MarketSheet() {
                   className="mb-3"
                 />
               )}
-              {isReal && (isLive || isFinished) && showTracker && realStatsAvailable && (
-                <RealMatchStatsCard
-                  key={`real-stats-${match.id}`}
-                  stats={match.realStats}
-                  homeTeam={match.homeTeam}
-                  awayTeam={match.awayTeam}
-                  homeLogo={match.homeLogo}
-                  awayLogo={match.awayLogo}
-                  htHomeScore={match.htHomeScore}
-                  htAwayScore={match.htAwayScore}
-                  className="mb-3"
-                />
-              )}
+              {isReal &&
+                (isLive || isFinished) &&
+                showTracker &&
+                realStatsAvailable && (
+                  <RealMatchStatsCard
+                    key={`real-stats-${match.id}`}
+                    stats={match.realStats}
+                    homeTeam={match.homeTeam}
+                    awayTeam={match.awayTeam}
+                    homeLogo={match.homeLogo}
+                    awayLogo={match.awayLogo}
+                    htHomeScore={match.htHomeScore}
+                    htAwayScore={match.htAwayScore}
+                    className="mb-3"
+                  />
+                )}
               {isFinished || filteredGroups.length === 0 ? (
                 <div className="py-10 text-center text-[11px] text-mist">
                   {isFinished
@@ -450,10 +493,13 @@ export function MarketSheet() {
                 <div className="space-y-2.5 pb-safe lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
                   {filteredGroups.map((g) => {
                     const isOpen =
-                      category !== "all" ? (openMap[g.key] ?? true) : Boolean(openMap[g.key]);
+                      category !== "all"
+                        ? (openMap[g.key] ?? true)
+                        : Boolean(openMap[g.key]);
                     const comboSelectedKey =
                       comboLegs.find(
-                        (l) => l.uid === `sport-${match.id}` && l.market === g.key
+                        (l) =>
+                          l.uid === `sport-${match.id}` && l.market === g.key,
                       )?.selection ?? null;
                     return (
                       <AccordionItem
@@ -464,7 +510,9 @@ export function MarketSheet() {
                         open={isOpen}
                         oddsFormat={oddsFormat}
                         selectedKey={
-                          target && target.match.id === match.id && target.market === g.key
+                          target &&
+                          target.match.id === match.id &&
+                          target.market === g.key
                             ? target.selection
                             : null
                         }
@@ -589,75 +637,36 @@ export function AccordionItem({
 
   const body = (
     <>
-        {group.rows ? (
-          <div className="space-y-1.5 lg:space-y-2">
-            {(group.rows[0]?.outcomes.length ?? 2) === 3 ? (
-              <div className="grid grid-cols-[44px_1fr_1fr_1fr] items-center gap-1.5 px-1 text-[9.5px] font-medium uppercase tracking-wider text-dim lg:grid-cols-[50px_1fr_1fr_1fr] lg:gap-2 lg:text-[9.5px]">
-                <span className="text-center">Hcap</span>
-                <span className="text-center">V1</span>
-                <span className="text-center">X</span>
-                <span className="text-center">V2</span>
-              </div>
-            ) : (
-              <div className="grid grid-cols-[44px_1fr_1fr] items-center gap-1.5 px-1 text-[9.5px] font-medium uppercase tracking-wider text-dim lg:grid-cols-[50px_1fr_1fr] lg:gap-2 lg:text-[9.5px]">
-                <span className="text-center">Total</span>
-                <span className="text-center">Plus de</span>
-                <span className="text-center">Moins de</span>
-              </div>
-            )}
-            {group.rows.map((row) => (
-              <div
-                key={row.label}
-                className={cn(
-                  "grid items-center gap-1.5 lg:gap-2",
-                  row.outcomes.length === 3
-                    ? "grid-cols-[44px_1fr_1fr_1fr] lg:grid-cols-[50px_1fr_1fr_1fr]"
-                    : "grid-cols-[44px_1fr_1fr] lg:grid-cols-[50px_1fr_1fr]"
-                )}
-              >
-                <span className="flex h-9 items-center justify-center rounded-lg bg-elev font-display text-[10px] font-medium tabular-nums text-ink lg:h-11 lg:rounded-xl lg:text-[10.5px]">
-                  {row.label}
-                </span>
-                {row.outcomes.map((o) => (
-                  <OutcomeCell
-                    key={o.key}
-                    o={o}
-                    suspended={suspended}
-                    selected={selectedKey === o.key}
-                    inCombo={comboSelectedKey === o.key}
-                    oddsFormat={oddsFormat}
-                    comboSelection={makeComboSelection(o)}
-                    onPick={() => onPick(o)}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        ) : isScoreExact ? (
-          <div className="grid grid-cols-3 gap-1.5 lg:gap-2">
-            {group.outcomes.map((o) => (
-              <OutcomeCell
-                key={o.key}
-                o={o}
-                suspended={suspended}
-                selected={selectedKey === o.key}
-                inCombo={comboSelectedKey === o.key}
-                oddsFormat={oddsFormat}
-                comboSelection={makeComboSelection(o)}
-                onPick={() => onPick(o)}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className={cn("grid gap-1.5 lg:gap-2", twoCols ? "grid-cols-2" : "grid-cols-3")}>
-            {group.outcomes.map((o, idx) => {
-              // Si marché à 2 colonnes avec un nombre impair d'issues ouvertes, la dernière prend toute la ligne
-              const spanFull =
-                twoCols &&
-                group.outcomes.length > 2 &&
-                group.outcomes.length % 2 === 1 &&
-                idx === group.outcomes.length - 1;
-              return (
+      {group.rows ? (
+        <div className="space-y-1.5 lg:space-y-2">
+          {(group.rows[0]?.outcomes.length ?? 2) === 3 ? (
+            <div className="grid grid-cols-[44px_1fr_1fr_1fr] items-center gap-1.5 px-1 text-[9.5px] font-medium uppercase tracking-wider text-dim lg:grid-cols-[50px_1fr_1fr_1fr] lg:gap-2 lg:text-[9.5px]">
+              <span className="text-center">Hcap</span>
+              <span className="text-center">V1</span>
+              <span className="text-center">X</span>
+              <span className="text-center">V2</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-[44px_1fr_1fr] items-center gap-1.5 px-1 text-[9.5px] font-medium uppercase tracking-wider text-dim lg:grid-cols-[50px_1fr_1fr] lg:gap-2 lg:text-[9.5px]">
+              <span className="text-center">Total</span>
+              <span className="text-center">Plus de</span>
+              <span className="text-center">Moins de</span>
+            </div>
+          )}
+          {group.rows.map((row) => (
+            <div
+              key={row.label}
+              className={cn(
+                "grid items-center gap-1.5 lg:gap-2",
+                row.outcomes.length === 3
+                  ? "grid-cols-[44px_1fr_1fr_1fr] lg:grid-cols-[50px_1fr_1fr_1fr]"
+                  : "grid-cols-[44px_1fr_1fr] lg:grid-cols-[50px_1fr_1fr]",
+              )}
+            >
+              <span className="flex h-9 items-center justify-center rounded-lg bg-elev font-display text-[10px] font-medium tabular-nums text-ink lg:h-11 lg:rounded-xl lg:text-[10.5px]">
+                {row.label}
+              </span>
+              {row.outcomes.map((o) => (
                 <OutcomeCell
                   key={o.key}
                   o={o}
@@ -665,14 +674,58 @@ export function AccordionItem({
                   selected={selectedKey === o.key}
                   inCombo={comboSelectedKey === o.key}
                   oddsFormat={oddsFormat}
-                  className={spanFull ? "col-span-2" : undefined}
                   comboSelection={makeComboSelection(o)}
                   onPick={() => onPick(o)}
                 />
-              );
-            })}
-          </div>
-        )}
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : isScoreExact ? (
+        <div className="grid grid-cols-3 gap-1.5 lg:gap-2">
+          {group.outcomes.map((o) => (
+            <OutcomeCell
+              key={o.key}
+              o={o}
+              suspended={suspended}
+              selected={selectedKey === o.key}
+              inCombo={comboSelectedKey === o.key}
+              oddsFormat={oddsFormat}
+              comboSelection={makeComboSelection(o)}
+              onPick={() => onPick(o)}
+            />
+          ))}
+        </div>
+      ) : (
+        <div
+          className={cn(
+            "grid gap-1.5 lg:gap-2",
+            twoCols ? "grid-cols-2" : "grid-cols-3",
+          )}
+        >
+          {group.outcomes.map((o, idx) => {
+            // Si marché à 2 colonnes avec un nombre impair d'issues ouvertes, la dernière prend toute la ligne
+            const spanFull =
+              twoCols &&
+              group.outcomes.length > 2 &&
+              group.outcomes.length % 2 === 1 &&
+              idx === group.outcomes.length - 1;
+            return (
+              <OutcomeCell
+                key={o.key}
+                o={o}
+                suspended={suspended}
+                selected={selectedKey === o.key}
+                inCombo={comboSelectedKey === o.key}
+                oddsFormat={oddsFormat}
+                className={spanFull ? "col-span-2" : undefined}
+                comboSelection={makeComboSelection(o)}
+                onPick={() => onPick(o)}
+              />
+            );
+          })}
+        </div>
+      )}
     </>
   );
 
@@ -681,7 +734,7 @@ export function AccordionItem({
       className={cn(
         isList
           ? "bg-white"
-          : "rounded-xl border border-edge bg-white lg:rounded-2xl"
+          : "rounded-xl border border-edge bg-white lg:rounded-2xl",
       )}
     >
       <button
@@ -696,7 +749,7 @@ export function AccordionItem({
           !isList &&
             (open
               ? "rounded-t-xl lg:rounded-t-2xl"
-              : "rounded-xl lg:rounded-2xl")
+              : "rounded-xl lg:rounded-2xl"),
         )}
       >
         <span
@@ -719,7 +772,7 @@ export function AccordionItem({
             <ChevronDown
               className={cn(
                 "h-[18px] w-[18px] text-betclic-red transition-transform duration-200",
-                open && "rotate-180"
+                open && "rotate-180",
               )}
               strokeWidth={2.4}
             />
@@ -728,7 +781,7 @@ export function AccordionItem({
           <ChevronDown
             className={cn(
               "h-3.5 w-3.5 shrink-0 text-dim transition-transform duration-200 lg:h-4 lg:w-4",
-              open && "rotate-180 text-ink"
+              open && "rotate-180 text-ink",
             )}
             strokeWidth={2.2}
           />
@@ -791,25 +844,28 @@ function OutcomeCell({
             : "border-[#e0e3e8] bg-[#eceef2] active:border-betclic-red/50 active:bg-betclic-red/8",
         pressing && !suspended && "ring-2 ring-betclic-red/50",
         suspended && "cursor-not-allowed opacity-50",
-        className
+        className,
       )}
     >
       {!suspended && <OddsTrendCorner trend={trend} inverted={active} />}
       <span
         className={cn(
           "truncate text-[13px] font-medium",
-          active ? "text-white/90" : "text-mist"
+          active ? "text-white/90" : "text-mist",
         )}
       >
         {o.short}
       </span>
       {suspended ? (
-        <Lock className="h-3 w-3 shrink-0 text-dim lg:h-3.5 lg:w-3.5" strokeWidth={2.3} />
+        <Lock
+          className="h-3 w-3 shrink-0 text-dim lg:h-3.5 lg:w-3.5"
+          strokeWidth={2.3}
+        />
       ) : (
         <span
           className={cn(
             "shrink-0 font-display text-[13px] font-medium tabular-nums transition-colors duration-200",
-            oddsTrendTextClass(trend, active)
+            oddsTrendTextClass(trend, active),
           )}
         >
           {formatOdds(o.odds, oddsFormat)}

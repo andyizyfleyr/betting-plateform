@@ -251,7 +251,13 @@ export function serializePublicMatch(
     m.status === "live" || m.status === "finished" ? m.status : "upcoming";
 
   if (isReal) {
-    const kickoffReached = isRealMatchKickoffReached(m, now);
+    // Match officiellement reporté / interrompu : le coup d'envoi peut être dépassé depuis
+    // des heures, il ne doit jamais être présenté comme « coup d'envoi atteint ».
+    const postponed =
+      m.status !== "finished" &&
+      (m.minute === "Reporté" ||
+        Boolean(m.feedStatusNote?.startsWith("POSTPONED")));
+    const kickoffReached = !postponed && isRealMatchKickoffReached(m, now);
     const postIncidentSuspended = isRealMatchPostIncidentSuspended(m, now);
     const feedStale = isRealMatchFeedStale(m, now);
     const lateLock = m.status === "live" && minuteNumber(m.minute) >= 88;
@@ -305,6 +311,7 @@ export function serializePublicMatch(
       oddsDraw: clampDisplayOdds(oddsDraw) ?? oddsDraw,
       oddsAway: clampDisplayOdds(oddsAway) ?? oddsAway,
       kickoffReached,
+      postponed,
       suspended: effectiveSuspended,
       redHome: m.redHome ?? 0,
       redAway: m.redAway ?? 0,

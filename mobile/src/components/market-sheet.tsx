@@ -7,7 +7,14 @@ import {
   Text,
   View,
 } from "react-native";
-import { BarChart3, ChevronDown, Lock, Paintbrush, Radio, X } from "lucide-react-native";
+import {
+  BarChart3,
+  ChevronDown,
+  Lock,
+  Paintbrush,
+  Radio,
+  X,
+} from "lucide-react-native";
 import { useApp, type ComboSelection } from "@/context/app-context";
 import {
   type ClientMatch,
@@ -29,13 +36,7 @@ import { SportIcon } from "./sport-icon";
 import { TeamAvatar } from "./team-avatar";
 
 export type SheetCategory =
-  | "all"
-  | "main"
-  | "halftime"
-  | "secondhalf"
-  | "goals"
-  | "teams"
-  | "scores";
+  "all" | "main" | "halftime" | "secondhalf" | "goals" | "teams" | "scores";
 
 export const CATEGORY_TABS: Array<{ key: SheetCategory; label: string }> = [
   { key: "all", label: "Temps réglementaire" },
@@ -143,7 +144,7 @@ export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
 }
 
 export function sanitizeMatchMarkets(
-  raw: MarketGroup[] | undefined
+  raw: MarketGroup[] | undefined,
 ): MarketGroup[] {
   if (!raw) return [];
   return raw
@@ -156,10 +157,10 @@ export function sanitizeMatchMarkets(
             outcomes: g.outcomes.filter(
               (o) =>
                 o.key !== "other" &&
-                !o.label.toLowerCase().includes("autre score")
+                !o.label.toLowerCase().includes("autre score"),
             ),
           }
-        : g
+        : g,
     )
     .filter((g) => (g.rows ? g.rows.length > 0 : g.outcomes.length > 0));
 }
@@ -450,16 +451,16 @@ export function MarketSheet() {
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [prevMatchId, setPrevMatchId] = useState<number | null>(null);
   const [fullMarketsOpenedId, setFullMarketsOpenedId] = useState<number | null>(
-    null
+    null,
   );
   const [showTracker, setShowTracker] = useState(false);
 
   const sharedFromFeed = useMemo(
     () =>
       marketMatch && feedMatches
-        ? feedMatches.find((m) => m.id === marketMatch.id) ?? null
+        ? (feedMatches.find((m) => m.id === marketMatch.id) ?? null)
         : null,
-    [marketMatch, feedMatches]
+    [marketMatch, feedMatches],
   );
 
   const detailQuery = useMobileMatchDetailQuery(marketMatch?.id ?? 0, {
@@ -485,7 +486,7 @@ export function MarketSheet() {
 
   const groups = useMemo(
     () => sanitizeMatchMarkets(effectiveSource?.markets),
-    [effectiveSource]
+    [effectiveSource],
   );
 
   if (effectiveSource && effectiveSource.id !== prevMatchId) {
@@ -537,7 +538,7 @@ export function MarketSheet() {
   const { homeGoals, awayGoals } = formatGoalSummary(
     effectiveSource.events,
     effectiveSource.homeScore,
-    effectiveSource.awayScore
+    effectiveSource.awayScore,
   );
   const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
 
@@ -565,7 +566,11 @@ export function MarketSheet() {
                 <Text numberOfLines={1} style={styles.leagueText}>
                   {effectiveSource.league}
                 </Text>
-                {effectiveSource.source === "virtual" && <View style={styles.virtuBadge}><Text style={styles.virtuText}>FIFA</Text></View>}
+                {effectiveSource.source === "virtual" && (
+                  <View style={styles.virtuBadge}>
+                    <Text style={styles.virtuText}>FIFA</Text>
+                  </View>
+                )}
               </View>
 
               <View style={styles.topActions}>
@@ -711,13 +716,15 @@ export function MarketSheet() {
               <View style={styles.suspendedBanner}>
                 <Lock size={14} color="#92400e" strokeWidth={2.3} />
                 <Text style={styles.suspendedBannerText}>
-                  {isReal && !isLive && effectiveSource.kickoffReached
-                    ? "Coup d'envoi officiel atteint — paris pré-match clôturés en attente du direct."
-                    : isReal && isLive
-                      ? "Action décisive ou actualisation en direct — cotes momentanément suspendues."
-                      : isReal
-                        ? "Marchés temporairement suspendus par l'opérateur."
-                        : "Action en cours — réouverture automatique des cotes…"}
+                  {isReal && !isLive && effectiveSource.postponed
+                    ? "Match officiellement reporté — paris suspendus jusqu'à la nouvelle programmation."
+                    : isReal && !isLive && effectiveSource.kickoffReached
+                      ? "Coup d'envoi officiel atteint — paris pré-match clôturés en attente du direct."
+                      : isReal && isLive
+                        ? "Action décisive ou actualisation en direct — cotes momentanément suspendues."
+                        : isReal
+                          ? "Marchés temporairement suspendus par l'opérateur."
+                          : "Action en cours — réouverture automatique des cotes…"}
                 </Text>
               </View>
             ) : null}
@@ -810,7 +817,7 @@ export function MarketSheet() {
                     comboLegs.find(
                       (l) =>
                         l.uid === `sport-${effectiveSource.id}` &&
-                        l.market === g.key
+                        l.market === g.key,
                     )?.selection ?? null;
 
                   return (
@@ -933,7 +940,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  virtuBadge: { backgroundColor: "#16a34a1a", paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
+  virtuBadge: {
+    backgroundColor: "#16a34a1a",
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
   virtuText: { color: "#15803d", fontSize: 9 },
   leagueInfo: {
     flex: 1,

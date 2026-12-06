@@ -146,6 +146,8 @@ export interface ClientMatch {
   oddsAway: number;
   suspended: boolean;
   kickoffReached?: boolean;
+  /** Match officiellement reporté / interrompu (jamais « coup d'envoi atteint »). */
+  postponed?: boolean;
   externalId?: string | null;
   autoSync?: boolean;
   redHome?: number;
