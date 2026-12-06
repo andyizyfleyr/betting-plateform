@@ -267,6 +267,19 @@ export function serializePublicMatch(
       postIncidentSuspended ||
       feedStale ||
       lateLock;
+    // Motif exposé au client (diagnostic « marchés grisés ») : une seule raison, la première
+    // rencontrée dans l'ordre de priorité ci-dessus.
+    const suspendReason = !effectiveSuspended
+      ? null
+      : m.suspended
+        ? "admin"
+        : kickoffReached
+          ? "kickoff_reached"
+          : postIncidentSuspended
+            ? "post_incident"
+            : feedStale
+              ? "feed_stale"
+              : "late_lock";
     const markets = clampMarketOdds(buildRealMatchMarkets(m, now));
     const resGroup = markets.find((g) => g.key === "result");
     const liveHeadline =
@@ -313,6 +326,7 @@ export function serializePublicMatch(
       kickoffReached,
       postponed,
       suspended: effectiveSuspended,
+      suspendReason,
       redHome: m.redHome ?? 0,
       redAway: m.redAway ?? 0,
       events: m.events ?? [],
@@ -405,6 +419,7 @@ export function serializePublicMatch(
     oddsDraw: clampDisplayOdds(oddsDraw) ?? oddsDraw,
     oddsAway: clampDisplayOdds(oddsAway) ?? oddsAway,
     suspended: Boolean(m.suspended),
+    suspendReason: m.suspended ? "admin" : null,
     redHome: m.redHome ?? 0,
     redAway: m.redAway ?? 0,
     events: m.events ?? [],
