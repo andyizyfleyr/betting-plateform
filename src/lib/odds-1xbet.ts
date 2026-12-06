@@ -1,0 +1,493 @@
+/**
+ * Cotes réelles d'un bookmaker de référence (1xBet) pour les matchs réels : avant-match **et**
+ * en direct.
+ *
+ * Deux flux du même service, de structure identique :
+ *  - `main-live-feed/v3/games1x2`  : matchs en cours (score, chrono, marché suspendu ou non) ;
+ *  - `main-line-feed/v3/games1x2`  : matchs à venir (heure de coup d'envoi).
+ *
+ * Chaque rencontre expose les deux équipes, la compétition, le score, le chrono, les principales
+ * familles de marchés (`eventGroups`, avec `blocked` quand le bookmaker a fermé le marché) et,
+ * pour les totaux, l'échelle complète des lignes (`centralBlockEventGroups`).
+ *
+ * On n'exploite ici que ce qui est **certain** et vérifiable dans le flux :
+ *  - 1x2            : groupId 1, types 1 (V1) / 2 (X) / 3 (V2) ;
+ *  - double chance  : groupId 8, types 4 (1X) / 5 (12) / 6 (2X) ;
+ *  - total de buts  : groupId 17, types 9 (plus de) / 10 (moins de), `parameter` = ligne.
+ * Les autres familles (handicaps, totaux par équipe, score exact…) ne sont pas mappées : mieux
+ * vaut ne rien afficher que d'attribuer une cote au mauvais marché.
+ *
+ * Les cotes sont reprises **telles quelles** (c'est la référence marché), avec un cache court
+ * partagé entre invocations, un « single flight » et un repli silencieux : si le flux tombe,
+ * le modèle interne reprend la main sans que l'utilisateur voie d'erreur.
+ */
+
+const LIVE_URL =
+  "https://1xbet.com/service-api/main-live-feed/v3/games1x2?cfView=3&count=50&fcountry=25&gr=285&grMode=4&lng=fr&ref=1";
+const LINE_URL =
+  "https://1xbet.com/service-api/main-line-feed/v3/games1x2?cfView=3&count=50&fcountry=25&gr=285&grMode=4&lng=fr&ref=1";
+
+const LIVE_TTL_MS = 12_000;
+const LINE_TTL_MS = 300_000;
+const FETCH_TIMEOUT_MS = 3_500;
+/** Tolérance entre l'heure de coup d'envoi du bookmaker et la nôtre. */
+const START_TS_TOLERANCE_SEC = 45 * 60;
+
+export type TotalLine = { line: number; over: number; under: number };
+
+export type ProviderQuote = {
+  isLive: boolean;
+  homeKey: string;
+  awayKey: string;
+  homeName: string;
+  awayName: string;
+  league: string | null;
+  startTs: number | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  timeSec: number | null;
+  oddsHome: number;
+  oddsDraw: number;
+  oddsAway: number;
+  doubleChance: { "1X": number; "12": number; X2: number } | null;
+  totals: TotalLine[];
+  blocked: boolean;
+  fetchedAt: number;
+};
+
+export type ProviderProbs = { pH: number; pD: number; pA: number };
+
+type Cache = {
+  at: number;
+  quotes: ProviderQuote[];
+  inFlight: Promise<void> | null;
+  lastError: string | null;
+};
+
+const liveKey = "__pulse1xbetLiveFeed";
+const lineKey = "__pulse1xbetLineFeed";
+
+function cacheFor(key: string): Cache {
+  const g = globalThis as unknown as Record<string, Cache | undefined>;
+  if (!g[key]) {
+    g[key] = { at: 0, quotes: [], inFlight: null, lastError: null };
+  }
+  return g[key]!;
+}
+
+/** Coupure d'urgence sans redéploiement : `ODDS_PROVIDER=off` (ou l'ancien `LIVE_ODDS_1XBET=off`). */
+export function isOddsProviderEnabled(): boolean {
+  const flag = (
+    process.env.ODDS_PROVIDER ??
+    process.env.LIVE_ODDS_1XBET ??
+    ""
+  ).toLowerCase();
+  return flag !== "off" && flag !== "0" && flag !== "false";
+}
+
+/**
+ * Suffixes de club sans valeur discriminante. Attention : ne jamais y mettre un mot qui
+ * distingue deux équipes (« Atlético », « Deportivo », « Real »…), sinon Real Madrid et
+ * Atlético Madrid se retrouveraient sur la même clé.
+ */
+const NOISE_TOKENS = new Set([
+  "fc",
+  "cf",
+  "ac",
+  "ss",
+  "ssc",
+  "sc",
+  "as",
+  "asc",
+  "ca",
+  "cd",
+  "ud",
+  "sv",
+  "vfl",
+  "vfb",
+  "fk",
+  "bk",
+  "if",
+  "sk",
+  "us",
+  "de",
+  "the",
+  "club",
+  "clube",
+  "calcio",
+  "balompie",
+]);
+
+/**
+ * Rapprochements explicites pour les clubs dont le nom diffère vraiment d'une source à
+ * l'autre (traduction, surnom, langue). Aucun rapprochement approximatif au-delà.
+ */
+const TEAM_ALIASES: Record<string, string> = {
+  "paris sg": "paris",
+  "paris saint germain": "paris",
+  psg: "paris",
+  "bayern munich": "bayern",
+  "bayern munchen": "bayern",
+  "fc barcelone": "barcelona",
+  barcelone: "barcelona",
+  "inter milan": "inter",
+  internazionale: "inter",
+  "borussia dortmund": "dortmund",
+  "bayer leverkusen": "leverkusen",
+  "rb leipzig": "leipzig",
+  "sporting cp": "sporting",
+  "sporting lisbonne": "sporting",
+  "sl benfica": "benfica",
+  "fc porto": "porto",
+};
+
+/** Clé de rapprochement des équipes entre les deux sources (accents, suffixes de club). */
+export function teamKey(raw: string | null | undefined): string {
+  const key = (raw ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .split(/\s+/)
+    .filter((t) => t && !NOISE_TOKENS.has(t) && !/^\d+$/.test(t))
+    .join(" ")
+    .trim();
+  return TEAM_ALIASES[key] ?? key;
+}
+
+type Rec = Record<string, unknown>;
+type RawEvent = {
+  type?: number;
+  cf?: number;
+  parameter?: number;
+  blocked?: boolean;
+};
+
+function asRec(v: unknown): Rec | null {
+  return v && typeof v === "object" ? (v as Rec) : null;
+}
+function asNum(v: unknown): number | null {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function groupEvents(game: Rec, listKey: string, groupId: number): RawEvent[] {
+  const groups = Array.isArray(game[listKey])
+    ? (game[listKey] as unknown[])
+    : [];
+  for (const raw of groups) {
+    const g = asRec(raw);
+    if (!g || asNum(g.groupId) !== groupId) continue;
+    const events = Array.isArray(g.events) ? g.events : [];
+    return events.flatMap((pair) =>
+      Array.isArray(pair) ? pair.map((e) => (asRec(e) ?? {}) as RawEvent) : [],
+    );
+  }
+  return [];
+}
+
+function oddOf(
+  events: RawEvent[],
+  type: number,
+  parameter?: number,
+): number | null {
+  for (const e of events) {
+    if (asNum(e.type) !== type) continue;
+    if (parameter != null && asNum(e.parameter) !== parameter) continue;
+    if (e.blocked === true) continue;
+    const cf = asNum(e.cf);
+    if (cf == null || cf <= 1.01) continue;
+    return cf;
+  }
+  return null;
+}
+
+/** Échelle complète des totaux (plus de / moins de par ligne). */
+function parseTotals(game: Rec): TotalLine[] {
+  const central = groupEvents(game, "centralBlockEventGroups", 17);
+  const events = central.length
+    ? central
+    : groupEvents(game, "eventGroups", 17);
+  const overs = new Map<number, number>();
+  const unders = new Map<number, number>();
+  for (const e of events) {
+    if (e.blocked === true) continue;
+    const line = asNum(e.parameter);
+    const cf = asNum(e.cf);
+    if (line == null || cf == null || cf <= 1.01) continue;
+    const type = asNum(e.type);
+    if (type === 9) overs.set(line, cf);
+    else if (type === 10) unders.set(line, cf);
+  }
+  const out: TotalLine[] = [];
+  for (const [line, over] of overs) {
+    const under = unders.get(line);
+    if (under == null) continue;
+    out.push({ line, over, under });
+  }
+  return out.sort((a, b) => a.line - b.line);
+}
+
+/** Transforme une réponse brute (live ou avant-match) en cotation exploitable. */
+export function parseFeed(
+  payload: unknown,
+  isLive: boolean,
+  now = Date.now(),
+): ProviderQuote[] {
+  const games = Array.isArray(payload) ? payload : [];
+  const out: ProviderQuote[] = [];
+  for (const raw of games) {
+    const game = asRec(raw);
+    if (!game) continue;
+    const sport = asRec(game.sport);
+    if (asNum(sport?.id) !== 1) continue; // football uniquement
+
+    const o1 = asRec(game.opponent1);
+    const o2 = asRec(game.opponent2);
+    const homeName = String(o1?.fullNameEng ?? o1?.fullName ?? "");
+    const awayName = String(o2?.fullNameEng ?? o2?.fullName ?? "");
+    if (!homeName || !awayName) continue;
+
+    const x1 = groupEvents(game, "eventGroups", 1);
+    const oddsHome = oddOf(x1, 1);
+    const oddsDraw = oddOf(x1, 2);
+    const oddsAway = oddOf(x1, 3);
+    if (oddsHome == null || oddsDraw == null || oddsAway == null) continue;
+
+    const dcEvents = groupEvents(game, "eventGroups", 8);
+    const dc1X = oddOf(dcEvents, 4);
+    const dc12 = oddOf(dcEvents, 5);
+    const dcX2 = oddOf(dcEvents, 6);
+
+    const scores = asRec(game.scores);
+    const liga = asRec(game.liga);
+    const startTs = asNum(game.startTs);
+
+    out.push({
+      isLive,
+      homeKey: teamKey(homeName),
+      awayKey: teamKey(awayName),
+      homeName,
+      awayName,
+      league: liga ? String(liga.name ?? liga.nameEng ?? "") || null : null,
+      startTs,
+      homeScore: asNum(scores?.scoreOpp1),
+      awayScore: asNum(scores?.scoreOpp2),
+      timeSec: asNum(asRec(scores?.timer)?.timeSec),
+      oddsHome,
+      oddsDraw,
+      oddsAway,
+      doubleChance:
+        dc1X != null && dc12 != null && dcX2 != null
+          ? { "1X": dc1X, "12": dc12, X2: dcX2 }
+          : null,
+      totals: parseTotals(game),
+      blocked: x1.some((e) => e.blocked === true),
+      fetchedAt: now,
+    });
+  }
+  return out;
+}
+
+async function fetchFeed(url: string): Promise<unknown> {
+  const res = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    headers: {
+      accept: "application/json, text/plain, */*",
+      "accept-language": "fr-FR,fr;q=0.9,en;q=0.8",
+      "user-agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+      referer: "https://1xbet.com/fr/",
+    },
+  });
+  if (!res.ok) throw new Error(`1xbet feed ${res.status}`);
+  return res.json();
+}
+
+async function refresh(
+  cacheKey: string,
+  url: string,
+  isLive: boolean,
+  ttl: number,
+  force: boolean,
+): Promise<void> {
+  if (!isOddsProviderEnabled()) return;
+  const c = cacheFor(cacheKey);
+  if (!force && Date.now() - c.at < ttl) return;
+  if (c.inFlight) return c.inFlight;
+  c.inFlight = (async () => {
+    try {
+      c.quotes = parseFeed(await fetchFeed(url), isLive);
+      c.lastError = null;
+    } catch (err) {
+      c.lastError = err instanceof Error ? err.message : String(err);
+    } finally {
+      // Même en cas d'échec on repousse la prochaine tentative : pas de martèlement du flux.
+      c.at = Date.now();
+      c.inFlight = null;
+    }
+  })();
+  return c.inFlight;
+}
+
+/** Rafraîchit les deux flux (chacun selon son propre TTL). Ne lève jamais. */
+export async function refreshOddsProvider(force = false): Promise<void> {
+  await Promise.all([
+    refresh(liveKey, LIVE_URL, true, LIVE_TTL_MS, force),
+    refresh(lineKey, LINE_URL, false, LINE_TTL_MS, force),
+  ]);
+}
+
+export function oddsProviderStats() {
+  const live = cacheFor(liveKey);
+  const line = cacheFor(lineKey);
+  return {
+    enabled: isOddsProviderEnabled(),
+    live: {
+      quotes: live.quotes.length,
+      ageMs: live.at ? Date.now() - live.at : null,
+      lastError: live.lastError,
+    },
+    line: {
+      quotes: line.quotes.length,
+      ageMs: line.at ? Date.now() - line.at : null,
+      lastError: line.lastError,
+    },
+  };
+}
+
+/** Distance d'édition bornée : sert uniquement aux translittérations (Seville / Sevilla). */
+function editDistanceAtMostOne(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let diff = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    if (++diff > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else {
+      i++;
+      j++;
+    }
+  }
+  return diff + (a.length - i) + (b.length - j) <= 1;
+}
+
+function tokenMatches(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length >= 5 && b.length >= 5) return editDistanceAtMostOne(a, b);
+  return false;
+}
+
+function tokensMatch(a: string, b: string): boolean {
+  if (a === b) return true;
+  const at = a.split(" ");
+  const bt = b.split(" ");
+  // Sous-ensemble strict (« real betis » ⊂ « real betis balompie »)…
+  const subset = (small: string[], big: string[]) =>
+    small.length > 0 && small.every((t) => big.some((x) => tokenMatches(t, x)));
+  if (subset(at, bt) || subset(bt, at)) return true;
+  // …ou même nombre de mots avec une seule translittération près.
+  return at.length === bt.length && at.every((t, i) => tokenMatches(t, bt[i]));
+}
+
+function findQuote(
+  quotes: ProviderQuote[],
+  home: string,
+  away: string,
+  opts: {
+    homeScore?: number | null;
+    awayScore?: number | null;
+    startsAt?: number | null;
+  },
+): ProviderQuote | null {
+  const hk = teamKey(home);
+  const ak = teamKey(away);
+  if (!hk || !ak) return null;
+
+  const candidates = quotes.filter(
+    (q) => tokensMatch(hk, q.homeKey) && tokensMatch(ak, q.awayKey),
+  );
+  if (!candidates.length) return null;
+
+  const scored = candidates
+    .map((q) => {
+      let score = 0;
+      if (opts.homeScore != null && q.homeScore != null) {
+        if (q.homeScore !== opts.homeScore) score -= 100;
+        else score += 5;
+      }
+      if (opts.awayScore != null && q.awayScore != null) {
+        if (q.awayScore !== opts.awayScore) score -= 100;
+        else score += 5;
+      }
+      if (opts.startsAt != null && q.startTs != null) {
+        const delta = Math.abs(q.startTs - opts.startsAt / 1000);
+        score += delta <= START_TS_TOLERANCE_SEC ? 10 : -50;
+      }
+      return { q, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const best = scored[0];
+  return best && best.score > 0 ? best.q : null;
+}
+
+/** Cote live du bookmaker pour ce match (score contrôlé), ou `null`. */
+export function getLiveQuote(
+  home: string,
+  away: string,
+  homeScore: number,
+  awayScore: number,
+): ProviderQuote | null {
+  if (!isOddsProviderEnabled()) return null;
+  const c = cacheFor(liveKey);
+  if (!c.quotes.length || Date.now() - c.at > 120_000) return null;
+  const q = findQuote(c.quotes, home, away, { homeScore, awayScore });
+  return q && !q.blocked ? q : null;
+}
+
+/** Cote avant-match du bookmaker pour ce match (heure de coup d'envoi contrôlée), ou `null`. */
+export function getPreMatchQuote(
+  home: string,
+  away: string,
+  startsAt: Date | string | null | undefined,
+): ProviderQuote | null {
+  if (!isOddsProviderEnabled()) return null;
+  const c = cacheFor(lineKey);
+  if (!c.quotes.length || Date.now() - c.at > 3_600_000) return null;
+  const ms =
+    startsAt == null
+      ? null
+      : typeof startsAt === "string"
+        ? Date.parse(startsAt)
+        : startsAt.getTime();
+  return findQuote(c.quotes, home, away, {
+    startsAt: Number.isFinite(ms as number) ? (ms as number) : null,
+  });
+}
+
+/** Probabilités 1x2 dévigorisées du bookmaker (live), pour piloter la cotation interne. */
+export function getProviderLiveProbs(
+  home: string,
+  away: string,
+  homeScore: number,
+  awayScore: number,
+): ProviderProbs | null {
+  const q = getLiveQuote(home, away, homeScore, awayScore);
+  if (!q) return null;
+  const rawH = 1 / q.oddsHome;
+  const rawD = 1 / q.oddsDraw;
+  const rawA = 1 / q.oddsAway;
+  const sum = rawH + rawD + rawA;
+  if (!(sum > 0.9 && sum < 1.25)) return null;
+  return { pH: rawH / sum, pD: rawD / sum, pA: rawA / sum };
+}
