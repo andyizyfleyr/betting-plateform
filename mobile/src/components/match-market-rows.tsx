@@ -1,9 +1,11 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronDown, Lock, Pin } from "lucide-react-native";
+import { useApp } from "@/context/app-context";
 import type { MarketGroup, MarketOutcome } from "@/lib/api";
 import { useOddsTrend } from "@/components/odds-trend-corner";
 import { formatOdds } from "@/lib/format";
+import { triggerHaptic } from "@/theme/tokens";
 
 /** Épingle identique au prototype (`.pn`) : pleine, grise puis rouge. */
 function PinIcon({ active, onPress }: { active: boolean; onPress: () => void }) {
@@ -22,6 +24,7 @@ function OddsCell({
   suspended,
   oddsFormat,
   onPick,
+  onLongPick,
 }: {
   label: string;
   odds: number;
@@ -29,13 +32,26 @@ function OddsCell({
   suspended: boolean;
   oddsFormat: "decimal" | "fractional";
   onPick: () => void;
+  onLongPick: () => void;
 }) {
   const trend = useOddsTrend(odds);
+  const { hapticsEnabled } = useApp();
+  // Libellés longs (« V1 + Oui », « TP 1.5 »…) : on réduit la police plutôt
+  // que de laisser le texte se faire couper en « … ».
+  const dense = label.length > 7;
 
   return (
     <Pressable
       disabled={suspended}
-      onPress={onPick}
+      onPress={() => {
+        triggerHaptic("light", hapticsEnabled);
+        onPick();
+      }}
+      onLongPress={() => {
+        triggerHaptic("medium", hapticsEnabled);
+        onLongPick();
+      }}
+      delayLongPress={260}
       style={({ pressed }) => [
         styles.cell,
         active ? styles.cellActive : styles.cellIdle,
@@ -46,7 +62,11 @@ function OddsCell({
       <Text
         maxFontSizeMultiplier={1}
         numberOfLines={1}
-        style={[styles.cellLabel, active && styles.cellLabelActive]}
+        style={[
+          styles.cellLabel,
+          dense && styles.cellLabelDense,
+          active && styles.cellLabelActive,
+        ]}
       >
         {label}
       </Text>
@@ -55,8 +75,10 @@ function OddsCell({
       ) : (
         <Text
           maxFontSizeMultiplier={1}
+          numberOfLines={1}
           style={[
             styles.cellOdds,
+            dense && styles.cellOddsDense,
             active
               ? { color: "#ffffff" }
               : trend === "up"
@@ -81,12 +103,30 @@ export type MatchMarketCell = {
   outcome: MarketOutcome;
 };
 
-function cellsFor(group: MarketGroup): { cells: MatchMarketCell[]; cols: number } {
+/** Une cote absente, nulle ou ≤ 1,00 n'est pas jouable : l'option est retirée. */
+export function isPlayableOdds(odds: number | null | undefined): boolean {
+  const n = Number(odds);
+  return Number.isFinite(n) && n > 1.0001;
+}
+
+/** Vrai si le marché garde au moins une option jouable. */
+export function hasPlayableOutcome(group: MarketGroup): boolean {
+  const list = group.rows?.length
+    ? group.rows.flatMap((r) => r.outcomes)
+    : (group.outcomes ?? []);
+  return list.some((o) => isPlayableOdds(o.odds));
+}
+
+function cellsFor(
+  group: MarketGroup,
+  dropUnavailable = true
+): { cells: MatchMarketCell[]; cols: number } {
   if (group.rows && group.rows.length > 0) {
-    const cols = group.rows[0]?.outcomes.length === 3 ? 3 : 2;
+    const naturalCols = group.rows[0]?.outcomes.length === 3 ? 3 : 2;
     const cells: MatchMarketCell[] = [];
     for (const row of group.rows) {
       for (const o of row.outcomes) {
+        if (dropUnavailable && !isPlayableOdds(o.odds)) continue;
         const shortLabel = o.short ?? o.label;
         const withLine =
           row.label && !shortLabel.includes(row.label)
@@ -100,9 +140,13 @@ function cellsFor(group: MarketGroup): { cells: MatchMarketCell[]; cols: number 
         });
       }
     }
+    const cols = cells.length <= 3 ? Math.max(1, cells.length) : naturalCols;
     return { cells, cols };
   }
-  const flat = group.outcomes ?? [];
+  const flat = (group.outcomes ?? []).filter(
+    (o) => !dropUnavailable || isPlayableOdds(o.odds)
+  );
+  const naturalCols = flat.length === 3 ? 3 : 2;
   return {
     cells: flat.map((o) => ({
       key: o.key,
@@ -110,7 +154,7 @@ function cellsFor(group: MarketGroup): { cells: MatchMarketCell[]; cols: number 
       odds: o.odds,
       outcome: o,
     })),
-    cols: flat.length === 3 ? 3 : 2,
+    cols: flat.length <= 3 ? Math.max(1, flat.length) : naturalCols,
   };
 }
 
@@ -126,6 +170,7 @@ export function MatchMarketsList({
   onToggle,
   onTogglePin,
   onPick,
+  onLongPick,
 }: {
   groups: MarketGroup[];
   suspended: boolean;
@@ -138,11 +183,14 @@ export function MatchMarketsList({
   onToggle: (key: string) => void;
   onTogglePin: (key: string) => void;
   onPick: (group: MarketGroup, cell: MatchMarketCell) => void;
+  onLongPick: (group: MarketGroup, cell: MatchMarketCell) => void;
 }) {
   const pinned = new Set(pinnedKeys);
+  // Match suspendu : on garde toutes les options (cadenas), sinon on retire les mortes.
+  const playable = suspended ? groups : groups.filter(hasPlayableOutcome);
   const ordered = [
-    ...groups.filter((g) => pinned.has(g.key)),
-    ...groups.filter((g) => !pinned.has(g.key)),
+    ...playable.filter((g) => pinned.has(g.key)),
+    ...playable.filter((g) => !pinned.has(g.key)),
   ];
 
   return (
@@ -162,6 +210,7 @@ export function MatchMarketsList({
           onToggle={() => onToggle(group.key)}
           onTogglePin={() => onTogglePin(group.key)}
           onPick={(cell) => onPick(group, cell)}
+          onLongPick={(cell) => onLongPick(group, cell)}
         />
       ))}
     </View>
@@ -179,6 +228,7 @@ function MarketRow({
   onToggle,
   onTogglePin,
   onPick,
+  onLongPick,
 }: {
   group: MarketGroup;
   suspended: boolean;
@@ -190,8 +240,9 @@ function MarketRow({
   onToggle: () => void;
   onTogglePin: () => void;
   onPick: (cell: MatchMarketCell) => void;
+  onLongPick: (cell: MatchMarketCell) => void;
 }) {
-  const { cells, cols } = cellsFor(group);
+  const { cells, cols } = cellsFor(group, !suspended);
 
   const rows: MatchMarketCell[][] = [];
   for (let i = 0; i < cells.length; i += cols) {
@@ -204,8 +255,8 @@ function MarketRow({
         onPress={onToggle}
         style={({ pressed }) => [styles.header, pressed && styles.headerPressed]}
       >
-        <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.title}>
-          {group.label}
+        <Text maxFontSizeMultiplier={1} style={styles.title}>
+          {group.label || group.short || group.key}
         </Text>
         {open ? null : (
           <Text maxFontSizeMultiplier={1} style={styles.count}>
@@ -238,15 +289,11 @@ function MarketRow({
                       suspended={suspended}
                       oddsFormat={oddsFormat}
                       onPick={() => onPick(cell)}
+                      onLongPick={() => onLongPick(cell)}
                     />
                   </View>
                 );
               })}
-              {row.length < cols
-                ? Array.from({ length: cols - row.length }).map((_, k) => (
-                    <View key={`sp-${k}`} style={{ flex: 1 }} />
-                  ))
-                : null}
             </View>
           ))}
         </View>
@@ -265,13 +312,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   header: {
-    height: 45,
+    minHeight: 45,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     paddingLeft: 10,
     paddingRight: 12,
-    paddingVertical: 0,
+    paddingVertical: 6,
   },
   headerPressed: {
     backgroundColor: "rgba(0,0,0,0.04)",
@@ -325,6 +372,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#6b7280",
   },
+  cellLabelDense: {
+    fontSize: 11.5,
+  },
   cellLabelActive: {
     color: "#ffffff",
   },
@@ -332,5 +382,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "500",
     fontVariant: ["tabular-nums"],
+  },
+  cellOddsDense: {
+    fontSize: 12.5,
   },
 });
