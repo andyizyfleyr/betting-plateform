@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Lock, Star } from "lucide-react";
-import { TeamAvatar } from "@/components/team-avatar";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Star } from "lucide-react";
 import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
 import { formatMatchDateTime } from "@/components/market-sheet";
-import { cn } from "@/lib/format";
 import type { ClientMatch, ClientMatchEvent } from "@/lib/api";
 
 export type MatchHeroTab = "info" | "diffusion";
@@ -68,22 +66,43 @@ function useElapsedSeconds(gameMinute: number, running: boolean): number {
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
-/** Réduit légèrement la police des noms longs pour éviter toute coupure de mot. */
+/** Réduit la police des noms très longs : on ne coupe jamais un mot. */
 function teamNameSize(name: string): string {
   const len = name.trim().length;
-  if (len > 14) return "text-[12.5px]";
-  if (len > 11) return "text-[13.5px]";
-  if (len > 8) return "text-[14.5px]";
+  if (len > 16) return "text-[13px]";
+  if (len > 13) return "text-[14px]";
   return "text-[15px]";
 }
 
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+const SHADOW = "[text-shadow:0_1px_3px_rgba(0,0,0,0.6)]";
+
+/** Écusson 34 × 40 avec l'étoile « favori » en bas à droite. */
 function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
   return (
-    <div className="relative h-12 w-12 shrink-0">
-      <TeamAvatar name={name} logo={logo} size="hero" />
-      {/* Étoile « favori » décorative, comme sur la maquette */}
-      <span className="absolute -bottom-1 -right-1.5 grid h-7 w-7 place-items-center rounded-full border-2 border-[#0a0c10]/90 bg-betclic-red">
-        <Star className="h-3.5 w-3.5 fill-white text-white" strokeWidth={0} />
+    <div className="relative h-10 w-[34px] shrink-0">
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={logo}
+          alt=""
+          className="h-10 w-[34px] object-contain [filter:drop-shadow(0_2px_3px_rgba(0,0,0,0.5))]"
+        />
+      ) : (
+        <div className="grid h-10 w-[34px] place-items-center rounded-[10px] bg-white/18 font-display text-[12px] font-bold text-white">
+          {initials(name)}
+        </div>
+      )}
+      <span className="absolute -bottom-2 -right-2.5 grid h-6 w-6 place-items-center rounded-full bg-[rgba(200,40,50,0.72)]">
+        <Star className="h-3 w-3 fill-white text-white" strokeWidth={0} />
       </span>
     </div>
   );
@@ -104,7 +123,6 @@ export function MatchHero({
 }) {
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
-  const suspended = Boolean(match.suspended);
   const clock = useLiveMatchClockSnapshot(match, match.minute);
 
   const gameMinute = Math.max(
@@ -113,53 +131,46 @@ export function MatchHero({
   );
   const seconds = useElapsedSeconds(gameMinute, isLive && !clock.isHalfTime);
 
-  const halves = useMemo(() => computeHalfScores(events), [events]);
   const hasScore = isLive || isFinished;
-  const isSecondHalf = isLive && !clock.isHalfTime && gameMinute > 45;
 
   const periodName = isFinished
     ? "Terminé"
-    : isLive
-      ? clock.isHalfTime
-        ? "Mi-temps"
-        : gameMinute > 45
-          ? "2ème mi-temps"
-          : "1ère mi-temps"
-      : formatMatchDateTime(match.startsAt);
-
-  const periodLine =
-    isSecondHalf && halves.total > 0
-      ? `${periodName}, (${halves.first[0]}-${halves.first[1]}, ${halves.second[0]}-${halves.second[1]})`
-      : periodName;
+    : clock.isHalfTime
+      ? "Mi-temps"
+      : gameMinute > 45
+        ? "2ème mi-temps"
+        : "1ère mi-temps";
 
   return (
-    <section className="relative -mx-2 mt-[5px] overflow-hidden rounded-b-3xl pb-1.5">
-      {/* COUCHE 1 — photo du stade, derrière la carte ET les points */}
-      <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/stadium-bg.jpg"
-          alt=""
-          className="absolute bottom-0 left-0 w-full object-cover"
-          style={{ height: "150%" }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#040a0e]/55 via-[#040c0a]/25 to-[#041a0e]/35" />
-      </div>
+    <section className="relative -mx-2 overflow-hidden px-2 pb-11 pt-10">
+      {/* Fond : stade illustré, pleine largeur et pleine hauteur de la section */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/match-hero-bg.jpg"
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
 
-      {/* COUCHE 2 — carte translucide : le stade reste visible au travers */}
-      <div className="relative z-10 mx-3 mt-3 rounded-3xl shadow-[0_8px_18px_rgba(0,0,0,0.32)]">
-        <div className="relative overflow-hidden rounded-3xl border border-white/8 bg-gradient-to-b from-black/40 to-black/58 p-3">
+      {/* Carte translucide */}
+      <div
+        className="relative rounded-3xl border border-white/10 p-3 shadow-[0_8px_24px_rgba(0,0,0,0.25)]"
+        style={{
+          background:
+            "linear-gradient(180deg,rgba(8,14,22,0.34),rgba(6,16,14,0.40) 55%,rgba(4,20,10,0.48))",
+        }}
+      >
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onBack}
             aria-label="Retour"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/16 text-white transition-transform active:scale-95"
+            className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-white/14 text-white transition-transform active:scale-95"
           >
             <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2.4} />
           </button>
 
-          <div className="flex flex-1 items-center gap-1 rounded-[14px] bg-white/10 p-0.5">
+          <div className="flex h-[34px] flex-1 rounded-[14px] bg-black/50 p-0.5">
             {(
               [
                 { key: "info", label: "Information" },
@@ -172,12 +183,12 @@ export function MatchHero({
                   key={item.key}
                   type="button"
                   onClick={() => onChangeTab(item.key)}
-                  className={cn(
-                    "h-10 flex-1 rounded-xl text-center font-display text-[15px] font-bold transition-colors",
-                    active
-                      ? "bg-white text-[#0b0d12]"
-                      : "text-white/88 hover:text-white"
-                  )}
+                  className={
+                    "grid flex-1 place-items-center rounded-xl font-display text-[14px] transition-colors " +
+                    (active
+                      ? "bg-white font-medium text-[#111111] shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
+                      : "text-white " + SHADOW)
+                  }
                 >
                   {item.label}
                 </button>
@@ -186,93 +197,103 @@ export function MatchHero({
           </div>
         </div>
 
-        <p className="mt-2 text-center font-display text-[13px] font-medium leading-4 text-white/62">
+        <p
+          className={
+            "h-6 overflow-hidden pt-2.5 text-center font-display text-[12px] leading-[14px] text-[#aab3b8] " +
+            SHADOW
+          }
+        >
           {match.league}
         </p>
 
-        <div className="mt-2 flex items-center gap-1.5">
+        <div className="mt-2.5 flex items-center gap-2">
           <span
-            className={cn(
-              "min-w-0 flex-1 break-words text-right font-display font-semibold leading-tight text-white",
+            className={
+              "min-w-0 flex-1 break-words text-right font-display leading-[17px] text-white " +
+              SHADOW +
+              " " +
               teamNameSize(match.homeTeam)
-            )}
+            }
           >
             {match.homeTeam}
           </span>
 
           <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
 
-          <div className="grid min-w-[62px] place-items-center">
-            {hasScore ? (
-              <div className="flex items-center font-display font-bold tabular-nums text-white">
-                <span className="text-[30px] leading-[32px]">
-                  {match.homeScore ?? 0}
-                </span>
-                <span className="mx-1 text-[24px] leading-[30px] text-white/90">
-                  :
-                </span>
-                <span className="text-[30px] leading-[32px]">
-                  {match.awayScore ?? 0}
-                </span>
-              </div>
-            ) : (
-              <span className="font-display text-[20px] font-extrabold text-white/90">
-                VS
-              </span>
-            )}
-          </div>
+          <span
+            className={
+              "min-w-[70px] shrink-0 text-center font-display text-[27px] tracking-[3px] text-white " +
+              SHADOW
+            }
+          >
+            {hasScore
+              ? `${match.homeScore ?? 0}:${match.awayScore ?? 0}`
+              : "VS"}
+          </span>
 
           <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
 
           <span
-            className={cn(
-              "min-w-0 flex-1 break-words text-left font-display font-semibold leading-tight text-white",
+            className={
+              "min-w-0 flex-1 break-words text-left font-display leading-[17px] text-white " +
+              SHADOW +
+              " " +
               teamNameSize(match.awayTeam)
-            )}
+            }
           >
             {match.awayTeam}
           </span>
         </div>
 
-        {hasScore && (
-          <>
-            <p className="mt-2 text-center font-display text-[13px] font-medium leading-4 text-white/62">
+        {hasScore ? (
+          <div>
+            <p
+              className={
+                "mt-3 text-center font-display text-[12px] leading-[14px] text-[#aab3b8] " +
+                SHADOW
+              }
+            >
               temps écoulé :
             </p>
-            <div className="mt-1 flex items-center justify-center gap-1">
-              {suspended && (
-                <span className="grid h-5 w-5 place-items-center rounded-lg bg-amber-500/35">
-                  <Lock className="h-3 w-3 text-white" strokeWidth={2.6} />
-                </span>
-              )}
-              <span className="min-w-[30px] rounded-md bg-black/85 px-1 py-0 text-center font-display text-[18px] font-bold leading-[22px] tabular-nums text-white">
+            <div className="mt-1.5 flex items-center justify-center gap-1.5">
+              <span className="grid h-[19px] w-[26px] place-items-center rounded-md bg-[linear-gradient(#1b1b1b,#000)] font-display text-[15px] leading-none text-white tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
                 {pad2(gameMinute)}
               </span>
-              <span className="mx-0.5 font-display text-[13px] font-bold text-white/85">
-                :
-              </span>
-              <span className="min-w-[30px] rounded-md bg-black/85 px-1 py-0 text-center font-display text-[18px] font-bold leading-[22px] tabular-nums text-white">
+              <span className="font-display text-[15px] text-white">:</span>
+              <span className="grid h-[19px] w-[26px] place-items-center rounded-md bg-[linear-gradient(#1b1b1b,#000)] font-display text-[15px] leading-none text-white tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
                 {pad2(seconds)}
               </span>
             </div>
-          </>
+            <p
+              className={
+                "mt-3.5 text-center font-display text-[13px] leading-[15px] text-[#aab3b8] " +
+                SHADOW
+              }
+            >
+              {periodName}
+            </p>
+          </div>
+        ) : (
+          <p
+            className={
+              "mt-3.5 text-center font-display text-[13px] leading-[15px] text-[#aab3b8] " +
+              SHADOW
+            }
+          >
+            {formatMatchDateTime(match.startsAt)}
+          </p>
         )}
-
-        <p className="mt-2 text-center font-display text-[14px] font-medium leading-[17px] text-white/70">
-          {periodLine}
-        </p>
-        </div>
       </div>
 
-      {/* COUCHE 3 — points du carrousel, sur la photo sous la carte */}
-      <div className="relative z-10 mt-2.5 flex items-center justify-center gap-1.5">
+      {/* Points du carrousel, posés sur le fond sous la carte */}
+      <div className="absolute inset-x-0 bottom-[22px] flex justify-center gap-2.5">
         {Array.from({ length: 7 }).map((_, i) => (
           <span
             key={i}
-            className={cn(
-              "block h-[3px] w-5 rounded-full",
-              i === 0 ? "bg-white" : "bg-white/32"
-            )}
+            className={
+              "block h-0.5 w-[9px] rounded-full " +
+              (i === 0 ? "bg-white" : "bg-white/40")
+            }
           />
         ))}
       </div>

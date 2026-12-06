@@ -322,7 +322,8 @@ export default function MatchDetailPage() {
               </div>
             ) : (
               <section className="space-y-2 lg:space-y-3">
-                <div className="no-scrollbar -mx-2 flex gap-1.5 overflow-x-auto px-2 py-0.5 lg:mx-0 lg:px-0">
+                <div className="relative z-10 -mx-2 -mt-[30px] rounded-t-3xl bg-white pb-3 pt-2 shadow-[0_-4px_14px_rgba(0,0,0,0.12)] lg:mx-0 lg:rounded-2xl lg:shadow-none">
+                <div className="no-scrollbar flex gap-2 overflow-x-auto px-2 lg:px-0">
                   {CATEGORY_TABS.map((t) => {
                     const count =
                       t.key === "all"
@@ -336,24 +337,17 @@ export default function MatchDetailPage() {
                         type="button"
                         onClick={() => setCategory(t.key)}
                         className={cn(
-                          "inline-flex h-7.5 shrink-0 items-center gap-1 rounded-full px-2.5 font-display text-[10px] font-medium transition-colors lg:h-9 lg:px-3.5 lg:text-[10.5px]",
+                          "inline-flex h-[33px] shrink-0 items-center rounded-[17px] px-[13px] font-display text-[13px] font-medium transition-colors",
                           active
-                            ? "bg-betclic-red text-white shadow-xs"
-                            : "bg-elev text-mist hover:text-ink"
+                            ? "bg-betclic-red text-white"
+                            : "bg-white text-[#111111] shadow-[0_1px_5px_rgba(0,0,0,0.18)] hover:text-ink"
                         )}
                       >
                         {t.label}
-                        <span
-                          className={cn(
-                            "text-[9.5px] font-medium tabular-nums",
-                            active ? "text-white/80" : "text-dim"
-                          )}
-                        >
-                          {count}
-                        </span>
                       </button>
                     );
                   })}
+                </div>
                 </div>
 
                 {suspended && (

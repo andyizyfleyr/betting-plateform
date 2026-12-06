@@ -302,6 +302,7 @@ export default function MatchDetailScreen() {
               </View>
             ) : (
               <View style={{ gap: 8 }}>
+                <View style={styles.filterPanel}>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -332,18 +333,11 @@ export default function MatchDetailScreen() {
                         >
                           {t.label}
                         </Text>
-                        <Text
-                          style={[
-                            styles.catTabCount,
-                            active && styles.catTabCountActive,
-                          ]}
-                        >
-                          {count}
-                        </Text>
                       </Pressable>
                     );
                   })}
                 </ScrollView>
+                </View>
 
                 {suspended ? (
                   <View style={styles.suspendedNotice}>
@@ -882,29 +876,49 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
     textAlign: "center",
   },
-  catTabsRow: {
+  filterPanel: {
     marginHorizontal: -8,
+    marginTop: -30,
+    paddingTop: 8,
+    paddingBottom: 12,
+    backgroundColor: "#ffffff",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 7,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 4,
+    zIndex: 2,
+  },
+  catTabsRow: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
     flexDirection: "row",
-    gap: 6,
+    gap: 8,
   },
   catTabPill: {
-    height: 30,
-    borderRadius: 999,
-    backgroundColor: COLORS.elev,
-    paddingHorizontal: 10,
+    height: 33,
+    borderRadius: 17,
+    backgroundColor: "#ffffff",
+    paddingHorizontal: 13,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    justifyContent: "center",
+    shadowColor: "#000000",
+    shadowOpacity: 0.18,
+    shadowRadius: 2.5,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
   },
   catTabPillActive: {
     backgroundColor: COLORS.betclicRed,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   catTabLabel: {
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: "500",
-    color: COLORS.mist,
+    color: "#111111",
   },
   catTabLabelActive: {
     color: "#ffffff",
