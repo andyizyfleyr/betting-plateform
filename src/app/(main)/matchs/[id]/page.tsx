@@ -226,7 +226,9 @@ export default function MatchDetailPage() {
     setOpenMap(defaultOpenMarkets(match));
   } else if (match && groups.length > 1 && fullMarketsOpenedId !== match.id) {
     setFullMarketsOpenedId(match.id);
-    setOpenMap((prev) => prev);
+    setOpenMap((prev) =>
+      Object.keys(prev).length >= 2 ? prev : defaultOpenMarkets(match)
+    );
   }
 
   const fetchMatch = useCallback(async () => {
