@@ -22,27 +22,30 @@ function OddsCell({
   odds,
   active,
   suspended,
+  locked,
   oddsFormat,
   onPick,
   onLongPick,
 }: {
   label: string;
-  odds: number;
+  odds: number | null;
   active: boolean;
   suspended: boolean;
+  locked: boolean;
   oddsFormat: "decimal" | "fractional";
   onPick: () => void;
   onLongPick: () => void;
 }) {
-  const trend = useOddsTrend(odds);
+  const trend = useOddsTrend(odds ?? 1);
   const { hapticsEnabled } = useApp();
   // Libellés longs (« V1 + Oui », « TP 1.5 »…) : on réduit la police plutôt
   // que de laisser le texte se faire couper en « … ».
   const dense = label.length > 7;
+  const isLocked = locked || suspended;
 
   return (
     <Pressable
-      disabled={suspended}
+      disabled={isLocked}
       onPress={() => {
         triggerHaptic("light", hapticsEnabled);
         onPick();
@@ -54,9 +57,12 @@ function OddsCell({
       delayLongPress={260}
       style={({ pressed }) => [
         styles.cell,
-        active ? styles.cellActive : styles.cellIdle,
-        suspended && { opacity: 0.5 },
-        pressed && !suspended && { transform: [{ scale: 0.97 }] },
+        isLocked
+          ? styles.cellLocked
+          : active
+            ? styles.cellActive
+            : styles.cellIdle,
+        pressed && !isLocked && { transform: [{ scale: 0.97 }] },
       ]}
     >
       <Text
@@ -65,13 +71,26 @@ function OddsCell({
         style={[
           styles.cellLabel,
           dense && styles.cellLabelDense,
-          active && styles.cellLabelActive,
+          isLocked && styles.cellLabelLocked,
+          !isLocked && active && styles.cellLabelActive,
         ]}
       >
         {label}
       </Text>
-      {suspended ? (
-        <Lock size={12} color="#6b7280" strokeWidth={2.4} />
+
+      {isLocked ? (
+        <View style={styles.lockWrap}>
+          {odds != null ? (
+            <Text
+              maxFontSizeMultiplier={1}
+              numberOfLines={1}
+              style={[styles.cellOdds, styles.cellOddsLocked]}
+            >
+              {formatOdds(odds, oddsFormat)}
+            </Text>
+          ) : null}
+          <Lock size={11} color="#9ca3af" strokeWidth={2.6} />
+        </View>
       ) : (
         <Text
           maxFontSizeMultiplier={1}
@@ -88,7 +107,7 @@ function OddsCell({
                   : { color: "#111111" },
           ]}
         >
-          {formatOdds(odds, oddsFormat)}
+          {odds != null ? formatOdds(odds, oddsFormat) : "—"}
           {trend === "up" ? " ▲" : trend === "down" ? " ▼" : ""}
         </Text>
       )}
@@ -99,9 +118,28 @@ function OddsCell({
 export type MatchMarketCell = {
   key: string;
   label: string;
-  odds: number;
+  /** Cote gelée (dernière valeur connue) ou `null` si inconnue. */
+  odds: number | null;
+  locked: boolean;
   outcome: MarketOutcome;
 };
+
+/** Dernières cotes valides, pour garder un prix affiché pendant une suspension. */
+const lastKnownOdds = new Map<string, number>();
+
+function resolveOdds(
+  matchId: number,
+  groupKey: string,
+  outcome: MarketOutcome
+): { odds: number | null; locked: boolean } {
+  const key = `${matchId}:${groupKey}:${outcome.key}`;
+  if (isPlayableOdds(outcome.odds)) {
+    if (lastKnownOdds.size > 4000) lastKnownOdds.clear();
+    lastKnownOdds.set(key, outcome.odds);
+    return { odds: outcome.odds, locked: false };
+  }
+  return { odds: lastKnownOdds.get(key) ?? null, locked: true };
+}
 
 /** Une cote absente, nulle ou ≤ 1,00 n'est pas jouable : l'option est retirée. */
 export function isPlayableOdds(odds: number | null | undefined): boolean {
@@ -119,47 +157,52 @@ export function hasPlayableOutcome(group: MarketGroup): boolean {
 
 function cellsFor(
   group: MarketGroup,
-  dropUnavailable = true
+  matchId: number
 ): { cells: MatchMarketCell[]; cols: number } {
+  const cells: MatchMarketCell[] = [];
+  let naturalCols = 2;
+
   if (group.rows && group.rows.length > 0) {
-    const naturalCols = group.rows[0]?.outcomes.length === 3 ? 3 : 2;
-    const cells: MatchMarketCell[] = [];
+    naturalCols = group.rows[0]?.outcomes.length === 3 ? 3 : 2;
     for (const row of group.rows) {
       for (const o of row.outcomes) {
-        if (dropUnavailable && !isPlayableOdds(o.odds)) continue;
         const shortLabel = o.short ?? o.label;
         const withLine =
           row.label && !shortLabel.includes(row.label)
             ? `${shortLabel} ${row.label}`
             : shortLabel;
+        const { odds, locked } = resolveOdds(matchId, group.key, o);
         cells.push({
           key: `${row.label}-${o.key}`,
           label: withLine,
-          odds: o.odds,
+          odds,
+          locked,
           outcome: o,
         });
       }
     }
-    const cols = cells.length <= 3 ? Math.max(1, cells.length) : naturalCols;
-    return { cells, cols };
+  } else {
+    const flat = group.outcomes ?? [];
+    naturalCols = flat.length === 3 ? 3 : 2;
+    for (const o of flat) {
+      const { odds, locked } = resolveOdds(matchId, group.key, o);
+      cells.push({
+        key: o.key,
+        label: o.short ?? o.label,
+        odds,
+        locked,
+        outcome: o,
+      });
+    }
   }
-  const flat = (group.outcomes ?? []).filter(
-    (o) => !dropUnavailable || isPlayableOdds(o.odds)
-  );
-  const naturalCols = flat.length === 3 ? 3 : 2;
-  return {
-    cells: flat.map((o) => ({
-      key: o.key,
-      label: o.short ?? o.label,
-      odds: o.odds,
-      outcome: o,
-    })),
-    cols: flat.length <= 3 ? Math.max(1, flat.length) : naturalCols,
-  };
+
+  const cols = cells.length <= 3 ? Math.max(1, cells.length) : naturalCols;
+  return { cells, cols };
 }
 
 /** Liste des marchés (`.list` du prototype) : lignes blanches, grille de cotes. */
 export function MatchMarketsList({
+  matchId,
   groups,
   suspended,
   oddsFormat,
@@ -172,6 +215,8 @@ export function MatchMarketsList({
   onPick,
   onLongPick,
 }: {
+  /** Identifiant du match : sert à mémoriser les cotes affichées. */
+  matchId: number;
   groups: MarketGroup[];
   suspended: boolean;
   oddsFormat: "decimal" | "fractional";
@@ -186,11 +231,11 @@ export function MatchMarketsList({
   onLongPick: (group: MarketGroup, cell: MatchMarketCell) => void;
 }) {
   const pinned = new Set(pinnedKeys);
-  // Match suspendu : on garde toutes les options (cadenas), sinon on retire les mortes.
-  const playable = suspended ? groups : groups.filter(hasPlayableOutcome);
+  // Aucun marché n'est masqué : les options momentanément indisponibles
+  // (mi-temps, but, suspension) restent affichées avec un cadenas gris.
   const ordered = [
-    ...playable.filter((g) => pinned.has(g.key)),
-    ...playable.filter((g) => !pinned.has(g.key)),
+    ...groups.filter((g) => pinned.has(g.key)),
+    ...groups.filter((g) => !pinned.has(g.key)),
   ];
 
   return (
@@ -198,6 +243,7 @@ export function MatchMarketsList({
       {ordered.map((group) => (
         <MarketRow
           key={group.key}
+          matchId={matchId}
           group={group}
           suspended={suspended}
           oddsFormat={oddsFormat}
@@ -218,6 +264,7 @@ export function MatchMarketsList({
 }
 
 function MarketRow({
+  matchId,
   group,
   suspended,
   oddsFormat,
@@ -230,6 +277,7 @@ function MarketRow({
   onPick,
   onLongPick,
 }: {
+  matchId: number;
   group: MarketGroup;
   suspended: boolean;
   oddsFormat: "decimal" | "fractional";
@@ -242,7 +290,7 @@ function MarketRow({
   onPick: (cell: MatchMarketCell) => void;
   onLongPick: (cell: MatchMarketCell) => void;
 }) {
-  const { cells, cols } = cellsFor(group, !suspended);
+  const { cells, cols } = cellsFor(group, matchId);
 
   const rows: MatchMarketCell[][] = [];
   for (let i = 0; i < cells.length; i += cols) {
@@ -287,6 +335,7 @@ function MarketRow({
                       odds={cell.odds}
                       active={active}
                       suspended={suspended}
+                      locked={cell.locked}
                       oddsFormat={oddsFormat}
                       onPick={() => onPick(cell)}
                       onLongPick={() => onLongPick(cell)}
@@ -357,6 +406,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 4,
+  },
+  cellLocked: {
+    backgroundColor: "#f4f5f7",
+    borderColor: "#e6e8ec",
+  },
+  cellLabelLocked: {
+    color: "#a4abb8",
+  },
+  cellOddsLocked: {
+    color: "#a4abb8",
+  },
+  lockWrap: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
   },
   cellIdle: {

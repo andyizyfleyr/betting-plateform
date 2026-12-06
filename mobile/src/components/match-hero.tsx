@@ -682,6 +682,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     paddingTop: 10,
     paddingBottom: 14,
+    overflow: "hidden",
     shadowColor: "#000000",
     shadowOpacity: 0.12,
     shadowRadius: 7,
@@ -689,12 +690,13 @@ const styles = StyleSheet.create({
   },
   panelRow: {
     height: 33,
+    overflow: "hidden",
   },
   panelScroll: {
     flexGrow: 0,
   },
   panelContent: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 18,
     gap: 8,
     alignItems: "center",
   },

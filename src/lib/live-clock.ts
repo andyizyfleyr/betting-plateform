@@ -338,19 +338,23 @@ function inferRowSecondHalf(row: {
     updatedAt?: string | null;
   } | null;
 }): boolean {
+  const minute = (row.minute ?? "").trim();
+  // « 45+N » est TOUJOURS du temps additionnel de 1re période : le fournisseur
+  // peut basculer sa période en 2 avant le coup de sifflet, ce qui produisait
+  // un « 2e mi-temps 90+N » juste avant la pause.
+  if (/^45\s*['’]?\s*\+/.test(minute)) return false;
   const period = row.realStats?.clockPeriod;
   if (period === 1) return false;
   if (period != null && period >= 2) return true;
-  if (/^45\s*['’]?\s*\+/.test((row.minute ?? "").trim())) return false;
-  if (parseMatchMinuteLabel(row.minute)?.half === 2) return true;
-  if (row.htHomeScore != null || row.htAwayScore != null) return true;
-  if (row.realStats?.htHomeScore != null || row.realStats?.htAwayScore != null) {
-    return true;
-  }
+  if (parseMatchMinuteLabel(minute)?.half === 2) return true;
   if (
     Array.isArray(row.events) &&
     row.events.some((e) => (e.minute ?? 0) > 45)
   ) {
+    return true;
+  }
+  // Dernier recours : pas d'horloge du tout mais un score de mi-temps connu.
+  if (!minute && (row.htHomeScore != null || row.realStats?.htHomeScore != null)) {
     return true;
   }
   return false;
@@ -848,6 +852,26 @@ function computeRealLiveSnapshot(
       isHalfTime: true,
       elapsedSeconds: 2700,
       isPaused: true,
+      progressPct: 50,
+      gameMinute: 45,
+    };
+  }
+
+  // Temps additionnel de 1re période : « 45+N » ne doit jamais devenir « 90+N »,
+  // même si le flux a déjà basculé sa période en 2.
+  const firstHalfStoppage = /^45\s*['’]?\s*\+\s*(\d{1,2})/.exec(rawMin);
+  if (
+    firstHalfStoppage &&
+    anchor?.phase !== "2H" &&
+    anchor?.phase !== "2H_STOPPAGE"
+  ) {
+    const added = Math.min(20, Math.max(1, Number(firstHalfStoppage[1])));
+    return {
+      display: `45+${added}’`,
+      badgeLabel: `45+${added}’`,
+      isHalfTime: false,
+      elapsedSeconds: 2700 + added * 60,
+      isPaused: false,
       progressPct: 50,
       gameMinute: 45,
     };
