@@ -124,6 +124,8 @@ export interface ClientMatch {
   id: number;
   sport: string;
   league: string;
+  /** Pays de la compétition (« Espagne », « Angleterre »…), déduit du code ligue. */
+  country?: string | null;
   source: "virtual" | "manual";
   homeTeam: string;
   awayTeam: string;

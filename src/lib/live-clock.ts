@@ -106,7 +106,7 @@ export function formatMinuteOnlyLabel(
   );
   if (stopMatch) {
     const baseRaw = Number(stopMatch[1]);
-    const base = periodHint === 2 && baseRaw <= 45 ? 90 : baseRaw;
+    const base = baseRaw;
     const added = Math.max(1, Number(stopMatch[2]));
     return `${base}+${added}’`;
   }
@@ -174,7 +174,9 @@ export function parseMatchMinuteLabel(
   if (stopMatch) {
     const baseMin = Number(stopMatch[1]);
     const addedMin = Math.max(1, Number(stopMatch[2]));
-    if (baseMin <= 45 && periodHint !== 2) {
+    // « 45+N » est TOUJOURS du temps additionnel de 1re période : un arrêt de jeu
+    // de 2e période s'écrit « 90+N ». Aucun indice de période ne doit le changer.
+    if (baseMin <= 45) {
       return {
         baseMin: 45,
         addedMin,
@@ -236,24 +238,28 @@ export function parseMatchMinuteLabel(
           expectedFloorSeconds: (effMin - 1) * 60,
         };
       }
+      // « 45:30 » reste du temps additionnel de 1re période même si le flux a
+      // déjà basculé sa période : la 2e mi-temps redémarre à 46:00.
       const exactAt45 = 2700 + (secInt ?? 0);
       return {
-        baseMin: 46,
-        addedMin: null,
-        half: 2,
-        phase: "2H",
+        baseMin: 45,
+        addedMin: Math.max(1, (secInt ?? 0) > 0 ? 1 : 1),
+        half: 1,
+        phase: "1H_STOPPAGE",
         expectedFloorSeconds: exactAt45,
       };
     }
 
     if (secInt != null) {
       const exactSec = rawMin * 60 + secInt;
-      const half: 1 | 2 = rawMin >= 45 ? 2 : 1;
+      // Une horloge cumulée ne peut pas être « 45:xx » en 2e mi-temps :
+      // le second acte redémarre à 46:00.
+      const half: 1 | 2 = rawMin > 45 ? 2 : 1;
       return {
         baseMin: Math.min(90, Math.max(1, rawMin + 1)),
         addedMin: null,
         half,
-        phase: half === 1 ? "1H" : "2H",
+        phase: rawMin === 45 ? "1H_STOPPAGE" : half === 1 ? "1H" : "2H",
         expectedFloorSeconds: exactSec,
       };
     }

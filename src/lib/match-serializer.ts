@@ -32,6 +32,49 @@ function toNullableIso(v: Date | string | null | undefined): string | null {
  * Sérialise une ligne `MatchRow` (réelle ou virtuelle) en contrat public `ClientMatch`,
  * en masquant strictement tous les champs internes serveur (`tickHistory`, `scriptedEvents`, `regime`, etc.).
  */
+/** Pays de la compétition, déduit du code ligue officiel (ex. « esp.1 » → Espagne). */
+const LEAGUE_COUNTRIES: Record<string, string> = {
+  esp: "Espagne", eng: "Angleterre", fra: "France", ger: "Allemagne",
+  ita: "Italie", por: "Portugal", ned: "Pays-Bas", bel: "Belgique",
+  tur: "Turquie", gre: "Grèce", sco: "Écosse", rus: "Russie",
+  ukr: "Ukraine", mex: "Mexique", usa: "États-Unis", bra: "Brésil",
+  arg: "Argentine", mar: "Maroc", egy: "Égypte", sau: "Arabie saoudite",
+  qat: "Qatar", uefa: "Europe", conmebol: "Amérique du Sud",
+  caf: "Afrique", afc: "Asie", fifa: "International", aut: "Autriche",
+  sui: "Suisse", cro: "Croatie", srb: "Serbie", pol: "Pologne",
+  den: "Danemark", swe: "Suède", nor: "Norvège", irl: "Irlande",
+  wal: "Pays de Galles", jpn: "Japon", kor: "Corée du Sud", chn: "Chine",
+  aus: "Australie", ind: "Inde", rsa: "Afrique du Sud", nga: "Nigéria",
+  cmr: "Cameroun", civ: "Côte d'Ivoire", sen: "Sénégal", alg: "Algérie",
+  tun: "Tunisie", col: "Colombie", chi: "Chili", per: "Pérou", uru: "Uruguay",
+  par: "Paraguay", ecu: "Équateur", ven: "Venezuela", bol: "Bolivie",
+};
+const LEAGUE_NAMES: Record<string, string> = {
+  laliga: "Espagne", "la liga": "Espagne", "serie a": "Italie",
+  bundesliga: "Allemagne", "ligue 1": "France", "premier league": "Angleterre",
+  "champions league": "Europe", "europa league": "Europe",
+  "ligue des champions": "Europe", eredivisie: "Pays-Bas",
+  "primeira liga": "Portugal", "super lig": "Turquie", mls: "États-Unis",
+  "ligue 1 mobile": "Maroc", "botola": "Maroc",
+};
+
+function matchCountry(m: {
+  externalLeague?: string | null;
+  league?: string | null;
+}): string | null {
+  const code = (m.externalLeague ?? "").trim().toLowerCase();
+  const prefix = code.split(".")[0];
+  if (prefix && LEAGUE_COUNTRIES[prefix]) return LEAGUE_COUNTRIES[prefix];
+  const name = (m.league ?? "").trim().toLowerCase();
+  if (!name) return null;
+  if (LEAGUE_NAMES[name]) return LEAGUE_NAMES[name];
+  const compact = name.replace(/\s+/g, "");
+  for (const [key, value] of Object.entries(LEAGUE_NAMES)) {
+    if (compact.includes(key.replace(/\s+/g, ""))) return value;
+  }
+  return null;
+}
+
 export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): ClientMatch {
   const cleanEvents = sanitizeMatchEvents(
     rawRow.events,
@@ -136,6 +179,7 @@ export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): Client
       redHome: m.redHome ?? 0,
       redAway: m.redAway ?? 0,
       events: m.events ?? [],
+      country: matchCountry(m),
       realStats: m.realStats ?? null,
       htHomeScore: m.htHomeScore ?? m.realStats?.htHomeScore ?? null,
       htAwayScore: m.htAwayScore ?? m.realStats?.htAwayScore ?? null,
@@ -199,6 +243,7 @@ export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): Client
     redHome: m.redHome ?? 0,
     redAway: m.redAway ?? 0,
     events: m.events ?? [],
+    country: matchCountry(m),
     ...(telemetry ? { telemetry } : {}),
     ...(clockAnchor ? { clockAnchor } : {}),
     markets,
