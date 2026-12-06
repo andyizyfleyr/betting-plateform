@@ -50,6 +50,15 @@ function feedUrl(kind: FeedKind, count: number): string {
   return `${FEED_BASE[kind]}?cfView=3&count=${count}&fcountry=25&gr=285&grMode=4&lng=fr&ref=1`;
 }
 
+/**
+ * Flux complémentaire d'avant-match : `topGamesByStat` expose, en une seule réponse, les
+ * rencontres à venir avec **tous les marchés principaux à plat** (groupId par issue) et leur
+ * `id` (gameId). Il complète `games1x2`, plafonné à 50 événements, et couvre ainsi les matchs
+ * que le flux principal ne sert pas (Ligue des Champions, Europa…).
+ */
+const LINE_EXTRA_URL =
+  "https://1xbet.com/service-api/main-line-feed/v3/topGamesByStat?cfView=3&excludeSportIds=66&fcountry=25&gr=285&lng=fr&ref=1";
+
 const LIVE_TTL_MS = 12_000;
 const LINE_TTL_MS = 300_000;
 const FETCH_TIMEOUT_MS = 3_500;
@@ -97,6 +106,7 @@ type Cache = {
 
 const liveKey = "__pulse1xbetLiveFeed";
 const lineKey = "__pulse1xbetLineFeed";
+const lineExtraKey = "__pulse1xbetLineFeedExtra";
 
 function cacheFor(key: string): Cache {
   const g = globalThis as unknown as Record<string, Cache | undefined>;
@@ -266,6 +276,95 @@ function parseTotals(game: Rec): TotalLine[] {
   return out.sort((a, b) => a.line - b.line);
 }
 
+/**
+ * Parseur du flux « à plat » (`topGamesByStat`) : chaque issue porte son `groupId` et son `type`,
+ * au lieu d'être regroupée. On ne lit que les familles certaines : 1 (1x2), 8 (double chance),
+ * 17 (total de buts, `parameter` = ligne), 2 (handicap signé).
+ */
+export function parseFlatFeed(payload: unknown): ProviderQuote[] {
+  const games = Array.isArray(payload) ? payload : [];
+  const out: ProviderQuote[] = [];
+  for (const raw of games) {
+    const game = asRec(raw);
+    if (!game) continue;
+    if (asNum(asRec(game.sport)?.id) !== 1) continue;
+    const o1 = asRec(game.opponent1);
+    const o2 = asRec(game.opponent2);
+    const homeName = String(o1?.fullNameEng ?? o1?.fullName ?? "");
+    const awayName = String(o2?.fullNameEng ?? o2?.fullName ?? "");
+    if (!homeName || !awayName) continue;
+
+    const flat = Array.isArray(game.events) ? (game.events as unknown[]) : [];
+    const pickOdds = (groupId: number, type: number, line?: number) => {
+      for (const rawEvent of flat) {
+        const e = asRec(rawEvent);
+        if (!e || e.blocked === true) continue;
+        if (asNum(e.groupId) !== groupId || asNum(e.type) !== type) continue;
+        if (line != null && asNum(e.parameter) !== line) continue;
+        const cf = asNum(e.cf);
+        if (cf == null || cf <= 1.01) continue;
+        return cf;
+      }
+      return null;
+    };
+
+    const oddsHome = pickOdds(1, 1);
+    const oddsDraw = pickOdds(1, 2);
+    const oddsAway = pickOdds(1, 3);
+    if (oddsHome == null || oddsDraw == null || oddsAway == null) continue;
+
+    const totals = new Map<number, { over?: number; under?: number }>();
+    for (const rawEvent of flat) {
+      const e = asRec(rawEvent);
+      if (!e || e.blocked === true) continue;
+      if (asNum(e.groupId) !== 17) continue;
+      const line = asNum(e.parameter);
+      const cf = asNum(e.cf);
+      if (line == null || cf == null || cf <= 1.01) continue;
+      const entry = totals.get(line) ?? {};
+      const type = asNum(e.type);
+      if (type === 9) entry.over = cf;
+      else if (type === 10) entry.under = cf;
+      totals.set(line, entry);
+    }
+    const totalLines: TotalLine[] = [];
+    for (const [line, t] of totals) {
+      if (t.over != null && t.under != null)
+        totalLines.push({ line, over: t.over, under: t.under });
+    }
+    totalLines.sort((a, b) => a.line - b.line);
+
+    const dc1X = pickOdds(8, 4);
+    const dc12 = pickOdds(8, 5);
+    const dcX2 = pickOdds(8, 6);
+
+    out.push({
+      isLive: false,
+      gameId: asNum(game.id),
+      homeKey: teamKey(homeName),
+      awayKey: teamKey(awayName),
+      homeName,
+      awayName,
+      league: null,
+      startTs: asNum(game.startTs),
+      homeScore: null,
+      awayScore: null,
+      timeSec: null,
+      oddsHome,
+      oddsDraw,
+      oddsAway,
+      doubleChance:
+        dc1X != null && dc12 != null && dcX2 != null
+          ? { "1X": dc1X, "12": dc12, X2: dcX2 }
+          : null,
+      totals: totalLines,
+      blocked: false,
+      fetchedAt: Date.now(),
+    });
+  }
+  return out;
+}
+
 /** Transforme une réponse brute (live ou avant-match) en cotation exploitable. */
 export function parseFeed(
   payload: unknown,
@@ -392,11 +491,35 @@ async function refresh(
   return c.inFlight;
 }
 
+/** Rafraîchit le flux complémentaire d'avant-match (même TTL que le flux line). */
+async function refreshLineExtra(force = false): Promise<void> {
+  if (!isOddsProviderEnabled()) return;
+  const c = cacheFor(lineExtraKey);
+  if (!force && Date.now() - c.at < LINE_TTL_MS) return;
+  if (c.inFlight) return c.inFlight;
+  c.inFlight = (async () => {
+    try {
+      c.quotes = parseFlatFeed(
+        await fetchFeed(LINE_EXTRA_URL, FETCH_TIMEOUT_WIDE_MS),
+      );
+      c.count = 0;
+      c.lastError = null;
+    } catch (err) {
+      c.lastError = err instanceof Error ? err.message : String(err);
+    } finally {
+      c.at = Date.now();
+      c.inFlight = null;
+    }
+  })();
+  return c.inFlight;
+}
+
 /** Rafraîchit les deux flux (chacun selon son propre TTL). Ne lève jamais. */
 export async function refreshOddsProvider(force = false): Promise<void> {
   await Promise.all([
     refresh(liveKey, "live", true, LIVE_TTL_MS, force),
     refresh(lineKey, "line", false, LINE_TTL_MS, force),
+    refreshLineExtra(force),
   ]);
   // Catalogue complet des matchs live ouverts : quelques appels seulement, jamais bloquants
   // pour le pricage (en cas d'échec le modèle interne reprend la main).
@@ -434,11 +557,15 @@ export function oddsProviderStats() {
       lastError: live.lastError,
     },
     line: {
-      quotes: line.quotes.length,
+      quotes: line.quotes.length + cacheFor(lineExtraKey).quotes.length,
       count: line.count,
       countError: line.countError,
       ageMs: line.at ? Date.now() - line.at : null,
       lastError: line.lastError,
+      extra: {
+        quotes: cacheFor(lineExtraKey).quotes.length,
+        lastError: cacheFor(lineExtraKey).lastError,
+      },
     },
   };
 }
@@ -782,17 +909,24 @@ export function getPreMatchQuote(
   startsAt: Date | string | null | undefined,
 ): ProviderQuote | null {
   if (!isOddsProviderEnabled()) return null;
-  const c = cacheFor(lineKey);
-  if (!c.quotes.length || Date.now() - c.at > 3_600_000) return null;
   const ms =
     startsAt == null
       ? null
       : typeof startsAt === "string"
         ? Date.parse(startsAt)
         : startsAt.getTime();
-  return findQuote(c.quotes, home, away, {
+  const opts = {
     startsAt: Number.isFinite(ms as number) ? (ms as number) : null,
-  });
+  };
+  const now = Date.now();
+  // Flux principal puis flux complémentaire : le premier qui reconnaît le match gagne.
+  for (const key of [lineKey, lineExtraKey]) {
+    const c = cacheFor(key);
+    if (!c.quotes.length || now - c.at > 3_600_000) continue;
+    const quote = findQuote(c.quotes, home, away, opts);
+    if (quote) return quote;
+  }
+  return null;
 }
 
 /** Probabilités 1x2 dévigorisées du bookmaker (live), pour piloter la cotation interne. */
