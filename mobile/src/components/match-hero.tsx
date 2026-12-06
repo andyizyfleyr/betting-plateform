@@ -151,8 +151,15 @@ export function MatchHero({
         style={StyleSheet.absoluteFill}
       />
 
-      {/* COUCHE 2 — carte sombre transparente */}
+      {/* COUCHE 2 — carte translucide : le stade reste visible au travers */}
+      <View style={styles.cardShadow}>
       <View style={styles.card}>
+        <LinearGradient
+          pointerEvents="none"
+          colors={["rgba(0,0,0,0.40)", "rgba(0,0,0,0.58)"]}
+          locations={[0, 1]}
+          style={StyleSheet.absoluteFillObject}
+        />
         <View style={styles.topRow}>
           <Pressable
             accessibilityLabel="Retour"
@@ -194,7 +201,7 @@ export function MatchHero({
           </View>
         </View>
 
-        <Text numberOfLines={1} style={styles.league}>
+        <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.league}>
           {match.league}
         </Text>
 
@@ -216,9 +223,15 @@ export function MatchHero({
           <View style={styles.scoreWrap}>
             {hasScore ? (
               <View style={styles.scoreRow}>
-                <Text style={styles.scoreDigit}>{match.homeScore ?? 0}</Text>
-                <Text style={styles.scoreColon}>:</Text>
-                <Text style={styles.scoreDigit}>{match.awayScore ?? 0}</Text>
+                <Text maxFontSizeMultiplier={1} style={styles.scoreDigit}>
+                  {match.homeScore ?? 0}
+                </Text>
+                <Text maxFontSizeMultiplier={1} style={styles.scoreColon}>
+                  :
+                </Text>
+                <Text maxFontSizeMultiplier={1} style={styles.scoreDigit}>
+                  {match.awayScore ?? 0}
+                </Text>
               </View>
             ) : (
               <Text style={styles.vs}>VS</Text>
@@ -242,7 +255,9 @@ export function MatchHero({
 
         {hasScore ? (
           <>
-            <Text style={styles.elapsedLabel}>temps écoulé :</Text>
+            <Text maxFontSizeMultiplier={1} style={styles.elapsedLabel}>
+              temps écoulé :
+            </Text>
             <View style={styles.clockRow}>
               {suspended ? (
                 <View style={styles.lockPill}>
@@ -250,17 +265,26 @@ export function MatchHero({
                 </View>
               ) : null}
               <View style={styles.clockBox}>
-                <Text style={styles.clockText}>{pad2(gameMinute)}</Text>
+                <Text maxFontSizeMultiplier={1} style={styles.clockText}>
+                  {pad2(gameMinute)}
+                </Text>
               </View>
-              <Text style={styles.clockColon}>:</Text>
+              <Text maxFontSizeMultiplier={1} style={styles.clockColon}>
+                :
+              </Text>
               <View style={styles.clockBox}>
-                <Text style={styles.clockText}>{pad2(seconds)}</Text>
+                <Text maxFontSizeMultiplier={1} style={styles.clockText}>
+                  {pad2(seconds)}
+                </Text>
               </View>
             </View>
           </>
         ) : null}
 
-        <Text style={styles.periodLine}>{periodLine}</Text>
+        <Text maxFontSizeMultiplier={1} style={styles.periodLine}>
+          {periodLine}
+        </Text>
+      </View>
       </View>
 
       {/* COUCHE 3 — points du carrousel, posés sur la photo sous la carte */}
@@ -295,21 +319,24 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "150%",
   },
-  /** Couche sombre translucide : le stade reste visible au travers. */
-  card: {
+  /** Porte l'ombre : la carte elle-même découpe son contenu (overflow hidden). */
+  cardShadow: {
     marginHorizontal: 12,
     marginTop: 12,
-    padding: 12,
-    minHeight: 250,
     borderRadius: 24,
-    backgroundColor: "rgba(0,0,0,0.70)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
     shadowColor: "#000000",
     shadowOpacity: 0.32,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },
     elevation: 6,
+  },
+  /** Couche translucide (~50 %) : le stade reste bien visible au travers. */
+  card: {
+    padding: 12,
+    borderRadius: 24,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
   },
   topRow: {
     flexDirection: "row",
@@ -351,7 +378,7 @@ const styles = StyleSheet.create({
     color: "#0b0d12",
   },
   league: {
-    marginTop: 10,
+    marginTop: 8,
     textAlign: "center",
     fontSize: 13,
     fontWeight: "500",
@@ -360,7 +387,7 @@ const styles = StyleSheet.create({
   teamsRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 10,
+    marginTop: 8,
     gap: 6,
   },
   teamName: {
@@ -404,15 +431,19 @@ const styles = StyleSheet.create({
   },
   scoreDigit: {
     fontSize: 30,
+    lineHeight: 32,
     fontWeight: "700",
     color: "#ffffff",
     fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   scoreColon: {
-    fontSize: 26,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: "700",
     color: "rgba(255,255,255,0.9)",
-    marginHorizontal: 6,
+    marginHorizontal: 5,
+    includeFontPadding: false,
   },
   vs: {
     fontSize: 20,
@@ -420,51 +451,55 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.9)",
   },
   elapsedLabel: {
-    marginTop: 12,
+    marginTop: 8,
     textAlign: "center",
     fontSize: 13,
+    lineHeight: 16,
     fontWeight: "500",
     color: "rgba(255,255,255,0.62)",
   },
   clockRow: {
-    marginTop: 5,
+    marginTop: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
   },
   lockPill: {
-    width: 22,
-    height: 22,
+    width: 20,
+    height: 20,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(245,158,11,0.35)",
   },
   clockBox: {
-    minWidth: 34,
-    paddingVertical: 1,
-    paddingHorizontal: 7,
-    borderRadius: 7,
+    minWidth: 30,
+    paddingVertical: 0,
+    paddingHorizontal: 5,
+    borderRadius: 6,
     backgroundColor: "rgba(0,0,0,0.85)",
     alignItems: "center",
   },
   clockText: {
     fontSize: 18,
+    lineHeight: 22,
     fontWeight: "700",
     color: "#ffffff",
     fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   clockColon: {
-    marginHorizontal: 4,
-    fontSize: 15,
+    marginHorizontal: 3,
+    fontSize: 13,
     fontWeight: "700",
     color: "rgba(255,255,255,0.85)",
   },
   periodLine: {
-    marginTop: 10,
+    marginTop: 8,
     textAlign: "center",
     fontSize: 14,
+    lineHeight: 17,
     fontWeight: "500",
     color: "rgba(255,255,255,0.70)",
   },
