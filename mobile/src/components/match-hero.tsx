@@ -6,10 +6,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
-import { ArrowLeft, Star } from "lucide-react-native";
+import { ArrowLeft, List, Pencil, Search, Star, X } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
 import type { ClientMatch } from "@/lib/api";
@@ -396,7 +397,7 @@ export function MatchHero({
           },
         ]}
       >
-        {Array.from({ length: 7 }).map((_, i) => (
+        {Array.from({ length: 6 }).map((_, i) => (
           <View key={i} style={i === 0 ? styles.dotOn : styles.dot} />
         ))}
       </Animated.View>
@@ -404,24 +405,66 @@ export function MatchHero({
   );
 }
 
-/** Barre de filtres (`.panel` du prototype) : feuille blanche sur le stade. */
+/**
+ * Barre de filtres — reproduction du bandeau 888starz :
+ * fond gris clair, deux boutons ronds de filtre, puis les pastilles.
+ */
 export function MatchFilterPanel({
   items,
   activeKey,
   onSelect,
+  search,
+  searchOpen,
+  onToggleSearch,
+  onChangeSearch,
+  onShowAll,
 }: {
   items: Array<{ key: string; label: string }>;
   activeKey: string;
   onSelect: (key: string) => void;
+  search: string;
+  searchOpen: boolean;
+  onToggleSearch: () => void;
+  onChangeSearch: (value: string) => void;
+  onShowAll: () => void;
 }) {
   return (
     <View style={styles.panel}>
       <View style={styles.panelRow}>
+        <Pressable
+          onPress={onToggleSearch}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Filtrer les marchés"
+          accessibilityState={{ selected: searchOpen }}
+          style={({ pressed }) => [
+            styles.toolBtn,
+            searchOpen && styles.toolBtnOn,
+            pressed && styles.toolBtnPressed,
+          ]}
+        >
+          <Pencil size={16} color="#d73338" strokeWidth={2.4} />
+        </Pressable>
+
+        <Pressable
+          onPress={onShowAll}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Tous les marchés"
+          style={({ pressed }) => [
+            styles.toolBtn,
+            pressed && styles.toolBtnPressed,
+          ]}
+        >
+          <List size={17} color="#d73338" strokeWidth={2.4} />
+        </Pressable>
+
         <ScrollView
           horizontal
           scrollEnabled
           nestedScrollEnabled
           showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           style={styles.panelScroll}
           contentContainerStyle={styles.panelContent}
         >
@@ -432,7 +475,11 @@ export function MatchFilterPanel({
                 key={item.key}
                 onPress={() => onSelect(item.key)}
                 hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-                style={[styles.chip, active && styles.chipActive]}
+                style={({ pressed }) => [
+                  styles.chip,
+                  active && styles.chipActive,
+                  pressed && styles.chipPressed,
+                ]}
               >
                 <Text
                   maxFontSizeMultiplier={1}
@@ -446,10 +493,36 @@ export function MatchFilterPanel({
           })}
         </ScrollView>
       </View>
+
+      {searchOpen ? (
+        <View style={styles.searchRow}>
+          <Search size={14} color="#9aa1ab" strokeWidth={2.2} />
+          <TextInput
+            value={search}
+            onChangeText={onChangeSearch}
+            placeholder="Rechercher un marché"
+            placeholderTextColor="#9aa1ab"
+            style={styles.searchInput}
+            autoFocus
+            returnKeyType="search"
+            maxFontSizeMultiplier={1}
+            selectionColor="#d73338"
+          />
+          {search.length > 0 ? (
+            <Pressable
+              onPress={() => onChangeSearch("")}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Effacer la recherche"
+            >
+              <X size={14} color="#9aa1ab" strokeWidth={2.4} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
-
 
 const styles = StyleSheet.create({
   hero: {
@@ -662,13 +735,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   dotOn: {
-    width: 9,
+    width: 8,
     height: 2,
     borderRadius: 2,
     backgroundColor: "#ffffff",
   },
   dot: {
-    width: 9,
+    width: 8,
     height: 2,
     borderRadius: 2,
     backgroundColor: "rgba(255,255,255,0.4)",
@@ -677,11 +750,11 @@ const styles = StyleSheet.create({
     marginTop: -20,
     zIndex: 30,
     elevation: 8,
-    backgroundColor: "#ffffff",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 10,
-    paddingBottom: 14,
+    backgroundColor: "#eceef1",
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+    paddingTop: 8,
+    paddingBottom: 10,
     overflow: "hidden",
     shadowColor: "#000000",
     shadowOpacity: 0.12,
@@ -690,41 +763,76 @@ const styles = StyleSheet.create({
   },
   panelRow: {
     height: 33,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 8,
+    paddingRight: 7,
     overflow: "hidden",
   },
   panelScroll: {
-    flexGrow: 0,
+    flex: 1,
   },
   panelContent: {
-    paddingHorizontal: 18,
     gap: 8,
     alignItems: "center",
+    paddingRight: 8,
+  },
+  toolBtn: {
+    width: 33,
+    height: 33,
+    borderRadius: 17,
+    flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#ffffff",
+  },
+  toolBtnOn: {
+    backgroundColor: "#f7dedf",
+  },
+  toolBtnPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.95 }],
+  },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    height: 33,
+    marginTop: 8,
+    marginHorizontal: 8,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    backgroundColor: "#ffffff",
+  },
+  searchInput: {
+    flex: 1,
+    padding: 0,
+    fontSize: 13,
+    color: "#111111",
   },
   chip: {
     height: 33,
     borderRadius: 17,
     flexShrink: 0,
-    paddingHorizontal: 13,
+    paddingHorizontal: 18,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#ffffff",
-    shadowColor: "#000000",
-    shadowOpacity: 0.18,
-    shadowRadius: 2.5,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
   },
   chipActive: {
-    backgroundColor: "#d92d3a",
-    shadowOpacity: 0,
-    elevation: 0,
+    backgroundColor: "#d73338",
+  },
+  chipPressed: {
+    opacity: 0.9,
   },
   chipLabel: {
-    fontSize: 13,
+    fontSize: 14,
     color: "#111111",
+    fontWeight: "500",
   },
   chipLabelActive: {
     color: "#ffffff",
-    fontWeight: "500",
+    fontWeight: "600",
   },
 });

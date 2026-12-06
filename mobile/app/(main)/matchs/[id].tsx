@@ -71,6 +71,8 @@ export default function MatchDetailScreen() {
   const [prevId, setPrevId] = useState<number>(matchId);
   const [topTab, setTopTab] = useState<MatchHeroTab>("info");
   const [category, setCategory] = useState<SheetCategory>("all");
+  const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [initializedMatchId, setInitializedMatchId] = useState<number | null>(
     null
@@ -225,9 +227,13 @@ export default function MatchDetailScreen() {
   }
 
   const filteredGroups = useMemo(() => {
-    if (category === "all") return groups;
-    return groups.filter((g) => inferCategory(g) === category);
-  }, [groups, category]);
+    const q = search.trim().toLowerCase();
+    return groups.filter((g) => {
+      if (category !== "all" && inferCategory(g) !== category) return false;
+      if (q && !g.label.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [groups, category, search]);
 
   const cleanEvents = useMemo(
     () => (match ? sanitizeMatchEvents(match.events) : []),
@@ -426,6 +432,10 @@ export default function MatchDetailScreen() {
                   ? "Rencontre terminée — marchés clôturés."
                   : groups.length === 0
                     ? "Aucun marché ouvert pour le moment."
+                    : search.trim()
+                      ? `Aucun marché ne correspond à « ${search.trim()} ».`
+                      : search.trim()
+                    ? `Aucun marché ne correspond à « ${search.trim()} ».`
                     : "Aucun marché dans cette catégorie."}
               </Text>
             </View>
@@ -549,6 +559,14 @@ export default function MatchDetailScreen() {
             items={categoryItems}
             activeKey={category}
             onSelect={(key) => setCategory(key as SheetCategory)}
+            search={search}
+            searchOpen={searchOpen}
+            onToggleSearch={() => setSearchOpen((v) => !v)}
+            onChangeSearch={setSearch}
+            onShowAll={() => {
+              setCategory("all");
+              setSearch("");
+            }}
           />
         ) : null}
       </View>
