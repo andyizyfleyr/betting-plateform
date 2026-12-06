@@ -1420,20 +1420,20 @@ export function realMatchScoreModel(params: {
     // l'équipe menée pousse de plus en plus fort à mesure que le chrono avance : le total restant
     // remonte donc avec le temps écoulé (0-1 à la 72e : ~1.2 but encore à jouer).
     const refBaseFactor =
-      diffAbs === 0 ? 1 : diffAbs === 1 ? 0.6 : diffAbs === 2 ? 0.7 : 0.78;
+      diffAbs === 0 ? 1.08 : diffAbs === 1 ? 0.6 : diffAbs === 2 ? 0.7 : 0.78;
     const refPushK =
-      diffAbs === 0 ? 0 : diffAbs === 1 ? 2.5 : diffAbs === 2 ? 1.6 : 1.4;
-    const refTotalFactor = refBaseFactor + refElapsed * refPushK;
+      diffAbs === 0 ? 0 : diffAbs === 1 ? 2.5 : diffAbs === 2 ? 2.2 : 2.2;
+    const refTotalFactor = refBaseFactor + Math.pow(refElapsed, 2) * refPushK;
     // Plus le match avance, plus l'équipe qui mène est celle qui marque : elle défend bas,
     // l'adversaire se découvre et concède les contres (le partage passe sous 50/50).
     const refErosion =
       diffAbs === 0
         ? 0
         : diffAbs === 1
-          ? 0.2 + refElapsed * 1.6
+          ? 0.9 + refElapsed * 1.0
           : diffAbs === 2
-            ? 0.35 + refElapsed * 1.8
-            : 0.4 + refElapsed * 2.0;
+            ? 1.0 + refElapsed * 1.2
+            : 1.0 + refElapsed * 1.4;
     const refShareH = clamp(
       0.5 + (shareH - 0.5) * (1 - refErosion),
       0.15,
