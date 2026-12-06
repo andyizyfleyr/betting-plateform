@@ -1,4 +1,5 @@
 import { count, eq } from "drizzle-orm";
+import { providerLiveFeedStats } from "@/lib/live-odds-1xbet";
 import { NextResponse } from "next/server";
 import {
   db,
@@ -88,6 +89,7 @@ export async function GET() {
       matchesCount: matchTotal?.n ?? 0,
       predictionsCount: predTotal?.n ?? 0,
       liveMatch: live ?? null,
+      liveOdds: providerLiveFeedStats(),
       ts: new Date().toISOString(),
     });
   } catch (err) {

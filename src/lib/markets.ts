@@ -16,6 +16,7 @@ import {
   type RealMatchLiveStatsInput,
 } from "@/db/fixtures";
 import { getCachedMarketCalibratorMultiplier } from "./ml-weights";
+import { getProviderLiveProbs } from "./live-odds-1xbet";
 import { normalizeRealLiveMinuteLabel } from "./live-clock";
 import { marginOverround, type BetLike } from "./risk";
 import {
@@ -1797,6 +1798,13 @@ export function computeRealLiveHeadline1x2Odds(m: RealMatchInput): {
     redAway: m.redAway ?? 0,
     events: m.events ?? null,
     realStats: m.realStats ?? null,
+    // Cote live réelle du bookmaker quand elle est disponible : elle pilote la cotation.
+    providerProbs: getProviderLiveProbs(
+      m.homeTeam,
+      m.awayTeam,
+      homeScore,
+      awayScore,
+    ),
   });
 
   const resDef = MARKET_BY_KEY.get("result")!;
@@ -1876,6 +1884,10 @@ export function buildRealMatchMarkets(
     redAway: m.redAway ?? 0,
     events: m.events ?? null,
     realStats: m.realStats ?? null,
+    // Cote live réelle du bookmaker quand elle est disponible : elle pilote la cotation.
+    providerProbs: isLive
+      ? getProviderLiveProbs(m.homeTeam, m.awayTeam, homeScore, awayScore)
+      : null,
   });
 
   const hasLiveEvolution =
