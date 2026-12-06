@@ -32,13 +32,11 @@ export function LiveStatusBadge({
     clockLabel === "Mi-temps" || clockLabel === "MT" || clockLabel === "HT";
 
   if (suspended) {
-    // Marché suspendu : uniquement le cadenas, aucun texte.
+    // Marché suspendu : le cadenas **et** un mot, pour que la carte grisée s'explique toute seule.
     return (
-      <View
-        accessibilityLabel="Marché suspendu"
-        style={styles.suspendedLockPill}
-      >
-        <Lock size={10} color="#b45309" strokeWidth={2.5} />
+      <View accessibilityLabel="Marché suspendu" style={styles.suspendedPill}>
+        <Lock size={10} color="#b45309" strokeWidth={2.4} />
+        <Text style={styles.suspendedText}>Suspendu</Text>
       </View>
     );
   }
@@ -171,11 +169,13 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
   const comboUid = `sport-${match.id}`;
 
   const resGroup = match.markets?.find((g) => g.key === "result");
+  // Pas de marché `result` dans le payload (liste « slim » : soit le match est prêt à parier,
+  // soit il est suspendu) : on ne verrouille **jamais** les cotes de la carte sur cette seule
+  // absence, sinon une carte peut devenir entièrement grise sans aucun message. Le verrou
+  // légitime vient du drapeau serveur `match.suspended`.
   const openKeys = resGroup
     ? new Set(resGroup.outcomes.map((o) => o.key))
-    : match.status === "live" && Array.isArray(match.markets)
-      ? new Set<string>()
-      : null;
+    : null;
 
   const cells: Array<{
     key: string;
