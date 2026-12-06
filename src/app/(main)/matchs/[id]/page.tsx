@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiRequestError, type ClientMatch } from "@/lib/api";
+import {
+  ApiRequestError,
+  type ClientMatch,
+  type MarketGroup,
+} from "@/lib/api";
 import { getCachedClientMatch } from "@/lib/client-entity-cache";
 import { sanitizeMatchEvents } from "@/lib/match-events";
 import {
@@ -14,13 +18,21 @@ import {
 } from "@/lib/party-realtime";
 import { LiveMatchTracker } from "@/components/live-match-tracker";
 import {
-  AccordionItem,
   CATEGORY_TABS,
   inferCategory,
   sanitizeMatchMarkets,
   type SheetCategory,
 } from "@/components/market-sheet";
-import { MatchHero, type MatchHeroTab } from "@/components/match-hero";
+import {
+  MatchFilterPanel,
+  MatchHero,
+  MatchStickyHeader,
+  type MatchHeroTab,
+} from "@/components/match-hero";
+import {
+  MatchMarketsList,
+  type MatchMarketCell,
+} from "@/components/match-market-rows";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   PulseFlashLoader,
@@ -222,61 +234,130 @@ export default function MatchDetailPage() {
   const realStatsAvailable = Boolean(isReal && hasAnyRealStats(match?.realStats));
   const suspended = Boolean(match?.suspended);
 
-  if (match === undefined && !loadError) {
+  if (match === undefined) {
     return <PulseFlashLoader />;
   }
 
+  if (match === null) {
+    return (
+      <div className="mx-auto w-full max-w-[430px] bg-[#f2f4f7] px-2 pb-24 pt-6">
+        <div className="rounded-2xl bg-white p-4 text-center shadow-sm">
+          <AlertTriangle className="mx-auto h-5 w-5 text-[#d92d3a]" />
+          <p className="mt-1.5 font-display text-[13px] font-medium text-[#111827]">
+            {loadError ? "Connexion interrompue" : "Match introuvable"}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#6b7280]">
+            {loadError ?? "Cette affiche n'est plus disponible."}
+          </p>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => void fetchMatch()}
+              className="inline-flex items-center gap-1 rounded-full bg-[#eceef2] px-3 py-1.5 font-display text-[11px] font-medium text-[#111827]"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Réessayer
+            </button>
+            <Link
+              href="/matchs"
+              className="rounded-full bg-[#d92d3a] px-3.5 py-1.5 font-display text-[11px] font-medium text-white"
+            >
+              Tous les matchs
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const goBack = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      triggerRouteLoader("/matchs");
+      router.push("/matchs");
+    }
+  };
+
+  const categoryItems = CATEGORY_TABS.filter((t) => {
+    if (t.key === "all") return groups.length > 0;
+    return groups.some((g) => inferCategory(g) === t.key);
+  }).map((t) => ({ key: t.key, label: t.label }));
+
+  const comboKeys = new Set(
+    comboLegs
+      .filter((l) => l.uid === `sport-${matchId}`)
+      .map((l) => `${l.market}:${l.selection}`)
+  );
+
+  const handlePick = (g: MarketGroup, cell: MatchMarketCell) => {
+    if (!match) return;
+    if (comboQuickMode) {
+      const res = toggleComboLeg({
+        uid: `sport-${match.id}`,
+        kind: "sport",
+        matchId: match.id,
+        matchSource: match.source,
+        title: `${match.homeTeam} – ${match.awayTeam}`,
+        homeTeam: match.homeTeam,
+        awayTeam: match.awayTeam,
+        homeLogo: match.homeLogo,
+        awayLogo: match.awayLogo,
+        league: match.league,
+        market: g.key,
+        selection: cell.outcome.key,
+        selectionLabel: cell.outcome.label,
+        odds: cell.outcome.odds,
+        startsAt: match.startsAt,
+        isLive: match.status === "live",
+      });
+      if (res === "full") {
+        toast({ kind: "error", title: "Betslip complet" });
+      } else if (res === "source_conflict") {
+        toast({
+          kind: "error",
+          title: "Mélange interdit",
+          description: "Impossible de mélanger match réel et match virtuel.",
+        });
+      }
+      return;
+    }
+    openBet({
+      match,
+      selection: cell.outcome.key,
+      odds: cell.outcome.odds,
+      label: cell.outcome.label,
+      market: g.key,
+      marketLabel: g.label,
+    });
+  };
+
   return (
     <PullToRefresh onRefresh={fetchMatch}>
-    <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
-      <div className="mt-2.5 lg:mt-4">
-        {match === undefined ? (
-          <PulseFlashLoader compact />
-        ) : match === null ? (
-          <div className="glass-card rounded-xl p-4 text-center">
-            <AlertTriangle className="mx-auto h-5 w-5 text-betclic-red" />
-            <p className="mt-1.5 font-display text-[12px] font-medium text-ink">
-              {loadError ? "Connexion interrompue" : "Match introuvable"}
-            </p>
-            <p className="mt-0.5 text-[10.5px] text-mist">
-              {loadError ?? "Cette affiche n'est plus disponible."}
-            </p>
-            <div className="mt-3 flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => void fetchMatch()}
-                className="inline-flex items-center gap-1 rounded-lg bg-elev px-3 py-1.5 font-display text-[10.5px] font-medium text-ink"
-              >
-                <RefreshCw className="h-3 w-3" />
-                Réessayer
-              </button>
-              <Link
-                href="/matchs"
-                className="btn-red rounded-lg px-3.5 py-1.5 text-[10.5px]"
-              >
-                Tous les matchs
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2.5 lg:space-y-4">
+      <div
+        className="min-h-dvh w-full bg-[#f2f4f7]"
+        style={{ fontFamily: 'Roboto, "Segoe UI", Arial, sans-serif' }}
+      >
+        <div className="relative mx-auto w-full max-w-[430px]">
+          <MatchStickyHeader>
             <MatchHero
               match={match}
-              events={cleanEvents}
               tab={topTab}
               onChangeTab={setTopTab}
-              onBack={() => {
-                if (typeof window !== "undefined" && window.history.length > 1) {
-                  router.back();
-                } else {
-                  triggerRouteLoader("/matchs");
-                  router.push("/matchs");
-                }
-              }}
+              onBack={goBack}
             />
+            {categoryItems.length > 1 && (
+              <MatchFilterPanel
+                items={categoryItems}
+                activeKey={category}
+                onSelect={(key) => setCategory(key as SheetCategory)}
+              />
+            )}
+          </MatchStickyHeader>
 
-            {topTab === "diffusion" && (
-              <div className="space-y-2.5 lg:space-y-4">
+          <div className="pb-[calc(96px+env(safe-area-inset-bottom,0px))]">
+            {topTab === "diffusion" ? (
+              <div className="space-y-2 px-2 pt-2">
                 {isLive && !isReal && <LiveMatchTracker match={match} />}
                 {realStatsAvailable && (
                   <RealMatchStatsCard
@@ -291,209 +372,108 @@ export default function MatchDetailPage() {
                   />
                 )}
                 {!(isLive && !isReal) && !realStatsAvailable && (
-                  <div className="rounded-2xl border border-edge bg-white p-4 text-center">
-                    <p className="font-display text-[12px] font-medium text-ink">
+                  <div className="rounded-2xl bg-white p-4 text-center">
+                    <p className="font-display text-[12px] font-medium text-[#111827]">
                       Diffusion indisponible pour cette rencontre.
                     </p>
                   </div>
                 )}
-                {isFinished && (
-                  <Link
-                    href={`/resultats/${match.id}`}
-                    className="inline-flex items-center gap-1 rounded-full bg-betclic-red/10 px-3 py-2 font-display text-[11px] font-medium text-betclic-red"
-                  >
-                    Bilan du résultat
-                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-                  </Link>
-                )}
               </div>
-            )}
-
-            {topTab === "info" && (
-              <>
-                {/* Onglets de catégories compacts + accordéons */}
-            {isFinished || groups.length === 0 ? (
-              <div className="glass-card rounded-xl p-3.5 text-center">
-                <p className="font-display text-[11px] font-medium text-ink">
-                  {isFinished
-                    ? "Rencontre terminée — marchés clôturés."
-                    : "Aucun marché ouvert pour le moment."}
-                </p>
+            ) : isFinished || groups.length === 0 ? (
+              <div className="px-2 pt-2">
+                <div className="rounded-2xl bg-white p-4 text-center">
+                  <p className="font-display text-[12px] font-medium text-[#111827]">
+                    {isFinished
+                      ? "Rencontre terminée — marchés clôturés."
+                      : "Aucun marché ouvert pour le moment."}
+                  </p>
+                </div>
               </div>
             ) : (
-              <section className="space-y-2 lg:space-y-3">
-                <div className="relative z-10 -mx-2 -mt-[30px] rounded-t-3xl bg-white pb-3 pt-2 shadow-[0_-4px_14px_rgba(0,0,0,0.12)] lg:mx-0 lg:rounded-2xl lg:shadow-none">
-                <div className="no-scrollbar flex gap-2 overflow-x-auto px-2 lg:px-0">
-                  {CATEGORY_TABS.map((t) => {
-                    const count =
-                      t.key === "all"
-                        ? groups.length
-                        : groups.filter((g) => inferCategory(g) === t.key).length;
-                    if (t.key !== "all" && count === 0) return null;
-                    const active = category === t.key;
-                    return (
-                      <button
-                        key={t.key}
-                        type="button"
-                        onClick={() => setCategory(t.key)}
-                        className={cn(
-                          "inline-flex h-[33px] shrink-0 items-center rounded-[17px] px-[13px] font-display text-[13px] font-medium transition-colors",
-                          active
-                            ? "bg-betclic-red text-white"
-                            : "bg-white text-[#111111] shadow-[0_1px_5px_rgba(0,0,0,0.18)] hover:text-ink"
-                        )}
-                      >
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                </div>
-
+              <>
                 {suspended && (
-                  <div className="rounded-lg border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-center font-display text-[10px] font-medium text-amber-800">
+                  <div className="mb-2 border border-amber-500/35 bg-[#fef3c7] px-3 py-1.5 text-center font-display text-[11px] font-medium text-amber-800">
                     Marchés suspendus momentanément…
                   </div>
                 )}
 
-                <div className="space-y-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
-                  {filteredGroups.map((g) => {
-                    const isOpen =
-                      category !== "all"
-                        ? (openMap[g.key] ?? true)
-                        : Boolean(openMap[g.key]);
-                    const comboSelectedKey =
-                      comboLegs.find(
-                        (l) => l.uid === `sport-${match.id}` && l.market === g.key
-                      )?.selection ?? null;
-
-                    return (
-                      <AccordionItem
-                        key={g.key}
-                        match={match}
-                        group={g}
-                        suspended={suspended}
-                        open={isOpen}
-                        oddsFormat={oddsFormat}
-                        selectedKey={
-                          target &&
-                          target.match.id === match.id &&
-                          target.market === g.key
-                            ? target.selection
-                            : null
-                        }
-                        comboSelectedKey={comboSelectedKey}
-                        onToggle={() =>
-                          setOpenMap((prev) => ({
-                            ...prev,
-                            [g.key]: !(category !== "all"
-                              ? (prev[g.key] ?? true)
-                              : Boolean(prev[g.key])),
-                          }))
-                        }
-                        onPick={(outcome) => {
-                          if (comboQuickMode) {
-                            const res = toggleComboLeg({
-                              uid: `sport-${match.id}`,
-                              kind: "sport",
-                              matchId: match.id,
-                              matchSource: match.source,
-                              title: `${match.homeTeam} – ${match.awayTeam}`,
-                              homeTeam: match.homeTeam,
-                              awayTeam: match.awayTeam,
-                              homeLogo: match.homeLogo,
-                              awayLogo: match.awayLogo,
-                              league: match.league,
-                              market: g.key,
-                              selection: outcome.key,
-                              selectionLabel: outcome.label,
-                              odds: outcome.odds,
-                              startsAt: match.startsAt,
-                              isLive: match.status === "live",
-                            });
-                            if (res === "full") {
-                              toast({
-                                kind: "error",
-                                title: "Betslip complet",
-                              });
-                            } else if (res === "source_conflict") {
-                              toast({
-                                kind: "error",
-                                title: "Mélange interdit",
-                                description:
-                                  "Impossible de mélanger match réel et match virtuel.",
-                              });
-                            }
-                            return;
-                          }
-                          openBet({
-                            match,
-                            selection: outcome.key,
-                            odds: outcome.odds,
-                            label: outcome.label,
-                            market: g.key,
-                            marketLabel: g.label,
-                          });
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
+                <MatchMarketsList
+                  groups={filteredGroups}
+                  suspended={suspended}
+                  oddsFormat={oddsFormat}
+                  isOpen={(key) =>
+                    category !== "all"
+                      ? (openMap[key] ?? true)
+                      : Boolean(openMap[key])
+                  }
+                  selected={
+                    target && target.match.id === match.id
+                      ? { market: target.market, selection: target.selection }
+                      : null
+                  }
+                  comboKeys={comboKeys}
+                  onToggle={(key) =>
+                    setOpenMap((prev) => ({
+                      ...prev,
+                      [key]: !(category !== "all"
+                        ? (prev[key] ?? true)
+                        : Boolean(prev[key])),
+                    }))
+                  }
+                  onPick={handlePick}
+                />
               </>
             )}
 
             {topTab === "info" && isFinished && (
-              <Link
-                href={`/resultats/${match.id}`}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-betclic-red/8 px-3 py-2.5 font-display text-[12px] font-bold text-betclic-red"
-              >
-                Bilan du résultat
-                <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-              </Link>
+              <div className="px-2 pt-2">
+                <Link
+                  href={`/resultats/${match.id}`}
+                  className="flex items-center justify-center gap-1.5 rounded-full bg-white px-3 py-2.5 font-display text-[12px] font-medium text-[#d92d3a] shadow-[0_1px_5px_rgba(0,0,0,0.12)]"
+                >
+                  Bilan du résultat
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
+                </Link>
+              </div>
             )}
 
-            {/* Chronologie compacte */}
-            {cleanEvents.length > 0 && (
-              <section className="glass-card overflow-hidden rounded-xl p-3 lg:rounded-2xl lg:p-4">
-                <h2 className="font-display text-[10px] font-bold uppercase tracking-wider text-mist">
-                  Chronologie 
+            {topTab === "info" && cleanEvents.length > 0 && (
+              <div className="px-2 pt-4 pb-2">
+                <h2 className="pl-1 font-display text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
+                  Chronologie
                 </h2>
-                <div className="mt-1.5 divide-y divide-edge/60">
+                <div className="mt-1.5 bg-white">
                   {cleanEvents.map((ev, idx) => (
                     <div
                       key={`${ev.minute}-${ev.type}-${idx}`}
-                      className="flex items-center justify-between gap-2 py-1.5 text-[10px]"
+                      className="flex items-center justify-between gap-2 border-b border-[#eef0f4] px-[10px] py-[9px] text-[13px] last:border-b-0"
                     >
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="inline-flex min-w-[28px] justify-center rounded bg-elev px-1 py-0.5 font-display text-[9.5px] font-medium tabular-nums text-ink">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="inline-flex min-w-[30px] justify-center rounded-md bg-[#eceef2] px-1 py-0.5 font-display text-[11px] font-medium tabular-nums text-[#111]">
                           {ev.minute}’
                         </span>
-                        <span className="text-[10px]">
+                        <span className="text-[12px]">
                           {ev.type === "goal"
                             ? "⚽"
                             : ev.type === "red"
                               ? "🟥"
                               : "🟨"}
                         </span>
-                        <span className="truncate font-medium text-ink">
+                        <span className="truncate font-medium text-[#111]">
                           {ev.player}
                         </span>
                       </div>
-                      <span className="shrink-0 text-[9.5px] font-medium text-dim">
+                      <span className="shrink-0 truncate text-[11px] text-[#6b7280]">
                         {ev.team === "home" ? match.homeTeam : match.awayTeam}
                       </span>
                     </div>
                   ))}
                 </div>
-              </section>
+              </div>
             )}
           </div>
-        )}
+        </div>
       </div>
-    </div>
     </PullToRefresh>
   );
 }
