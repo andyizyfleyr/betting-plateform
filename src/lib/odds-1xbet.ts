@@ -412,7 +412,12 @@ export function oddsProviderStats() {
   const nowMs = Date.now();
   for (const entry of games.values()) {
     if (entry.quote && entry.quote.exactScore.length > 0) exactScoreGames++;
-    if (entry.quote && nowMs - entry.at <= GAME_TTL_MS * 4) gamesFresh++;
+    if (
+      entry.quote &&
+      !entry.quote.preMatch &&
+      nowMs - entry.at <= GAME_TTL_MS * 4
+    )
+      gamesFresh++;
   }
   return {
     gameMarkets: {
@@ -493,6 +498,10 @@ const GAME_URL = "https://1xbet.com/service-api/main-live-feed/v3/gameEvents";
 const GAME_TTL_MS = 15_000;
 const GAME_TIMEOUT_MS = 2_500;
 const GAME_MAX_PER_CYCLE = 8;
+const GAME_PREMATCH_TTL_MS = 300_000;
+const GAME_PREMATCH_MAX = 8;
+/** On ne précharge l'avant-match que pour les rencontres proches (36 h). */
+const GAME_PREMATCH_HORIZON_MS = 36 * 3600_000;
 const GAME_CONCURRENCY = 4;
 const GAME_CACHE_MAX = 200;
 
@@ -501,6 +510,8 @@ export type ExactScoreLine = { home: number; away: number; odds: number };
 export type GameMarketQuote = {
   gameId: number;
   at: number;
+  /** `true` pour un match à venir (cotes stables, cache long). */
+  preMatch: boolean;
   exactScore: ExactScoreLine[];
 };
 
@@ -527,6 +538,7 @@ export function parseGameEvents(
   payload: unknown,
   gameId: number,
   now = Date.now(),
+  preMatch = false,
 ): GameMarketQuote {
   const rec = asRec(payload);
   const groups = Array.isArray(rec?.eventGroups)
@@ -553,12 +565,13 @@ export function parseGameEvents(
       }
     }
   }
-  return { gameId, at: now, exactScore };
+  return { gameId, at: now, preMatch, exactScore };
 }
 
 async function loadGameMarkets(
   cache: Map<number, GameCacheEntry>,
   gameId: number,
+  preMatch = false,
 ): Promise<void> {
   let entry = cache.get(gameId);
   if (!entry) {
@@ -574,6 +587,8 @@ async function loadGameMarkets(
       entry!.quote = parseGameEvents(
         await fetchFeed(url, GAME_TIMEOUT_MS),
         gameId,
+        Date.now(),
+        preMatch,
       );
       entry!.lastError = null;
     } catch (err) {
@@ -603,20 +618,49 @@ export async function refreshGameMarkets(
   if (!isOddsProviderEnabled()) return;
   const cache = gameCache();
   const now = Date.now();
-  const targets = quotes
-    .filter((q) => q.isLive && q.gameId != null && !q.blocked)
-    .map((q) => q.gameId as number)
-    .filter((id, i, arr) => arr.indexOf(id) === i)
-    .slice(0, GAME_MAX_PER_CYCLE)
-    .filter((id) => {
-      const entry = cache.get(id);
-      return force || !entry || now - entry.at >= GAME_TTL_MS;
-    });
+
+  const pick = (
+    list: ProviderQuote[],
+    max: number,
+    ttl: number,
+    preMatch: boolean,
+  ): Array<{ id: number; preMatch: boolean }> =>
+    list
+      .map((q) => q.gameId as number)
+      .filter((id, i, arr) => arr.indexOf(id) === i)
+      .slice(0, max)
+      .filter((id) => {
+        const entry = cache.get(id);
+        return force || !entry || now - entry.at >= ttl;
+      })
+      .map((id) => ({ id, preMatch }));
+
+  const liveTargets = pick(
+    quotes.filter((q) => q.isLive && q.gameId != null && !q.blocked),
+    GAME_MAX_PER_CYCLE,
+    GAME_TTL_MS,
+    false,
+  );
+  // Avant-match : les rencontres les plus proches d'abord, sur un horizon de 36 h.
+  const soon = quotes
+    .filter(
+      (q) =>
+        !q.isLive &&
+        q.gameId != null &&
+        !q.blocked &&
+        q.startTs != null &&
+        q.startTs * 1000 > now &&
+        q.startTs * 1000 - now < GAME_PREMATCH_HORIZON_MS,
+    )
+    .sort((a, b) => (a.startTs as number) - (b.startTs as number));
+  const preTargets = pick(soon, GAME_PREMATCH_MAX, GAME_PREMATCH_TTL_MS, true);
+
+  const targets = [...liveTargets, ...preTargets];
   for (let i = 0; i < targets.length; i += GAME_CONCURRENCY) {
     await Promise.all(
       targets
         .slice(i, i + GAME_CONCURRENCY)
-        .map((id) => loadGameMarkets(cache, id)),
+        .map((t) => loadGameMarkets(cache, t.id, t.preMatch)),
     );
   }
 }
@@ -628,7 +672,8 @@ export function getGameMarkets(
   if (gameId == null || !isOddsProviderEnabled()) return null;
   const entry = gameCache().get(gameId);
   if (!entry?.quote) return null;
-  if (Date.now() - entry.at > 60_000) return null;
+  const maxAge = entry.quote.preMatch ? GAME_PREMATCH_TTL_MS : 60_000;
+  if (Date.now() - entry.at > maxAge) return null;
   return entry.quote;
 }
 
