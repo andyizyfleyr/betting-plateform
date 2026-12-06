@@ -14,9 +14,7 @@
         "expo-channel-name": "production"
       }
     },
-    "platforms": [
-      "android"
-    ],
+    "platforms": ["android"],
     "jsEngine": "hermes",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -39,24 +37,21 @@
       "translucent": true
     },
     "androidNavigationBar": {
-      "backgroundColor": "#090D16",
-      "barStyle": "light-content"
+      "backgroundColor": "#ffffff",
+      "barStyle": "dark-content"
     },
     "android": {
       "package": "app.pulsebets.android",
       "versionCode": 9,
       "jsEngine": "hermes",
-      "backgroundColor": "#090D16",
+      "backgroundColor": "#f4f5f7",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-icon-background.png",
         "monochromeImage": "./assets/monochrome-icon.png",
         "backgroundColor": "#e10014"
       },
-      "permissions": [
-        "INTERNET",
-        "VIBRATE"
-      ],
+      "permissions": ["INTERNET", "VIBRATE"],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",

@@ -1,6 +1,8 @@
 import { publicAssetUrl } from "@/lib/public-assets";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import "@fontsource-variable/roboto/wght.css";
+import "@fontsource-variable/roboto/wght-italic.css";
 import "./globals.css";
 import { BottomNav } from "@/components/bottom-nav";
 import { Providers } from "@/components/providers";
@@ -24,8 +26,16 @@ export async function generateMetadata(): Promise<Metadata> {
     icons: {
       icon: [
         { url: publicAssetUrl("/favicon.ico"), sizes: "48x48" },
-        { url: publicAssetUrl("/icons/icon-192.png"), sizes: "192x192", type: "image/png" },
-        { url: publicAssetUrl("/icons/icon-512.png"), sizes: "512x512", type: "image/png" },
+        {
+          url: publicAssetUrl("/icons/icon-192.png"),
+          sizes: "192x192",
+          type: "image/png",
+        },
+        {
+          url: publicAssetUrl("/icons/icon-512.png"),
+          sizes: "512x512",
+          type: "image/png",
+        },
       ],
       apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
     },

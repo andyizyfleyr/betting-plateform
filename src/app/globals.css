@@ -17,14 +17,24 @@
   --color-mist: #4b5563;
   --color-dim: #6b7280;
 
-  --font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-body: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display:
+    "Roboto Variable", "Roboto", ui-sans-serif, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-body:
+    "Roboto Variable", "Roboto", ui-sans-serif, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
 :root {
-  --font-grotesk: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-inter: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-montserrat: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-grotesk:
+    "Roboto Variable", "Roboto", ui-sans-serif, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-inter:
+    "Roboto Variable", "Roboto", ui-sans-serif, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-montserrat:
+    "Roboto Variable", "Roboto", ui-sans-serif, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
 html {
@@ -32,7 +42,7 @@ html {
 }
 
 body {
-  font-family: var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 12.5px;
   line-height: 1.45;
   font-weight: 400;
@@ -57,7 +67,9 @@ h4 {
   background: var(--color-betclic-red);
   color: #ffffff;
   font-weight: 500;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
 }
 
 .btn-red:hover {
@@ -146,12 +158,7 @@ button,
 }
 
 .shimmer {
-  background: linear-gradient(
-    90deg,
-    #ebedf0 25%,
-    #f5f6f8 50%,
-    #ebedf0 75%
-  );
+  background: linear-gradient(90deg, #ebedf0 25%, #f5f6f8 50%, #ebedf0 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s linear infinite;
 }
@@ -244,4 +251,3 @@ button,
   stroke-dasharray: 76 184;
   animation: pb-flash-stroke 1.15s linear infinite;
 }
-
