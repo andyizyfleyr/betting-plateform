@@ -2098,20 +2098,28 @@ export function buildRealMatchMarkets(
   // Cotes du bookmaker de référence : priorité sur le modèle, mais jamais sur l'admin.
   const adminLockedOdds =
     (m as { regime?: string | null }).regime === "admin_odds_locked";
-  if (!adminLockedOdds) {
-    const quote = isLive
+  const quote = adminLockedOdds
+    ? null
+    : isLive
       ? getLiveQuote(m.homeTeam, m.awayTeam, homeScore, awayScore)
       : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
-    if (quote) {
-      applyProviderPrices(generated, quote, { hasLiveEvolution });
-      applyProviderExactScore(generated, quote);
-    }
+  // Familles réellement cotées par le bookmaker : elles doivent survivre à la fusion des
+  // grilles stockées (import/seed), qui portent sinon d'anciennes cotes et écrasent le book.
+  const providerKeys = new Set<string>();
+  if (quote) {
+    applyProviderPrices(generated, quote, { hasLiveEvolution });
+    applyProviderExactScore(generated, quote);
+    providerKeys.add("result");
+    if (quote.doubleChance) providerKeys.add("double_chance");
+    if (quote.totals.length > 0) providerKeys.add("total_ou");
   }
 
   // Fusionne proprement les marchés personnalisés saisis par l'admin (sans jamais écraser les autres)
   if (m.markets && m.markets.length > 0) {
     const byKey = new Map(generated.map((g) => [g.key, g]));
     for (const cg of m.markets) {
+      // Grille stockée sur une famille cotée par le bookmaker : on garde la cote du book.
+      if (providerKeys.has(cg.key)) continue;
       if (!hasReliableRealMarketHistory(m, cg.key, effMinuteLabel)) {
         byKey.delete(cg.key);
         continue;
