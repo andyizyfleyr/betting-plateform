@@ -22,14 +22,38 @@
  * le modèle interne reprend la main sans que l'utilisateur voie d'erreur.
  */
 
-const LIVE_URL =
-  "https://1xbet.com/service-api/main-live-feed/v3/games1x2?cfView=3&count=50&fcountry=25&gr=285&grMode=4&lng=fr&ref=1";
-const LINE_URL =
-  "https://1xbet.com/service-api/main-line-feed/v3/games1x2?cfView=3&count=50&fcountry=25&gr=285&grMode=4&lng=fr&ref=1";
+const FEED_BASE = {
+  live: "https://1xbet.com/service-api/main-live-feed/v3/games1x2",
+  line: "https://1xbet.com/service-api/main-line-feed/v3/games1x2",
+} as const;
+
+type FeedKind = keyof typeof FEED_BASE;
+
+/**
+ * Taille de page demandée au bookmaker. `count` est le seul levier qui élargit la couverture
+ * sans multiplier les appels : on demande la plus grande page tolérée, et si le bookmaker la
+ * refuse (ou répond trop lentement) on retombe **automatiquement** sur la page standard de 50.
+ * Réglable sans redéploiement via `ODDS_1XBET_COUNT`.
+ */
+const MIN_COUNT = 50;
+const MAX_COUNT = 500;
+const DEFAULT_COUNT = 200;
+
+function feedCount(): number {
+  const raw = Number.parseInt(process.env.ODDS_1XBET_COUNT ?? "", 10);
+  if (!Number.isFinite(raw)) return DEFAULT_COUNT;
+  return Math.min(MAX_COUNT, Math.max(MIN_COUNT, raw));
+}
+
+function feedUrl(kind: FeedKind, count: number): string {
+  return `${FEED_BASE[kind]}?cfView=3&count=${count}&fcountry=25&gr=285&grMode=4&lng=fr&ref=1`;
+}
 
 const LIVE_TTL_MS = 12_000;
 const LINE_TTL_MS = 300_000;
 const FETCH_TIMEOUT_MS = 3_500;
+/** Une page élargie pèse plus lourd : on lui laisse un peu plus de temps avant de replier. */
+const FETCH_TIMEOUT_WIDE_MS = 6_000;
 /** Tolérance entre l'heure de coup d'envoi du bookmaker et la nôtre. */
 const START_TS_TOLERANCE_SEC = 45 * 60;
 
@@ -62,6 +86,8 @@ type Cache = {
   quotes: ProviderQuote[];
   inFlight: Promise<void> | null;
   lastError: string | null;
+  /** Taille de page réellement servie (50 = repli sur la page standard). */
+  count: number | null;
 };
 
 const liveKey = "__pulse1xbetLiveFeed";
@@ -70,7 +96,13 @@ const lineKey = "__pulse1xbetLineFeed";
 function cacheFor(key: string): Cache {
   const g = globalThis as unknown as Record<string, Cache | undefined>;
   if (!g[key]) {
-    g[key] = { at: 0, quotes: [], inFlight: null, lastError: null };
+    g[key] = {
+      at: 0,
+      quotes: [],
+      inFlight: null,
+      lastError: null,
+      count: null,
+    };
   }
   return g[key]!;
 }
@@ -289,10 +321,13 @@ export function parseFeed(
   return out;
 }
 
-async function fetchFeed(url: string): Promise<unknown> {
+async function fetchFeed(
+  url: string,
+  timeoutMs = FETCH_TIMEOUT_MS,
+): Promise<unknown> {
   const res = await fetch(url, {
     cache: "no-store",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       accept: "application/json, text/plain, */*",
       "accept-language": "fr-FR,fr;q=0.9,en;q=0.8",
@@ -307,7 +342,7 @@ async function fetchFeed(url: string): Promise<unknown> {
 
 async function refresh(
   cacheKey: string,
-  url: string,
+  kind: FeedKind,
   isLive: boolean,
   ttl: number,
   force: boolean,
@@ -318,7 +353,24 @@ async function refresh(
   if (c.inFlight) return c.inFlight;
   c.inFlight = (async () => {
     try {
-      c.quotes = parseFeed(await fetchFeed(url), isLive);
+      const wide = feedCount();
+      try {
+        const payload = await fetchFeed(
+          feedUrl(kind, wide),
+          wide > MIN_COUNT ? FETCH_TIMEOUT_WIDE_MS : FETCH_TIMEOUT_MS,
+        );
+        c.quotes = parseFeed(payload, isLive);
+        c.count = wide;
+      } catch (wideErr) {
+        if (wide <= MIN_COUNT) throw wideErr;
+        // Repli silencieux : la couverture standard reste servie, l'élargissement réessaiera
+        // au prochain cycle (pas de martèlement).
+        c.quotes = parseFeed(
+          await fetchFeed(feedUrl(kind, MIN_COUNT), FETCH_TIMEOUT_MS),
+          isLive,
+        );
+        c.count = MIN_COUNT;
+      }
       c.lastError = null;
     } catch (err) {
       c.lastError = err instanceof Error ? err.message : String(err);
@@ -334,8 +386,8 @@ async function refresh(
 /** Rafraîchit les deux flux (chacun selon son propre TTL). Ne lève jamais. */
 export async function refreshOddsProvider(force = false): Promise<void> {
   await Promise.all([
-    refresh(liveKey, LIVE_URL, true, LIVE_TTL_MS, force),
-    refresh(lineKey, LINE_URL, false, LINE_TTL_MS, force),
+    refresh(liveKey, "live", true, LIVE_TTL_MS, force),
+    refresh(lineKey, "line", false, LINE_TTL_MS, force),
   ]);
 }
 
@@ -346,14 +398,53 @@ export function oddsProviderStats() {
     enabled: isOddsProviderEnabled(),
     live: {
       quotes: live.quotes.length,
+      count: live.count,
       ageMs: live.at ? Date.now() - live.at : null,
       lastError: live.lastError,
     },
     line: {
       quotes: line.quotes.length,
+      count: line.count,
       ageMs: line.at ? Date.now() - line.at : null,
       lastError: line.lastError,
     },
+  };
+}
+
+/**
+ * Mesure de couverture : combien de matchs réels reçoivent réellement une cote du bookmaker.
+ * Sert de voyant (health) et de garde-fou quand on élargit la page demandée au flux.
+ */
+export type CoverageRow = {
+  homeTeam: string;
+  awayTeam: string;
+  status: string;
+  homeScore?: number | null;
+  awayScore?: number | null;
+  startsAt?: Date | string | null;
+};
+
+export function oddsCoverage(rows: CoverageRow[]) {
+  let live = 0;
+  let preMatch = 0;
+  for (const r of rows) {
+    if (r.status === "live") {
+      if (
+        getLiveQuote(r.homeTeam, r.awayTeam, r.homeScore ?? 0, r.awayScore ?? 0)
+      )
+        live++;
+    } else if (getPreMatchQuote(r.homeTeam, r.awayTeam, r.startsAt)) {
+      preMatch++;
+    }
+  }
+  const covered = live + preMatch;
+  return {
+    total: rows.length,
+    covered,
+    live,
+    preMatch,
+    uncovered: rows.length - covered,
+    pct: rows.length ? Math.round((covered / rows.length) * 100) : null,
   };
 }
 
