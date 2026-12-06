@@ -53,6 +53,7 @@ export function useLiveMatchClockSnapshot(
       prev.isHalfTime === next.isHalfTime &&
       prev.isPaused === next.isPaused &&
       prev.gameMinute === next.gameMinute &&
+      prev.elapsedSeconds === next.elapsedSeconds &&
       prev.progressPct === roundedPct
     ) {
       return prev;

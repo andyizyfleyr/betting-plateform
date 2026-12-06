@@ -47,32 +47,6 @@ export function computeHalfScores(events: ClientMatchEvent[]): {
   return { first: [h1, a1], second: [h2, a2], total: h1 + a1 + h2 + a2 };
 }
 
-/** Compteur « minute : seconde » vivant, calé sur la minute du flux live. */
-function useElapsedSeconds(gameMinute: number, running: boolean): number {
-  const [tick, setTick] = useState({ minute: gameMinute, seconds: 0 });
-  const startRef = useRef(0);
-
-  useEffect(() => {
-    if (!running) return;
-    startRef.current = Date.now();
-    const id = window.setInterval(() => {
-      const seconds = Math.min(
-        59,
-        Math.floor((Date.now() - startRef.current) / 1_000)
-      );
-      setTick((prev) =>
-        prev.minute === gameMinute && prev.seconds === seconds
-          ? prev
-          : { minute: gameMinute, seconds }
-      );
-    }, 1_000);
-    return () => window.clearInterval(id);
-  }, [running, gameMinute]);
-
-  if (!running) return 0;
-  return tick.minute === gameMinute ? tick.seconds : 0;
-}
-
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
 /**
@@ -266,7 +240,11 @@ export function MatchHero({
     0,
     Math.min(120, Number.isFinite(clock.gameMinute) ? clock.gameMinute : 0)
   );
-  const seconds = useElapsedSeconds(gameMinute, isLive && !clock.isHalfTime);
+  // Temps réel fourni par le moteur d'horloge (ancré serveur) : le chrono
+  // affiche les secondes écoulées depuis le coup d'envoi, comme la maquette.
+  const totalSeconds = Math.max(0, Math.round(clock.elapsedSeconds ?? 0));
+  const clockMinutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
 
   const hasScore = isLive || isFinished;
 
@@ -278,7 +256,7 @@ export function MatchHero({
         ? "2ème mi-temps"
         : "1ère mi-temps";
 
-  const compactLine = `${periodName}. temps écoulé : ${pad2(gameMinute)}:${pad2(seconds)}`;
+  const compactLine = `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`;
   const kickoff = useMemo(
     () => formatMatchDateTime(match.startsAt),
     [match.startsAt]
@@ -456,7 +434,7 @@ export function MatchHero({
                   boxShadow: "inset 0 1px 0 rgba(255,255,255,0.1)",
                 }}
               >
-                {pad2(gameMinute)}
+                {pad2(clockMinutes)}
               </b>
               <span>:</span>
               <b

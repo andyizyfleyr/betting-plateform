@@ -41,32 +41,6 @@ export function computeHalfScores(events: ClientMatchEvent[]): {
   return { first: [h1, a1], second: [h2, a2], total: h1 + a1 + h2 + a2 };
 }
 
-/** Compteur « minute : seconde » vivant, calé sur la minute du flux live. */
-function useElapsedSeconds(gameMinute: number, running: boolean): number {
-  const [tick, setTick] = useState({ minute: gameMinute, seconds: 0 });
-  const startRef = useRef(0);
-
-  useEffect(() => {
-    if (!running) return;
-    startRef.current = Date.now();
-    const id = setInterval(() => {
-      const seconds = Math.min(
-        59,
-        Math.floor((Date.now() - startRef.current) / 1_000)
-      );
-      setTick((prev) =>
-        prev.minute === gameMinute && prev.seconds === seconds
-          ? prev
-          : { minute: gameMinute, seconds }
-      );
-    }, 1_000);
-    return () => clearInterval(id);
-  }, [running, gameMinute]);
-
-  if (!running) return 0;
-  return tick.minute === gameMinute ? tick.seconds : 0;
-}
-
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
 /** Réduit la police des noms très longs : on ne coupe jamais un mot. */
@@ -132,7 +106,10 @@ export function MatchHero({
     0,
     Math.min(120, Number.isFinite(clock.gameMinute) ? clock.gameMinute : 0)
   );
-  const seconds = useElapsedSeconds(gameMinute, isLive && !clock.isHalfTime);
+  // Temps réel du moteur d'horloge (ancré serveur), comme la maquette.
+  const totalSeconds = Math.max(0, Math.round(clock.elapsedSeconds ?? 0));
+  const clockMinutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
 
   const hasScore = isLive || isFinished;
 
@@ -253,7 +230,7 @@ export function MatchHero({
               <View style={styles.chrono}>
                 <View style={styles.clockBox}>
                   <Text maxFontSizeMultiplier={1} style={styles.clockText}>
-                    {pad2(gameMinute)}
+                    {pad2(clockMinutes)}
                   </Text>
                 </View>
                 <Text maxFontSizeMultiplier={1} style={styles.clockColon}>

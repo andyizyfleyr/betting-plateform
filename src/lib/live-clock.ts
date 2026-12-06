@@ -62,6 +62,11 @@ export interface LiveClockSnapshot {
   progressPct: number;
   /** Minute entière courante (1..90) */
   gameMinute: number;
+  /**
+   * Secondes réellement écoulées depuis le coup d'envoi, ancrées sur l'horloge
+   * serveur. Sert aux affichages `mm:ss` qui doivent rester identiques partout.
+   */
+  elapsedSeconds: number;
 }
 
 const VIRTUAL_STEP_MIN_MS = 6_240;
@@ -728,6 +733,7 @@ function computeVirtualLiveSnapshot(
       display: ht ? "MT" : label,
       badgeLabel: ht ? "Mi-temps" : label,
       isHalfTime: ht,
+      elapsedSeconds: 2700,
       isPaused: ht,
       progressPct: 50,
       gameMinute: 45,
@@ -750,6 +756,7 @@ function computeVirtualLiveSnapshot(
       display,
       badgeLabel: display,
       isHalfTime: false,
+      elapsedSeconds: totalSimSec,
       isPaused: false,
       progressPct: Math.min(50, Math.max(1.5, (totalSimSec / 5400) * 100)),
       gameMinute,
@@ -764,6 +771,7 @@ function computeVirtualLiveSnapshot(
       display,
       badgeLabel: display,
       isHalfTime: false,
+      elapsedSeconds: 2700 + Math.max(0, Math.floor((exactStep - 45) * 60)),
       isPaused: false,
       progressPct: 50,
       gameMinute: 45,
@@ -776,6 +784,7 @@ function computeVirtualLiveSnapshot(
       display: "MT",
       badgeLabel: "Mi-temps",
       isHalfTime: true,
+      elapsedSeconds: 2700,
       isPaused: true,
       progressPct: 50,
       gameMinute: 45,
@@ -792,6 +801,7 @@ function computeVirtualLiveSnapshot(
       display,
       badgeLabel: display,
       isHalfTime: false,
+      elapsedSeconds: totalSimSec,
       isPaused: false,
       progressPct: Math.min(99.5, Math.max(50, (totalSimSec / 5400) * 100)),
       gameMinute,
@@ -808,10 +818,17 @@ function computeVirtualLiveSnapshot(
     display,
     badgeLabel: display,
     isHalfTime: false,
+    elapsedSeconds: 5400 + Math.max(0, Math.floor((exactStep - 93) * 60)),
     isPaused: false,
     progressPct: 100,
     gameMinute: 90,
   };
+}
+
+function parsedSecondsOf(minute: string | null): number {
+  const parsed = parseMatchMinuteLabel(minute ?? "");
+  const floor = parsed?.expectedFloorSeconds;
+  return typeof floor === "number" && Number.isFinite(floor) ? Math.max(0, floor) : 0;
 }
 
 function computeRealLiveSnapshot(
@@ -829,6 +846,7 @@ function computeRealLiveSnapshot(
       display: "MT",
       badgeLabel: "Mi-temps",
       isHalfTime: true,
+      elapsedSeconds: 2700,
       isPaused: true,
       progressPct: 50,
       gameMinute: 45,
@@ -850,6 +868,7 @@ function computeRealLiveSnapshot(
       display: label,
       badgeLabel: label,
       isHalfTime: false,
+      elapsedSeconds: parsedSecondsOf(rawMin),
       isPaused: true,
       progressPct: label.toLowerCase().startsWith("fin") ? 100 : 50,
       gameMinute: label.toLowerCase().startsWith("fin") ? 90 : 45,
@@ -884,6 +903,7 @@ function computeRealLiveSnapshot(
       display: label === "LIVE" && half === 2 ? "46’" : label,
       badgeLabel: label === "LIVE" && half === 2 ? "46’" : label,
       isHalfTime: false,
+      elapsedSeconds: half === 2 ? 2700 : 0,
       isPaused: true,
       progressPct: half === 2 ? 52 : 2,
       gameMinute: half === 2 ? 46 : 1,
@@ -935,6 +955,7 @@ function computeRealLiveSnapshot(
         display,
         badgeLabel: display,
         isHalfTime: false,
+        elapsedSeconds: currentSec,
         isPaused: false,
         progressPct: 50,
         gameMinute: 45,
@@ -946,6 +967,7 @@ function computeRealLiveSnapshot(
       display,
       badgeLabel: display,
       isHalfTime: false,
+      elapsedSeconds: currentSec,
       isPaused: false,
       progressPct: Math.min(50, Math.max(1.5, (currentSec / 5400) * 100)),
       gameMinute,
@@ -964,6 +986,7 @@ function computeRealLiveSnapshot(
       display,
       badgeLabel: display,
       isHalfTime: false,
+      elapsedSeconds: sec2H,
       isPaused: false,
       progressPct: 100,
       gameMinute: 90,
@@ -976,6 +999,7 @@ function computeRealLiveSnapshot(
     display,
     badgeLabel: display,
     isHalfTime: false,
+    elapsedSeconds: sec2H,
     isPaused: false,
     progressPct: Math.min(99.5, Math.max(50, (sec2H / 5400) * 100)),
     gameMinute,
@@ -1003,6 +1027,7 @@ export function computeLiveClockSnapshot(
       display: label,
       badgeLabel: label,
       isHalfTime: false,
+      elapsedSeconds: status === "finished" ? 5400 : 0,
       isPaused: true,
       progressPct: status === "finished" ? 100 : 0,
       gameMinute: status === "finished" ? 90 : 0,
