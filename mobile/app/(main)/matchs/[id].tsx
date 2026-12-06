@@ -4,6 +4,7 @@ import {
   Animated,
   Pressable,
   RefreshControl,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -553,6 +554,15 @@ export default function MatchDetailScreen() {
           onBack={() => router.back("/matchs")}
           p={p}
           topInset={insets.top}
+          onOpenBetslip={() => router.push("/betslip")}
+          onRefresh={() => {
+            void fetchMatch();
+          }}
+          onShare={() => {
+            void Share.share({
+              message: `${match.homeTeam} – ${match.awayTeam} · Pulse Bet`,
+            });
+          }}
         />
         {categoryItems.length > 1 ? (
           <MatchFilterPanel

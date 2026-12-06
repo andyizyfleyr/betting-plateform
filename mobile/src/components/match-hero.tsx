@@ -2,15 +2,26 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   Animated,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
-import { ArrowLeft, List, Pencil, Search, Star, X } from "lucide-react-native";
+import {
+  ArrowLeft,
+  List,
+  MoreVertical,
+  Pencil,
+  RefreshCw,
+  Search,
+  Share2,
+  Star,
+  X,
+  Zap,
+} from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
 import type { ClientMatch } from "@/lib/api";
@@ -86,6 +97,9 @@ export function MatchHero({
   onBack,
   p,
   topInset = 0,
+  onOpenBetslip,
+  onRefresh,
+  onShare,
 }: {
   match: ClientMatch;
   tab: MatchHeroTab;
@@ -94,156 +108,125 @@ export function MatchHero({
   /** Progression 0 → 1 du repliement (pilotée par le défilement). */
   p: P;
   topInset?: number;
+  onOpenBetslip?: () => void;
+  onRefresh?: () => void;
+  onShare?: () => void;
 }) {
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
   const clock = useLiveMatchClockSnapshot(match, match.minute);
-  const { width: windowWidth } = useWindowDimensions();
-  // Hauteur réelle du hero (mesurée au repos) : la photo doit la couvrir
-  // entièrement, y compris la course de la parallaxe.
-  const [heroHeight, setHeroHeight] = useState(380);
-  const heroHeightRef = useRef(0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
-  const gameMinute = Math.max(
-    0,
-    Math.min(120, Number.isFinite(clock.gameMinute) ? clock.gameMinute : 0)
-  );
-  // Temps réel fourni par le moteur d'horloge (ancré serveur).
   const totalSeconds = Math.max(0, Math.round(clock.elapsedSeconds ?? 0));
   const clockMinutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
 
   const hasScore = isLive || isFinished;
-
   const periodName = isFinished
     ? "Terminé"
     : clock.isHalfTime
       ? "Mi-temps"
-      : gameMinute > 45
+      : clock.gameMinute > 45
         ? "2ème mi-temps"
         : "1ère mi-temps";
 
-  const compactLine = `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`;
   const kickoff = useMemo(
     () => formatMatchDateTime(match.startsAt),
     [match.startsAt]
   );
 
+  const country = match.country ?? null;
+  const title = country
+    ? `Football . ${country}. ${match.league}`
+    : `Football . ${match.league}`;
+
   return (
-    <Animated.View
-      onLayout={(e) => {
-        const h = e.nativeEvent.layout.height;
-        if (h > heroHeightRef.current + 0.5) {
-          heroHeightRef.current = h;
-          setHeroHeight(h);
-        }
-      }}
-      style={[
-        styles.hero,
-        {
-          paddingTop: p.interpolate({
-            inputRange: [0, 1],
-            outputRange: [topInset + 40, topInset + 12],
-          }),
-          paddingBottom: p.interpolate({
-            inputRange: [0, 1],
-            outputRange: [44, 30],
-          }),
-        },
-      ]}
-    >
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.Image
-        source={HERO_BG}
-        style={[
-          styles.bg,
-          { width: windowWidth, height: heroHeight + 90 },
-          {
-            transform: [
-              {
-                translateY: p.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, -48.8],
-                }),
-              },
-            ],
-          },
-        ]}
-        resizeMode="cover"
-      />
+    <Animated.View style={styles.hero}>
+      {/* Points du carrousel (en haut, comme 888starz) */}
+      <View style={[styles.dots, { paddingTop: topInset + 2 }]}>
+        {Array.from({ length: 6 }).map((_, i) => (
+          <View key={i} style={i === 0 ? styles.dotOn : styles.dot} />
+        ))}
       </View>
 
-      {/* Carte translucide */}
-      <View
-        style={[
-          styles.card,
-          {
-            borderColor: "rgba(255,255,255,0.10)",
-          },
-        ]}
-      >
-        <View pointerEvents="none" style={styles.cardTopLine} />
-        <LinearGradient
-          pointerEvents="none"
-          colors={[
-            "rgba(8,14,22,0.34)",
-            "rgba(6,16,14,0.40)",
-            "rgba(4,20,10,0.48)",
-          ]}
-          locations={[0, 0.55, 1]}
-          style={StyleSheet.absoluteFillObject}
-        />
+      {/* Barre de titre cyan (comme 888starz) */}
+      <View style={styles.titleBar}>
+        <Pressable
+          accessibilityLabel="Retour"
+          onPress={onBack}
+          hitSlop={12}
+          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.65 }]}
+        >
+          <ArrowLeft size={26} color="#ffffff" strokeWidth={2.2} />
+        </Pressable>
 
-        <View style={styles.tabs}>
+        <Text maxFontSizeMultiplier={1} numberOfLines={2} style={styles.title}>
+          {title}
+        </Text>
+
+        <View style={styles.titleActions}>
           <Pressable
-            accessibilityLabel="Retour"
-            onPress={onBack}
-            style={({ pressed }) => [
-              styles.back,
-              pressed && { transform: [{ scale: 0.94 }] },
-            ]}
+            accessibilityLabel="Coupon de pari"
+            onPress={onOpenBetslip}
+            hitSlop={8}
+            style={({ pressed }) => pressed && { opacity: 0.65 }}
           >
-            <ArrowLeft size={18} color="#ffffff" strokeWidth={2.4} />
+            <Zap size={22} color="#ffffff" strokeWidth={2.2} fill="#ffffff" />
           </Pressable>
+          <Pressable
+            accessibilityLabel="Plus d'options"
+            onPress={() => setMenuOpen(true)}
+            hitSlop={8}
+            style={({ pressed }) => pressed && { opacity: 0.65 }}
+          >
+            <MoreVertical size={22} color="#ffffff" strokeWidth={2.6} />
+          </Pressable>
+        </View>
+      </View>
 
-          <View style={styles.pill}>
-            {(
-              [
-                { key: "info", label: "Information" },
-                { key: "diffusion", label: "Diffusion" },
-              ] as const
-            ).map((item) => {
-              const active = tab === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() => onChangeTab(item.key)}
-                  style={[styles.pillItem, active && styles.pillItemOn]}
+      {/* Carte du match */}
+      <View style={styles.card}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Image source={HERO_BG} style={styles.cardBg} resizeMode="cover" />
+          <LinearGradient
+            colors={["rgba(4,18,24,0.55)", "rgba(4,16,14,0.50)", "rgba(4,24,12,0.60)"]}
+            locations={[0, 0.55, 1]}
+            style={StyleSheet.absoluteFillObject}
+          />
+        </View>
+
+        {/* Barre Information / Diffusion */}
+        <View style={styles.tabBar}>
+          {(
+            [
+              { key: "info", label: "Information" },
+              { key: "diffusion", label: "Diffusion" },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => onChangeTab(item.key)}
+                style={[styles.tabItem, active && styles.tabItemOn]}
+              >
+                <Text
+                  maxFontSizeMultiplier={1}
+                  numberOfLines={1}
+                  style={[styles.tabLabel, active && styles.tabLabelOn]}
                 >
-                  <Text
-                    maxFontSizeMultiplier={1}
-                    numberOfLines={1}
-                    style={[styles.pillLabel, active && styles.pillLabelOn]}
-                  >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {/* Compétition : se replie au défilement */}
         <Animated.View
           style={{
-            height: p.interpolate({
-              inputRange: [0, 1],
-              outputRange: [24, 0],
-            }),
-            paddingTop: p.interpolate({
-              inputRange: [0, 1],
-              outputRange: [10, 0],
-            }),
+            height: p.interpolate({ inputRange: [0, 1], outputRange: [26, 0] }),
+            paddingTop: p.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }),
             opacity: p.interpolate({
               inputRange: [0, 0.55],
               outputRange: [1, 0],
@@ -252,11 +235,7 @@ export function MatchHero({
             overflow: "hidden",
           }}
         >
-          <Text
-            maxFontSizeMultiplier={1}
-            numberOfLines={1}
-            style={styles.comp}
-          >
+          <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.comp}>
             {match.league}
           </Text>
         </Animated.View>
@@ -264,14 +243,8 @@ export function MatchHero({
         {/* Ligne compacte : apparaît quand la carte est repliée */}
         <Animated.View
           style={{
-            height: p.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0, 24],
-            }),
-            paddingTop: p.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0, 10],
-            }),
+            height: p.interpolate({ inputRange: [0, 1], outputRange: [0, 24] }),
+            paddingTop: p.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }),
             opacity: p.interpolate({
               inputRange: [0.5, 1],
               outputRange: [0, 1],
@@ -280,12 +253,10 @@ export function MatchHero({
             overflow: "hidden",
           }}
         >
-          <Text
-            maxFontSizeMultiplier={1}
-            numberOfLines={1}
-            style={styles.comp}
-          >
-            {hasScore ? compactLine : kickoff}
+          <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.comp}>
+            {hasScore
+              ? `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`
+              : kickoff}
           </Text>
         </Animated.View>
 
@@ -293,14 +264,7 @@ export function MatchHero({
           <Text
             maxFontSizeMultiplier={1}
             numberOfLines={2}
-            style={[
-              styles.name,
-              styles.nameLeft,
-              {
-                fontSize: teamNameSize(match.homeTeam),
-                lineHeight: Math.round(teamNameSize(match.homeTeam) * 1.15),
-              },
-            ]}
+            style={[styles.name, styles.nameLeft]}
           >
             {match.homeTeam}
           </Text>
@@ -309,7 +273,7 @@ export function MatchHero({
 
           <Text maxFontSizeMultiplier={1} style={styles.score}>
             {hasScore
-              ? `${match.homeScore ?? 0}:${match.awayScore ?? 0}`
+              ? `${match.homeScore ?? 0} : ${match.awayScore ?? 0}`
               : "VS"}
           </Text>
 
@@ -318,14 +282,7 @@ export function MatchHero({
           <Text
             maxFontSizeMultiplier={1}
             numberOfLines={2}
-            style={[
-              styles.name,
-              styles.nameRight,
-              {
-                fontSize: teamNameSize(match.awayTeam),
-                lineHeight: Math.round(teamNameSize(match.awayTeam) * 1.15),
-              },
-            ]}
+            style={[styles.name, styles.nameRight]}
           >
             {match.awayTeam}
           </Text>
@@ -334,10 +291,7 @@ export function MatchHero({
         {/* Temps écoulé : se replie au défilement */}
         <Animated.View
           style={{
-            height: p.interpolate({
-              inputRange: [0, 1],
-              outputRange: [80, 0],
-            }),
+            height: p.interpolate({ inputRange: [0, 1], outputRange: [104, 0] }),
             opacity: p.interpolate({
               inputRange: [0, 0.66],
               outputRange: [1, 0],
@@ -362,9 +316,11 @@ export function MatchHero({
                   {pad2(clockMinutes)}
                 </Text>
               </View>
-              <Text maxFontSizeMultiplier={1} style={styles.clockColon}>
-                :
-              </Text>
+              <View style={styles.colonWrap}>
+                <Text maxFontSizeMultiplier={1} style={styles.clockColon}>
+                  :
+                </Text>
+              </View>
               <View style={styles.clockBox}>
                 <LinearGradient
                   pointerEvents="none"
@@ -384,23 +340,42 @@ export function MatchHero({
         </Animated.View>
       </View>
 
-      {/* Points du carrousel, sur le fond sous la carte */}
-      <Animated.View
-        style={[
-          styles.dots,
-          {
-            opacity: p.interpolate({
-              inputRange: [0, 0.33],
-              outputRange: [1, 0],
-              extrapolate: "clamp",
-            }),
-          },
-        ]}
+      <Modal
+        transparent
+        visible={menuOpen}
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}
       >
-        {Array.from({ length: 6 }).map((_, i) => (
-          <View key={i} style={i === 0 ? styles.dotOn : styles.dot} />
-        ))}
-      </Animated.View>
+        <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
+          <View style={styles.menuCard}>
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => {
+                setMenuOpen(false);
+                onRefresh?.();
+              }}
+            >
+              <RefreshCw size={17} color="#111111" strokeWidth={2.2} />
+              <Text maxFontSizeMultiplier={1} style={styles.menuLabel}>
+                Actualiser les cotes
+              </Text>
+            </Pressable>
+            <View style={styles.menuDivider} />
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => {
+                setMenuOpen(false);
+                onShare?.();
+              }}
+            >
+              <Share2 size={17} color="#111111" strokeWidth={2.2} />
+              <Text maxFontSizeMultiplier={1} style={styles.menuLabel}>
+                Partager ce match
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </Animated.View>
   );
 }
@@ -527,103 +502,92 @@ export function MatchFilterPanel({
 const styles = StyleSheet.create({
   hero: {
     position: "relative",
-    overflow: "hidden",
-    paddingHorizontal: 8,
+    backgroundColor: "#0aa9c9",
+    paddingBottom: 8,
   },
-  bg: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-  },
-  cardTopLine: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    top: 0,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
-  card: {
-    borderRadius: 24,
-    padding: 12,
-    overflow: "hidden",
-    borderWidth: 1,
-    shadowColor: "#000000",
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  tabs: {
+  titleBar: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+    alignItems: "flex-start",
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 12,
   },
-  back: {
+  backBtn: {
     width: 34,
     height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
-  pill: {
-    flex: 1,
-    flexDirection: "row",
-    height: 34,
-    padding: 2,
-    borderRadius: 14,
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  pillItem: {
-    flex: 1,
-    borderRadius: 12,
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "center",
   },
-  pillItemOn: {
-    backgroundColor: "#ffffff",
-    shadowColor: "#000000",
-    shadowOpacity: 0.35,
-    shadowRadius: 2,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
-  },
-  pillLabel: {
-    fontSize: 14,
-    color: "#ffffff",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 3,
-    textShadowOffset: { width: 0, height: 1 },
-  },
-  pillLabelOn: {
-    color: "#111111",
+  title: {
+    flex: 1,
+    paddingHorizontal: 6,
+    fontSize: 17,
+    lineHeight: 21,
     fontWeight: "500",
-    textShadowColor: "transparent",
-    textShadowRadius: 0,
+    color: "#ffffff",
+    textAlign: "center",
+  },
+  titleActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    height: 34,
+  },
+  card: {
+    marginHorizontal: 8,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: "#0c1b22",
+    paddingBottom: 14,
+  },
+  cardBg: {
+    width: "100%",
+    height: "100%",
+  },
+  tabBar: {
+    flexDirection: "row",
+    margin: 3,
+    height: 31,
+    padding: 1,
+    borderRadius: 16,
+    backgroundColor: "#0c1b22",
+  },
+  tabItem: {
+    flex: 1,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabItemOn: {
+    backgroundColor: "#ffffff",
+  },
+  tabLabel: {
+    fontSize: 13,
+    color: "#ffffff",
+    fontWeight: "500",
+  },
+  tabLabelOn: {
+    color: "#111111",
   },
   comp: {
-    lineHeight: 14,
     textAlign: "center",
-    fontSize: 12,
-    color: "#aab3b8",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 3,
-    textShadowOffset: { width: 0, height: 1 },
+    fontSize: 11.5,
+    lineHeight: 14,
+    color: "rgba(255,255,255,0.78)",
   },
   match: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginTop: 10,
+    justifyContent: "space-between",
+    gap: 6,
+    marginTop: 14,
+    paddingHorizontal: 8,
   },
   name: {
-    flex: 1,
-    lineHeight: 17,
+    maxWidth: 82,
+    fontSize: 13,
+    lineHeight: 15,
     color: "#ffffff",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 3,
-    textShadowOffset: { width: 0, height: 1 },
   },
   nameLeft: { textAlign: "right" },
   nameRight: { textAlign: "left" },
@@ -661,78 +625,65 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(200,40,50,0.72)",
   },
   score: {
-    minWidth: 70,
+    minWidth: 84,
     textAlign: "center",
-    fontSize: 27,
-    letterSpacing: 3,
+    fontSize: 29,
     color: "#ffffff",
     includeFontPadding: false,
-    textShadowColor: "rgba(0,0,0,0.55)",
-    textShadowRadius: 6,
-    textShadowOffset: { width: 0, height: 2 },
   },
   elapsedLabel: {
-    marginTop: 12,
+    marginTop: 16,
     textAlign: "center",
-    fontSize: 12,
+    fontSize: 11.5,
     lineHeight: 14,
-    color: "#aab3b8",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 3,
-    textShadowOffset: { width: 0, height: 1 },
+    color: "rgba(255,255,255,0.8)",
   },
   chrono: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    marginTop: 6,
-    height: 19,
+    gap: 6,
+    marginTop: 8,
+    height: 22,
   },
   clockBox: {
-    width: 26,
-    height: 19,
-    borderRadius: 6,
+    width: 30,
+    height: 22,
+    borderRadius: 7,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.10)",
   },
   clockText: {
     fontSize: 15,
-    lineHeight: 17,
+    lineHeight: 18,
     color: "#ffffff",
     includeFontPadding: false,
+  },
+  colonWrap: {
+    width: 8,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
   },
   clockColon: {
-    width: 6,
-    textAlign: "center",
     fontSize: 15,
+    lineHeight: 18,
     color: "#ffffff",
     includeFontPadding: false,
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 3,
-    textShadowOffset: { width: 0, height: 1 },
+    textAlign: "center",
   },
   period: {
-    marginTop: 14,
+    marginTop: 20,
     textAlign: "center",
-    fontSize: 13,
+    fontSize: 12.5,
     lineHeight: 15,
-    color: "#aab3b8",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 3,
-    textShadowOffset: { width: 0, height: 1 },
+    color: "rgba(255,255,255,0.85)",
   },
   dots: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 22,
     flexDirection: "row",
     justifyContent: "center",
-    gap: 10,
+    gap: 11,
   },
   dotOn: {
     width: 8,
@@ -744,10 +695,44 @@ const styles = StyleSheet.create({
     width: 8,
     height: 2,
     borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.4)",
+    backgroundColor: "rgba(255,255,255,0.45)",
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    alignItems: "flex-end",
+    paddingTop: 96,
+    paddingRight: 14,
+  },
+  menuCard: {
+    minWidth: 210,
+    borderRadius: 14,
+    backgroundColor: "#ffffff",
+    paddingVertical: 4,
+    shadowColor: "#000000",
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  menuLabel: {
+    fontSize: 13.5,
+    color: "#111111",
+  },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#eceef2",
+    marginHorizontal: 10,
   },
   panel: {
-    marginTop: -20,
+    marginTop: 0,
     zIndex: 30,
     elevation: 8,
     backgroundColor: "#eceef1",
