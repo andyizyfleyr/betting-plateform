@@ -71,17 +71,9 @@ function detailQueryStatusFinished(
 
 function defaultOpenMarkets(match: ClientMatch | null | undefined): Record<string, boolean> {
   const groups = match?.markets ?? [];
-  const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
-  const preferred = isDesktop
-    ? ["result", "total_ou", "double_chance", "btts"]
-    : ["result", "total_ou"];
   const initial: Record<string, boolean> = {};
-  for (const key of preferred) {
-    if (groups.some((g) => g.key === key)) initial[key] = true;
-  }
-  if (Object.keys(initial).length === 0) {
-    for (const g of groups.slice(0, 2)) initial[g.key] = true;
-  }
+  // Comme la maquette : les deux premiers marchés sont dépliés.
+  for (const g of groups.slice(0, 2)) initial[g.key] = true;
   return initial;
 }
 
