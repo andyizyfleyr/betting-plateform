@@ -37,7 +37,7 @@ type FeedKind = keyof typeof FEED_BASE;
  */
 const MIN_COUNT = 50;
 const MAX_COUNT = 500;
-const DEFAULT_COUNT = 200;
+const DEFAULT_COUNT = 100;
 
 function feedCount(): number {
   const raw = Number.parseInt(process.env.ODDS_1XBET_COUNT ?? "", 10);
@@ -88,6 +88,8 @@ type Cache = {
   lastError: string | null;
   /** Taille de page réellement servie (50 = repli sur la page standard). */
   count: number | null;
+  /** Raison du repli quand la page élargie n'a pas été servie (diagnostic). */
+  countError: string | null;
 };
 
 const liveKey = "__pulse1xbetLiveFeed";
@@ -102,6 +104,7 @@ function cacheFor(key: string): Cache {
       inFlight: null,
       lastError: null,
       count: null,
+      countError: null,
     };
   }
   return g[key]!;
@@ -361,6 +364,7 @@ async function refresh(
         );
         c.quotes = parseFeed(payload, isLive);
         c.count = wide;
+        c.countError = null;
       } catch (wideErr) {
         if (wide <= MIN_COUNT) throw wideErr;
         // Repli silencieux : la couverture standard reste servie, l'élargissement réessaiera
@@ -370,6 +374,7 @@ async function refresh(
           isLive,
         );
         c.count = MIN_COUNT;
+        c.countError = `${wide}: ${wideErr instanceof Error ? wideErr.message : String(wideErr)}`;
       }
       c.lastError = null;
     } catch (err) {
@@ -399,12 +404,14 @@ export function oddsProviderStats() {
     live: {
       quotes: live.quotes.length,
       count: live.count,
+      countError: live.countError,
       ageMs: live.at ? Date.now() - live.at : null,
       lastError: live.lastError,
     },
     line: {
       quotes: line.quotes.length,
       count: line.count,
+      countError: line.countError,
       ageMs: line.at ? Date.now() - line.at : null,
       lastError: line.lastError,
     },
