@@ -16,7 +16,12 @@ import {
   type RealMatchLiveStatsInput,
 } from "@/db/fixtures";
 import { getCachedMarketCalibratorMultiplier } from "./ml-weights";
-import { getProviderLiveProbs } from "./live-odds-1xbet";
+import {
+  getLiveQuote,
+  getPreMatchQuote,
+  getProviderLiveProbs,
+  type ProviderQuote,
+} from "./odds-1xbet";
 import { normalizeRealLiveMinuteLabel } from "./live-clock";
 import { marginOverround, type BetLike } from "./risk";
 import {
@@ -1783,6 +1788,15 @@ export function computeRealLiveHeadline1x2Odds(m: RealMatchInput): {
 
   const homeScore = m.homeScore ?? 0;
   const awayScore = m.awayScore ?? 0;
+  // Cote live du bookmaker de référence : reprise telle quelle (c'est le marché).
+  const bookQuote = getLiveQuote(m.homeTeam, m.awayTeam, homeScore, awayScore);
+  if (bookQuote) {
+    return {
+      oddsHome: round2(bookQuote.oddsHome),
+      oddsDraw: round2(bookQuote.oddsDraw),
+      oddsAway: round2(bookQuote.oddsAway),
+    };
+  }
   const effMinuteLabel = effectiveRealMinuteLabel(m);
   const minute = minuteNumber(effMinuteLabel);
   const model = realMatchScoreModel({
@@ -1838,6 +1852,64 @@ export function computeRealLiveHeadline1x2Odds(m: RealMatchInput): {
       Math.min(45, Math.max(1.01, 1 / ((pA / sum) * overround))),
     ),
   };
+}
+
+/**
+ * Remplace les prix du modèle par ceux du bookmaker de référence, sur les seuls marchés dont le
+ * mapping est certain et vérifiable dans son flux :
+ *  - `result` (avant-match uniquement : en direct, la cotation suit déjà ses probabilités) ;
+ *  - `double_chance` (1X · 12 · 2X) ;
+ *  - `total_ou` (échelle de lignes commune avec notre catalogue).
+ *
+ * Les marchés exotiques (score exact, MT-Fin, totaux par équipe…) restent calculés sur la grille
+ * interne : le flux ne les expose pas de façon univoque, et une cote attribuée au mauvais marché
+ * serait pire que pas de cote du tout.
+ */
+function applyProviderPrices(
+  groups: MarketGroup[],
+  quote: ProviderQuote,
+  opts: { hasLiveEvolution: boolean },
+): void {
+  const lineKey = (line: number) => String(line).replace(".", "_");
+  for (const g of groups) {
+    if (g.key === "result") {
+      g.outcomes = g.outcomes.map((o) => {
+        if (o.key === "home") return { ...o, odds: round2(quote.oddsHome) };
+        if (o.key === "draw") return { ...o, odds: round2(quote.oddsDraw) };
+        if (o.key === "away") return { ...o, odds: round2(quote.oddsAway) };
+        return o;
+      });
+    } else if (g.key === "double_chance" && quote.doubleChance) {
+      const dc = quote.doubleChance;
+      g.outcomes = g.outcomes.map((o) =>
+        o.key === "1X" || o.key === "12" || o.key === "X2"
+          ? { ...o, odds: round2(dc[o.key]) }
+          : o,
+      );
+    } else if (g.key === "total_ou" && quote.totals.length > 0) {
+      const byLine = new Map(quote.totals.map((t) => [lineKey(t.line), t]));
+      g.outcomes = g.outcomes.map((o) => {
+        const parsed = /^ou_(.+)_(over|under)$/.exec(o.key);
+        if (!parsed) return o;
+        const t = byLine.get(parsed[1]);
+        if (!t) return o;
+        return { ...o, odds: round2(parsed[2] === "over" ? t.over : t.under) };
+      });
+      if (g.rows) {
+        g.rows = g.rows.map((row) => {
+          const t = byLine.get(lineKey(Number(row.label)));
+          if (!t) return row;
+          return {
+            ...row,
+            outcomes: row.outcomes.map((o) => ({
+              ...o,
+              odds: round2(o.key.endsWith("_over") ? t.over : t.under),
+            })),
+          };
+        });
+      }
+    }
+  }
 }
 
 /**
@@ -1998,6 +2070,15 @@ export function buildRealMatchMarkets(
       opts,
     );
     if (grp) generated.push(grp);
+  }
+
+  // Cotes du bookmaker de référence : priorité sur le modèle, mais jamais sur l'admin.
+  const adminLockedOdds = (m as { regime?: string | null }).regime === "admin_odds_locked";
+  if (!adminLockedOdds) {
+    const quote = isLive
+      ? getLiveQuote(m.homeTeam, m.awayTeam, homeScore, awayScore)
+      : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
+    if (quote) applyProviderPrices(generated, quote, { hasLiveEvolution });
   }
 
   // Fusionne proprement les marchés personnalisés saisis par l'admin (sans jamais écraser les autres)

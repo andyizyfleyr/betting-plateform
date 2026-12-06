@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { refreshProviderLiveOdds } from "@/lib/live-odds-1xbet";
+import { refreshOddsProvider } from "@/lib/odds-1xbet";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -53,7 +53,7 @@ export async function GET(
 ) {
   enterDbEgressRoute("GET /api/matches/[id]");
   // Cotes live réelles : rafraîchies au plus toutes les 12 s, jamais bloquantes.
-  await refreshProviderLiveOdds();
+  await refreshOddsProvider();
   try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {
       return rejectUnexpectedQueryParams();
