@@ -506,26 +506,39 @@ export default function MatchDetailScreen() {
               </View>
             ) : null}
           </View>
-        ) : isFinished || groups.length === 0 || filteredGroups.length === 0 ? (
+        ) : groups.length === 0 ? (
           <View style={{ paddingHorizontal: 8, paddingTop: 8 }}>
             <View style={styles.closedMarketsCard}>
               <Text style={styles.closedMarketsTitle}>
-                {isFinished
-                  ? "Rencontre terminée — marchés clôturés."
-                  : groups.length === 0
-                    ? "Aucun marché ouvert pour le moment."
-                    : search.trim()
-                      ? `Aucun marché ne correspond à « ${search.trim()} ».`
-                      : "Aucun marché dans cette catégorie."}
+                Aucun marché ouvert pour le moment.
+              </Text>
+            </View>
+          </View>
+        ) : filteredGroups.length === 0 ? (
+          <View style={{ paddingHorizontal: 8, paddingTop: 8 }}>
+            <View style={styles.closedMarketsCard}>
+              <Text style={styles.closedMarketsTitle}>
+                {search.trim()
+                  ? `Aucun marché ne correspond à « ${search.trim()} ».`
+                  : "Aucun marché dans cette catégorie."}
               </Text>
             </View>
           </View>
         ) : (
           <>
+            {isFinished ? (
+              <View style={{ paddingHorizontal: 8, paddingTop: 8 }}>
+                <View style={styles.closedMarketsCard}>
+                  <Text style={styles.closedMarketsTitle}>
+                    Rencontre terminée — marchés clôturés.
+                  </Text>
+                </View>
+              </View>
+            ) : null}
             <MatchMarketsList
               matchId={match.id}
               groups={filteredGroups}
-              suspended={locked}
+              suspended={locked || isFinished}
               oddsFormat={oddsFormat}
               isOpen={(key) =>
                 category !== "all"

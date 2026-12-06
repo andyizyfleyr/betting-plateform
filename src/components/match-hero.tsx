@@ -68,9 +68,10 @@ export function MatchStickyHeader({
   const isClient = useSyncExternalStore(
     emptySubscribe,
     () => true,
-    () => false
+    () => false,
   );
-  const host = isClient && typeof document !== "undefined" ? document.body : null;
+  const host =
+    isClient && typeof document !== "undefined" ? document.body : null;
   const stickRef = useRef<HTMLDivElement | null>(null);
   const spacerRef = useRef<HTMLDivElement | null>(null);
   const rangeRef = useRef(100);
@@ -84,7 +85,7 @@ export function MatchStickyHeader({
     const upd = () => {
       const p = Math.min(
         1,
-        Math.max(0, (window.scrollY || 0) / rangeRef.current)
+        Math.max(0, (window.scrollY || 0) / rangeRef.current),
       );
       stick.style.setProperty("--p", p.toFixed(4));
     };
@@ -135,7 +136,7 @@ export function MatchStickyHeader({
             >
               {children}
             </div>,
-            host
+            host,
           )
         : null}
     </>
@@ -165,7 +166,7 @@ export function MatchFilterPanel({
               "flex h-[33px] shrink-0 items-center justify-center rounded-[17px] px-[13px] text-[13px] transition-colors",
               active
                 ? "bg-[#d92d3a] text-white"
-                : "bg-white text-[#111111] shadow-[0_1px_5px_rgba(0,0,0,0.18)]"
+                : "bg-white text-[#111111] shadow-[0_1px_5px_rgba(0,0,0,0.18)]",
             )}
           >
             {item.label}
@@ -237,7 +238,7 @@ export function MatchHero({
 
   const gameMinute = Math.max(
     0,
-    Math.min(120, Number.isFinite(clock.gameMinute) ? clock.gameMinute : 0)
+    Math.min(120, Number.isFinite(clock.gameMinute) ? clock.gameMinute : 0),
   );
   // Temps réel fourni par le moteur d'horloge (ancré serveur) : le chrono
   // affiche les secondes écoulées depuis le coup d'envoi, comme la maquette.
@@ -258,7 +259,7 @@ export function MatchHero({
   const compactLine = `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`;
   const kickoff = useMemo(
     () => formatMatchDateTime(match.startsAt),
-    [match.startsAt]
+    [match.startsAt],
   );
 
   return (
@@ -310,7 +311,7 @@ export function MatchHero({
             {(
               [
                 { key: "info", label: "Information" },
-                { key: "diffusion", label: "Diffusion" },
+                { key: "diffusion", label: "Statistiques" },
               ] as const
             ).map((item) => {
               const active = tab === item.key;
@@ -323,7 +324,7 @@ export function MatchHero({
                     "grid flex-1 place-items-center rounded-[12px] text-[14px] transition-colors",
                     active
                       ? "bg-white font-medium text-[#111] shadow-[0_1px_4px_rgba(0,0,0,0.35)] [text-shadow:none]"
-                      : "text-white"
+                      : "text-white",
                   )}
                 >
                   {item.label}
@@ -475,7 +476,7 @@ export function MatchHero({
             key={i}
             className={cn(
               "block h-0.5 w-[9px] rounded-full",
-              i === 0 ? "bg-white" : "bg-white/40"
+              i === 0 ? "bg-white" : "bg-white/40",
             )}
           />
         ))}

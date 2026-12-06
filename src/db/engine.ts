@@ -3,7 +3,14 @@ import { db } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { settlePendingCombos } from "@/lib/combo";
 import { settleMatchesBetsBatch } from "@/lib/settle";
-import { adminSettings, appUser, bets, comboBets, matches, type MatchRow } from "@/db/schema";
+import {
+  adminSettings,
+  appUser,
+  bets,
+  comboBets,
+  matches,
+  type MatchRow,
+} from "@/db/schema";
 import {
   expectedGoals,
   hashString,
@@ -26,13 +33,31 @@ import {
   upsertCachedMatches,
 } from "@/lib/active-state-cache";
 import { minuteNumber } from "@/lib/markets";
-import { buildServerClockAnchor } from "@/lib/live-clock";
+import { buildServerClockAnchor, virtualClockFromStep } from "@/lib/live-clock";
 import { fullHydrationColumns } from "@/lib/match-hydration-projection";
 import { ensureMlLoaded, recordMatchesFinishedBatchMl } from "@/lib/ml-engine";
 import { createServerRng, hmacUint32 } from "@/lib/server-rng";
-import { teamLogo, virtualClubNames, virtualTeamAliases, virtualTeamIdentity } from "@/lib/team-logos";
-import { planVirtualQueue, sharesVirtualTeam, virtualPairKey, coprimeStride, buildVirtualFixturePool, VIRTUAL_REMATCH_GAP_MS, virtualMaxLive, virtualKickoffGapMs, type VirtualFixtureWindow } from "@/lib/virtual-fixtures";
-import { claimVirtualKickoff, VIRTUAL_SCHEDULE_LOCK } from "@/db/virtual-kickoff";
+import {
+  teamLogo,
+  virtualClubNames,
+  virtualTeamAliases,
+  virtualTeamIdentity,
+} from "@/lib/team-logos";
+import {
+  planVirtualQueue,
+  sharesVirtualTeam,
+  virtualPairKey,
+  coprimeStride,
+  buildVirtualFixturePool,
+  VIRTUAL_REMATCH_GAP_MS,
+  virtualMaxLive,
+  virtualKickoffGapMs,
+  type VirtualFixtureWindow,
+} from "@/lib/virtual-fixtures";
+import {
+  claimVirtualKickoff,
+  VIRTUAL_SCHEDULE_LOCK,
+} from "@/db/virtual-kickoff";
 
 /** Suspension brève du marché après un but (~2,2 s). */
 const GOAL_SUSPEND_MS = 2_200;
@@ -112,10 +137,17 @@ const CLASSIC_FIXTURES: FixtureTemplate[] = [
   { league: "Serie A", home: "Turin", away: "Naples" },
   { league: "Bundesliga", home: "Fribourg", away: "Dortmund" },
   { league: "Ligue 1", home: "Reims", away: "Marseille" },
-  { league: "Ligue des Champions", home: "PSV Eindhoven", away: "Manchester City" },
+  {
+    league: "Ligue des Champions",
+    home: "PSV Eindhoven",
+    away: "Manchester City",
+  },
 ];
 
-const FIXTURE_POOL = buildVirtualFixturePool(CLASSIC_FIXTURES, virtualClubNames());
+const FIXTURE_POOL = buildVirtualFixturePool(
+  CLASSIC_FIXTURES,
+  virtualClubNames(),
+);
 
 /**
  * Oriente une affiche Domicile / Extérieur sans aucun biais exploitable :
@@ -125,14 +157,16 @@ const FIXTURE_POOL = buildVirtualFixturePool(CLASSIC_FIXTURES, virtualClubNames(
 export function orientFixtureBalanced(
   fx: FixtureTemplate,
   seedTag: string,
-  currentNetHomeStronger: number
+  currentNetHomeStronger: number,
 ): FixtureTemplate {
   const sA = teamStrength(fx.home);
   const sB = teamStrength(fx.away);
   const rng = createServerRng(`orient|${seedTag}|${fx.home}|${fx.away}`);
 
   if (Math.abs(sA - sB) <= 1) {
-    return rng() < 0.5 ? fx : { league: fx.league, home: fx.away, away: fx.home };
+    return rng() < 0.5
+      ? fx
+      : { league: fx.league, home: fx.away, away: fx.home };
   }
 
   const stronger = sA > sB ? fx.home : fx.away;
@@ -157,7 +191,10 @@ let lastTick = 0;
 let inFlight: Promise<void> | null = null;
 
 /** Pas d'horloge (ms par minute simulée) propre à chaque match. */
-export function stepMsForMatch(matchId: number, source?: string | null): number {
+export function stepMsForMatch(
+  matchId: number,
+  source?: string | null,
+): number {
   if (source === "manual") return MANUAL_MINUTE_REAL_MS;
   const h = hashString(`virt-tempo|${matchId}`);
   const span = VIRTUAL_STEP_MAX_MS - VIRTUAL_STEP_MIN_MS;
@@ -165,12 +202,21 @@ export function stepMsForMatch(matchId: number, source?: string | null): number 
 }
 
 /** Durée totale d'un match (ms) du coup d'envoi jusqu'au coup de sifflet final. */
-export function matchDurationMs(matchId: number, source?: string | null): number {
+export function matchDurationMs(
+  matchId: number,
+  source?: string | null,
+): number {
   return TOTAL_CLOCK_STEPS * stepMsForMatch(matchId, source);
 }
 
-function expectedMatchEndMs(m: Pick<MatchRow, "id" | "source" | "startsAt">, now: number): number {
-  return Math.max(now + 2_000, m.startsAt.getTime() + matchDurationMs(m.id, m.source));
+function expectedMatchEndMs(
+  m: Pick<MatchRow, "id" | "source" | "startsAt">,
+  now: number,
+): number {
+  return Math.max(
+    now + 2_000,
+    m.startsAt.getTime() + matchDurationMs(m.id, m.source),
+  );
 }
 
 /**
@@ -181,7 +227,7 @@ export function backdateStartsAtForMinute(
   targetMinute: number,
   now = Date.now(),
   source: string | null = "manual",
-  matchId = 1
+  matchId = 1,
 ): Date {
   const m = Math.max(1, Math.min(90, Math.floor(targetMinute)));
   const step = m <= 45 ? m : m + 3;
@@ -195,27 +241,32 @@ interface ClockState {
   phase: "1H" | "1H_STOPPAGE" | "HT" | "2H" | "2H_STOPPAGE" | "FT";
 }
 
-export function computeClockState(startsAtMs: number, now: number, stepMs: number): ClockState {
+export function computeClockState(
+  startsAtMs: number,
+  now: number,
+  stepMs: number,
+): ClockState {
   const elapsedMs = Math.max(0, now - startsAtMs);
   const step = Math.floor(elapsedMs / stepMs) + 1;
 
-  if (step <= 45) return { minuteLabel: `${step}’`, gameMinute: step, phase: "1H" };
-  if (step === 46) return { minuteLabel: "45+2’", gameMinute: 45, phase: "1H_STOPPAGE" };
-  if (step === 47 || step === 48) return { minuteLabel: "MT", gameMinute: 45, phase: "HT" };
-  if (step <= 93) {
-    const gm = step - 3;
-    return { minuteLabel: `${gm}’`, gameMinute: gm, phase: "2H" };
-  }
-  if (step === 94) return { minuteLabel: "90+2’", gameMinute: 90, phase: "2H_STOPPAGE" };
-  if (step === TOTAL_CLOCK_STEPS) return { minuteLabel: "90+3’", gameMinute: 90, phase: "2H_STOPPAGE" };
-  return { minuteLabel: "Terminé", gameMinute: 90, phase: "FT" };
+  // Grille horaire partagée avec les horloges clientes web + mobile : le libellé publié
+  // par l'API et celui affiché sur le téléphone basculent au même pas.
+  const grid = virtualClockFromStep(step);
+  return {
+    minuteLabel: grid.display,
+    gameMinute: grid.gameMinute,
+    phase: grid.phase,
+  };
 }
 
 /**
  * Replace proprement un match `live` excédentaire dans la file d'attente `upcoming`
  * afin de garantir qu'un seul match soit en direct à la fois.
  */
-async function demoteLiveMatchToUpcoming(m: MatchRow, targetStartsAt: Date): Promise<MatchRow> {
+async function demoteLiveMatchToUpcoming(
+  m: MatchRow,
+  targetStartsAt: Date,
+): Promise<MatchRow> {
   const hasCustom = m.source === "manual" && m.markets && m.markets.length > 0;
   const preOdds = hasCustom
     ? { oddsHome: m.oddsHome, oddsDraw: m.oddsDraw, oddsAway: m.oddsAway }
@@ -250,25 +301,27 @@ async function demoteLiveMatchToUpcoming(m: MatchRow, targetStartsAt: Date): Pro
     .where(eq(matches.id, m.id))
     .returning();
 
-  return updated ?? {
-    ...m,
-    status: "upcoming",
-    homeScore: null,
-    awayScore: null,
-    minute: null,
-    redHome: 0,
-    redAway: 0,
-    events: [],
-    tickHistory: [],
-    suspended: false,
-    lastGoalAt: null,
-    startsAt: targetStartsAt,
-    oddsHome: preOdds.oddsHome,
-    oddsDraw: preOdds.oddsDraw,
-    oddsAway: preOdds.oddsAway,
-    homeLogo,
-    awayLogo,
-  };
+  return (
+    updated ?? {
+      ...m,
+      status: "upcoming",
+      homeScore: null,
+      awayScore: null,
+      minute: null,
+      redHome: 0,
+      redAway: 0,
+      events: [],
+      tickHistory: [],
+      suspended: false,
+      lastGoalAt: null,
+      startsAt: targetStartsAt,
+      oddsHome: preOdds.oddsHome,
+      oddsDraw: preOdds.oddsDraw,
+      oddsAway: preOdds.oddsAway,
+      homeLogo,
+      awayLogo,
+    }
+  );
 }
 
 /**
@@ -276,7 +329,10 @@ async function demoteLiveMatchToUpcoming(m: MatchRow, targetStartsAt: Date): Pro
  * garantit un plafond propre de `concurrentLiveVirtual()` matchs virtuels simultanés.
  * Les matchs RÉELS (`source = "manual"`) sont 100 % indépendants.
  */
-export async function demoteOtherLiveMatches(keepMatchId: number, now = Date.now()): Promise<void> {
+export async function demoteOtherLiveMatches(
+  keepMatchId: number,
+  now = Date.now(),
+): Promise<void> {
   const [keepMatch] = await db
     .select(fullHydrationColumns)
     .from(matches)
@@ -290,14 +346,16 @@ export async function demoteOtherLiveMatches(keepMatchId: number, now = Date.now
       and(
         eq(matches.status, "live"),
         eq(matches.source, "virtual"),
-        ne(matches.id, keepMatchId)
-      )
+        ne(matches.id, keepMatchId),
+      ),
     );
 
   const maxOthers = Math.max(0, concurrentLiveVirtual() - 1);
   if (others.length <= maxOthers) return;
 
-  others.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id);
+  others.sort(
+    (a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id,
+  );
   const toDemote = others.slice(maxOthers);
   let cursorMs = expectedMatchEndMs(keepMatch, now) + INTER_MATCH_GAP_MS;
 
@@ -358,7 +416,7 @@ export function computeDynamicStepTilts(
   _minute: number,
   _baseLambdaH: number,
   _baseLambdaA: number,
-  _eventsSoFar?: Array<{ type: string; team: string; minute: number }>
+  _eventsSoFar?: Array<{ type: string; team: string; minute: number }>,
 ): { hTilt: number; aTilt: number } {
   // Découplage strict pour l'équité sportive et l'indépendance RNG :
   // La neutralité de cette fonction ne constitue pas une certification RNG.
@@ -369,7 +427,7 @@ export function regimeFactors(
   regime: string | null | undefined,
   minute: number,
   lambdaHome: number,
-  lambdaAway: number
+  lambdaAway: number,
 ): { hMult: number; aMult: number } {
   const homeIsFav = lambdaHome >= lambdaAway;
   switch (regime) {
@@ -378,11 +436,17 @@ export function regimeFactors(
     case "high_tempo":
       return { hMult: 1.15, aMult: 1.15 };
     case "underdog_ambush":
-      return homeIsFav ? { hMult: 0.89, aMult: 1.11 } : { hMult: 1.11, aMult: 0.89 };
+      return homeIsFav
+        ? { hMult: 0.89, aMult: 1.11 }
+        : { hMult: 1.11, aMult: 0.89 };
     case "favorite_surge":
-      return homeIsFav ? { hMult: 1.12, aMult: 0.88 } : { hMult: 0.88, aMult: 1.12 };
+      return homeIsFav
+        ? { hMult: 1.12, aMult: 0.88 }
+        : { hMult: 0.88, aMult: 1.12 };
     case "late_drama":
-      return minute >= 61 ? { hMult: 1.21, aMult: 1.21 } : { hMult: 0.87, aMult: 0.87 };
+      return minute >= 61
+        ? { hMult: 1.21, aMult: 1.21 }
+        : { hMult: 0.87, aMult: 0.87 };
     default:
       return { hMult: 1, aMult: 1 };
   }
@@ -413,7 +477,7 @@ async function isLiveSimEnabled(): Promise<boolean> {
 function isDbMilestoneTransition(
   prev: MatchRow,
   next: MatchRow,
-  hasPendingTicketsOnMatch: boolean
+  hasPendingTicketsOnMatch: boolean,
 ): boolean {
   if (prev.status !== next.status) return true; // Coup d'envoi ou fin du match
   if ((prev.homeScore ?? 0) !== (next.homeScore ?? 0)) return true; // But domicile
@@ -441,7 +505,8 @@ async function executeTick(now: number): Promise<void> {
   if (openMatches.length === 0) return;
 
   const openIds = openMatches.map((m) => m.id);
-  const { sportTickets, comboTickets } = await getCachedPendingBookForMatches(openIds);
+  const { sportTickets, comboTickets } =
+    await getCachedPendingBookForMatches(openIds);
   const hasAnyExposure = sportTickets.length > 0 || comboTickets.length > 0;
 
   const betsByMatch = new Map<number, PendingMatchTicket[]>();
@@ -486,7 +551,7 @@ async function executeTick(now: number): Promise<void> {
 
   const recordStepResult = (
     prevRow: MatchRow,
-    res: { changed: boolean; finished: boolean; row: MatchRow }
+    res: { changed: boolean; finished: boolean; row: MatchRow },
   ) => {
     if (res.changed) {
       ramDirtyRows.set(res.row.id, res.row);
@@ -499,14 +564,21 @@ async function executeTick(now: number): Promise<void> {
       dbMilestoneRows.set(res.row.id, res.row);
       finishedRows.push(res.row);
       const dur = matchDurationMs(res.row.id, res.row.source);
-      lastCompletedEndMs = Math.max(lastCompletedEndMs, res.row.startsAt.getTime() + dur);
+      lastCompletedEndMs = Math.max(
+        lastCompletedEndMs,
+        res.row.startsAt.getTime() + dur,
+      );
     }
   };
 
   // 1. Clôture d'abord en mémoire tout match live dont le temps réglementaire est écoulé
   const stillLive: MatchRow[] = [];
   for (const m of liveMatches) {
-    const clock = computeClockState(m.startsAt.getTime(), now, stepMsForMatch(m.id, m.source));
+    const clock = computeClockState(
+      m.startsAt.getTime(),
+      now,
+      stepMsForMatch(m.id, m.source),
+    );
     if (clock.phase === "FT") {
       recordStepResult(m, stepLiveMatchInMemory(m, now, pressureFor(m), false));
     } else {
@@ -516,7 +588,9 @@ async function executeTick(now: number): Promise<void> {
 
   // 2. Plafonne proprement à `concurrentLiveVirtual()` matchs virtuels en direct simultanément
   stillLive.sort((a, b) => {
-    const betsDiff = (betsByMatch.get(b.id)?.length ?? 0) - (betsByMatch.get(a.id)?.length ?? 0);
+    const betsDiff =
+      (betsByMatch.get(b.id)?.length ?? 0) -
+      (betsByMatch.get(a.id)?.length ?? 0);
     if (betsDiff !== 0) return betsDiff;
     return a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id;
   });
@@ -524,12 +598,17 @@ async function executeTick(now: number): Promise<void> {
   const keptLive = stillLive.slice(0, concurrentLiveVirtual());
   if (stillLive.length > concurrentLiveVirtual()) {
     let deferCursor =
-      Math.max(...keptLive.map((lm) => expectedMatchEndMs(lm, now))) + INTER_MATCH_GAP_MS;
+      Math.max(...keptLive.map((lm) => expectedMatchEndMs(lm, now))) +
+      INTER_MATCH_GAP_MS;
     for (const extra of stillLive.slice(concurrentLiveVirtual())) {
-      const demoted = await demoteLiveMatchToUpcoming(extra, new Date(deferCursor));
+      const demoted = await demoteLiveMatchToUpcoming(
+        extra,
+        new Date(deferCursor),
+      );
       ramDirtyRows.set(demoted.id, demoted);
       upcomingMatches.push(demoted);
-      deferCursor += matchDurationMs(extra.id, extra.source) + INTER_MATCH_GAP_MS;
+      deferCursor +=
+        matchDurationMs(extra.id, extra.source) + INTER_MATCH_GAP_MS;
     }
   }
 
@@ -550,13 +629,20 @@ async function executeTick(now: number): Promise<void> {
   if (activeLives.length < concurrentLiveVirtual()) {
     const nextDue = upcomingMatches
       .filter((m) => m.source === "virtual" && m.startsAt.getTime() <= now)
-      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id)[0];
+      .sort(
+        (a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id,
+      )[0];
     if (nextDue) {
       const claimed = await claimVirtualKickoff(nextDue, now);
       if (claimed) {
         const index = upcomingMatches.findIndex((u) => u.id === nextDue.id);
         if (index >= 0) upcomingMatches.splice(index, 1);
-        const stepped = kickOffInMemory(claimed, now, now, pressureFor(claimed));
+        const stepped = kickOffInMemory(
+          claimed,
+          now,
+          now,
+          pressureFor(claimed),
+        );
         recordStepResult(claimed, stepped);
         if (!stepped.finished) activeLives.push(stepped.row);
       }
@@ -571,14 +657,26 @@ async function executeTick(now: number): Promise<void> {
   // Écriture SQL unique groupée UNIQUEMENT pour les jalons réels (coup d'envoi, but/carton, fin)
   if (dbMilestoneRows.size > 0 || finishedRows.length > 0) {
     lastMilestoneDetected = true;
-    await flushMatchUpdatesBatch([...dbMilestoneRows.values()], finishedRows, now);
+    await flushMatchUpdatesBatch(
+      [...dbMilestoneRows.values()],
+      finishedRows,
+      now,
+    );
   }
 
   // 5. Regarnit la file et planifie les coups d'envoi à 3 minutes d'intervalle
-  const minQueuedNeeded = Math.max(4, MIN_ACTIVE_VIRTUAL - activeLives.length - 2);
-  if (upcomingMatches.filter((m) => m.source === "virtual").length < minQueuedNeeded) {
+  const minQueuedNeeded = Math.max(
+    4,
+    MIN_ACTIVE_VIRTUAL - activeLives.length - 2,
+  );
+  if (
+    upcomingMatches.filter((m) => m.source === "virtual").length <
+    minQueuedNeeded
+  ) {
     const refreshedActive = await ensureActiveSchedule(now);
-    const refreshedUpcoming = refreshedActive.filter((m) => m.status === "upcoming");
+    const refreshedUpcoming = refreshedActive.filter(
+      (m) => m.status === "upcoming",
+    );
     await syncUpcomingQueue(refreshedUpcoming, activeLives, now, betsByMatch);
   } else {
     await syncUpcomingQueue(upcomingMatches, activeLives, now, betsByMatch);
@@ -593,7 +691,7 @@ async function syncUpcomingQueue(
   upcomingMatches: MatchRow[],
   activeLives: MatchRow[],
   now: number,
-  betsByMatch: Map<number, PendingMatchTicket[]>
+  betsByMatch: Map<number, PendingMatchTicket[]>,
 ): Promise<void> {
   const virtualQueue = upcomingMatches
     .filter((m) => m.source === "virtual")
@@ -608,10 +706,20 @@ async function syncUpcomingQueue(
     else if (diff <= -1) awayStrongCount++;
   }
 
-  const [latestKickoff] = await db.select({ startsAt: matches.startsAt }).from(matches)
-    .where(sql`${matches.source} = 'virtual' AND ${matches.status} IN ('live', 'finished')`)
-    .orderBy(sql`${matches.startsAt} DESC`).limit(1);
-  const cursor = Math.max(now, latestKickoff ? latestKickoff.startsAt.getTime() + virtualKickoffGapMs() : now);
+  const [latestKickoff] = await db
+    .select({ startsAt: matches.startsAt })
+    .from(matches)
+    .where(
+      sql`${matches.source} = 'virtual' AND ${matches.status} IN ('live', 'finished')`,
+    )
+    .orderBy(sql`${matches.startsAt} DESC`)
+    .limit(1);
+  const cursor = Math.max(
+    now,
+    latestKickoff
+      ? latestKickoff.startsAt.getTime() + virtualKickoffGapMs()
+      : now,
+  );
 
   interface QueuedMatchPatch {
     id: number;
@@ -627,18 +735,59 @@ async function syncUpcomingQueue(
     awayLogo: string | null;
   }
 
-  const queueTeams = [...new Set(virtualQueue.flatMap(m => [...virtualTeamAliases(m.homeTeam), ...virtualTeamAliases(m.awayTeam)]).map(t => t.toLowerCase().trim()))];
-  const recentFinished = queueTeams.length ? await db.select({ homeTeam: matches.homeTeam, awayTeam: matches.awayTeam, startsAt: matches.startsAt, finishedAt: matches.finishedAt }).from(matches).where(sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)} AND lower(trim(${matches.homeTeam})) IN (${sql.join(queueTeams.map(t => sql`${t}`), sql`, `)}) AND lower(trim(${matches.awayTeam})) IN (${sql.join(queueTeams.map(t => sql`${t}`), sql`, `)})`) : [];
+  const queueTeams = [
+    ...new Set(
+      virtualQueue
+        .flatMap((m) => [
+          ...virtualTeamAliases(m.homeTeam),
+          ...virtualTeamAliases(m.awayTeam),
+        ])
+        .map((t) => t.toLowerCase().trim()),
+    ),
+  ];
+  const recentFinished = queueTeams.length
+    ? await db
+        .select({
+          homeTeam: matches.homeTeam,
+          awayTeam: matches.awayTeam,
+          startsAt: matches.startsAt,
+          finishedAt: matches.finishedAt,
+        })
+        .from(matches)
+        .where(
+          sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)} AND lower(trim(${matches.homeTeam})) IN (${sql.join(
+            queueTeams.map((t) => sql`${t}`),
+            sql`, `,
+          )}) AND lower(trim(${matches.awayTeam})) IN (${sql.join(
+            queueTeams.map((t) => sql`${t}`),
+            sql`, `,
+          )})`,
+        )
+    : [];
   const windows: VirtualFixtureWindow[] = [
-    ...activeLives.map(m => ({ home: m.homeTeam, away: m.awayTeam, start: m.startsAt.getTime(), end: expectedMatchEndMs(m, now) })),
-    ...recentFinished.map(m => ({ home: m.homeTeam, away: m.awayTeam, start: m.startsAt.getTime(), end: m.finishedAt?.getTime() ?? m.startsAt.getTime() + 608_000 })),
+    ...activeLives.map((m) => ({
+      home: m.homeTeam,
+      away: m.awayTeam,
+      start: m.startsAt.getTime(),
+      end: expectedMatchEndMs(m, now),
+    })),
+    ...recentFinished.map((m) => ({
+      home: m.homeTeam,
+      away: m.awayTeam,
+      start: m.startsAt.getTime(),
+      end: m.finishedAt?.getTime() ?? m.startsAt.getTime() + 608_000,
+    })),
   ];
   const patches: QueuedMatchPatch[] = [];
   const ramUpdatedQueue: MatchRow[] = [];
 
-  const planned = planVirtualQueue(virtualQueue, cursor,
-    m => ({ home: m.homeTeam, away: m.awayTeam }),
-    m => matchDurationMs(m.id, "virtual"), windows);
+  const planned = planVirtualQueue(
+    virtualQueue,
+    cursor,
+    (m) => ({ home: m.homeTeam, away: m.awayTeam }),
+    (m) => matchDurationMs(m.id, "virtual"),
+    windows,
+  );
   for (const { item: m, start: desiredStartsAt } of planned) {
     let homeTeam = m.homeTeam;
     let awayTeam = m.awayTeam;
@@ -695,7 +844,13 @@ async function syncUpcomingQueue(
       Math.abs((m.oddsDraw ?? 0) - freshOdds.oddsDraw) > 0.02 ||
       Math.abs(m.oddsAway - freshOdds.oddsAway) > 0.02;
 
-    if (swapped || driftMs > 6_000 || oddsChanged || homeLogo !== m.homeLogo || awayLogo !== m.awayLogo) {
+    if (
+      swapped ||
+      driftMs > 6_000 ||
+      oddsChanged ||
+      homeLogo !== m.homeLogo ||
+      awayLogo !== m.awayLogo
+    ) {
       const nextStartsAt = new Date(desiredStartsAt);
       ramUpdatedQueue.push({
         ...m,
@@ -739,9 +894,9 @@ async function syncUpcomingQueue(
     const tuples = sql.join(
       patches.map(
         (p) =>
-          sql`(${p.id}::int, ${p.homeTeam}::text, ${p.awayTeam}::text, ${p.homeForm}::float8, ${p.awayForm}::float8, ${p.startsAtIso}::timestamptz::timestamp, ${p.oddsHome}::float8, ${p.oddsDraw}::float8, ${p.oddsAway}::float8, ${p.homeLogo}::text, ${p.awayLogo}::text)`
+          sql`(${p.id}::int, ${p.homeTeam}::text, ${p.awayTeam}::text, ${p.homeForm}::float8, ${p.awayForm}::float8, ${p.startsAtIso}::timestamptz::timestamp, ${p.oddsHome}::float8, ${p.oddsDraw}::float8, ${p.oddsAway}::float8, ${p.homeLogo}::text, ${p.awayLogo}::text)`,
       ),
-      sql`, `
+      sql`, `,
     );
     await db.execute(sql`
       UPDATE "matches" AS m
@@ -771,7 +926,9 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
   // Les affiches lointaines (par exemple des doublons déjà réservés) ne doivent pas
   // empêcher la création d'une file utilisable à court terme.
   const nearHorizon = now + TARGET_ACTIVE_VIRTUAL * virtualKickoffGapMs();
-  const nearCount = activeVirtual.filter(m => m.status === "live" || m.startsAt.getTime() <= nearHorizon).length;
+  const nearCount = activeVirtual.filter(
+    (m) => m.status === "live" || m.startsAt.getTime() <= nearHorizon,
+  ).length;
   if (nearCount >= MIN_ACTIVE_VIRTUAL - 2) return activeVirtual;
 
   const busyTeams = new Set<string>();
@@ -785,35 +942,64 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     if (diff >= 1) netHomeStronger++;
     else if (diff <= -1) netHomeStronger--;
     if (m.status === "live" || m.startsAt.getTime() <= nearHorizon) {
-      tailStartMs = Math.max(tailStartMs ?? m.startsAt.getTime(), m.startsAt.getTime());
+      tailStartMs = Math.max(
+        tailStartMs ?? m.startsAt.getTime(),
+        m.startsAt.getTime(),
+      );
     }
   }
 
-  const recentFixtures = await db.select({ homeTeam: matches.homeTeam, awayTeam: matches.awayTeam }).from(matches).where(sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}`);
-  const excludedPairs = new Set(recentFixtures.map(m => virtualPairKey(m.homeTeam, m.awayTeam)));
+  const recentFixtures = await db
+    .select({ homeTeam: matches.homeTeam, awayTeam: matches.awayTeam })
+    .from(matches)
+    .where(
+      sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}`,
+    );
+  const excludedPairs = new Set(
+    recentFixtures.map((m) => virtualPairKey(m.homeTeam, m.awayTeam)),
+  );
   const waveSlot = Math.floor(now / 600_000);
-  const waveOffset = hmacUint32(`wave-offset|${waveSlot}`) % FIXTURE_POOL.length;
-  const stepStride = coprimeStride(FIXTURE_POOL.length, hmacUint32(`wave-step|${waveSlot}`));
+  const waveOffset =
+    hmacUint32(`wave-offset|${waveSlot}`) % FIXTURE_POOL.length;
+  const stepStride = coprimeStride(
+    FIXTURE_POOL.length,
+    hmacUint32(`wave-step|${waveSlot}`),
+  );
   const needed = Math.max(0, TARGET_ACTIVE_VIRTUAL - nearCount);
   const chosen: FixtureTemplate[] = [];
 
   for (let i = 0; i < FIXTURE_POOL.length && chosen.length < needed; i++) {
-    const raw = FIXTURE_POOL[(waveOffset + i * stepStride) % FIXTURE_POOL.length];
-    if (busyTeams.has(virtualTeamIdentity(raw.home)) || busyTeams.has(virtualTeamIdentity(raw.away)) || excludedPairs.has(virtualPairKey(raw.home, raw.away))) continue;
+    const raw =
+      FIXTURE_POOL[(waveOffset + i * stepStride) % FIXTURE_POOL.length];
+    if (
+      busyTeams.has(virtualTeamIdentity(raw.home)) ||
+      busyTeams.has(virtualTeamIdentity(raw.away)) ||
+      excludedPairs.has(virtualPairKey(raw.home, raw.away))
+    )
+      continue;
     busyTeams.add(virtualTeamIdentity(raw.home));
     busyTeams.add(virtualTeamIdentity(raw.away));
-    const oriented = orientFixtureBalanced(raw, `${waveSlot}|${i}`, netHomeStronger);
+    const oriented = orientFixtureBalanced(
+      raw,
+      `${waveSlot}|${i}`,
+      netHomeStronger,
+    );
     const diff = teamStrength(oriented.home) - teamStrength(oriented.away);
     if (diff >= 1) netHomeStronger++;
     else if (diff <= -1) netHomeStronger--;
     chosen.push(oriented);
   }
 
-  let nextStart = Math.max(now, tailStartMs === null ? now : tailStartMs + virtualKickoffGapMs());
+  let nextStart = Math.max(
+    now,
+    tailStartMs === null ? now : tailStartMs + virtualKickoffGapMs(),
+  );
   const rows: Array<typeof matches.$inferInsert> = [];
 
   chosen.forEach((fx, idx) => {
-    const rng = createServerRng(`sched-v4|${waveSlot}|${fx.home}|${fx.away}|${idx}`);
+    const rng = createServerRng(
+      `sched-v4|${waveSlot}|${fx.home}|${fx.away}|${idx}`,
+    );
     const regime = MATCH_REGIMES[Math.floor(rng() * MATCH_REGIMES.length)];
     // Forme du jour symétrique centrée sur 1.00 (aucun biais directionnel)
     const homeForm = Math.round((0.91 + rng() * 0.18) * 100) / 100;
@@ -822,7 +1008,11 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     const startsAt = new Date(nextStart);
     nextStart += virtualKickoffGapMs();
 
-    const preOdds = oddsFor(fx.home, fx.away, { homeForm, awayForm, league: fx.league });
+    const preOdds = oddsFor(fx.home, fx.away, {
+      homeForm,
+      awayForm,
+      league: fx.league,
+    });
     rows.push({
       sport: "football",
       league: fx.league,
@@ -852,25 +1042,60 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
   });
 
   if (rows.length > 0) {
-    const insertedRows = await db.transaction(async tx => {
+    const insertedRows = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '2500ms'`);
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`);
-      const existing = await tx.select({ status: matches.status, homeTeam: matches.homeTeam, awayTeam: matches.awayTeam }).from(matches).where(sql`${matches.source} = 'virtual' AND (${matches.status} IN ('live','upcoming') OR (${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}))`);
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`,
+      );
+      const existing = await tx
+        .select({
+          status: matches.status,
+          homeTeam: matches.homeTeam,
+          awayTeam: matches.awayTeam,
+        })
+        .from(matches)
+        .where(
+          sql`${matches.source} = 'virtual' AND (${matches.status} IN ('live','upcoming') OR (${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}))`,
+        );
       const accepted: typeof rows = [];
-      const occupied = existing.filter(m => m.status !== "finished").map(m => ({ home: m.homeTeam, away: m.awayTeam }));
-      const recentPairs = new Set(existing.filter(m => m.status === "finished").map(m => virtualPairKey(m.homeTeam, m.awayTeam)));
+      const occupied = existing
+        .filter((m) => m.status !== "finished")
+        .map((m) => ({ home: m.homeTeam, away: m.awayTeam }));
+      const recentPairs = new Set(
+        existing
+          .filter((m) => m.status === "finished")
+          .map((m) => virtualPairKey(m.homeTeam, m.awayTeam)),
+      );
       for (const row of rows) {
         const fixture = { home: row.homeTeam, away: row.awayTeam };
-        if (occupied.some(other => sharesVirtualTeam(fixture, other)) || recentPairs.has(virtualPairKey(fixture.home, fixture.away))) continue;
-        accepted.push(row); occupied.push(fixture);
+        if (
+          occupied.some((other) => sharesVirtualTeam(fixture, other)) ||
+          recentPairs.has(virtualPairKey(fixture.home, fixture.away))
+        )
+          continue;
+        accepted.push(row);
+        occupied.push(fixture);
       }
-      return accepted.length ? tx.insert(matches).values(accepted).returning() : [];
+      return accepted.length
+        ? tx.insert(matches).values(accepted).returning()
+        : [];
     });
     const mode = await getScenarioMode();
     if (mode === "locked" && insertedRows.length > 0) {
       const neutral: MatchBookPressure = { tickets: [], houseTightness: 1 };
       const lockTuples = insertedRows.map((ins) => {
-        const sim = simulateMatchRange(ins, 0, 90, 0, 0, 0, 0, [], neutral, false);
+        const sim = simulateMatchRange(
+          ins,
+          0,
+          90,
+          0,
+          0,
+          0,
+          0,
+          [],
+          neutral,
+          false,
+        );
         ins.scenarioLocked = true;
         ins.scriptedEvents = sim.events;
         return sql`(${ins.id}::int, ${JSON.stringify(sim.events)}::jsonb)`;
@@ -892,7 +1117,7 @@ function kickOffInMemory(
   m: MatchRow,
   scheduledStartsAtMs: number,
   now: number,
-  pressure: MatchBookPressure
+  pressure: MatchBookPressure,
 ): { changed: boolean; finished: boolean; row: MatchRow } {
   const kickoffDate = new Date(scheduledStartsAtMs);
   const liveDraft: MatchRow = {
@@ -917,7 +1142,7 @@ function stepLiveMatchInMemory(
   m: MatchRow,
   now: number,
   pressure: MatchBookPressure,
-  forceWrite = false
+  forceWrite = false,
 ): { changed: boolean; finished: boolean; row: MatchRow } {
   const stepMs = stepMsForMatch(m.id, m.source);
   let effectiveStartsAt = m.startsAt;
@@ -951,7 +1176,12 @@ function stepLiveMatchInMemory(
   // Transition fluide sans retour d'horloge lorsqu'un match virtuel déjà en cours
   // passe à la cadence de 10 minutes : on réancre `startsAt` sur `prevSimMin`.
   if (m.source === "virtual" && prevSimMin > clock.gameMinute + 1) {
-    effectiveStartsAt = backdateStartsAtForMinute(prevSimMin, now, "virtual", m.id);
+    effectiveStartsAt = backdateStartsAtForMinute(
+      prevSimMin,
+      now,
+      "virtual",
+      m.id,
+    );
     clock = computeClockState(effectiveStartsAt.getTime(), now, stepMs);
   }
 
@@ -959,7 +1189,9 @@ function stepLiveMatchInMemory(
   const targetSimMin = clock.gameMinute;
   let justScoredNow = false;
 
-  const hasScripted = Boolean(m.scenarioLocked && Array.isArray(m.scriptedEvents));
+  const hasScripted = Boolean(
+    m.scenarioLocked && Array.isArray(m.scriptedEvents),
+  );
   const simulateEvents = m.source === "virtual" || hasScripted;
 
   if (simulateEvents && targetSimMin > prevSimMin) {
@@ -973,7 +1205,7 @@ function stepLiveMatchInMemory(
       redAway,
       events,
       pressure,
-      hasScripted
+      hasScripted,
     );
     home = simOut.home;
     away = simOut.away;
@@ -984,15 +1216,22 @@ function stepLiveMatchInMemory(
     justScoredNow = simOut.justScoredNow;
   }
 
-  const computedOdds = liveOddsFor(m.homeTeam, m.awayTeam, home, away, targetSimMin, {
-    homeForm: m.homeForm ?? 1,
-    awayForm: m.awayForm ?? 1,
-    redHome,
-    redAway,
-    events,
-    regime: m.regime,
-    league: m.league,
-  });
+  const computedOdds = liveOddsFor(
+    m.homeTeam,
+    m.awayTeam,
+    home,
+    away,
+    targetSimMin,
+    {
+      homeForm: m.homeForm ?? 1,
+      awayForm: m.awayForm ?? 1,
+      redHome,
+      redAway,
+      events,
+      regime: m.regime,
+      league: m.league,
+    },
+  );
 
   // Hystérésis anti-oscillation : sans but, carton rouge ni fin de match, on ignore les micro-écarts < 3 % / 0,06
   const incidentHappened =
@@ -1009,19 +1248,21 @@ function stepLiveMatchInMemory(
   const maxAbsShift = Math.max(
     Math.abs(computedOdds.oddsHome - m.oddsHome),
     Math.abs(computedOdds.oddsDraw - prevDraw),
-    Math.abs(computedOdds.oddsAway - m.oddsAway)
+    Math.abs(computedOdds.oddsAway - m.oddsAway),
   );
   const maxRelShift = Math.max(
     Math.abs(computedOdds.oddsHome - m.oddsHome) / Math.max(1.01, m.oddsHome),
     Math.abs(computedOdds.oddsDraw - prevDraw) / Math.max(1.01, prevDraw),
-    Math.abs(computedOdds.oddsAway - m.oddsAway) / Math.max(1.01, m.oddsAway)
+    Math.abs(computedOdds.oddsAway - m.oddsAway) / Math.max(1.01, m.oddsAway),
   );
 
   // Un match terminé conserve sa dernière cote live (cote de clôture) : plus aucun repricing
   // au-delà de 90', qui ne pouvait produire que des `1,01` / `100,00` figés dans la fiche.
   const shouldUpdateOdds =
     !isOver &&
-    (incidentHappened || targetSimMin >= 77 || (maxAbsShift >= 0.06 && maxRelShift >= 0.028));
+    (incidentHappened ||
+      targetSimMin >= 77 ||
+      (maxAbsShift >= 0.06 && maxRelShift >= 0.028));
 
   const dynamicOdds = shouldUpdateOdds
     ? computedOdds
@@ -1040,7 +1281,10 @@ function stepLiveMatchInMemory(
       to: dynamicOdds.oddsHome,
     });
   }
-  if (m.oddsDraw != null && Math.abs(dynamicOdds.oddsDraw - m.oddsDraw) >= 0.06) {
+  if (
+    m.oddsDraw != null &&
+    Math.abs(dynamicOdds.oddsDraw - m.oddsDraw) >= 0.06
+  ) {
     tickHistory.push({
       minute: targetSimMin,
       market: "result",
@@ -1059,7 +1303,9 @@ function stepLiveMatchInMemory(
     });
   }
 
-  const cappedOddsHistory = isOver ? tickHistory.slice(-6) : tickHistory.slice(-14);
+  const cappedOddsHistory = isOver
+    ? tickHistory.slice(-6)
+    : tickHistory.slice(-14);
   const finalHistory = [
     ...cappedOddsHistory,
     {
@@ -1072,7 +1318,8 @@ function stepLiveMatchInMemory(
   ];
 
   const lastGoalDate = justScoredNow ? new Date(now) : m.lastGoalAt;
-  const recentGoal = lastGoalDate != null && now - lastGoalDate.getTime() < GOAL_SUSPEND_MS;
+  const recentGoal =
+    lastGoalDate != null && now - lastGoalDate.getTime() < GOAL_SUSPEND_MS;
   const isLateLock = clock.gameMinute >= 85 || clock.phase === "2H_STOPPAGE";
   const suspended = isOver
     ? false
@@ -1123,7 +1370,8 @@ function stepLiveMatchInMemory(
 
   if (!changed) return { changed: false, finished: isOver, row: m };
 
-  const naturalEndMs = effectiveStartsAt.getTime() + matchDurationMs(m.id, m.source);
+  const naturalEndMs =
+    effectiveStartsAt.getTime() + matchDurationMs(m.id, m.source);
 
   // Archive « bookmaker » des cotes joueur :
   // - ouverture = prix au coup d'envoi ;
@@ -1177,7 +1425,7 @@ function stepLiveMatchInMemory(
 async function flushMatchUpdatesBatch(
   rowsToFlush: MatchRow[],
   finishedRows: MatchRow[],
-  now: number
+  now: number,
 ): Promise<void> {
   if (rowsToFlush.length > 0) {
     const tuples = sql.join(
@@ -1197,7 +1445,7 @@ async function flushMatchUpdatesBatch(
           r.status === "finished"
             ? []
             : (r.tickHistory ?? []).filter(
-                (t) => t.market === "sim" && t.selection === "clock"
+                (t) => t.market === "sim" && t.selection === "clock",
               );
         const historyJson = JSON.stringify(compactDbHistory);
         const clearScripted = r.status === "finished" && r.source === "virtual";
@@ -1230,7 +1478,7 @@ async function flushMatchUpdatesBatch(
           ${clearScripted}::boolean
         )`;
       }),
-      sql`, `
+      sql`, `,
     );
 
     await db.execute(sql`
@@ -1279,7 +1527,7 @@ async function flushMatchUpdatesBatch(
           awayTeam: fr.awayTeam,
           homeScore: fr.homeScore ?? 0,
           awayScore: fr.awayScore ?? 0,
-        }))
+        })),
       );
     } catch (mlErr) {
       console.error("[ml online match batch update]", mlErr);
@@ -1287,7 +1535,7 @@ async function flushMatchUpdatesBatch(
 
     await settleMatchesBetsBatch(
       finishedRows.map((fr) => fr.id),
-      { skipCombos: true }
+      { skipCombos: true },
     );
   }
 }
@@ -1410,11 +1658,20 @@ export async function getScenarioMode(): Promise<ScenarioMode> {
 function elapsedSimulatedMinute(m: MatchRow): number {
   if (m.status !== "live") return 0;
   const tickHistory = Array.isArray(m.tickHistory) ? m.tickHistory : [];
-  const simEntries = tickHistory.filter((t) => t.market === "sim" && t.selection === "clock");
+  const simEntries = tickHistory.filter(
+    (t) => t.market === "sim" && t.selection === "clock",
+  );
   if (simEntries.length > 0) {
-    return Math.max(0, Math.min(90, Math.max(...simEntries.map((t) => Math.round(t.to)))));
+    return Math.max(
+      0,
+      Math.min(90, Math.max(...simEntries.map((t) => Math.round(t.to)))),
+    );
   }
-  if ((m.homeScore ?? 0) > 0 || (m.awayScore ?? 0) > 0 || (m.events ?? []).length > 0) {
+  if (
+    (m.homeScore ?? 0) > 0 ||
+    (m.awayScore ?? 0) > 0 ||
+    (m.events ?? []).length > 0
+  ) {
     return Math.max(0, Math.min(90, minuteNumber(m.minute)));
   }
   return 0;
@@ -1440,7 +1697,7 @@ function simulateMatchRange(
   initRedAway: number,
   initEvents: ScriptedMatchEvent[],
   pressure: MatchBookPressure,
-  useScripted: boolean
+  useScripted: boolean,
 ): {
   home: number;
   away: number;
@@ -1468,14 +1725,20 @@ function simulateMatchRange(
         if (ev.team === "home") home += 1;
         else away += 1;
         events.push({ ...ev });
-        if (ev.minute >= toMinInclusive - 1 && toMinInclusive - fromMinExclusive <= 4) {
+        if (
+          ev.minute >= toMinInclusive - 1 &&
+          toMinInclusive - fromMinExclusive <= 4
+        ) {
           justScoredNow = true;
         }
       } else if (ev.type === "red_card") {
         if (ev.team === "home") redHome += 1;
         else redAway += 1;
         events.push({ ...ev });
-        if (ev.minute >= toMinInclusive - 1 && toMinInclusive - fromMinExclusive <= 4) {
+        if (
+          ev.minute >= toMinInclusive - 1 &&
+          toMinInclusive - fromMinExclusive <= 4
+        ) {
           justScoredNow = true;
         }
       }
@@ -1520,7 +1783,7 @@ function simulateMatchRange(
       min,
       baseEffH,
       baseEffA,
-      events
+      events,
     );
 
     const rateH =
@@ -1541,7 +1804,7 @@ function simulateMatchRange(
       (1 + 0.18 * redHome);
 
     const rng = createServerRng(
-      `live-sim-v5|${m.id}|${m.homeTeam}|${m.awayTeam}|${nonce}|${min}`
+      `live-sim-v5|${m.id}|${m.homeTeam}|${m.awayTeam}|${nonce}|${min}`,
     );
     const uHome = rng();
     const uAway = rng();
@@ -1593,7 +1856,7 @@ function simulateMatchRange(
 
 function buildForecastForRow(
   m: MatchRow,
-  pressure: MatchBookPressure
+  pressure: MatchBookPressure,
 ): AdminMatchForecast {
   const curMin = elapsedSimulatedMinute(m);
   const initHome = m.status === "live" ? (m.homeScore ?? 0) : 0;
@@ -1616,7 +1879,7 @@ function buildForecastForRow(
     initRedA,
     initEvents,
     pressure,
-    isLocked
+    isLocked,
   );
 
   let htHome = 0;
@@ -1640,13 +1903,16 @@ function buildForecastForRow(
 }
 
 export async function getAdminMatchForecasts(
-  matchRows: MatchRow[]
-): Promise<{ mode: ScenarioMode; forecasts: Record<number, AdminMatchForecast> }> {
+  matchRows: MatchRow[],
+): Promise<{
+  mode: ScenarioMode;
+  forecasts: Record<number, AdminMatchForecast>;
+}> {
   await ensureMlLoaded();
   const mode = await getScenarioMode();
 
   const openMatches = matchRows.filter(
-    (m) => m.status === "upcoming" || m.status === "live"
+    (m) => m.status === "upcoming" || m.status === "live",
   );
   if (openMatches.length === 0) {
     return { mode, forecasts: {} };
@@ -1699,12 +1965,14 @@ export async function getAdminMatchForecasts(
   for (const cb of pendingCombos) {
     const uWeight = riskMap.get(cb.userId) ?? 1.0;
     for (const leg of cb.legs ?? []) {
-      if (leg.kind !== "sport" || !leg.matchId || leg.status !== "pending") continue;
+      if (leg.kind !== "sport" || !leg.matchId || leg.status !== "pending")
+        continue;
       if (!openIdSet.has(leg.matchId)) continue;
       const arr = betsByMatch.get(leg.matchId) ?? [];
       const effectiveOdds = Math.min(
         25,
-        leg.odds * Math.pow(Math.max(1, cb.baseOdds / Math.max(1.01, leg.odds)), 0.35)
+        leg.odds *
+          Math.pow(Math.max(1, cb.baseOdds / Math.max(1.01, leg.odds)), 0.35),
       );
       arr.push({
         market: leg.market,
@@ -1730,7 +1998,9 @@ export async function getAdminMatchForecasts(
   return { mode, forecasts };
 }
 
-export async function setScenarioMode(nextMode: ScenarioMode): Promise<ScenarioMode> {
+export async function setScenarioMode(
+  nextMode: ScenarioMode,
+): Promise<ScenarioMode> {
   await ensureSeeded();
   await ensureMlLoaded();
 
@@ -1754,7 +2024,12 @@ export async function setScenarioMode(nextMode: ScenarioMode): Promise<ScenarioM
   const openVirtual = await db
     .select()
     .from(matches)
-    .where(and(eq(matches.source, "virtual"), inArray(matches.status, ["upcoming", "live"])));
+    .where(
+      and(
+        eq(matches.source, "virtual"),
+        inArray(matches.status, ["upcoming", "live"]),
+      ),
+    );
 
   const neutral: MatchBookPressure = { tickets: [], houseTightness: 1 };
 
@@ -1784,7 +2059,9 @@ export async function setScenarioMode(nextMode: ScenarioMode): Promise<ScenarioM
   return nextMode;
 }
 
-export async function lockMatchScenario(matchId: number): Promise<AdminMatchForecast | null> {
+export async function lockMatchScenario(
+  matchId: number,
+): Promise<AdminMatchForecast | null> {
   await ensureMlLoaded();
   const [m] = await db
     .select(fullHydrationColumns)
@@ -1794,7 +2071,8 @@ export async function lockMatchScenario(matchId: number): Promise<AdminMatchFore
 
   const { forecasts } = await getAdminMatchForecasts([m]);
   const fc =
-    forecasts[m.id] ?? buildForecastForRow(m, { tickets: [], houseTightness: 1 });
+    forecasts[m.id] ??
+    buildForecastForRow(m, { tickets: [], houseTightness: 1 });
 
   await db
     .update(matches)
@@ -1813,7 +2091,9 @@ export async function unlockMatchScenario(matchId: number): Promise<void> {
   invalidateAllActiveCaches();
 }
 
-export async function rerollMatchScenario(matchId: number): Promise<AdminMatchForecast | null> {
+export async function rerollMatchScenario(
+  matchId: number,
+): Promise<AdminMatchForecast | null> {
   await ensureMlLoaded();
   const [m] = await db
     .select(fullHydrationColumns)
@@ -1846,7 +2126,11 @@ export async function rerollMatchScenario(matchId: number): Promise<AdminMatchFo
   return { ...fc, isLocked: shouldRemainLocked };
 }
 
-function drawWeightedMinute(rng: () => number, minMinute: number, maxMinute: number): number {
+function drawWeightedMinute(
+  rng: () => number,
+  minMinute: number,
+  maxMinute: number,
+): number {
   let totalW = 0;
   for (let m = minMinute; m <= maxMinute; m++) {
     totalW += minuteGoalShare(m);
@@ -1862,7 +2146,7 @@ function drawWeightedMinute(rng: () => number, minMinute: number, maxMinute: num
 export async function forceMatchFinalScore(
   matchId: number,
   rawHome: number,
-  rawAway: number
+  rawAway: number,
 ): Promise<AdminMatchForecast | null> {
   await ensureMlLoaded();
   const [m] = await db
@@ -1885,7 +2169,7 @@ export async function forceMatchFinalScore(
 
   const nextNonce = (m.scenarioNonce ?? 0) + 1;
   const rng = createServerRng(
-    `admin-force-score|${m.id}|${targetHome}|${targetAway}|${nextNonce}`
+    `admin-force-score|${m.id}|${targetHome}|${targetAway}|${nextNonce}`,
   );
 
   const minGoalMin = Math.min(90, curMin + 1);
@@ -1928,7 +2212,9 @@ export async function forceMatchFinalScore(
     });
   }
 
-  const allEvents = [...keptEvents, ...newEvents].sort((a, b) => a.minute - b.minute);
+  const allEvents = [...keptEvents, ...newEvents].sort(
+    (a, b) => a.minute - b.minute,
+  );
 
   await db
     .update(matches)
@@ -1992,11 +2278,11 @@ function pickFresherManualRow(a: MatchRow, b: MatchRow | null): MatchRow {
   if (b.status === "finished" && a.status !== "finished") return b;
   const aSync = Math.max(
     toEpochMs(a.feedSyncedAt),
-    toEpochMs(a.realStats?.updatedAt)
+    toEpochMs(a.realStats?.updatedAt),
   );
   const bSync = Math.max(
     toEpochMs(b.feedSyncedAt),
-    toEpochMs(b.realStats?.updatedAt)
+    toEpochMs(b.realStats?.updatedAt),
   );
   if (aSync !== bSync) return aSync >= bSync ? a : b;
   const aGoals = (a.homeScore ?? 0) + (a.awayScore ?? 0);
@@ -2027,20 +2313,21 @@ function projectLiveRealMatchRow(base: MatchRow, nowMs: number): MatchRow {
     0,
     Math.min(
       MAX_REAL_LIVE_PROJECTION_SEC,
-      Math.floor((nowMs - anchor.syncedAtMs) / 1_000)
-    )
+      Math.floor((nowMs - anchor.syncedAtMs) / 1_000),
+    ),
   );
   if (driftSec <= 0 && base.realStats?.clockSeconds != null) {
     return base;
   }
 
-  const is2H =
-    anchor.phase === "2H" ||
-    anchor.phase === "2H_STOPPAGE";
+  const is2H = anchor.phase === "2H" || anchor.phase === "2H_STOPPAGE";
   const rawProjSec = anchor.anchorSeconds + driftSec;
   const projSec = !is2H
     ? Math.max(0, rawProjSec)
-    : Math.min(Math.max(5880, anchor.anchorSeconds), Math.max(2700, rawProjSec));
+    : Math.min(
+        Math.max(5880, anchor.anchorSeconds),
+        Math.max(2700, rawProjSec),
+      );
 
   let projMinute = base.minute;
   if (!is2H) {
@@ -2088,7 +2375,10 @@ function projectLiveRealMatchRow(base: MatchRow, nowMs: number): MatchRow {
   };
 }
 
-export function hydrateLiveMatchRow(match: MatchRow, nowMs = Date.now()): MatchRow {
+export function hydrateLiveMatchRow(
+  match: MatchRow,
+  nowMs = Date.now(),
+): MatchRow {
   const cached = getCachedMatchById(match.id);
   if (match.source === "manual" || cached?.source === "manual") {
     const fresher = pickFresherManualRow(match, cached);
@@ -2102,8 +2392,8 @@ export function hydrateLiveMatchRow(match: MatchRow, nowMs = Date.now()): MatchR
     cached &&
     cached.status === "live" &&
     (match.status !== "live" ||
-      ((cached.homeScore ?? 0) + (cached.awayScore ?? 0) >
-        (match.homeScore ?? 0) + (match.awayScore ?? 0)) ||
+      (cached.homeScore ?? 0) + (cached.awayScore ?? 0) >
+        (match.homeScore ?? 0) + (match.awayScore ?? 0) ||
       (cached.events?.length ?? 0) > (match.events?.length ?? 0) ||
       minuteNumber(cached.minute) >= minuteNumber(match.minute))
       ? cached
@@ -2116,7 +2406,7 @@ export function hydrateLiveMatchRow(match: MatchRow, nowMs = Date.now()): MatchR
     base,
     nowMs,
     { tickets: [], houseTightness: 1 },
-    false
+    false,
   );
   return stepped.row;
 }
@@ -2130,7 +2420,7 @@ export function hydrateLiveMatchRow(match: MatchRow, nowMs = Date.now()): MatchR
  */
 export async function checkpointVirtualMatchesForBet(
   rowsFromDb: MatchRow[],
-  nowMs = Date.now()
+  nowMs = Date.now(),
 ): Promise<Map<number, MatchRow>> {
   const out = new Map<number, MatchRow>();
   const toFlush: MatchRow[] = [];
@@ -2159,7 +2449,7 @@ export async function checkpointVirtualMatchesForBet(
       base,
       nowMs,
       { tickets: [], houseTightness: 1 },
-      false
+      false,
     );
     out.set(raw.id, stepped.row);
     if (
@@ -2181,4 +2471,3 @@ export async function checkpointVirtualMatchesForBet(
 
   return out;
 }
-
