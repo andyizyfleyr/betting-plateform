@@ -16,13 +16,15 @@ import { COLORS } from "@/theme/tokens";
 
 export function MainShellLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  // La fiche match gère elle-même son hero : pas de top bar globale.
+  // La fiche match (et la page résultat, qui reprend son hero) gère elle-même sa barre :
+  // pas de top bar globale.
   const segments = (pathname ?? "").split("/").filter(Boolean);
   const isMatchDetail =
     segments.length === 2 &&
-    segments[0] === "matchs" &&
-    segments[1] !== "tous" &&
-    segments[1] !== "virtuels";
+    ((segments[0] === "matchs" &&
+      segments[1] !== "tous" &&
+      segments[1] !== "virtuels") ||
+      segments[0] === "resultats");
 
   return (
     <View style={styles.root}>

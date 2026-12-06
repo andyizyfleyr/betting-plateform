@@ -81,6 +81,7 @@ export function MatchHero({
   onOpenBetslip,
   onRefresh,
   onShare,
+  dateLabel,
 }: {
   match: ClientMatch;
   tab: MatchHeroTab;
@@ -92,6 +93,8 @@ export function MatchHero({
   onOpenBetslip?: () => void;
   onRefresh?: () => void;
   onShare?: () => void;
+  /** Ligne complémentaire sous le chrono (page résultat : « Officiel FT · date »). */
+  dateLabel?: string;
 }) {
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
@@ -280,7 +283,7 @@ export function MatchHero({
           style={{
             height: p.interpolate({
               inputRange: [0, 1],
-              outputRange: [104, 0],
+              outputRange: [dateLabel ? 126 : 104, 0],
             }),
             opacity: p.interpolate({
               inputRange: [0, 0.66],
@@ -327,6 +330,12 @@ export function MatchHero({
           <Text maxFontSizeMultiplier={1} style={styles.period}>
             {hasScore ? periodName : kickoff}
           </Text>
+
+          {dateLabel ? (
+            <Text maxFontSizeMultiplier={1} style={styles.dateLabel}>
+              {dateLabel}
+            </Text>
+          ) : null}
         </Animated.View>
       </View>
 
@@ -612,6 +621,13 @@ const styles = StyleSheet.create({
     fontSize: 29,
     color: "#ffffff",
     includeFontPadding: false,
+  },
+  dateLabel: {
+    marginTop: 6,
+    fontSize: 11,
+    lineHeight: 13,
+    textAlign: "center",
+    color: "#aab3b8",
   },
   elapsedLabel: {
     marginTop: 16,

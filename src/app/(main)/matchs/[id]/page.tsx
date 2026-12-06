@@ -388,7 +388,8 @@ export default function MatchDetailPage() {
             )}
           </MatchStickyHeader>
 
-          <div className="pb-[calc(96px+env(safe-area-inset-bottom,0px))]">
+          {/* Aucun remplissage bas : la liste des marchés doit finir net sur le dernier marché. */}
+          <div>
             {topTab === "diffusion" ? (
               <div className="space-y-2 px-2 pt-2">
                 {isLive && !isReal && <LiveMatchTracker match={match} />}

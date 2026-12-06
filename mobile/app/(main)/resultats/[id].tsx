@@ -1,28 +1,33 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
-  ActivityIndicator,
+  Animated,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   RefreshCw,
 } from "lucide-react-native";
+import { MatchHero, type MatchHeroTab } from "@/components/match-hero";
 import {
   hasAnyRealStats,
   RealMatchStatsCard,
 } from "@/components/real-match-stats-card";
-import { SportIcon } from "@/components/sport-icon";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { TeamAvatar } from "@/components/team-avatar";
 import { useApp } from "@/context/app-context";
-import { api, type ClientMatchHistoryItem } from "@/lib/api";
+import { api, type ClientMatch, type ClientMatchHistoryItem } from "@/lib/api";
 import { getCachedMatchHistoryItem } from "@/lib/entity-cache";
 import { formatKickoff, formatOdds } from "@/lib/format";
 import { sanitizeMatchEvents } from "@/lib/match-events";
@@ -35,20 +40,35 @@ export default function ResultDetailScreen() {
   const matchId = Number(params.id);
   const invalidId = !Number.isInteger(matchId) || matchId <= 0;
   const { oddsFormat } = useApp();
+  const insets = useSafeAreaInsets();
 
   const [prevId, setPrevId] = useState(matchId);
-  const [item, setItem] = useState<
-    ClientMatchHistoryItem | null | undefined
-  >(() =>
-    invalidId ? null : (getCachedMatchHistoryItem(matchId) ?? undefined)
+  const [topTab, setTopTab] = useState<MatchHeroTab>("info");
+  const [item, setItem] = useState<ClientMatchHistoryItem | null | undefined>(
+    () =>
+      invalidId ? null : (getCachedMatchHistoryItem(matchId) ?? undefined),
   );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const scrollYRef = useRef(0);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const p = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [0, 122],
+        outputRange: [0, 1],
+        extrapolate: "clamp",
+      }),
+    [scrollY],
+  );
+
   if (matchId !== prevId) {
     setPrevId(matchId);
+    setTopTab("info");
     setItem(
-      invalidId ? null : (getCachedMatchHistoryItem(matchId) ?? undefined)
+      invalidId ? null : (getCachedMatchHistoryItem(matchId) ?? undefined),
     );
   }
 
@@ -69,31 +89,70 @@ export default function ResultDetailScreen() {
       } catch (e) {
         setItem((prev) => (prev === undefined ? null : prev));
         setLoadError(
-          e instanceof Error
-            ? e.message
-            : "Impossible de charger ce résultat."
+          e instanceof Error ? e.message : "Impossible de charger ce résultat.",
         );
       }
     },
-    [invalidId, matchId]
+    [invalidId, matchId],
   );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchResult(false);
     if (item?.status === "finished") return;
-    const id = setInterval(() => void fetchResult(false), 5_000);
+    const id = setInterval(() => {
+      void fetchResult(false);
+    }, 5_000);
     return () => clearInterval(id);
   }, [fetchResult, item?.status]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await fetchResult(true);
-    setRefreshing(false);
+    try {
+      await fetchResult(true);
+    } finally {
+      setRefreshing(false);
+    }
   }, [fetchResult]);
+
+  const goBack = useCallback(() => {
+    router.back("/resultats");
+  }, [router]);
+
+  // Le hero de la fiche match est réutilisé tel quel : on lui projette le résultat archivé.
+  const heroMatch = useMemo<ClientMatch | null>(() => {
+    if (!item) return null;
+    return {
+      id: item.id,
+      sport: item.sport,
+      league: item.league,
+      source: item.source,
+      homeTeam: item.homeTeam,
+      awayTeam: item.awayTeam,
+      homeLogo: item.homeLogo ?? null,
+      awayLogo: item.awayLogo ?? null,
+      homeScore: item.homeScore,
+      awayScore: item.awayScore,
+      htHomeScore: item.htHome,
+      htAwayScore: item.htAway,
+      status: item.status,
+      minute: item.minute,
+      startsAt: item.startsAt,
+      finishedAt: item.finishedAt ?? null,
+      oddsHome: item.oddsHome,
+      oddsDraw: item.oddsDraw,
+      oddsAway: item.oddsAway,
+      suspended: false,
+      events: item.events,
+      realStats: item.realStats ?? null,
+      telemetry: item.telemetry,
+      markets: [],
+    };
+  }, [item]);
 
   const cleanEvents = useMemo(
     () => (item ? sanitizeMatchEvents(item.events) : []),
-    [item]
+    [item],
   );
 
   const settledSummary = useMemo(() => {
@@ -129,153 +188,188 @@ export default function ResultDetailScreen() {
     ];
   }, [item]);
 
+  if (item === undefined && !loadError) {
+    return <PulseFlashLoader />;
+  }
+
   return (
-    <ScrollView
-      style={styles.page}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={[COLORS.betclicRed]}
-          tintColor={COLORS.betclicRed}
-        />
-      }
-    >
-      {/* En-tête compact identique à src/app/(main)/resultats/[id]/page.tsx */}
-      <View style={styles.headerRow}>
-        <View style={styles.headerLeft}>
-          <Pressable
-            onPress={() => router.back("/resultats")}
-            style={({ pressed }) => [
-              styles.roundBackBtn,
-              pressed && { transform: [{ scale: 0.95 }] },
-            ]}
-          >
-            <ArrowLeft size={14} color={COLORS.ink} strokeWidth={2.3} />
-          </Pressable>
+    <View style={styles.page}>
+      <Animated.ScrollView
+        showsVerticalScrollIndicator={false}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          {
+            useNativeDriver: false,
+            listener: (e: {
+              nativeEvent: { contentOffset: { y: number } };
+            }) => {
+              scrollYRef.current = e.nativeEvent.contentOffset.y;
+            },
+          },
+        )}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingBottom: 8 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[COLORS.betclicRed]}
+            tintColor={COLORS.betclicRed}
+          />
+        }
+      >
+        {heroMatch ? <View style={{ height: headerHeight }} /> : null}
 
-          <View style={{ flex: 1 }}>
-            <View style={styles.titleRow}>
-              <SportIcon
-                sport={item?.sport ?? "football"}
-                size={14}
+        {!heroMatch ? (
+          <View style={styles.fallbackWrap}>
+            <Pressable onPress={goBack} style={styles.roundBackBtn}>
+              <ArrowLeft size={14} color={COLORS.ink} strokeWidth={2.3} />
+            </Pressable>
+            <View style={styles.notFoundCard}>
+              <AlertTriangle
+                size={20}
                 color={COLORS.betclicRed}
+                strokeWidth={2.2}
               />
-              <Text numberOfLines={1} style={styles.headerTitle}>
-                {item?.league ?? "Résultat"}
+              <Text style={styles.notFoundTitle}>
+                {loadError ? "Connexion interrompue" : "Résultat introuvable"}
               </Text>
+              <Text style={styles.notFoundSub}>
+                {loadError ??
+                  "Ce match n'est pas encore terminé ou n'existe plus."}
+              </Text>
+              <View style={styles.notFoundActions}>
+                <Pressable
+                  onPress={() => void fetchResult()}
+                  style={styles.retryGrayBtn}
+                >
+                  <RefreshCw size={12} color={COLORS.ink} strokeWidth={2.2} />
+                  <Text style={styles.retryGrayText}>Réessayer</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => router.push(`/matchs/${matchId}`)}
+                  style={styles.redBtn}
+                >
+                  <Text style={styles.redBtnText}>Fiche du match</Text>
+                </Pressable>
+              </View>
             </View>
-            {item ? (
-              <Text numberOfLines={1} style={styles.headerSub}>
-                {formatKickoff(item.finishedAt ?? item.startsAt)}
-              </Text>
+          </View>
+        ) : topTab === "diffusion" ? (
+          <View style={styles.section}>
+            {item!.source === "manual" && hasAnyRealStats(item!.realStats) ? (
+              <RealMatchStatsCard
+                stats={item!.realStats}
+                homeTeam={item!.homeTeam}
+                awayTeam={item!.awayTeam}
+                homeLogo={item!.homeLogo}
+                awayLogo={item!.awayLogo}
+                htHomeScore={item!.htHome}
+                htAwayScore={item!.htAway}
+                compact
+              />
             ) : null}
-          </View>
-        </View>
 
-        <View style={styles.ftBadge}>
-          <Text style={styles.ftBadgeText}>Officiel FT</Text>
-        </View>
-      </View>
-
-      <View style={{ marginTop: 10 }}>
-        {item === undefined ? (
-          <PulseFlashLoader compact />
-        ) : item === null ? (
-          <View style={styles.notFoundCard}>
-            <AlertTriangle
-              size={20}
-              color={COLORS.betclicRed}
-              strokeWidth={2.2}
-            />
-            <Text style={styles.notFoundTitle}>
-              {loadError ? "Connexion interrompue" : "Résultat introuvable"}
-            </Text>
-            <Text style={styles.notFoundSub}>
-              {loadError ??
-                "Ce match n'est pas encore terminé ou n'existe plus."}
-            </Text>
-            <View style={styles.notFoundActions}>
-              <Pressable
-                onPress={() => void fetchResult()}
-                style={styles.retryGrayBtn}
-              >
-                <RefreshCw size={12} color={COLORS.ink} strokeWidth={2.2} />
-                <Text style={styles.retryGrayText}>Réessayer</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => router.push(`/matchs/${matchId}`)}
-                style={styles.redBtn}
-              >
-                <Text style={styles.redBtnText}>Fiche du match</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : (
-          <View style={styles.stack}>
-            {/* Scoreboard final compact */}
-            <View style={styles.card}>
-              <View style={styles.scoreGrid}>
-                <View style={styles.teamCol}>
-                  <TeamAvatar
-                    name={item.homeTeam}
-                    logo={item.homeLogo}
-                    size="sm"
-                  />
-                  <Text style={styles.teamName}>{item.homeTeam}</Text>
-                </View>
-
-                <View style={styles.scoreCenter}>
-                  <View style={styles.scorePill}>
-                    <Text
-                      style={[
-                        styles.scoreDigit,
-                        (item.homeScore ?? 0) > (item.awayScore ?? 0) && {
-                          color: COLORS.win,
-                        },
-                      ]}
-                    >
-                      {item.homeScore ?? 0}
-                    </Text>
-                    <Text style={styles.scoreDash}>-</Text>
-                    <Text
-                      style={[
-                        styles.scoreDigit,
-                        (item.awayScore ?? 0) > (item.homeScore ?? 0) && {
-                          color: COLORS.win,
-                        },
-                      ]}
-                    >
-                      {item.awayScore ?? 0}
-                    </Text>
-                  </View>
-                  {item.htHome != null && item.htAway != null ? (
-                    <Text style={styles.htText}>
-                      MT {item.htHome}-{item.htAway}
-                    </Text>
-                  ) : null}
-                </View>
-
-                <View style={styles.teamCol}>
-                  <TeamAvatar
-                    name={item.awayTeam}
-                    logo={item.awayLogo}
-                    size="sm"
-                  />
-                  <Text style={styles.teamName}>{item.awayTeam}</Text>
+            {item!.source !== "manual" && item!.telemetry ? (
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Statistiques</Text>
+                <View style={{ marginTop: 8, gap: 4 }}>
+                  {[
+                    {
+                      label: "Possession",
+                      left: `${item!.telemetry!.possessionHome}%`,
+                      right: `${item!.telemetry!.possessionAway}%`,
+                    },
+                    {
+                      label: "xG",
+                      left: item!.telemetry!.xgHome.toFixed(2),
+                      right: item!.telemetry!.xgAway.toFixed(2),
+                    },
+                    {
+                      label: "Tirs (cadrés)",
+                      left: `${item!.telemetry!.shotsTotalHome} (${item!.telemetry!.shotsOnTargetHome})`,
+                      right: `${item!.telemetry!.shotsTotalAway} (${item!.telemetry!.shotsOnTargetAway})`,
+                    },
+                    {
+                      label: "Corners",
+                      left: String(item!.telemetry!.cornersHome),
+                      right: String(item!.telemetry!.cornersAway),
+                    },
+                    {
+                      label: "Attaques dang.",
+                      left: String(item!.telemetry!.dangerousAttacksHome),
+                      right: String(item!.telemetry!.dangerousAttacksAway),
+                    },
+                  ].map((s) => (
+                    <View key={s.label} style={styles.statRow}>
+                      <Text style={styles.statNum}>{s.left}</Text>
+                      <Text style={styles.statLabel}>{s.label}</Text>
+                      <Text style={styles.statNum}>{s.right}</Text>
+                    </View>
+                  ))}
                 </View>
               </View>
+            ) : null}
 
-              {/* Cotes 1X2 de clôture (dernier prix marché ouvert) */}
+            {cleanEvents.length > 0 ? (
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Faits de match</Text>
+                <View style={{ marginTop: 6 }}>
+                  {cleanEvents.map((ev, idx) => (
+                    <View
+                      key={`${ev.minute}-${ev.type}-${idx}`}
+                      style={[styles.eventRow, idx > 0 && styles.eventDivider]}
+                    >
+                      <View style={styles.eventLeft}>
+                        <View style={styles.minuteBox}>
+                          <Text style={styles.minuteText}>
+                            {ev.minute}&apos;
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 11 }}>
+                          {ev.type === "goal"
+                            ? "⚽"
+                            : ev.type === "red"
+                              ? "🟥"
+                              : "🟨"}
+                        </Text>
+                        <Text numberOfLines={1} style={styles.playerName}>
+                          {ev.player}
+                        </Text>
+                      </View>
+                      <Text numberOfLines={1} style={styles.eventTeam}>
+                        {ev.team === "home" ? item!.homeTeam : item!.awayTeam}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {!(
+              (item!.source === "manual" && hasAnyRealStats(item!.realStats)) ||
+              (item!.source !== "manual" && item!.telemetry) ||
+              cleanEvents.length > 0
+            ) ? (
+              <View style={styles.card}>
+                <Text style={styles.emptyText}>
+                  Statistiques indisponibles pour cette rencontre.
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : (
+          <View style={styles.section}>
+            {/* Cotes 1X2 de clôture (dernier prix marché ouvert) */}
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Cotes de clôture</Text>
               <View style={styles.closingOddsGrid}>
                 {[
-                  { code: "V1", label: "1", odds: item.closeOddsHome ?? null },
-                  { code: "X", label: "N", odds: item.closeOddsDraw ?? null },
-                  { code: "V2", label: "2", odds: item.closeOddsAway ?? null },
+                  { code: "V1", label: "1", odds: item!.closeOddsHome ?? null },
+                  { code: "X", label: "N", odds: item!.closeOddsDraw ?? null },
+                  { code: "V2", label: "2", odds: item!.closeOddsAway ?? null },
                 ].map((c) => {
-                  const won = item.winnerCode === c.code;
+                  const won = item!.winnerCode === c.code;
                   return (
                     <View
                       key={c.code}
@@ -308,7 +402,7 @@ export default function ResultDetailScreen() {
 
             {/* Marchés réglés en grille 2 colonnes */}
             <View style={styles.card}>
-              <Text style={styles.sectionCaps}>MARCHÉS RÉGLÉS</Text>
+              <Text style={styles.sectionTitle}>Marchés réglés</Text>
               <View style={styles.settledGrid}>
                 {settledSummary.map((row) => (
                   <View key={row.label} style={styles.settledCell}>
@@ -328,130 +422,84 @@ export default function ResultDetailScreen() {
               </View>
             </View>
 
-            {/* Statistiques officielles ou télémétrie virtuelle */}
-            {item.source === "manual" && hasAnyRealStats(item.realStats) ? (
-              <RealMatchStatsCard
-                stats={item.realStats}
-                homeTeam={item.homeTeam}
-                awayTeam={item.awayTeam}
-                homeLogo={item.homeLogo}
-                awayLogo={item.awayLogo}
-                htHomeScore={item.htHome}
-                htAwayScore={item.htAway}
-                compact
-              />
-            ) : null}
-
-            {item.source !== "manual" && item.telemetry ? (
-              <View style={styles.card}>
-                <Text style={styles.sectionCaps}>STATISTIQUES</Text>
-                <View style={{ marginTop: 8, gap: 4 }}>
-                  {[
-                    {
-                      label: "Possession",
-                      left: `${item.telemetry.possessionHome}%`,
-                      right: `${item.telemetry.possessionAway}%`,
-                    },
-                    {
-                      label: "xG",
-                      left: item.telemetry.xgHome.toFixed(2),
-                      right: item.telemetry.xgAway.toFixed(2),
-                    },
-                    {
-                      label: "Tirs (cadrés)",
-                      left: `${item.telemetry.shotsTotalHome} (${item.telemetry.shotsOnTargetHome})`,
-                      right: `${item.telemetry.shotsTotalAway} (${item.telemetry.shotsOnTargetAway})`,
-                    },
-                    {
-                      label: "Corners",
-                      left: String(item.telemetry.cornersHome),
-                      right: String(item.telemetry.cornersAway),
-                    },
-                    {
-                      label: "Attaques dang.",
-                      left: String(item.telemetry.dangerousAttacksHome),
-                      right: String(item.telemetry.dangerousAttacksAway),
-                    },
-                  ].map((s) => (
-                    <View key={s.label} style={styles.statRow}>
-                      <Text style={styles.statNum}>{s.left}</Text>
-                      <Text style={styles.statLabel}>{s.label}</Text>
-                      <Text style={styles.statNum}>{s.right}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
-            {/* Chronologie compacte */}
-            {cleanEvents.length > 0 ? (
-              <View style={styles.card}>
-                <Text style={styles.sectionCaps}>
-                  FAITS DE MATCH 
-                </Text>
-                <View style={{ marginTop: 6 }}>
-                  {cleanEvents.map((ev, idx) => (
-                    <View
-                      key={`${ev.minute}-${ev.type}-${idx}`}
-                      style={[
-                        styles.eventRow,
-                        idx > 0 && styles.eventDivider,
-                      ]}
-                    >
-                      <View style={styles.eventLeft}>
-                        <View style={styles.minuteBox}>
-                          <Text style={styles.minuteText}>
-                            {ev.minute}&apos;
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 10 }}>
-                          {ev.type === "goal"
-                            ? "⚽"
-                            : ev.type === "red"
-                              ? "🟥"
-                              : "🟨"}
-                        </Text>
-                        <Text numberOfLines={1} style={styles.playerName}>
-                          {ev.player}
-                        </Text>
-                      </View>
-                      <Text style={styles.eventTeam}>
-                        {ev.team === "home" ? item.homeTeam : item.awayTeam}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ) : null}
+            <Pressable
+              onPress={() => router.push(`/matchs/${matchId}`)}
+              style={styles.matchLink}
+            >
+              <Text style={styles.matchLinkText}>Fiche du match</Text>
+            </Pressable>
           </View>
         )}
-      </View>
-    </ScrollView>
+      </Animated.ScrollView>
+
+      {/* Bloc collant : hero identique à la fiche match */}
+      {heroMatch ? (
+        <View
+          style={styles.stick}
+          onLayout={(e) => {
+            if (scrollYRef.current > 2) return;
+            setHeaderHeight(e.nativeEvent.layout.height);
+          }}
+        >
+          <MatchHero
+            match={heroMatch}
+            tab={topTab}
+            onChangeTab={setTopTab}
+            onBack={goBack}
+            p={p}
+            topInset={insets.top}
+            dateLabel={`Officiel FT · ${formatKickoff(
+              item?.finishedAt ?? item?.startsAt ?? heroMatch.startsAt,
+            )}`}
+            onRefresh={() => {
+              void fetchResult(true);
+            }}
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-    backgroundColor: COLORS.deep,
+    backgroundColor: "#f2f4f7",
   },
-  content: {
+  stick: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+  },
+  section: {
+    gap: 8,
     paddingHorizontal: 8,
-    paddingTop: 10,
-    paddingBottom: 28,
+    paddingTop: 8,
   },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+  card: {
+    borderRadius: 16,
+    backgroundColor: "#ffffff",
+    padding: 12,
   },
-  headerLeft: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  sectionTitle: {
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    color: "#6b7280",
+  },
+  emptyText: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: COLORS.ink,
+    textAlign: "center",
+  },
+  fallbackWrap: {
+    paddingHorizontal: 8,
+    paddingTop: 12,
+    gap: 12,
   },
   roundBackBtn: {
     width: 32,
@@ -463,54 +511,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  headerTitle: {
-    flex: 1,
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  headerSub: {
-    fontSize: 9.5,
-    color: COLORS.dim,
-  },
-  ftBadge: {
-    borderRadius: 999,
-    backgroundColor: "rgba(21,128,61,0.12)",
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-  },
-  ftBadgeText: {
-    fontSize: 9.5,
-    fontWeight: "500",
-    color: COLORS.win,
-  },
-  loaderBox: {
-    paddingVertical: 44,
-    alignItems: "center",
-  },
   notFoundCard: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.edge,
+    borderRadius: 16,
     backgroundColor: "#ffffff",
     padding: 16,
     alignItems: "center",
   },
   notFoundTitle: {
     marginTop: 6,
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 12.5,
+    fontWeight: "600",
     color: COLORS.ink,
   },
   notFoundSub: {
     marginTop: 2,
-    fontSize: 10.5,
-    color: COLORS.mist,
+    fontSize: 11,
+    color: COLORS.dim,
     textAlign: "center",
   },
   notFoundActions: {
@@ -519,128 +535,65 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   retryGrayBtn: {
-    borderRadius: 8,
-    backgroundColor: COLORS.elev,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "#f4f5f7",
     paddingHorizontal: 12,
-    paddingVertical: 6,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
   },
   retryGrayText: {
-    fontSize: 10.5,
-    fontWeight: "500",
+    fontSize: 12,
+    fontWeight: "600",
     color: COLORS.ink,
   },
   redBtn: {
-    borderRadius: 8,
+    height: 32,
+    borderRadius: 10,
     backgroundColor: COLORS.betclicRed,
     paddingHorizontal: 14,
-    paddingVertical: 6,
+    alignItems: "center",
+    justifyContent: "center",
   },
   redBtnText: {
-    fontSize: 10.5,
-    fontWeight: "500",
+    fontSize: 12,
+    fontWeight: "700",
     color: "#ffffff",
   },
-  stack: {
-    gap: 10,
-  },
-  card: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.edge,
-    backgroundColor: "#ffffff",
-    padding: 12,
-  },
-  scoreGrid: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  teamCol: {
-    flex: 1,
-    alignItems: "center",
-    gap: 4,
-  },
-  teamName: {
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: COLORS.ink,
-    textAlign: "center",
-  },
-  scoreCenter: {
-    alignItems: "center",
-  },
-  scorePill: {
-    borderRadius: 8,
-    backgroundColor: COLORS.elev,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  scoreDigit: {
-    fontSize: 13.5,
-    fontWeight: "500",
-    color: COLORS.ink,
-    fontVariant: ["tabular-nums"],
-  },
-  scoreDash: {
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: COLORS.dim,
-  },
-  htText: {
-    marginTop: 2,
-    fontSize: 9.5,
-    fontWeight: "500",
-    color: COLORS.dim,
-    fontVariant: ["tabular-nums"],
-  },
   closingOddsGrid: {
-    marginTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(229,231,235,0.7)",
-    paddingTop: 8,
+    marginTop: 8,
     flexDirection: "row",
     gap: 6,
   },
   closingCell: {
     flex: 1,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   closingCellDefault: {
-    borderColor: COLORS.edge,
-    backgroundColor: "rgba(241,243,245,0.5)",
+    borderColor: "#e6e9ee",
+    backgroundColor: "#f7f8fa",
   },
   closingCellWon: {
-    borderColor: "rgba(21,128,61,0.45)",
-    backgroundColor: "rgba(21,128,61,0.10)",
+    borderColor: COLORS.winBorder,
+    backgroundColor: COLORS.winSoft,
   },
   closingLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "500",
-    color: COLORS.mist,
+    color: COLORS.dim,
   },
   closingOdds: {
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: COLORS.mist,
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.ink,
     fontVariant: ["tabular-nums"],
-  },
-  sectionCaps: {
-    fontSize: 10,
-    fontWeight: "500",
-    letterSpacing: 0.5,
-    color: COLORS.mist,
   },
   settledGrid: {
     marginTop: 8,
@@ -650,16 +603,16 @@ const styles = StyleSheet.create({
   },
   settledCell: {
     width: "48.5%",
-    borderRadius: 8,
-    backgroundColor: "rgba(241,243,245,0.65)",
+    borderRadius: 10,
+    backgroundColor: "#f4f5f7",
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   settledLabel: {
-    fontSize: 9.5,
+    fontSize: 10,
     fontWeight: "500",
     textTransform: "uppercase",
-    color: COLORS.dim,
+    color: "#6b7280",
   },
   settledValRow: {
     marginTop: 2,
@@ -669,40 +622,57 @@ const styles = StyleSheet.create({
   },
   settledValText: {
     flex: 1,
-    fontSize: 10.5,
-    fontWeight: "500",
+    fontSize: 12,
+    fontWeight: "600",
     color: COLORS.ink,
   },
+  matchLink: {
+    borderRadius: 999,
+    backgroundColor: "#ffffff",
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  matchLinkText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.betclicRed,
+  },
   statRow: {
-    borderRadius: 8,
-    backgroundColor: "rgba(241,243,245,0.55)",
+    borderRadius: 10,
+    backgroundColor: "#f4f5f7",
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   statNum: {
-    fontSize: 10,
-    fontWeight: "500",
+    fontSize: 12,
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
   statLabel: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: "500",
-    color: COLORS.mist,
+    color: "#6b7280",
   },
   eventRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   eventDivider: {
     borderTopWidth: 1,
-    borderTopColor: "rgba(229,231,235,0.6)",
+    borderTopColor: "#eef0f4",
   },
   eventLeft: {
     flex: 1,
@@ -712,28 +682,30 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   minuteBox: {
-    minWidth: 28,
-    borderRadius: 4,
-    backgroundColor: COLORS.elev,
+    minWidth: 30,
+    borderRadius: 6,
+    backgroundColor: "#eceef2",
     paddingHorizontal: 4,
     paddingVertical: 2,
     alignItems: "center",
   },
   minuteText: {
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: "500",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
   playerName: {
     flex: 1,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "500",
     color: COLORS.ink,
   },
   eventTeam: {
-    fontSize: 9.5,
+    flexShrink: 0,
+    maxWidth: "38%",
+    fontSize: 10.5,
     fontWeight: "500",
-    color: COLORS.dim,
+    color: "#6b7280",
   },
 });
