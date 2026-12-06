@@ -416,32 +416,36 @@ export function MatchFilterPanel({
 }) {
   return (
     <View style={styles.panel}>
-      <ScrollView
-        horizontal
-        scrollEnabled
-        nestedScrollEnabled
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.panelContent}
-      >
-        {items.map((item) => {
-          const active = item.key === activeKey;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => onSelect(item.key)}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text
-                maxFontSizeMultiplier={1}
-                numberOfLines={1}
-                style={[styles.chipLabel, active && styles.chipLabelActive]}
+      <View style={styles.panelRow}>
+        <ScrollView
+          horizontal
+          scrollEnabled
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator={false}
+          style={styles.panelScroll}
+          contentContainerStyle={styles.panelContent}
+        >
+          {items.map((item) => {
+            const active = item.key === activeKey;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => onSelect(item.key)}
+                hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                style={[styles.chip, active && styles.chipActive]}
               >
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+                <Text
+                  maxFontSizeMultiplier={1}
+                  numberOfLines={1}
+                  style={[styles.chipLabel, active && styles.chipLabelActive]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -676,12 +680,18 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingTop: 8,
-    paddingBottom: 12,
+    paddingTop: 10,
+    paddingBottom: 14,
     shadowColor: "#000000",
     shadowOpacity: 0.12,
     shadowRadius: 7,
     shadowOffset: { width: 0, height: -4 },
+  },
+  panelRow: {
+    height: 33,
+  },
+  panelScroll: {
+    flexGrow: 0,
   },
   panelContent: {
     paddingHorizontal: 8,
