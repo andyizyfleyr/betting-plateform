@@ -1419,8 +1419,16 @@ export function realMatchScoreModel(params: {
     // Un match à sens unique produit moins de buts que la moyenne tant qu'il est jeune, mais
     // l'équipe menée pousse de plus en plus fort à mesure que le chrono avance : le total restant
     // remonte donc avec le temps écoulé (0-1 à la 72e : ~1.2 but encore à jouer).
+    // À 0-0, le rythme de buts ne baisse pas avec le temps (il remonte même un peu en 2e
+    // période) : viser un total fixe donnait des nuls trop courts au repos.
     const refBaseFactor =
-      diffAbs === 0 ? 1.08 : diffAbs === 1 ? 0.6 : diffAbs === 2 ? 0.7 : 0.78;
+      diffAbs === 0
+        ? 1.0 + 1.1 * refElapsed * (1 - refElapsed)
+        : diffAbs === 1
+          ? 0.6
+          : diffAbs === 2
+            ? 0.7
+            : 0.78;
     const refPushK =
       diffAbs === 0 ? 0 : diffAbs === 1 ? 2.5 : diffAbs === 2 ? 2.2 : 2.2;
     const refTotalFactor = refBaseFactor + Math.pow(refElapsed, 2) * refPushK;
