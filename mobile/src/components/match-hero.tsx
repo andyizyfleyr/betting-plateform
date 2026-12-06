@@ -102,6 +102,7 @@ export function MatchHero({
   );
   // Temps réel fourni par le moteur d'horloge (ancré serveur).
   const totalSeconds = Math.max(0, Math.round(clock.elapsedSeconds ?? 0));
+  const clockMinutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
 
   const hasScore = isLive || isFinished;
@@ -114,7 +115,7 @@ export function MatchHero({
         ? "2ème mi-temps"
         : "1ère mi-temps";
 
-  const compactLine = `${periodName}. temps écoulé : ${pad2(gameMinute)}:${pad2(seconds)}`;
+  const compactLine = `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`;
   const kickoff = useMemo(
     () => formatMatchDateTime(match.startsAt),
     [match.startsAt]
@@ -328,7 +329,7 @@ export function MatchHero({
             <View style={styles.chrono}>
               <View style={styles.clockBox}>
                 <Text maxFontSizeMultiplier={1} style={styles.clockText}>
-                  {pad2(gameMinute)}
+                  {pad2(clockMinutes)}
                 </Text>
               </View>
               <Text maxFontSizeMultiplier={1} style={styles.clockColon}>

@@ -109,9 +109,19 @@ function ActiveScreenSwitch() {
     screen = <MatchsHomeScreen />;
   }
 
+  const matchSegments = (pathname ?? "").split("/").filter(Boolean);
+  const isMatchDetail =
+    matchSegments.length === 2 &&
+    matchSegments[0] === "matchs" &&
+    matchSegments[1] !== "tous" &&
+    matchSegments[1] !== "virtuels";
+
   return (
     <>
-      <StatusBar style="dark" backgroundColor={COLORS.white} />
+      <StatusBar
+        style={isMatchDetail ? "light" : "dark"}
+        backgroundColor={isMatchDetail ? "#090D16" : COLORS.white}
+      />
       <MainShellLayout>{screen}</MainShellLayout>
     </>
   );

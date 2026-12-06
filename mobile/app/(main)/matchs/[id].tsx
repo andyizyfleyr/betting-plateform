@@ -329,7 +329,7 @@ export default function MatchDetailScreen() {
         <View style={{ height: headerHeight }} />
 
         {topTab === "diffusion" ? (
-          <View style={{ gap: 8, paddingHorizontal: 8 }}>
+          <View style={{ gap: 8, paddingHorizontal: 8, paddingTop: 8 }}>
             {!isReal && isLive ? <LiveMatchTracker match={match} /> : null}
             {realStatsAvailable ? (
               <RealMatchStatsCard

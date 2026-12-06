@@ -18,7 +18,11 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   // La fiche match gère elle-même son hero : pas de top bar globale.
   const segments = (pathname ?? "").split("/").filter(Boolean);
-  const isMatchDetail = segments[0] === "matchs" && segments.length === 2;
+  const isMatchDetail =
+    segments.length === 2 &&
+    segments[0] === "matchs" &&
+    segments[1] !== "tous" &&
+    segments[1] !== "virtuels";
 
   return (
     <View style={styles.root}>
