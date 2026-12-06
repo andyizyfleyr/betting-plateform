@@ -731,14 +731,17 @@ export function computeLiveClockSnapshot(
 
   if (status !== "live") {
     const label = minute?.trim() ? formatMinuteOnlyLabel(minute) : "Terminé";
+    // « En pause » ne concerne qu'un match **terminé**. Un match à venir n'est pas en pause :
+    // sinon l'écran match verrouille tous ses marchés (cadenas) et il devient impossible de parier.
+    const finished = status === "finished";
     return {
       display: label,
       badgeLabel: label,
       isHalfTime: false,
-      elapsedSeconds: status === "finished" ? 5400 : 0,
-      isPaused: true,
-      progressPct: status === "finished" ? 100 : 0,
-      gameMinute: status === "finished" ? 90 : 0,
+      elapsedSeconds: finished ? 5400 : 0,
+      isPaused: finished,
+      progressPct: finished ? 100 : 0,
+      gameMinute: finished ? 90 : 0,
     };
   }
 
