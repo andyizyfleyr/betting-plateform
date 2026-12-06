@@ -182,7 +182,7 @@ export function MatchHero({
             <TeamAvatar
               name={match.homeTeam}
               logo={match.homeLogo}
-              size="md"
+              size="hero"
             />
           </View>
 
@@ -202,7 +202,7 @@ export function MatchHero({
             <TeamAvatar
               name={match.awayTeam}
               logo={match.awayLogo}
-              size="md"
+              size="hero"
             />
             <Text numberOfLines={2} style={styles.teamName}>
               {match.awayTeam}
@@ -248,10 +248,9 @@ export function MatchHero({
 
 const styles = StyleSheet.create({
   hero: {
-    borderRadius: 20,
+    borderRadius: 18,
     overflow: "hidden",
-    minHeight: 214,
-    paddingBottom: 14,
+    paddingBottom: 12,
     backgroundColor: "#0a1a12",
   },
   photoWrap: {
@@ -270,12 +269,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 10,
-    paddingTop: 10,
+    paddingHorizontal: 12,
+    paddingTop: 12,
   },
   backBtn: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
@@ -291,7 +290,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
-    paddingVertical: 7,
+    height: 36,
     borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
@@ -300,7 +299,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
   },
   segmentText: {
-    fontSize: 12.5,
+    fontSize: 14,
     fontWeight: "600",
     color: "rgba(255,255,255,0.82)",
   },
@@ -309,12 +308,12 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   body: {
-    paddingHorizontal: 14,
-    paddingTop: 12,
+    paddingHorizontal: 12,
+    paddingTop: 8,
   },
   league: {
     textAlign: "center",
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500",
     color: "rgba(255,255,255,0.75)",
     textShadowColor: "rgba(0,0,0,0.45)",
@@ -323,7 +322,7 @@ const styles = StyleSheet.create({
   teamsRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 18,
+    marginTop: 8,
     gap: 8,
   },
   side: {
@@ -340,7 +339,7 @@ const styles = StyleSheet.create({
   },
   teamName: {
     flexShrink: 1,
-    maxWidth: 104,
+    maxWidth: 96,
     fontSize: 15,
     fontWeight: "700",
     color: "#ffffff",
@@ -349,7 +348,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 8,
   },
   scoreWrap: {
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   scoreRow: {
     flexDirection: "row",
@@ -357,12 +356,12 @@ const styles = StyleSheet.create({
   },
   scoreDigit: {
     fontSize: 30,
-    fontWeight: "800",
+    fontWeight: "700",
     color: "#ffffff",
     fontVariant: ["tabular-nums"],
   },
   scoreColon: {
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: "700",
     color: "rgba(255,255,255,0.9)",
     marginHorizontal: 8,
@@ -373,22 +372,22 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.9)",
   },
   elapsedLabel: {
-    marginTop: 18,
+    marginTop: 8,
     textAlign: "center",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "500",
     color: "rgba(255,255,255,0.6)",
   },
   clockRow: {
-    marginTop: 5,
+    marginTop: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
   },
   lockPill: {
-    width: 24,
-    height: 24,
+    width: 22,
+    height: 22,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
@@ -399,38 +398,38 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   clockBox: {
-    minWidth: 46,
-    paddingVertical: 3,
-    paddingHorizontal: 8,
+    minWidth: 36,
+    paddingVertical: 1,
+    paddingHorizontal: 6,
     borderRadius: 8,
     backgroundColor: "rgba(4,6,10,0.9)",
     alignItems: "center",
   },
   clockText: {
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: "700",
     color: "#ffffff",
     fontVariant: ["tabular-nums"],
   },
   clockColon: {
-    marginHorizontal: 7,
+    marginHorizontal: 4,
     fontSize: 14,
     fontWeight: "700",
     color: "rgba(255,255,255,0.85)",
   },
   periodLine: {
-    marginTop: 14,
+    marginTop: 8,
     textAlign: "center",
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500",
     color: "rgba(255,255,255,0.88)",
   },
   periodLineKickoff: {
-    marginTop: 16,
+    marginTop: 8,
     color: "rgba(255,255,255,0.78)",
   },
   dotsRow: {
-    marginTop: 16,
+    marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
