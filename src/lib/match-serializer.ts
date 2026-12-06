@@ -75,6 +75,26 @@ function matchCountry(m: {
   return null;
 }
 
+/** Score à la mi-temps déduit des buts marqués jusqu'à la 45e (matchs virtuels). */
+function halfTimeScoreFromEvents(
+  events: ReadonlyArray<{ type?: string; team?: string; minute?: number }> | null | undefined
+): { home: number; away: number } | null {
+  if (!Array.isArray(events) || events.length === 0) return null;
+  let home = 0;
+  let away = 0;
+  let seen = false;
+  for (const ev of events) {
+    if (!ev || ev.type !== "goal") continue;
+    const minute = Number(ev.minute);
+    if (!Number.isFinite(minute) || minute > 45) continue;
+    if (ev.team === "home") home += 1;
+    else if (ev.team === "away") away += 1;
+    else continue;
+    seen = true;
+  }
+  return seen ? { home, away } : null;
+}
+
 export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): ClientMatch {
   const cleanEvents = sanitizeMatchEvents(
     rawRow.events,
@@ -87,8 +107,21 @@ export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): Client
     rawRow.redHome,
     rawRow.redAway
   );
+  const virtualHt =
+    rawRow.source === "virtual" &&
+    rawRow.status !== "upcoming" &&
+    (rawRow.htHomeScore == null || rawRow.htAwayScore == null)
+      ? halfTimeScoreFromEvents(rawRow.events)
+      : null;
+
   const m: MatchRow = {
     ...rawRow,
+    ...(virtualHt
+      ? {
+          htHomeScore: rawRow.htHomeScore ?? virtualHt.home,
+          htAwayScore: rawRow.htAwayScore ?? virtualHt.away,
+        }
+      : {}),
     minute:
       rawRow.source === "manual" && rawRow.status === "live"
         ? normalizeRealLiveMinuteLabel(rawRow, now)
