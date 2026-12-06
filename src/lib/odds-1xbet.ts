@@ -408,12 +408,18 @@ export function oddsProviderStats() {
   const line = cacheFor(lineKey);
   const games = gameCache();
   let gamesFresh = 0;
+  let exactScoreGames = 0;
   const nowMs = Date.now();
   for (const entry of games.values()) {
+    if (entry.quote && entry.quote.exactScore.length > 0) exactScoreGames++;
     if (entry.quote && nowMs - entry.at <= GAME_TTL_MS * 4) gamesFresh++;
   }
   return {
-    gameMarkets: { tracked: games.size, fresh: gamesFresh },
+    gameMarkets: {
+      tracked: games.size,
+      fresh: gamesFresh,
+      exactScoreGames,
+    },
     enabled: isOddsProviderEnabled(),
     live: {
       quotes: live.quotes.length,
@@ -473,10 +479,11 @@ export function oddsCoverage(rows: CoverageRow[]) {
  * Catalogue complet d'un match (`gameEvents`)
  *
  * Le flux de liste ne porte que quelques familles de marchés. Une fois le match identifié, son
- * `id` (gameId) donne accès au catalogue complet du bookmaker pour **cette** rencontre :
- * groupe 1 (1x2), 8 (double chance), 17 (totaux), et 136 (score exact, `eventParams.params`
- * = [buts domicile, buts extérieur], type 731). Les autres groupes du flux ne sont pas mappés :
- * on n'attribue une cote à un marché que si son identifiant est certain.
+ * `id` (gameId) donne accès au catalogue complet du bookmaker pour **cette** rencontre.
+ * On interroge la famille « Goals » (`marketType=6`) : c'est là que le bookmaker publie le
+ * **score exact** (groupe 136, type 731, `eventParams.params` = [buts domicile, buts extérieur]).
+ * Les autres familles du catalogue ne sont pas mappées : on n'attribue une cote à un marché que
+ * si son identifiant est certain.
  *
  * Coût maîtrisé : uniquement les matchs live dont le marché est ouvert, cache court par gameId,
  * concurrence limitée et repli silencieux (le modèle reprend la main si l'appel échoue).
@@ -563,7 +570,7 @@ async function loadGameMarkets(
     try {
       const url =
         `${GAME_URL}?cfView=3&countEvents=250&fcountry=25&gameId=${gameId}` +
-        `&gr=285&grMode=4&lng=fr&marketType=1&ref=1&supportedSpecialType=1`;
+        `&gr=285&grMode=4&lng=fr&marketType=6&ref=1&supportedSpecialType=1`;
       entry!.quote = parseGameEvents(
         await fetchFeed(url, GAME_TIMEOUT_MS),
         gameId,
