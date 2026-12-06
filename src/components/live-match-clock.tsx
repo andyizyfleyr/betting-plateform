@@ -83,6 +83,7 @@ export function useLiveMatchClockSnapshot(
       prev.isHalfTime === next.isHalfTime &&
       prev.isPaused === next.isPaused &&
       prev.gameMinute === next.gameMinute &&
+      prev.elapsedSeconds === next.elapsedSeconds &&
       prev.progressPct === roundedPct
     ) {
       return prev;
@@ -116,6 +117,7 @@ export function useLiveMatchClockSnapshot(
       isPaused: true,
       progressPct: 50,
       gameMinute: 45,
+      elapsedSeconds: isHt ? 2700 : 0,
     };
     const prev = cacheRef.current;
     if (prev && prev.display === fallbackSnap.display) return prev;
