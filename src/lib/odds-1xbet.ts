@@ -30,14 +30,15 @@ const FEED_BASE = {
 type FeedKind = keyof typeof FEED_BASE;
 
 /**
- * Taille de page demandée au bookmaker. `count` est le seul levier qui élargit la couverture
- * sans multiplier les appels : on demande la plus grande page tolérée, et si le bookmaker la
- * refuse (ou répond trop lentement) on retombe **automatiquement** sur la page standard de 50.
- * Réglable sans redéploiement via `ODDS_1XBET_COUNT`.
+ * Taille de page demandée au bookmaker. Constat prod : l'API refuse `count` > 50 (HTTP 400),
+ * la page standard reste donc la valeur par défaut. Le mécanisme est conservé (bornes 50–500,
+ * réglable via `ODDS_1XBET_COUNT`) au cas où le bookmaker l'ouvrirait, avec repli **automatique**
+ * sur 50 : aucune régression possible. Élargir la couverture demande donc d'autres filtres
+ * (`fcountry` / `gr`), pas une page plus grande.
  */
 const MIN_COUNT = 50;
 const MAX_COUNT = 500;
-const DEFAULT_COUNT = 100;
+const DEFAULT_COUNT = MIN_COUNT;
 
 function feedCount(): number {
   const raw = Number.parseInt(process.env.ODDS_1XBET_COUNT ?? "", 10);
