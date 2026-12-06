@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Animated,
   Image,
@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { ArrowLeft, Star } from "lucide-react-native";
@@ -25,8 +26,9 @@ const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 /** Réduit la police des noms très longs : on ne coupe jamais un mot. */
 function teamNameSize(name: string): number {
   const len = name.trim().length;
-  if (len > 16) return 13;
-  if (len > 13) return 14;
+  if (len > 17) return 12;
+  if (len > 13) return 13;
+  if (len > 11) return 14;
   return 15;
 }
 
@@ -95,6 +97,11 @@ export function MatchHero({
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
   const clock = useLiveMatchClockSnapshot(match, match.minute);
+  const { width: windowWidth } = useWindowDimensions();
+  // Hauteur réelle du hero (mesurée au repos) : la photo doit la couvrir
+  // entièrement, y compris la course de la parallaxe.
+  const [heroHeight, setHeroHeight] = useState(380);
+  const heroHeightRef = useRef(0);
 
   const gameMinute = Math.max(
     0,
@@ -123,6 +130,13 @@ export function MatchHero({
 
   return (
     <Animated.View
+      onLayout={(e) => {
+        const h = e.nativeEvent.layout.height;
+        if (h > heroHeightRef.current + 0.5) {
+          heroHeightRef.current = h;
+          setHeroHeight(h);
+        }
+      }}
       style={[
         styles.hero,
         {
@@ -141,6 +155,7 @@ export function MatchHero({
         source={HERO_BG}
         style={[
           styles.bg,
+          { width: windowWidth, height: heroHeight + 90 },
           {
             transform: [
               {
@@ -164,6 +179,7 @@ export function MatchHero({
           },
         ]}
       >
+        <View pointerEvents="none" style={styles.cardTopLine} />
         <LinearGradient
           pointerEvents="none"
           colors={[
@@ -277,7 +293,10 @@ export function MatchHero({
             style={[
               styles.name,
               styles.nameLeft,
-              { fontSize: teamNameSize(match.homeTeam) },
+              {
+                fontSize: teamNameSize(match.homeTeam),
+                lineHeight: Math.round(teamNameSize(match.homeTeam) * 1.15),
+              },
             ]}
           >
             {match.homeTeam}
@@ -299,7 +318,10 @@ export function MatchHero({
             style={[
               styles.name,
               styles.nameRight,
-              { fontSize: teamNameSize(match.awayTeam) },
+              {
+                fontSize: teamNameSize(match.awayTeam),
+                lineHeight: Math.round(teamNameSize(match.awayTeam) * 1.15),
+              },
             ]}
           >
             {match.awayTeam}
@@ -328,6 +350,11 @@ export function MatchHero({
           {hasScore ? (
             <View style={styles.chrono}>
               <View style={styles.clockBox}>
+                <LinearGradient
+                  pointerEvents="none"
+                  colors={["#1b1b1b", "#000000"]}
+                  style={StyleSheet.absoluteFillObject}
+                />
                 <Text maxFontSizeMultiplier={1} style={styles.clockText}>
                   {pad2(clockMinutes)}
                 </Text>
@@ -336,6 +363,11 @@ export function MatchHero({
                 :
               </Text>
               <View style={styles.clockBox}>
+                <LinearGradient
+                  pointerEvents="none"
+                  colors={["#1b1b1b", "#000000"]}
+                  style={StyleSheet.absoluteFillObject}
+                />
                 <Text maxFontSizeMultiplier={1} style={styles.clockText}>
                   {pad2(seconds)}
                 </Text>
@@ -420,9 +452,15 @@ const styles = StyleSheet.create({
   bg: {
     position: "absolute",
     left: 0,
-    right: 0,
     top: 0,
-    bottom: -60,
+  },
+  cardTopLine: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    top: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255,255,255,0.14)",
   },
   card: {
     borderRadius: 24,
@@ -566,7 +604,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 4,
     marginTop: 6,
     height: 19,
   },
@@ -576,7 +614,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#0d0d0d",
+    overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(255,255,255,0.10)",
   },
@@ -587,6 +625,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   clockColon: {
+    width: 6,
+    textAlign: "center",
     fontSize: 15,
     color: "#ffffff",
     includeFontPadding: false,

@@ -40,6 +40,7 @@ import { useApp } from "@/context/app-context";
 import { ApiHttpError, api, type ClientMatch } from "@/lib/api";
 import { getCachedClientMatch } from "@/lib/entity-cache";
 import { sanitizeMatchEvents } from "@/lib/match-events";
+import { loadPinnedMarkets, savePinnedMarkets } from "@/lib/pinned-markets";
 import { useParams, useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
@@ -76,6 +77,17 @@ export default function MatchDetailScreen() {
     null
   );
   const [refreshing, setRefreshing] = useState(false);
+  const [pinnedMarkets, setPinnedMarkets] = useState<string[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void loadPinnedMarkets().then((keys) => {
+      if (alive && keys.length > 0) setPinnedMarkets(keys);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const insets = useSafeAreaInsets();
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -260,6 +272,14 @@ export default function MatchDetailScreen() {
       .map((l) => `${l.market}:${l.selection}`)
   );
 
+  const togglePin = (key: string) => {
+    const next = pinnedMarkets.includes(key)
+      ? pinnedMarkets.filter((k) => k !== key)
+      : [...pinnedMarkets, key];
+    setPinnedMarkets(next);
+    void savePinnedMarkets(next);
+  };
+
   const handlePick = (g: (typeof groups)[number], cell: MatchMarketCell) => {
     if (comboQuickMode) {
       const res = toggleComboLeg({
@@ -375,6 +395,8 @@ export default function MatchDetailScreen() {
                 : null
             }
             comboKeys={comboKeys}
+            pinnedKeys={pinnedMarkets}
+            onTogglePin={togglePin}
             onToggle={(key) =>
               setOpenMap((prev) => ({
                 ...prev,
