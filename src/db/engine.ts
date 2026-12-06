@@ -1017,10 +1017,11 @@ function stepLiveMatchInMemory(
     Math.abs(computedOdds.oddsAway - m.oddsAway) / Math.max(1.01, m.oddsAway)
   );
 
+  // Un match terminé conserve sa dernière cote live (cote de clôture) : plus aucun repricing
+  // au-delà de 90', qui ne pouvait produire que des `1,01` / `100,00` figés dans la fiche.
   const shouldUpdateOdds =
-    incidentHappened ||
-    targetSimMin >= 77 ||
-    (maxAbsShift >= 0.06 && maxRelShift >= 0.028);
+    !isOver &&
+    (incidentHappened || targetSimMin >= 77 || (maxAbsShift >= 0.06 && maxRelShift >= 0.028));
 
   const dynamicOdds = shouldUpdateOdds
     ? computedOdds

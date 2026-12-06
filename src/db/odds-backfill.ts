@@ -17,7 +17,7 @@ import { oddsFor } from "@/db/fixtures";
  * Idempotent : une seule passe, verrouillée par un marqueur dans `admin_settings`.
  */
 
-const BACKFILL_MARKER_KEY = "odds_backfill_v1";
+const BACKFILL_MARKER_KEY = "odds_backfill_v2";
 const ODDS_MIN = 1.05;
 const ODDS_MAX = 60;
 const BATCH_LIMIT = 3000;
