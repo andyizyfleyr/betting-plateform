@@ -204,6 +204,11 @@ export default function ResultDetailPage() {
                   onChangeTab={setTopTab}
                   onBack={goBack}
                   dateLabel={dateLabel}
+                  onRefresh={() => void fetchResult(true)}
+                  onShare={() => {
+                    if (typeof window === "undefined") return;
+                    void navigator.share?.({ url: window.location.href });
+                  }}
                 />
               </MatchStickyHeader>
 

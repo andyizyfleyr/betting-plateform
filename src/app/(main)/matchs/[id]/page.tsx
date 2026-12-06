@@ -26,6 +26,7 @@ import {
   type MatchHeroTab,
 } from "@/components/match-hero";
 import {
+  hasPlayableOutcome,
   MatchMarketsList,
   type MatchMarketCell,
 } from "@/components/match-market-rows";
@@ -34,7 +35,9 @@ import {
   PulseFlashLoader,
   triggerRouteLoader,
 } from "@/components/pulse-flash-loader";
+import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
 import { useApp, useFeedMatches } from "@/components/providers";
+import { loadPinnedMarkets, savePinnedMarkets } from "@/lib/pinned-markets";
 import {
   hasAnyRealStats,
   RealMatchStatsCard,
@@ -69,9 +72,14 @@ function defaultOpenMarkets(
   match: ClientMatch | null | undefined,
 ): Record<string, boolean> {
   const groups = match?.markets ?? [];
+  // Comme l'app : 1x2 et le total de buts sont dépliés.
   const initial: Record<string, boolean> = {};
-  // Comme la maquette : les deux premiers marchés sont dépliés.
-  for (const g of groups.slice(0, 2)) initial[g.key] = true;
+  for (const k of ["result", "total_ou"]) {
+    if (groups.some((g) => g.key === k)) initial[k] = true;
+  }
+  if (Object.keys(initial).length === 0) {
+    for (const g of groups.slice(0, 2)) initial[g.key] = true;
+  }
   return initial;
 }
 
@@ -110,6 +118,9 @@ export default function MatchDetailPage() {
   const [prevId, setPrevId] = useState(matchId);
   const [topTab, setTopTab] = useState<MatchHeroTab>("info");
   const [category, setCategory] = useState<SheetCategory>("all");
+  const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pinnedMarkets, setPinnedMarkets] = useState<string[]>([]);
   const [initializedMatchId, setInitializedMatchId] = useState<number | null>(
     () => {
       const c =
@@ -130,8 +141,16 @@ export default function MatchDetailPage() {
     ),
   );
 
+  useEffect(() => {
+    // Lecture du stockage local après l'hydratation (évite tout écart serveur/client).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPinnedMarkets(loadPinnedMarkets());
+  }, []);
+
   if (matchId !== prevId) {
     setPrevId(matchId);
+    setSearch("");
+    setSearchOpen(false);
     const cached =
       paramPending || invalidId
         ? null
@@ -202,18 +221,32 @@ export default function MatchDetailPage() {
     return fallbackMatch;
   }, [paramPending, fetchedMatch, invalidId, fallbackMatch]);
 
+  const isLive = match?.status === "live";
+  const isFinished = match?.status === "finished";
+  const isVirtual = match?.source === "virtual";
+  const isReal = match?.source === "manual";
+  const suspended = Boolean(match?.suspended);
+  // Une pause (mi-temps, temps mort) ne peut exister qu'en direct : les marchés d'un match
+  // à venir restent ouverts, un match terminé verrouille tout.
+  const clock = useLiveMatchClockSnapshot(match ?? null, match?.minute ?? null);
+  const phasePaused = isLive && Boolean(clock.isPaused || clock.isHalfTime);
+  const marketsLocked =
+    Boolean(match?.suspended) || phasePaused || Boolean(isFinished);
+
   // Un rafraîchissement live peut arriver sans les marchés (frame « slim ») :
   // on conserve la dernière liste connue pour que les marchés ne clignotent pas.
   const groups = useMemo(() => {
-    const live = sanitizeMatchMarkets(match?.markets);
-    if (!match) return live;
-    if (live.length > 0) {
-      cacheGroups(match.id, live);
-      return live;
+    const sanitized = sanitizeMatchMarkets(match?.markets);
+    let live = sanitized;
+    if (match && live.length === 0) {
+      live = match.status === "finished" ? sanitized : cachedGroups(match.id);
     }
-    if (match.status === "finished") return live;
-    return cachedGroups(match.id);
-  }, [match]);
+    if (match && live.length > 0) cacheGroups(match.id, live);
+    // Hors pause, un marché dont toutes les options sont closes disparaît :
+    // pendant la pause (mi-temps, but), on garde tout avec un cadenas.
+    if (!match || marketsLocked) return live;
+    return live.filter(hasPlayableOutcome);
+  }, [match, marketsLocked]);
 
   if (match && groups.length > 0 && initializedMatchId !== match.id) {
     setInitializedMatchId(match.id);
@@ -238,9 +271,13 @@ export default function MatchDetailPage() {
   }, [detailQuery, invalidId, matchId, queryClient]);
 
   const filteredGroups = useMemo(() => {
-    if (category === "all") return groups;
-    return groups.filter((g) => inferCategory(g) === category);
-  }, [groups, category]);
+    const q = search.trim().toLowerCase();
+    return groups.filter((g) => {
+      if (category !== "all" && inferCategory(g) !== category) return false;
+      if (q && !g.label.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [groups, category, search]);
 
   const cleanEvents = useMemo(
     () => (match ? sanitizeMatchEvents(match.events) : []),
@@ -256,14 +293,9 @@ export default function MatchDetailPage() {
     return goals.length > 1 || names.size > 1 ? "Buteurs" : "Buteur";
   }, [cleanEvents]);
 
-  const isLive = match?.status === "live";
-  const isFinished = match?.status === "finished";
-  const isVirtual = match?.source === "virtual";
-  const isReal = match?.source === "manual";
   const realStatsAvailable = Boolean(
     isReal && hasAnyRealStats(match?.realStats),
   );
-  const suspended = Boolean(match?.suspended);
 
   if (match === undefined) {
     return <PulseFlashLoader />;
@@ -321,27 +353,82 @@ export default function MatchDetailPage() {
       .map((l) => `${l.market}:${l.selection}`),
   );
 
+  const comboSelectionFor = (g: MarketGroup, cell: MatchMarketCell) => ({
+    uid: `sport-${matchId}`,
+    kind: "sport" as const,
+    matchId,
+    matchSource: match?.source ?? "manual",
+    title: match ? `${match.homeTeam} – ${match.awayTeam}` : "",
+    homeTeam: match?.homeTeam ?? "",
+    awayTeam: match?.awayTeam ?? "",
+    homeLogo: match?.homeLogo,
+    awayLogo: match?.awayLogo,
+    league: match?.league ?? "",
+    market: g.key,
+    selection: cell.outcome.key,
+    selectionLabel: cell.outcome.label,
+    odds: cell.outcome.odds,
+    startsAt: match?.startsAt ?? new Date().toISOString(),
+    isLive: match?.status === "live",
+  });
+
+  /** Appui long : ajoute (ou retire) directement la sélection au coupon, comme dans l'app. */
+  const handleLongPick = (g: MarketGroup, cell: MatchMarketCell) => {
+    if (!match || suspended) return;
+    const selection = comboSelectionFor(g, cell);
+    const res = toggleComboLeg(selection);
+    if (res === "full") {
+      toast({ kind: "error", title: "Betslip complet" });
+    } else if (res === "source_conflict") {
+      toast({
+        kind: "error",
+        title: "Mélange interdit",
+        description: "Impossible de mélanger match réel et match virtuel.",
+      });
+    } else if (res === "added" || res === "replaced") {
+      toast({
+        kind: "success",
+        title:
+          res === "replaced"
+            ? "Sélection remplacée dans le coupon"
+            : "Ajouté au coupon de pari",
+        description: `${selection.title} · ${selection.selectionLabel}`,
+      });
+    } else if (res === "removed") {
+      toast({ kind: "info", title: "Retiré du coupon" });
+    }
+  };
+
+  const togglePin = (key: string) => {
+    const next = pinnedMarkets.includes(key)
+      ? pinnedMarkets.filter((k) => k !== key)
+      : [...pinnedMarkets, key];
+    setPinnedMarkets(next);
+    savePinnedMarkets(next);
+  };
+
+  const handleShare = () => {
+    if (typeof window === "undefined") return;
+    const url = window.location.href;
+    if (typeof navigator !== "undefined" && navigator.share) {
+      void navigator
+        .share({
+          title: `${match?.homeTeam} – ${match?.awayTeam} · Pulse Bet`,
+          url,
+        })
+        .catch(() => undefined);
+      return;
+    }
+    void navigator.clipboard
+      ?.writeText(url)
+      .then(() => toast({ kind: "success", title: "Lien du match copié" }))
+      .catch(() => undefined);
+  };
+
   const handlePick = (g: MarketGroup, cell: MatchMarketCell) => {
     if (!match) return;
     if (comboQuickMode) {
-      const res = toggleComboLeg({
-        uid: `sport-${match.id}`,
-        kind: "sport",
-        matchId: match.id,
-        matchSource: match.source,
-        title: `${match.homeTeam} – ${match.awayTeam}`,
-        homeTeam: match.homeTeam,
-        awayTeam: match.awayTeam,
-        homeLogo: match.homeLogo,
-        awayLogo: match.awayLogo,
-        league: match.league,
-        market: g.key,
-        selection: cell.outcome.key,
-        selectionLabel: cell.outcome.label,
-        odds: cell.outcome.odds,
-        startsAt: match.startsAt,
-        isLive: match.status === "live",
-      });
+      const res = toggleComboLeg(comboSelectionFor(g, cell));
       if (res === "full") {
         toast({ kind: "error", title: "Betslip complet" });
       } else if (res === "source_conflict") {
@@ -371,19 +458,33 @@ export default function MatchDetailPage() {
       >
         <div className="relative mx-auto w-full max-w-[430px]">
           <MatchStickyHeader
-            remeasureKey={`${topTab}-${category}-${groups.length}`}
+            remeasureKey={`${topTab}-${category}-${groups.length}-${searchOpen ? 1 : 0}`}
           >
             <MatchHero
               match={match}
               tab={topTab}
               onChangeTab={setTopTab}
               onBack={goBack}
+              onOpenBetslip={() => {
+                triggerRouteLoader("/betslip");
+                router.push("/betslip");
+              }}
+              onRefresh={() => void fetchMatch()}
+              onShare={handleShare}
             />
             {categoryItems.length > 1 && (
               <MatchFilterPanel
                 items={categoryItems}
                 activeKey={category}
                 onSelect={(key) => setCategory(key as SheetCategory)}
+                search={search}
+                searchOpen={searchOpen}
+                onToggleSearch={() => setSearchOpen((v) => !v)}
+                onChangeSearch={setSearch}
+                onShowAll={() => {
+                  setCategory("all");
+                  setSearch("");
+                }}
               />
             )}
           </MatchStickyHeader>
@@ -460,6 +561,16 @@ export default function MatchDetailPage() {
                   </p>
                 </div>
               </div>
+            ) : filteredGroups.length === 0 ? (
+              <div className="px-2 pt-2">
+                <div className="rounded-2xl bg-white p-4 text-center">
+                  <p className="font-display text-[12px] font-medium text-[#111827]">
+                    {search.trim()
+                      ? `Aucun marché ne correspond à « ${search.trim()} ».`
+                      : "Aucun marché dans cette catégorie."}
+                  </p>
+                </div>
+              </div>
             ) : (
               <>
                 {isFinished && (
@@ -472,8 +583,9 @@ export default function MatchDetailPage() {
                   </div>
                 )}
                 <MatchMarketsList
+                  matchId={match.id}
                   groups={filteredGroups}
-                  suspended={suspended || Boolean(isFinished)}
+                  suspended={marketsLocked}
                   oddsFormat={oddsFormat}
                   isOpen={(key) =>
                     category !== "all"
@@ -486,6 +598,8 @@ export default function MatchDetailPage() {
                       : null
                   }
                   comboKeys={comboKeys}
+                  pinnedKeys={pinnedMarkets}
+                  onTogglePin={togglePin}
                   onToggle={(key) =>
                     setOpenMap((prev) => ({
                       ...prev,
@@ -495,6 +609,7 @@ export default function MatchDetailPage() {
                     }))
                   }
                   onPick={handlePick}
+                  onLongPick={handleLongPick}
                 />
               </>
             )}

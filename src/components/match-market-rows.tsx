@@ -1,22 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, Lock } from "lucide-react";
 import type { MarketGroup, MarketOutcome } from "@/lib/api";
-import { oddsTrendTextClass, useOddsTrend } from "@/components/odds-trend-corner";
+import {
+  oddsTrendTextClass,
+  useOddsTrend,
+} from "@/components/odds-trend-corner";
 import { cn, formatOdds } from "@/lib/format";
 
-/** Épingle identique au prototype (`.pn`). */
-function PinIcon({ active, onClick }: { active: boolean; onClick: () => void }) {
+/** Épingle identique au prototype (`.pn`) : pleine, grise puis rouge. */
+function PinIcon({
+  active,
+  onClick,
+}: {
+  active: boolean;
+  onClick: () => void;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
       width={18}
       height={18}
       role="button"
-      aria-label="Épingler ce marché"
-      onClick={onClick}
-      style={{ color: active ? "#d92d3a" : "#b9bec6", flex: "none", cursor: "pointer" }}
+      aria-label={active ? "Désépingler ce marché" : "Épingler ce marché"}
+      aria-pressed={active}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      style={{
+        color: active ? "#d92d3a" : "#b9bec6",
+        flex: "none",
+        cursor: "pointer",
+      }}
       fill="currentColor"
     >
       <path d="M16 3l5 5-2 1-3 3 .5 4-2 2-3.5-3.5L6 20l-1-1 5.5-5.5L7 10l2-2 4 .5 3-3Z" />
@@ -24,60 +41,143 @@ function PinIcon({ active, onClick }: { active: boolean; onClick: () => void }) 
   );
 }
 
+/** Une cote absente, nulle ou ≤ 1,00 n'est pas jouable : l'option est retirée. */
+export function isPlayableOdds(odds: number | null | undefined): boolean {
+  const n = Number(odds);
+  return Number.isFinite(n) && n > 1.0001;
+}
+
+/** Vrai si le marché garde au moins une option jouable. */
+export function hasPlayableOutcome(group: MarketGroup): boolean {
+  const list = group.rows?.length
+    ? group.rows.flatMap((r) => r.outcomes)
+    : (group.outcomes ?? []);
+  return list.some((o) => isPlayableOdds(o.odds));
+}
+
+/** Dernières cotes valides, pour garder un prix affiché pendant une suspension. */
+const lastKnownOdds = new Map<string, number>();
+
+function resolveOdds(
+  matchId: number,
+  groupKey: string,
+  outcome: MarketOutcome,
+): { odds: number | null; locked: boolean } {
+  const key = `${matchId}:${groupKey}:${outcome.key}`;
+  if (isPlayableOdds(outcome.odds)) {
+    if (lastKnownOdds.size > 4000) lastKnownOdds.clear();
+    lastKnownOdds.set(key, outcome.odds);
+    return { odds: outcome.odds, locked: false };
+  }
+  return { odds: lastKnownOdds.get(key) ?? null, locked: true };
+}
+
+const LONG_PRESS_MS = 420;
+
 function OddsCell({
   label,
   odds,
   active,
   suspended,
+  locked,
   oddsFormat,
   onPick,
-  onLongPress,
+  onLongPick,
 }: {
   label: string;
-  odds: number;
+  odds: number | null;
   active: boolean;
   suspended: boolean;
+  locked: boolean;
   oddsFormat: "decimal" | "fractional";
   onPick: () => void;
-  onLongPress?: () => void;
+  onLongPick?: () => void;
 }) {
-  const trend = useOddsTrend(odds);
-  const [pressing, setPressing] = useState(false);
+  const trend = useOddsTrend(odds ?? 1);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longFired = useRef(false);
+  const isLocked = locked || suspended;
+  // Libellés longs (« V1 + Oui », « TP 1.5 »…) : on réduit la police plutôt
+  // que de laisser le texte se faire couper en « … ».
+  const dense = label.length > 7;
+
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
 
   return (
     <button
       type="button"
-      disabled={suspended}
-      onClick={onPick}
+      disabled={isLocked}
+      onClick={() => {
+        if (longFired.current) {
+          longFired.current = false;
+          return;
+        }
+        onPick();
+      }}
+      onPointerDown={() => {
+        if (isLocked || !onLongPick) return;
+        longFired.current = false;
+        clear();
+        timer.current = setTimeout(() => {
+          longFired.current = true;
+          onLongPick();
+        }, LONG_PRESS_MS);
+      }}
+      onPointerUp={clear}
+      onPointerLeave={clear}
+      onPointerCancel={clear}
       onContextMenu={(e) => {
-        if (!onLongPress) return;
+        if (!onLongPick) return;
         e.preventDefault();
-        onLongPress();
+        longFired.current = true;
+        onLongPick();
       }}
       className={cn(
-        "flex h-9 items-center justify-between gap-1.5 rounded-[12px] border px-2.5 text-[13px] transition-transform active:scale-[0.97]",
-        active
-          ? "border-[#d92d3a] bg-[#d92d3a] text-white"
-          : "border-[#e0e3e8] bg-[#eceef2] text-[#6b7280]",
-        suspended && "opacity-50"
+        "flex h-9 items-center justify-between gap-1.5 rounded-[12px] border px-2.5 text-[13px] transition-transform",
+        isLocked
+          ? "border-[#e6e8ec] bg-[#f4f5f7] text-[#a4abb8]"
+          : active
+            ? "border-[#d92d3a] bg-[#d92d3a] text-white active:scale-[0.97]"
+            : "border-[#e0e3e8] bg-[#eceef2] text-[#6b7280] active:scale-[0.97]",
       )}
-      style={pressing ? { transform: "scale(0.97)" } : undefined}
-      onPointerDown={() => setPressing(true)}
-      onPointerUp={() => setPressing(false)}
-      onPointerLeave={() => setPressing(false)}
     >
-      <span className="truncate">{label}</span>
-      {suspended ? (
-        <Lock className="h-3 w-3 shrink-0" strokeWidth={2.4} />
+      <span
+        className={cn(
+          "flex-1 truncate text-left",
+          dense && "text-[11.5px]",
+          isLocked && "text-[#a4abb8]",
+          !isLocked && active && "text-white",
+        )}
+      >
+        {label}
+      </span>
+
+      {isLocked ? (
+        <span className="flex shrink-0 items-center gap-1 text-[#a4abb8]">
+          {odds != null ? (
+            <b
+              className={cn(
+                "font-medium tabular-nums",
+                dense ? "text-[12.5px]" : "text-[13px]",
+              )}
+            >
+              {formatOdds(odds, oddsFormat)}
+            </b>
+          ) : null}
+          <Lock className="h-[11px] w-[11px]" strokeWidth={2.6} />
+        </span>
       ) : (
         <b
           className={cn(
             "shrink-0 font-medium tabular-nums",
-            active ? "text-white" : "text-[#111]",
-            !active && oddsTrendTextClass(trend)
+            dense ? "text-[12.5px]" : "text-[13px]",
+            active ? "text-white" : oddsTrendTextClass(trend),
           )}
         >
-          {formatOdds(odds, oddsFormat)}
+          {formatOdds(odds ?? 0, oddsFormat)}
           {trend === "up" ? (
             <span className="text-[9px]"> ▲</span>
           ) : trend === "down" ? (
@@ -92,14 +192,21 @@ function OddsCell({
 export type MatchMarketCell = {
   key: string;
   label: string;
-  odds: number;
+  /** Cote gelée (dernière valeur connue) ou `null` si inconnue. */
+  odds: number | null;
+  locked: boolean;
   outcome: MarketOutcome;
 };
 
-function cellsFor(group: MarketGroup): { cells: MatchMarketCell[]; cols: number } {
+function cellsFor(
+  group: MarketGroup,
+  matchId: number,
+): { cells: MatchMarketCell[]; cols: number } {
+  const cells: MatchMarketCell[] = [];
+  let naturalCols = 2;
+
   if (group.rows && group.rows.length > 0) {
-    const cols = group.rows[0]?.outcomes.length === 3 ? 3 : 2;
-    const cells: MatchMarketCell[] = [];
+    naturalCols = group.rows[0]?.outcomes.length === 3 ? 3 : 2;
     for (const row of group.rows) {
       for (const o of row.outcomes) {
         const shortLabel = o.short ?? o.label;
@@ -107,62 +214,94 @@ function cellsFor(group: MarketGroup): { cells: MatchMarketCell[]; cols: number 
           row.label && !shortLabel.includes(row.label)
             ? `${shortLabel} ${row.label}`
             : shortLabel;
+        const { odds, locked } = resolveOdds(matchId, group.key, o);
         cells.push({
           key: `${row.label}-${o.key}`,
           label: withLine,
-          odds: o.odds,
+          odds,
+          locked,
           outcome: o,
         });
       }
     }
-    return { cells, cols };
+  } else {
+    const flat = group.outcomes ?? [];
+    naturalCols = flat.length === 3 ? 3 : 2;
+    for (const o of flat) {
+      const { odds, locked } = resolveOdds(matchId, group.key, o);
+      cells.push({
+        key: o.key,
+        label: o.short ?? o.label,
+        odds,
+        locked,
+        outcome: o,
+      });
+    }
   }
-  const flat = group.outcomes ?? [];
-  return {
-    cells: flat.map((o) => ({
-      key: o.key,
-      label: o.short ?? o.label,
-      odds: o.odds,
-      outcome: o,
-    })),
-    cols: flat.length === 3 ? 3 : 2,
-  };
+
+  const cols = cells.length <= 3 ? Math.max(1, cells.length) : naturalCols;
+  return { cells, cols };
 }
 
+/** Liste des marchés (`.list` du prototype) : lignes blanches, grille de cotes. */
 export function MatchMarketsList({
+  matchId,
   groups,
   suspended,
   oddsFormat,
   isOpen,
   selected,
   comboKeys,
+  pinnedKeys,
   onToggle,
+  onTogglePin,
   onPick,
+  onLongPick,
 }: {
+  /** Identifiant du match : sert à mémoriser les cotes affichées. */
+  matchId: number;
   groups: MarketGroup[];
   suspended: boolean;
   oddsFormat: "decimal" | "fractional";
   isOpen: (key: string) => boolean;
   selected: { market: string; selection: string } | null;
   comboKeys?: Set<string>;
+  /** Marchés épinglés : remontent en tête de liste, dans leur ordre d'origine. */
+  pinnedKeys: string[];
   onToggle: (key: string) => void;
+  onTogglePin: (key: string) => void;
   onPick: (group: MarketGroup, cell: MatchMarketCell) => void;
+  onLongPick: (group: MarketGroup, cell: MatchMarketCell) => void;
 }) {
+  const pinned = new Set(pinnedKeys);
+  // Aucun marché n'est masqué : les options momentanément indisponibles
+  // (mi-temps, but, suspension) restent affichées avec un cadenas gris.
+  const ordered = [
+    ...groups.filter((g) => pinned.has(g.key)),
+    ...groups.filter((g) => !pinned.has(g.key)),
+  ];
+
   return (
     <div className="bg-[#f2f4f7] pb-[30px]">
-      {groups.map((group) => (
+      {ordered.map((group) => (
         <MarketRow
           key={group.key}
+          matchId={matchId}
           group={group}
           suspended={suspended}
           oddsFormat={oddsFormat}
           open={isOpen(group.key)}
+          pinned={pinned.has(group.key)}
           selectedKey={
-            selected && selected.market === group.key ? selected.selection : null
+            selected && selected.market === group.key
+              ? selected.selection
+              : null
           }
           comboKeys={comboKeys}
           onToggle={() => onToggle(group.key)}
+          onTogglePin={() => onTogglePin(group.key)}
           onPick={(cell) => onPick(group, cell)}
+          onLongPick={(cell) => onLongPick(group, cell)}
         />
       ))}
     </div>
@@ -170,26 +309,33 @@ export function MatchMarketsList({
 }
 
 function MarketRow({
+  matchId,
   group,
   suspended,
   oddsFormat,
   open,
+  pinned,
   selectedKey,
   comboKeys,
   onToggle,
+  onTogglePin,
   onPick,
+  onLongPick,
 }: {
+  matchId: number;
   group: MarketGroup;
   suspended: boolean;
   oddsFormat: "decimal" | "fractional";
   open: boolean;
+  pinned: boolean;
   selectedKey: string | null;
   comboKeys?: Set<string>;
   onToggle: () => void;
+  onTogglePin: () => void;
   onPick: (cell: MatchMarketCell) => void;
+  onLongPick: (cell: MatchMarketCell) => void;
 }) {
-  const [pinned, setPinned] = useState(false);
-  const { cells, cols } = cellsFor(group);
+  const { cells, cols } = cellsFor(group, matchId);
 
   return (
     <div className="mb-2 bg-white">
@@ -203,22 +349,19 @@ function MarketRow({
         className="flex cursor-pointer items-center gap-2 py-[5px] pl-[10px] pr-[12px] text-[14px] hover:bg-black/4 active:bg-black/4"
         style={{ minHeight: 45 }}
       >
-        <span className="flex-1 leading-[1.25]">{group.label}</span>
+        <span className="flex-1 leading-[1.25]">
+          {group.label || group.short || group.key}
+        </span>
         {open ? null : (
           <span className="text-[13px] text-[#9aa0a8] tabular-nums">
             ({cells.length})
           </span>
         )}
-        <PinIcon
-          active={pinned}
-          onClick={() => {
-            setPinned((v) => !v);
-          }}
-        />
+        <PinIcon active={pinned} onClick={onTogglePin} />
         <ChevronDown
           className={cn(
             "h-[18px] w-[18px] shrink-0 text-[#d92d3a] transition-transform duration-200",
-            open && "rotate-180"
+            open && "rotate-180",
           )}
           strokeWidth={2.4}
         />
@@ -232,8 +375,7 @@ function MarketRow({
           opacity: open ? 1 : 0,
           overflow: "hidden",
           paddingBottom: open ? 10 : 0,
-          transition:
-            "max-height .3s ease, opacity .2s, padding .3s ease",
+          transition: "max-height .3s ease, opacity .2s, padding .3s ease",
         }}
       >
         {cells.map((cell) => {
@@ -247,8 +389,10 @@ function MarketRow({
               odds={cell.odds}
               active={active}
               suspended={suspended}
+              locked={cell.locked}
               oddsFormat={oddsFormat}
               onPick={() => onPick(cell)}
+              onLongPick={() => onLongPick(cell)}
             />
           );
         })}

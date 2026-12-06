@@ -4,11 +4,23 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Star } from "lucide-react";
+import {
+  ArrowLeft,
+  List,
+  MoreVertical,
+  Pencil,
+  RefreshCw,
+  Search,
+  Share2,
+  Star,
+  X,
+  Zap,
+} from "lucide-react";
 import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
 import { formatMatchDateTime } from "@/components/market-sheet";
 import type { ClientMatch, ClientMatchEvent } from "@/lib/api";
@@ -48,10 +60,47 @@ export function computeHalfScores(events: ClientMatchEvent[]): {
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
+/** Réduit la police des noms très longs : on ne coupe jamais un mot. */
+function teamNameStyle(name: string): { fontSize: number } {
+  const len = name.trim().length;
+  if (len > 17) return { fontSize: 12 };
+  if (len > 13) return { fontSize: 13 };
+  if (len > 11) return { fontSize: 14 };
+  return { fontSize: 15 };
+}
+
+/** Écusson 34 × 40 avec l'étoile « favori » en bas à droite. */
+function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
+  const [broken, setBroken] = useState(false);
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+  return (
+    <span className="relative block h-[40px] w-[34px] shrink-0">
+      {logo && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={logo}
+          alt=""
+          className="h-full w-full object-contain"
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <span className="grid h-full w-full place-items-center rounded-md bg-white/15 text-[12px] font-semibold text-white">
+          {initials}
+        </span>
+      )}
+      <Star className="absolute -bottom-1 -right-1 h-[11px] w-[11px] text-white/70" />
+    </span>
+  );
+}
+
 /**
  * Bloc collant du haut de la fiche match : il reste fixé en haut de l'écran,
  * se replie au défilement (variable CSS `--p`) puis laisse passer la liste.
- * Portage direct du prototype `Pulse Bet – page match.html`.
  */
 const emptySubscribe = () => () => undefined;
 
@@ -143,82 +192,104 @@ export function MatchStickyHeader({
   );
 }
 
-/** Barre de filtres (`.panel` du prototype) : feuille blanche sur le stade. */
+/**
+ * Barre de filtres, identique à l'app : deux boutons ronds (recherche, tous les
+ * marchés) puis les pastilles de catégories, et le champ de recherche déplié.
+ */
 export function MatchFilterPanel({
   items,
   activeKey,
   onSelect,
+  search,
+  searchOpen,
+  onToggleSearch,
+  onChangeSearch,
+  onShowAll,
 }: {
   items: Array<{ key: string; label: string }>;
   activeKey: string;
   onSelect: (key: string) => void;
+  search: string;
+  searchOpen: boolean;
+  onToggleSearch: () => void;
+  onChangeSearch: (value: string) => void;
+  onShowAll: () => void;
 }) {
   return (
-    <div className="relative z-10 -mt-5 flex items-center gap-[8px] overflow-x-auto rounded-t-[24px] bg-white px-2 pb-3 pt-2 shadow-[0_-4px_14px_rgba(0,0,0,0.12)] no-scrollbar">
-      {items.map((item) => {
-        const active = item.key === activeKey;
-        return (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => onSelect(item.key)}
-            className={cn(
-              "flex h-[33px] shrink-0 items-center justify-center rounded-[17px] px-[13px] text-[13px] transition-colors",
-              active
-                ? "bg-[#d92d3a] text-white"
-                : "bg-white text-[#111111] shadow-[0_1px_5px_rgba(0,0,0,0.18)]",
-            )}
-          >
-            {item.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+    <div className="bg-white pb-1.5">
+      <div className="flex items-center gap-2 px-2 pt-1.5">
+        <button
+          type="button"
+          onClick={onToggleSearch}
+          aria-label="Filtrer les marchés"
+          aria-pressed={searchOpen}
+          className={cn(
+            "grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border transition-colors",
+            searchOpen
+              ? "border-[#d73338] bg-[#fdeced]"
+              : "border-[#e5e7eb] bg-white",
+          )}
+        >
+          <Pencil className="h-3.5 w-3.5 text-[#d73338]" strokeWidth={2.4} />
+        </button>
 
-/** Écusson 34 × 40 avec l'étoile « favori » en bas à droite. */
-function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
+        <button
+          type="button"
+          onClick={onShowAll}
+          aria-label="Tous les marchés"
+          className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-[#e5e7eb] bg-white transition-colors"
+        >
+          <List className="h-3.5 w-3.5 text-[#d73338]" strokeWidth={2.4} />
+        </button>
 
-  return (
-    <div className="relative h-10 w-[34px] shrink-0">
-      {logo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={logo}
-          alt=""
-          className="h-10 w-[34px] object-contain [filter:drop-shadow(0_2px_3px_rgba(0,0,0,0.5))]"
-        />
-      ) : (
-        <div className="grid h-10 w-[34px] place-items-center rounded-[10px] bg-white/20 text-[12px] font-bold text-white">
-          {initials}
+        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {items.map((item) => {
+            const active = item.key === activeKey;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => onSelect(item.key)}
+                className={cn(
+                  "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] leading-none transition-colors",
+                  active
+                    ? "bg-[#d73338] font-medium text-white"
+                    : "bg-[#f1f3f5] text-[#4b5563]",
+                )}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
-      )}
-      <span
-        className="absolute grid h-6 w-6 place-items-center rounded-full bg-[rgba(200,40,50,0.72)]"
-        style={{
-          right: -10,
-          bottom: -8,
-          opacity: "calc(1 - var(--p, 0) * 2.5)",
-        }}
-      >
-        <Star className="h-3 w-3 fill-white text-white" strokeWidth={0} />
-      </span>
+      </div>
+
+      {searchOpen ? (
+        <div className="mx-2 mt-1.5 flex items-center gap-1.5 rounded-xl bg-[#f1f3f5] px-2.5 py-1.5">
+          <Search
+            className="h-3.5 w-3.5 shrink-0 text-[#9aa1ab]"
+            strokeWidth={2.2}
+          />
+          <input
+            value={search}
+            onChange={(e) => onChangeSearch(e.target.value)}
+            placeholder="Rechercher un marché"
+            autoFocus
+            className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#111] outline-none placeholder:text-[#9aa1ab]"
+          />
+          {search.length > 0 ? (
+            <button
+              type="button"
+              aria-label="Effacer la recherche"
+              onClick={() => onChangeSearch("")}
+            >
+              <X className="h-3.5 w-3.5 text-[#9aa1ab]" strokeWidth={2.4} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
-}
-
-/** Réduit la police des noms très longs : on ne coupe jamais un mot. */
-function teamNameStyle(name: string): { fontSize: number; lineHeight: string } {
-  const len = name.trim().length;
-  const size = len > 16 ? 13 : len > 13 ? 14 : 15;
-  return { fontSize: size, lineHeight: "1.15" };
 }
 
 export function MatchHero({
@@ -227,6 +298,9 @@ export function MatchHero({
   onChangeTab,
   onBack,
   dateLabel,
+  onOpenBetslip,
+  onRefresh,
+  onShare,
 }: {
   match: ClientMatch;
   tab: MatchHeroTab;
@@ -234,24 +308,25 @@ export function MatchHero({
   onBack: () => void;
   /** Ligne complémentaire sous le chrono (page résultat : « Officiel FT · date »). */
   dateLabel?: string;
+  onOpenBetslip?: () => void;
+  onRefresh?: () => void;
+  onShare?: () => void;
 }) {
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
   const clock = useLiveMatchClockSnapshot(match, match.minute);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const gameMinute = Math.max(
     0,
     Math.min(120, Number.isFinite(clock.gameMinute) ? clock.gameMinute : 0),
   );
-  // Temps réel fourni par le moteur d'horloge (ancré serveur) : le chrono
-  // affiche les secondes écoulées depuis le coup d'envoi, comme la maquette.
   const totalSeconds = Math.max(0, Math.round(clock.elapsedSeconds ?? 0));
   const clockMinutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
 
   const hasScore = isLive || isFinished;
 
-  // Un match virtuel ne se découpe pas en mi-temps : il affiche son horloge réelle.
   const periodName = isFinished
     ? "Terminé"
     : match.source === "virtual"
@@ -268,52 +343,85 @@ export function MatchHero({
     [match.startsAt],
   );
 
+  const country = match.country ?? null;
+  const title = country
+    ? `Football . ${country}. ${match.league}`
+    : `Football . ${match.league}`;
+
   return (
     <section
-      className="relative overflow-hidden px-2"
+      className="relative px-2"
       style={{
-        paddingTop:
-          "calc(env(safe-area-inset-top, 0px) + 40px - var(--p, 0) * 28px)",
-        paddingBottom: "calc(44px - var(--p, 0) * 14px)",
+        background: "#0aa9c9",
+        paddingTop: "calc(env(safe-area-inset-top, 0px) + 6px)",
+        paddingBottom: 26,
       }}
     >
-      {/* Fond : stade, plein cadre, avec léger glissement au défilement */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/match-hero-bg.jpg"
-        alt=""
-        aria-hidden="true"
-        className="absolute left-0 top-0 block w-full object-cover"
-        style={{
-          height: "var(--hf, 340px)",
-          transform: "translateY(calc(var(--p, 0) * var(--r, 100) * -0.4px))",
-          willChange: "transform",
-        }}
-      />
+      {/* Barre de titre, identique à l'app */}
+      <div className="flex items-start pb-3">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Retour"
+          className="grid h-[34px] w-[34px] shrink-0 place-items-start text-white active:scale-95"
+        >
+          <ArrowLeft className="h-[26px] w-[26px]" strokeWidth={2.2} />
+        </button>
 
-      {/* Carte translucide */}
-      <div
-        className="relative rounded-[24px] p-3 text-white"
-        style={{
-          background:
-            "linear-gradient(180deg, rgba(8,14,22,0.34), rgba(6,16,14,0.40) 55%, rgba(4,20,10,0.48))",
-          border: "1px solid rgba(255,255,255,0.1)",
-          boxShadow:
-            "0 8px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.1)",
-          textShadow: "0 1px 3px rgba(0,0,0,0.6)",
-        }}
-      >
-        <div className="flex items-center gap-2">
+        <h1 className="flex-1 px-1.5 text-center text-[17px] font-medium leading-[21px] text-white">
+          {title}
+        </h1>
+
+        <div className="flex h-[34px] items-center gap-3.5 text-white">
+          {onOpenBetslip ? (
+            <button
+              type="button"
+              onClick={onOpenBetslip}
+              aria-label="Coupon de pari"
+              className="active:opacity-65"
+            >
+              <Zap
+                className="h-[22px] w-[22px]"
+                strokeWidth={2.2}
+                fill="currentColor"
+              />
+            </button>
+          ) : null}
           <button
             type="button"
-            onClick={onBack}
-            aria-label="Retour"
-            className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-white/14 transition-transform active:scale-95"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="Plus d'options"
+            aria-expanded={menuOpen}
+            className="active:opacity-65"
           >
-            <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2.4} />
+            <MoreVertical className="h-[22px] w-[22px]" strokeWidth={2.6} />
           </button>
+        </div>
+      </div>
 
-          <div className="flex h-[34px] flex-1 rounded-[14px] bg-black/50 p-0.5 shadow-[inset_0_1px_3px_rgba(0,0,0,0.5)]">
+      {/* Carte du match */}
+      <div
+        className="relative overflow-hidden rounded-2xl bg-[#0c1b22] pb-3.5 text-white"
+        style={{ textShadow: "0 1px 3px rgba(0,0,0,0.6)" }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/match-hero-bg.jpg"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(4,18,24,0.55), rgba(4,16,14,0.50) 55%, rgba(4,24,12,0.60))",
+          }}
+        />
+
+        <div className="relative">
+          {/* Barre Information / Statistiques */}
+          <div className="m-[3px] flex h-[31px] rounded-2xl bg-[#0c1b22] p-px">
             {(
               [
                 { key: "info", label: "Information" },
@@ -327,7 +435,7 @@ export function MatchHero({
                   type="button"
                   onClick={() => onChangeTab(item.key)}
                   className={cn(
-                    "grid flex-1 place-items-center rounded-[12px] text-[14px] transition-colors",
+                    "flex-1 rounded-[15px] text-[14px] transition-colors",
                     active
                       ? "bg-white font-medium text-[#111] shadow-[0_1px_4px_rgba(0,0,0,0.35)] [text-shadow:none]"
                       : "text-white",
@@ -338,171 +446,191 @@ export function MatchHero({
               );
             })}
           </div>
-        </div>
 
-        {/* Compétition : se replie au défilement */}
-        <div
-          style={{
-            height: "calc((1 - var(--p, 0)) * 24px)",
-            paddingTop: "calc((1 - var(--p, 0)) * 10px)",
-            lineHeight: "14px",
-            overflow: "hidden",
-            textAlign: "center",
-            fontSize: 12,
-            color: "#aab3b8",
-            whiteSpace: "nowrap",
-            opacity: "calc(1 - var(--p, 0) * 1.8)",
-          }}
-        >
-          {match.league}
-        </div>
-
-        {/* Ligne compacte : apparaît quand la carte est repliée */}
-        <div
-          style={{
-            height: "calc(var(--p, 0) * 24px)",
-            paddingTop: "calc(var(--p, 0) * 10px)",
-            lineHeight: "14px",
-            overflow: "hidden",
-            textAlign: "center",
-            fontSize: 12,
-            color: "#aab3b8",
-            opacity: "calc(var(--p, 0) * 2 - 1)",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {hasScore ? compactLine : kickoff}
-        </div>
-
-        <div className="mt-[10px] flex items-center gap-2">
-          <span
-            className="min-w-0 flex-1 break-words text-right text-white"
-            style={teamNameStyle(match.homeTeam)}
-          >
-            {match.homeTeam}
-          </span>
-
-          <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
-
-          <span
-            className="shrink-0 text-center font-normal tabular-nums text-white"
-            style={{
-              minWidth: 70,
-              fontSize: 27,
-              letterSpacing: 3,
-              textShadow: "0 2px 6px rgba(0,0,0,0.55)",
-            }}
-          >
-            {hasScore
-              ? `${match.homeScore ?? 0}:${match.awayScore ?? 0}`
-              : "VS"}
-          </span>
-
-          <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
-
-          <span
-            className="min-w-0 flex-1 break-words text-left text-white"
-            style={teamNameStyle(match.awayTeam)}
-          >
-            {match.awayTeam}
-          </span>
-        </div>
-
-        {/* Temps écoulé : se replie au défilement */}
-        <div
-          style={{
-            height: dateLabel
-              ? "calc((1 - var(--p, 0)) * 102px)"
-              : "calc((1 - var(--p, 0)) * 80px)",
-            overflow: "hidden",
-            opacity: "calc(1 - var(--p, 0) * 1.5)",
-          }}
-        >
+          {/* Compétition : se replie au défilement */}
           <div
             style={{
-              marginTop: 12,
-              fontSize: 12,
+              height: "calc((1 - var(--p, 0)) * 24px)",
+              paddingTop: "calc((1 - var(--p, 0)) * 10px)",
               lineHeight: "14px",
+              overflow: "hidden",
               textAlign: "center",
+              fontSize: 12,
               color: "#aab3b8",
+              whiteSpace: "nowrap",
+              opacity: "calc(1 - var(--p, 0) * 1.8)",
             }}
           >
-            {hasScore ? "temps écoulé :" : "Coup d'envoi :"}
+            {match.league}
           </div>
 
-          {hasScore && (
-            <div className="mt-[6px] flex items-center justify-center gap-[6px] text-[15px]">
-              <b
-                className="grid place-items-center font-normal"
-                style={{
-                  width: 26,
-                  height: 19,
-                  borderRadius: 6,
-                  background: "linear-gradient(#1b1b1b, #000)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.1)",
-                }}
-              >
-                {pad2(clockMinutes)}
-              </b>
-              <span>:</span>
-              <b
-                className="grid place-items-center font-normal"
-                style={{
-                  width: 26,
-                  height: 19,
-                  borderRadius: 6,
-                  background: "linear-gradient(#1b1b1b, #000)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.1)",
-                }}
-              >
-                {pad2(seconds)}
-              </b>
-            </div>
-          )}
-
+          {/* Ligne compacte : apparaît quand la carte est repliée */}
           <div
             style={{
-              marginTop: 14,
-              fontSize: 13,
-              lineHeight: "15px",
+              height: "calc(var(--p, 0) * 24px)",
+              paddingTop: "calc(var(--p, 0) * 10px)",
+              lineHeight: "14px",
+              overflow: "hidden",
               textAlign: "center",
+              fontSize: 12,
               color: "#aab3b8",
+              opacity: "calc(var(--p, 0) * 2 - 1)",
+              whiteSpace: "nowrap",
             }}
           >
-            {hasScore ? periodName : kickoff}
+            {hasScore ? compactLine : kickoff}
           </div>
 
-          {dateLabel ? (
+          <div className="mt-[10px] flex items-center gap-2 px-0">
+            <span
+              className="min-w-0 flex-1 break-words text-right text-white"
+              style={teamNameStyle(match.homeTeam)}
+            >
+              {match.homeTeam}
+            </span>
+
+            <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
+
+            <span
+              className="shrink-0 text-center font-normal tabular-nums text-white"
+              style={{
+                minWidth: 70,
+                fontSize: 27,
+                letterSpacing: 3,
+                textShadow: "0 2px 6px rgba(0,0,0,0.55)",
+              }}
+            >
+              {hasScore
+                ? `${match.homeScore ?? 0}:${match.awayScore ?? 0}`
+                : "VS"}
+            </span>
+
+            <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
+
+            <span
+              className="min-w-0 flex-1 break-words text-left text-white"
+              style={teamNameStyle(match.awayTeam)}
+            >
+              {match.awayTeam}
+            </span>
+          </div>
+
+          {/* Temps écoulé : se replie au défilement */}
+          <div
+            style={{
+              height: dateLabel
+                ? "calc((1 - var(--p, 0)) * 102px)"
+                : "calc((1 - var(--p, 0)) * 80px)",
+              overflow: "hidden",
+              opacity: "calc(1 - var(--p, 0) * 1.5)",
+            }}
+          >
             <div
               style={{
-                marginTop: 6,
-                fontSize: 11,
-                lineHeight: "13px",
+                marginTop: 12,
+                fontSize: 12,
+                lineHeight: "14px",
                 textAlign: "center",
                 color: "#aab3b8",
               }}
             >
-              {dateLabel}
+              {hasScore ? "temps écoulé :" : "Coup d'envoi :"}
             </div>
-          ) : null}
+
+            {hasScore && (
+              <div className="mt-[6px] flex items-center justify-center gap-[6px] text-[15px]">
+                <b
+                  className="grid place-items-center font-normal"
+                  style={{
+                    width: 26,
+                    height: 19,
+                    borderRadius: 6,
+                    background: "linear-gradient(#1b1b1b, #000)",
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.1)",
+                  }}
+                >
+                  {pad2(clockMinutes)}
+                </b>
+                <span>:</span>
+                <b
+                  className="grid place-items-center font-normal"
+                  style={{
+                    width: 26,
+                    height: 19,
+                    borderRadius: 6,
+                    background: "linear-gradient(#1b1b1b, #000)",
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.1)",
+                  }}
+                >
+                  {pad2(seconds)}
+                </b>
+              </div>
+            )}
+
+            <div
+              style={{
+                marginTop: 14,
+                fontSize: 13,
+                lineHeight: "15px",
+                textAlign: "center",
+                color: "#aab3b8",
+              }}
+            >
+              {hasScore ? periodName : kickoff}
+            </div>
+
+            {dateLabel ? (
+              <div
+                style={{
+                  marginTop: 6,
+                  fontSize: 11,
+                  lineHeight: "13px",
+                  textAlign: "center",
+                  color: "#aab3b8",
+                }}
+              >
+                {dateLabel}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
-      {/* Points du carrousel, sur le fond sous la carte */}
-      <div
-        className="absolute inset-x-0 bottom-[22px] flex justify-center gap-[10px]"
-        style={{ opacity: "calc(1 - var(--p, 0) * 3)" }}
-      >
-        {Array.from({ length: 7 }).map((_, i) => (
-          <i
-            key={i}
-            className={cn(
-              "block h-0.5 w-[9px] rounded-full",
-              i === 0 ? "bg-white" : "bg-white/40",
-            )}
+      {/* Menu d'options, identique à l'app */}
+      {menuOpen ? (
+        <>
+          <div
+            className="fixed inset-0 z-[79]"
+            aria-hidden="true"
+            onClick={() => setMenuOpen(false)}
           />
-        ))}
-      </div>
+          <div className="absolute right-2 top-[calc(env(safe-area-inset-top,0px)+48px)] z-[80] w-[224px] overflow-hidden rounded-xl bg-white shadow-[0_10px_30px_rgba(17,24,39,0.25)]">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                onRefresh?.();
+              }}
+              className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] text-[#111] active:bg-[#f4f5f7]"
+            >
+              <RefreshCw className="h-4 w-4" strokeWidth={2.2} />
+              Actualiser les cotes
+            </button>
+            <div className="h-px bg-[#eef0f4]" />
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                onShare?.();
+              }}
+              className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] text-[#111] active:bg-[#f4f5f7]"
+            >
+              <Share2 className="h-4 w-4" strokeWidth={2.2} />
+              Partager ce match
+            </button>
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }
