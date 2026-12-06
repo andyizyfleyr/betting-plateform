@@ -48,7 +48,7 @@ import {
 import { useApp } from "@/context/app-context";
 import { ApiHttpError, api, type ClientMatch } from "@/lib/api";
 import { getCachedClientMatch } from "@/lib/entity-cache";
-import { sanitizeMatchEvents } from "@/lib/match-events";
+import { formatEventMinute, sanitizeMatchEvents } from "@/lib/match-events";
 import { loadPinnedMarkets, savePinnedMarkets } from "@/lib/pinned-markets";
 import { useParams, useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
@@ -255,6 +255,7 @@ export default function MatchDetailScreen() {
   }, [cleanEvents]);
 
   const isReal = match?.source === "manual";
+  const isVirtual = match?.source === "virtual";
   const realStatsAvailable = Boolean(
     isReal && hasAnyRealStats(match?.realStats),
   );
@@ -470,7 +471,7 @@ export default function MatchDetailScreen() {
                             maxFontSizeMultiplier={1}
                             style={styles.minuteText}
                           >
-                            {ev.minute}’
+                            {formatEventMinute(ev, isVirtual)}
                           </Text>
                         </View>
                         <Text

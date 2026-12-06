@@ -22,6 +22,12 @@ import {
 } from "@/lib/match-events";
 import { isRealMatchFeedStale } from "@/lib/real-sports-feed";
 import { teamLogo } from "@/lib/team-logos";
+import {
+  VIRTUAL_ENDED_LABEL,
+  formatVirtualClock,
+  virtualElapsedSeconds,
+} from "@/lib/virtual-match";
+import { buildVirtualMarkets } from "@/lib/virtual-markets";
 
 function toIsoString(v: Date | string | null | undefined): string {
   if (!v) return new Date().toISOString();
@@ -196,12 +202,8 @@ export function serializePublicMatch(
       rawRow.redHome,
       rawRow.redAway,
     );
-  const virtualHt =
-    rawRow.source === "virtual" &&
-    rawRow.status !== "upcoming" &&
-    (rawRow.htHomeScore == null || rawRow.htAwayScore == null)
-      ? halfTimeScoreFromEvents(rawRow.events)
-      : null;
+  // Un match virtuel n'a pas de mi-temps : pas de score à la pause à afficher.
+  const virtualHt = null as { home: number; away: number } | null;
 
   const m: MatchRow = {
     ...rawRow,
@@ -214,7 +216,13 @@ export function serializePublicMatch(
     minute:
       rawRow.source === "manual" && rawRow.status === "live"
         ? normalizeRealLiveMinuteLabel(rawRow, now)
-        : rawRow.minute,
+        : rawRow.source === "virtual" && rawRow.status === "live"
+          ? formatVirtualClock(
+              virtualElapsedSeconds(rawRow.startsAt.getTime(), now),
+            )
+          : rawRow.status === "finished" && rawRow.source === "virtual"
+            ? VIRTUAL_ENDED_LABEL
+            : rawRow.minute,
     events: cleanEvents,
     redHome: cleanRedHome,
     redAway: cleanRedAway,
@@ -327,19 +335,39 @@ export function serializePublicMatch(
   // Match terminé : on sert ses marchés d'archive (grille d'ouverture, verrouillée côté UI)
   // au lieu d'une fiche vide. Les cotes live finales (`1,01` / `100,00`) n'ont aucune raison
   // d'apparaître ici.
+  // Deux familles de marchés, comme deux moteurs :
+  // - virtuel : grille courte et pricing propre, recalculés sur le temps réel restant ;
+  // - réel : grille complète historique.
   const markets = clampMarketOdds(
     m.status === "finished"
-      ? buildMarkets(m.homeTeam, m.awayTeam, formOpts)
+      ? buildVirtualMarkets({
+          home: m.homeTeam,
+          away: m.awayTeam,
+          homeScore: 0,
+          awayScore: 0,
+          elapsedSeconds: 0,
+          homeForm: formOpts.homeForm,
+          awayForm: formOpts.awayForm,
+        })
       : m.status === "live"
-        ? buildLiveMarkets(
-            m.homeTeam,
-            m.awayTeam,
-            m.homeScore ?? 0,
-            m.awayScore ?? 0,
-            minuteNumber(m.minute),
-            formOpts,
-          )
-        : buildMarkets(m.homeTeam, m.awayTeam, formOpts),
+        ? buildVirtualMarkets({
+            home: m.homeTeam,
+            away: m.awayTeam,
+            homeScore: m.homeScore ?? 0,
+            awayScore: m.awayScore ?? 0,
+            elapsedSeconds: virtualElapsedSeconds(m.startsAt.getTime(), now),
+            homeForm: formOpts.homeForm,
+            awayForm: formOpts.awayForm,
+          })
+        : buildVirtualMarkets({
+            home: m.homeTeam,
+            away: m.awayTeam,
+            homeScore: 0,
+            awayScore: 0,
+            elapsedSeconds: 0,
+            homeForm: formOpts.homeForm,
+            awayForm: formOpts.awayForm,
+          }),
   );
 
   const resGroup = markets.find((g) => g.key === "result");
@@ -351,7 +379,11 @@ export function serializePublicMatch(
   const oddsAway =
     resGroup?.outcomes.find((o) => o.key === "away")?.odds ?? m.oddsAway;
 
-  const telemetry = m.status === "live" ? computeMatchTelemetry(m) : undefined;
+  // Statistiques live (possession, tirs…) : réservées au direct réel.
+  const telemetry =
+    m.status === "live" && m.source === "manual"
+      ? computeMatchTelemetry(m)
+      : undefined;
   const clockAnchor = buildServerClockAnchor(m, now);
 
   return {

@@ -69,6 +69,8 @@ export interface ClientMatchEvent {
   team: string;
   minute: number;
   player?: string;
+  /** Matchs virtuels : seconde réelle du fait de match (0 → 299). */
+  atSecond?: number;
 }
 
 export interface MomentumBucket {
@@ -377,11 +379,7 @@ export interface PaymentProvider {
 export type SmsPaymentOperator = "mtn" | "moov" | "celtiis";
 
 export type SmsPaymentStatus =
-  | "awaiting_transfer"
-  | "submitted"
-  | "credited"
-  | "expired"
-  | "rejected";
+  "awaiting_transfer" | "submitted" | "credited" | "expired" | "rejected";
 
 export interface SmsPaymentAccountInfo {
   operator: SmsPaymentOperator;
@@ -534,7 +532,8 @@ function normalizeClientBet(raw: ClientBet): ClientBet {
     title,
     subtitle,
     legs,
-    cashOutValue: raw.cashOutValue !== undefined ? raw.cashOutValue : raw.cashOut,
+    cashOutValue:
+      raw.cashOutValue !== undefined ? raw.cashOutValue : raw.cashOut,
     homeScore: raw.homeScore ?? raw.matchHomeScore,
     awayScore: raw.awayScore ?? raw.matchAwayScore,
     minute: raw.minute ?? raw.matchMinute,
@@ -556,7 +555,11 @@ export const api = {
   config: () =>
     requestJson<{
       transferCodesEnabled?: boolean;
-      depositBonus?: { enabled: boolean; percents: number[]; maxBonusEur: number };
+      depositBonus?: {
+        enabled: boolean;
+        percents: number[];
+        maxBonusEur: number;
+      };
       texts?: {
         supportContact: string;
         depositHelp: string;
@@ -593,10 +596,9 @@ export const api = {
       }),
     login: async (
       emailOrPayload:
-        | { email: string; password: string; rememberMe?: boolean }
-        | string,
+        { email: string; password: string; rememberMe?: boolean } | string,
       maybePassword?: string,
-      maybeRememberMe?: boolean
+      maybeRememberMe?: boolean,
     ) => {
       const payload =
         typeof emailOrPayload === "string"
@@ -612,7 +614,7 @@ export const api = {
           method: "POST",
           body: payload,
           ignoreUnauthorizedRedirect: true,
-        }
+        },
       );
       if (res.token) {
         await persistAuthToken(res.token);
@@ -640,7 +642,7 @@ export const api = {
         | string,
       maybeEmail?: string,
       maybePassword?: string,
-      maybeAcceptedTerms?: boolean
+      maybeAcceptedTerms?: boolean,
     ) => {
       const payload =
         typeof nameOrPayload === "string"
@@ -660,7 +662,7 @@ export const api = {
           method: "POST",
           body: payload,
           ignoreUnauthorizedRedirect: true,
-        }
+        },
       );
       if (res.token) {
         await persistAuthToken(res.token);
@@ -678,7 +680,7 @@ export const api = {
           method: "POST",
           body: payload,
           ignoreUnauthorizedRedirect: true,
-        }
+        },
       );
     },
     resetPassword: async (payload: {
@@ -692,7 +694,7 @@ export const api = {
           method: "POST",
           body: payload,
           ignoreUnauthorizedRedirect: true,
-        }
+        },
       );
       if (res.token) {
         await persistAuthToken(res.token);
@@ -712,13 +714,13 @@ export const api = {
   },
 
   matchesSlim: async (
-    opts?: MobileRefreshOpts
+    opts?: MobileRefreshOpts,
   ): Promise<{ matches: ClientMatch[]; serverTime?: string }> => {
     try {
-      const data = await requestJson<{ matches: ClientMatch[]; serverTime?: string }>(
-        "/api/matches/slim",
-        { forceRefresh: opts?.forceRefresh }
-      );
+      const data = await requestJson<{
+        matches: ClientMatch[];
+        serverTime?: string;
+      }>("/api/matches/slim", { forceRefresh: opts?.forceRefresh });
       seedMatchesSnapshot(data.matches);
       return data;
     } catch (err) {
@@ -735,18 +737,18 @@ export const api = {
   },
 
   matches: async (
-    opts?: MobileRefreshOpts
+    opts?: MobileRefreshOpts,
   ): Promise<{ matches: ClientMatch[]; serverTime?: string }> => {
     return api.matchesSlim(opts);
   },
 
   matchById: async (
     id: number,
-    opts?: MobileRefreshOpts
+    opts?: MobileRefreshOpts,
   ): Promise<{ match: ClientMatch; serverTime?: string }> => {
     const data = await requestJson<{ match: ClientMatch; serverTime?: string }>(
       `/api/matches/${encodeURIComponent(String(id))}`,
-      { forceRefresh: opts?.forceRefresh }
+      { forceRefresh: opts?.forceRefresh },
     );
     seedMatchSnapshot(data.match);
     return data;
@@ -791,7 +793,7 @@ export const api = {
   bets: Object.assign(
     async (
       filter: "ongoing" | "finished" | "all" = "all",
-      opts?: MobileRefreshOpts
+      opts?: MobileRefreshOpts,
     ) => {
       const data = await requestJson<{
         bets: ClientBet[];
@@ -805,7 +807,7 @@ export const api = {
     {
       list: async (
         filter: "ongoing" | "finished" | "all" = "all",
-        opts?: MobileRefreshOpts
+        opts?: MobileRefreshOpts,
       ) => {
         const data = await requestJson<{
           bets: ClientBet[];
@@ -817,9 +819,13 @@ export const api = {
         return { bets: normalized, balance: data.balance };
       },
       finishedPage: async (cursor: string | null, opts?: MobileRefreshOpts) => {
-        const data = await requestJson<{ bets: ClientBet[]; balance: number | null; nextCursor: string | null }>(
+        const data = await requestJson<{
+          bets: ClientBet[];
+          balance: number | null;
+          nextCursor: string | null;
+        }>(
           `/api/bets?filter=finished&pageSize=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-          { forceRefresh: opts?.forceRefresh }
+          { forceRefresh: opts?.forceRefresh },
         );
         const bets = data.bets.map(normalizeClientBet);
         for (const bet of bets) seedSingleBetSnapshot(bet);
@@ -828,29 +834,28 @@ export const api = {
       byId: async (
         kind: "sport" | "prediction" | "combo",
         id: number,
-        opts?: MobileRefreshOpts
+        opts?: MobileRefreshOpts,
       ) => {
         const data = await requestJson<{
           bets: ClientBet[];
           balance: number | null;
         }>(
           `/api/bets?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(
-            String(id)
+            String(id),
           )}`,
-          { forceRefresh: opts?.forceRefresh }
+          { forceRefresh: opts?.forceRefresh },
         );
         const normalized = data.bets.map(normalizeClientBet);
         for (const b of normalized) {
           seedSingleBetSnapshot(b);
         }
         const found =
-          normalized.find(
-            (b) => (b.kind ?? "sport") === kind && b.id === id
-          ) ?? null;
+          normalized.find((b) => (b.kind ?? "sport") === kind && b.id === id) ??
+          null;
         return { bet: found, balance: data.balance };
       },
       placeSingle: (payload: {
-    expectedMaxPayoutXof?: number;
+        expectedMaxPayoutXof?: number;
         matchId: number;
         selection: string;
         market?: string;
@@ -859,15 +864,16 @@ export const api = {
         oddsPolicy?: OddsChangePolicy;
         idempotencyKey: string;
       }) =>
-        requestJson<{ bet: ClientBet; balance: number; deduplicated?: boolean }>(
-          "/api/bets",
-          {
-            method: "POST",
-            body: payload,
-          }
-        ),
+        requestJson<{
+          bet: ClientBet;
+          balance: number;
+          deduplicated?: boolean;
+        }>("/api/bets", {
+          method: "POST",
+          body: payload,
+        }),
       placeCombo: (payload: {
-    expectedMaxPayoutXof?: number;
+        expectedMaxPayoutXof?: number;
         legs: Array<{
           kind: "sport" | "prediction";
           matchId?: number;
@@ -906,16 +912,16 @@ export const api = {
           {
             method: "POST",
             body: payload,
-          }
+          },
         ),
-    }
+    },
   ),
 
   allBets: async (opts?: MobileRefreshOpts) => {
-    const data = await requestJson<{ bets: ClientBet[]; balance: number | null }>(
-      "/api/bets?filter=all",
-      { forceRefresh: opts?.forceRefresh }
-    );
+    const data = await requestJson<{
+      bets: ClientBet[];
+      balance: number | null;
+    }>("/api/bets?filter=all", { forceRefresh: opts?.forceRefresh });
     const normalized = data.bets.map(normalizeClientBet);
     seedBetsSnapshot(normalized);
     return { bets: normalized, balance: data.balance };
@@ -941,7 +947,7 @@ export const api = {
       {
         method: "POST",
         body: payload,
-      }
+      },
     ),
 
   placeComboBet: (payload: {
@@ -985,13 +991,21 @@ export const api = {
       {
         method: "POST",
         body: payload,
-      }
+      },
     ),
 
   saveCoupon: (legs: ClientSavedCouponLeg[]) =>
     requestJson<{ code: string }>("/api/coupons", {
       method: "POST",
-      body: { legs: legs.map(({ kind, matchId, questionId, market, selection }) => ({ kind, matchId, questionId, market, selection })) },
+      body: {
+        legs: legs.map(({ kind, matchId, questionId, market, selection }) => ({
+          kind,
+          matchId,
+          questionId,
+          market,
+          selection,
+        })),
+      },
     }),
 
   loadCoupon: (code: string) =>
@@ -1031,7 +1045,7 @@ export const api = {
 
   predictions: {
     place: (payload: {
-    expectedMaxPayoutXof?: number;
+      expectedMaxPayoutXof?: number;
       questionId: number;
       selection: string;
       stake: number;
@@ -1144,20 +1158,17 @@ export const api = {
       provider: "stripe" | "paypal",
       amount: number,
       idempotencyKey: string,
-      options?: { returnPath?: string }
+      options?: { returnPath?: string },
     ) =>
       requestJson<{
         url: string;
         providerRef?: string;
         chargeCurrency?: string;
         deduplicated?: boolean;
-      }>(
-        `/api/payments/${provider}`,
-        {
-          method: "POST",
-          body: { amount, idempotencyKey, ...options },
-        }
-      ),
+      }>(`/api/payments/${provider}`, {
+        method: "POST",
+        body: { amount, idempotencyKey, ...options },
+      }),
     manual: (payload: {
       method: "mobile_money" | "sepa" | "gift_card" | string;
       cardType?: string;
@@ -1171,7 +1182,7 @@ export const api = {
         {
           method: "POST",
           body: payload,
-        }
+        },
       ),
     capturePayPal: (orderId: string, idempotencyKey: string) =>
       requestJson<{ user: ClientUser; deduplicated?: boolean }>(
@@ -1179,11 +1190,11 @@ export const api = {
         {
           method: "POST",
           body: { orderId, idempotencyKey },
-        }
+        },
       ),
     status: (ref: string) =>
       requestJson<{ status: string; credited: boolean }>(
-        `/api/payments/status?ref=${encodeURIComponent(ref)}`
+        `/api/payments/status?ref=${encodeURIComponent(ref)}`,
       ),
     /** Paiement par SMS / Mobile Money USSD + confirmation SMS. */
     sms: {
@@ -1197,19 +1208,20 @@ export const api = {
         operator?: string | null;
         idempotencyKey: string;
       }) =>
-        requestJson<{ ok: boolean; payment: SmsPaymentInfo; deduplicated?: boolean }>(
-          "/api/payments/sms",
-          { method: "POST", body: payload }
-        ),
+        requestJson<{
+          ok: boolean;
+          payment: SmsPaymentInfo;
+          deduplicated?: boolean;
+        }>("/api/payments/sms", { method: "POST", body: payload }),
       submit: (ref: string, payload: { txnRef: string; amountLocal: number }) =>
         requestJson<{ ok: boolean; payment: SmsPaymentInfo; matched: boolean }>(
           `/api/payments/sms/${encodeURIComponent(ref)}/submit`,
-          { method: "POST", body: payload }
+          { method: "POST", body: payload },
         ),
       status: (ref: string) =>
         requestJson<{ ok: boolean; payment: SmsPaymentInfo }>(
           `/api/payments/sms/${encodeURIComponent(ref)}`,
-          { bypassEtag: true }
+          { bypassEtag: true },
         ),
     },
   },
@@ -1225,21 +1237,15 @@ export const api = {
     getSettings: () =>
       requestJson<{
         settings: Record<string, Record<string, unknown>>;
-        catalog?: Record<
-          string,
-          { label: string; description: string }
-        >;
+        catalog?: Record<string, { label: string; description: string }>;
       }>("/api/admin/settings", { bypassEtag: true }),
-    saveSetting: (
-      key: string,
-      value: Record<string, unknown>
-    ) =>
+    saveSetting: (key: string, value: Record<string, unknown>) =>
       requestJson<{ ok: boolean; key: string; value: Record<string, unknown> }>(
         "/api/admin/settings",
         {
           method: "PUT",
           body: { key, value },
-        }
+        },
       ),
   },
 };

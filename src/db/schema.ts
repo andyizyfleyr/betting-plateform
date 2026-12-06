@@ -108,7 +108,9 @@ export const matches = pgTable("matches", {
   redHome: integer("red_home").notNull().default(0),
   redAway: integer("red_away").notNull().default(0),
   /** Journal d'événements : [{type:"goal","team":"home","minute":23,"player":"O. Dembélé"},…]. */
-  events: jsonb("events").$type<Array<{ type: string; team: string; minute: number; player?: string }>>().default([]),
+  events: jsonb("events").$type<
+    Array<{ type: string; team: string; minute: number; player?: string; atSecond?: number }>
+  >().default([]),
   /** Historique des mouvements de cote : [{minute,market,selection,from,to}] */
   tickHistory: jsonb("tick_history").$type<Array<{ minute: number; market: string; selection: string; from: number; to: number }>>().default([]),
   /** Régime de match : "open" (match ouvert), "closed" (match fermé), "balanced". */
@@ -144,7 +146,7 @@ export const matches = pgTable("matches", {
   scenarioNonce: integer("scenario_nonce").notNull().default(0),
   /** Chronologie pré-calculée ou forcée (buts & cartons rouges minute par minute, strictement serveur). */
   scriptedEvents: jsonb("scripted_events").$type<
-    Array<{ type: string; team: string; minute: number; player?: string }>
+    Array<{ type: string; team: string; minute: number; player?: string; atSecond?: number }>
   >(),
   /** Identifiant officiel externe du match réel (ex. événement ESPN public sans clé API). */
   externalId: text("external_id"),

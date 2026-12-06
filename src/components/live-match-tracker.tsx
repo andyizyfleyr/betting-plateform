@@ -12,7 +12,7 @@ import {
   type MatchColors,
 } from "@/lib/live-telemetry";
 import { teamLogoCandidates } from "@/lib/team-logos";
-import { sanitizeMatchEvents } from "@/lib/match-events";
+import { sanitizeMatchEvents, formatEventMinute } from "@/lib/match-events";
 import { cn, initials } from "@/lib/format";
 import { useLiveMatchClockSnapshot } from "./live-match-clock";
 
@@ -33,7 +33,10 @@ export function LiveMatchTracker({
 }) {
   const [tab, setTab] = useState<TrackerTab>(defaultTab);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [pinnedEvent, setPinnedEvent] = useState<{ matchId: number; idx: number } | null>(null);
+  const [pinnedEvent, setPinnedEvent] = useState<{
+    matchId: number;
+    idx: number;
+  } | null>(null);
 
   const isFinished = match.status === "finished" || match.minute === "Terminé";
 
@@ -59,17 +62,17 @@ export function LiveMatchTracker({
 
   const colors = useMemo(
     () => resolveMatchColors(match.homeTeam, match.awayTeam),
-    [match.homeTeam, match.awayTeam]
+    [match.homeTeam, match.awayTeam],
   );
 
   const telemetry: LiveMatchTelemetry = useMemo(
     () => match.telemetry ?? computeMatchTelemetry(match),
-    [match]
+    [match],
   );
 
   const frame: LivePlayFrame = useMemo(
     () => computeLivePlayFrame(match, telemetry, nowMs),
-    [match, telemetry, nowMs]
+    [match, telemetry, nowMs],
   );
 
   const isDanger =
@@ -81,19 +84,20 @@ export function LiveMatchTracker({
 
   const events = useMemo(
     () => sanitizeMatchEvents(match.events, match.homeScore, match.awayScore),
-    [match.events, match.homeScore, match.awayScore]
+    [match.events, match.homeScore, match.awayScore],
   );
-  const activePinIdx = pinnedEvent?.matchId === match.id ? pinnedEvent.idx : null;
+  const activePinIdx =
+    pinnedEvent?.matchId === match.id ? pinnedEvent.idx : null;
   const activePinnedEvent: ClientMatchEvent | null =
     activePinIdx != null ? (events[activePinIdx] ?? null) : null;
 
   const homeCrests = useMemo(
     () => teamLogoCandidates(match.homeTeam, match.homeLogo),
-    [match.homeTeam, match.homeLogo]
+    [match.homeTeam, match.homeLogo],
   );
   const awayCrests = useMemo(
     () => teamLogoCandidates(match.awayTeam, match.awayLogo),
-    [match.awayTeam, match.awayLogo]
+    [match.awayTeam, match.awayLogo],
   );
 
   return (
@@ -101,7 +105,7 @@ export function LiveMatchTracker({
       onClick={(e) => e.stopPropagation()}
       className={cn(
         "overflow-hidden rounded-2xl border border-emerald-950/35 bg-[#09291b] text-white shadow-xs",
-        className
+        className,
       )}
     >
       {/* En-tête ultra-fin sur 1 seule ligne (~28 px) */}
@@ -116,7 +120,7 @@ export function LiveMatchTracker({
                   ? "live-dot bg-betclic-red"
                   : isFinished
                     ? "bg-slate-400"
-                    : "bg-emerald-400"
+                    : "bg-emerald-400",
             )}
           />
           <span className="truncate font-display text-[10px] font-medium tracking-tight text-white">
@@ -186,7 +190,7 @@ export function LiveMatchTracker({
             setPinnedEvent((prev) =>
               prev && prev.matchId === match.id && prev.idx === idx
                 ? null
-                : { matchId: match.id, idx }
+                : { matchId: match.id, idx },
             )
           }
         />
@@ -213,8 +217,12 @@ export function LiveMatchTracker({
               label="Tirs"
               leftText={`${telemetry.shotsOnTargetHome}/${telemetry.shotsTotalHome}`}
               rightText={`${telemetry.shotsOnTargetAway}/${telemetry.shotsTotalAway}`}
-              leftVal={telemetry.shotsOnTargetHome + telemetry.shotsTotalHome * 0.25}
-              rightVal={telemetry.shotsOnTargetAway + telemetry.shotsTotalAway * 0.25}
+              leftVal={
+                telemetry.shotsOnTargetHome + telemetry.shotsTotalHome * 0.25
+              }
+              rightVal={
+                telemetry.shotsOnTargetAway + telemetry.shotsTotalAway * 0.25
+              }
               colors={colors}
             />
           </div>
@@ -241,7 +249,9 @@ function TabPill({
       onClick={onClick}
       className={cn(
         "inline-flex h-5 items-center gap-1 rounded-[6px] px-1.5 font-display text-[9.5px] font-medium transition-colors",
-        active ? "bg-emerald-400 text-[#052e16]" : "text-emerald-100/75 hover:text-white"
+        active
+          ? "bg-emerald-400 text-[#052e16]"
+          : "text-emerald-100/75 hover:text-white",
       )}
     >
       {icon}
@@ -282,9 +292,11 @@ function PitchRadarView({
         : "#34d399";
 
   const homeGoalFlash =
-    (frame.kind === "goal" || frame.kind === "shot_on_target") && frame.side === "away";
+    (frame.kind === "goal" || frame.kind === "shot_on_target") &&
+    frame.side === "away";
   const awayGoalFlash =
-    (frame.kind === "goal" || frame.kind === "shot_on_target") && frame.side === "home";
+    (frame.kind === "goal" || frame.kind === "shot_on_target") &&
+    frame.side === "home";
 
   const trajectoryPath = useMemo(() => {
     if (frame.trajectory === "none") return null;
@@ -337,7 +349,11 @@ function PitchRadarView({
   }, [frame.trajectory, frame.side, bx, by, fx, fy]);
 
   const attackConePoints = useMemo(() => {
-    if (frame.side === "neutral" || frame.kind === "halftime" || frame.kind === "fulltime") {
+    if (
+      frame.side === "neutral" ||
+      frame.kind === "halftime" ||
+      frame.kind === "fulltime"
+    ) {
       return null;
     }
     if (frame.kind === "corner") {
@@ -424,7 +440,10 @@ function PitchRadarView({
           )}
 
           {attackConePoints && (
-            <polygon points={attackConePoints} fill={`url(#cone-${match.id})`} />
+            <polygon
+              points={attackConePoints}
+              fill={`url(#cone-${match.id})`}
+            />
           )}
 
           {frame.kind === "corner" && (
@@ -447,7 +466,11 @@ function PitchRadarView({
                   cx={px(frame.wall!.x)}
                   cy={py(frame.wall!.y) + dy}
                   r="2.4"
-                  fill={frame.wall!.side === "home" ? colors.homePrimary : colors.awayPrimary}
+                  fill={
+                    frame.wall!.side === "home"
+                      ? colors.homePrimary
+                      : colors.awayPrimary
+                  }
                   stroke="#ffffff"
                   strokeWidth="0.8"
                 />
@@ -460,7 +483,9 @@ function PitchRadarView({
               <path
                 d={trajectoryPath.d}
                 fill="none"
-                stroke={trajectoryPath.hot ? "#fde047" : "rgba(255,255,255,0.68)"}
+                stroke={
+                  trajectoryPath.hot ? "#fde047" : "rgba(255,255,255,0.68)"
+                }
                 strokeWidth={trajectoryPath.hot ? "1.6" : "1.1"}
                 strokeDasharray={trajectoryPath.dashed ? "3.5 2.5" : undefined}
                 strokeLinecap="round"
@@ -484,7 +509,8 @@ function PitchRadarView({
             frame.players.map((p) => {
               const cx = px(p.x);
               const cy = py(p.y);
-              const fill = p.team === "home" ? colors.homePrimary : colors.awayPrimary;
+              const fill =
+                p.team === "home" ? colors.homePrimary : colors.awayPrimary;
               const txt = p.team === "home" ? colors.homeText : colors.awayText;
               return (
                 <g
@@ -539,8 +565,18 @@ function PitchRadarView({
               }
             />
             <circle cx="0.6" cy="1" r="2.9" fill="rgba(0,0,0,0.42)" />
-            <circle cx="0" cy="0" r="2.9" fill="#ffffff" stroke="#0f172a" strokeWidth="0.7" />
-            <polygon points="0,-1.4 1.3,-0.4 0.8,1.2 -0.8,1.2 -1.3,-0.4" fill="#0f172a" />
+            <circle
+              cx="0"
+              cy="0"
+              r="2.9"
+              fill="#ffffff"
+              stroke="#0f172a"
+              strokeWidth="0.7"
+            />
+            <polygon
+              points="0,-1.4 1.3,-0.4 0.8,1.2 -0.8,1.2 -1.3,-0.4"
+              fill="#0f172a"
+            />
           </g>
         </svg>
 
@@ -551,9 +587,9 @@ function PitchRadarView({
             style={{ backgroundColor: colors.homePrimary }}
           />
           <span>{initials(match.homeTeam)} →</span>
-                  </div>
+        </div>
         <div className="pointer-events-none absolute bottom-1 right-2 flex items-center gap-1 rounded bg-black/40 px-1.5 py-0.5 text-[8.5px] font-medium text-white/90">
-                    <span>← {initials(match.awayTeam)}</span>
+          <span>← {initials(match.awayTeam)}</span>
           <span
             className="h-1.5 w-1.5 rounded-full"
             style={{ backgroundColor: colors.awayPrimary }}
@@ -570,7 +606,7 @@ function PitchRadarView({
                   ? "border-amber-300/75 bg-black/80 text-amber-200"
                   : frame.banner.type === "red_card"
                     ? "border-red-400/75 bg-red-950/90 text-red-100"
-                    : "border-amber-400/50 bg-black/75 text-amber-100"
+                    : "border-amber-400/50 bg-black/75 text-amber-100",
               )}
             >
               <span className="truncate font-display text-[9.5px] font-medium">
@@ -643,19 +679,51 @@ function FootballSurface({
 }) {
   return (
     <g>
-      <rect x="0" y="0" width="340" height="112" fill={`url(#lights-${matchId})`} />
+      <rect
+        x="0"
+        y="0"
+        width="340"
+        height="112"
+        fill={`url(#lights-${matchId})`}
+      />
 
-      <rect x="10.2" y="6" width="1.8" height="100" fill={colors.homePrimary} opacity="0.85" />
-      <rect x="328" y="6" width="1.8" height="100" fill={colors.awayPrimary} opacity="0.85" />
+      <rect
+        x="10.2"
+        y="6"
+        width="1.8"
+        height="100"
+        fill={colors.homePrimary}
+        opacity="0.85"
+      />
+      <rect
+        x="328"
+        y="6"
+        width="1.8"
+        height="100"
+        fill={colors.awayPrimary}
+        opacity="0.85"
+      />
 
       <SvgClubCrest candidates={homeCrests} x={78} y={41} />
       <SvgClubCrest candidates={awayCrests} x={232} y={41} />
 
       {dangerSide === "home" && (
-        <rect x="284" y="26" width="44" height="60" fill="rgba(239,68,68,0.16)" />
+        <rect
+          x="284"
+          y="26"
+          width="44"
+          height="60"
+          fill="rgba(239,68,68,0.16)"
+        />
       )}
       {dangerSide === "away" && (
-        <rect x="12" y="26" width="44" height="60" fill="rgba(239,68,68,0.16)" />
+        <rect
+          x="12"
+          y="26"
+          width="44"
+          height="60"
+          fill="rgba(239,68,68,0.16)"
+        />
       )}
 
       {/* Cages 3D & filets */}
@@ -711,13 +779,63 @@ function BasketballSurface({ colors }: { colors: MatchColors }) {
   return (
     <g>
       <rect x="0" y="0" width="340" height="112" fill="#78350f" />
-      <rect x="12" y="6" width="316" height="100" fill="#92400e" stroke="#fde68a" strokeWidth="1.1" />
-      <rect x="12" y="39" width="48" height="34" fill={colors.homePrimary} opacity="0.35" stroke="#fde68a" strokeWidth="1" />
-      <rect x="280" y="39" width="48" height="34" fill={colors.awayPrimary} opacity="0.35" stroke="#fde68a" strokeWidth="1" />
-      <line x1="170" y1="6" x2="170" y2="106" stroke="#fde68a" strokeWidth="1.1" />
-      <circle cx="170" cy="56" r="14" fill="none" stroke="#fde68a" strokeWidth="1.1" />
-      <path d="M 12 14 A 46 46 0 0 1 12 98" fill="none" stroke="#fde68a" strokeWidth="1.1" />
-      <path d="M 328 14 A 46 46 0 0 0 328 98" fill="none" stroke="#fde68a" strokeWidth="1.1" />
+      <rect
+        x="12"
+        y="6"
+        width="316"
+        height="100"
+        fill="#92400e"
+        stroke="#fde68a"
+        strokeWidth="1.1"
+      />
+      <rect
+        x="12"
+        y="39"
+        width="48"
+        height="34"
+        fill={colors.homePrimary}
+        opacity="0.35"
+        stroke="#fde68a"
+        strokeWidth="1"
+      />
+      <rect
+        x="280"
+        y="39"
+        width="48"
+        height="34"
+        fill={colors.awayPrimary}
+        opacity="0.35"
+        stroke="#fde68a"
+        strokeWidth="1"
+      />
+      <line
+        x1="170"
+        y1="6"
+        x2="170"
+        y2="106"
+        stroke="#fde68a"
+        strokeWidth="1.1"
+      />
+      <circle
+        cx="170"
+        cy="56"
+        r="14"
+        fill="none"
+        stroke="#fde68a"
+        strokeWidth="1.1"
+      />
+      <path
+        d="M 12 14 A 46 46 0 0 1 12 98"
+        fill="none"
+        stroke="#fde68a"
+        strokeWidth="1.1"
+      />
+      <path
+        d="M 328 14 A 46 46 0 0 0 328 98"
+        fill="none"
+        stroke="#fde68a"
+        strokeWidth="1.1"
+      />
     </g>
   );
 }
@@ -726,13 +844,64 @@ function TennisSurface() {
   return (
     <g>
       <rect x="0" y="0" width="340" height="112" fill="#172554" />
-      <rect x="22" y="12" width="296" height="88" fill="#1d4ed8" stroke="#ffffff" strokeWidth="1.1" />
-      <line x1="22" y1="22" x2="318" y2="22" stroke="#ffffff" strokeWidth="0.8" />
-      <line x1="22" y1="90" x2="318" y2="90" stroke="#ffffff" strokeWidth="0.8" />
-      <line x1="94" y1="22" x2="94" y2="90" stroke="#ffffff" strokeWidth="0.8" />
-      <line x1="246" y1="22" x2="246" y2="90" stroke="#ffffff" strokeWidth="0.8" />
-      <line x1="94" y1="56" x2="246" y2="56" stroke="#ffffff" strokeWidth="0.8" />
-      <line x1="170" y1="9" x2="170" y2="103" stroke="#fde047" strokeWidth="1.4" strokeDasharray="3 2" />
+      <rect
+        x="22"
+        y="12"
+        width="296"
+        height="88"
+        fill="#1d4ed8"
+        stroke="#ffffff"
+        strokeWidth="1.1"
+      />
+      <line
+        x1="22"
+        y1="22"
+        x2="318"
+        y2="22"
+        stroke="#ffffff"
+        strokeWidth="0.8"
+      />
+      <line
+        x1="22"
+        y1="90"
+        x2="318"
+        y2="90"
+        stroke="#ffffff"
+        strokeWidth="0.8"
+      />
+      <line
+        x1="94"
+        y1="22"
+        x2="94"
+        y2="90"
+        stroke="#ffffff"
+        strokeWidth="0.8"
+      />
+      <line
+        x1="246"
+        y1="22"
+        x2="246"
+        y2="90"
+        stroke="#ffffff"
+        strokeWidth="0.8"
+      />
+      <line
+        x1="94"
+        y1="56"
+        x2="246"
+        y2="56"
+        stroke="#ffffff"
+        strokeWidth="0.8"
+      />
+      <line
+        x1="170"
+        y1="9"
+        x2="170"
+        y2="103"
+        stroke="#fde047"
+        strokeWidth="1.4"
+        strokeDasharray="3 2"
+      />
     </g>
   );
 }
@@ -764,8 +933,13 @@ function MomentumHistogramView({
         </span>
         <span className="rounded-full bg-white/10 px-2 py-0.2 text-[9px] font-medium text-emerald-100">
           10 dern. min:{" "}
-          <strong className="text-white">{telemetry.recentHomePressure}%</strong> –{" "}
-          <strong className="text-white">{100 - telemetry.recentHomePressure}%</strong>
+          <strong className="text-white">
+            {telemetry.recentHomePressure}%
+          </strong>{" "}
+          –{" "}
+          <strong className="text-white">
+            {100 - telemetry.recentHomePressure}%
+          </strong>
         </span>
         <span className="flex items-center gap-1 font-display font-medium text-white">
           {initials(match.awayTeam)}
@@ -777,8 +951,20 @@ function MomentumHistogramView({
       </div>
 
       <div className="relative h-[74px] w-full overflow-hidden rounded-lg border border-white/10 bg-black/30 px-1.5 py-1">
-        <svg viewBox="0 0 320 76" preserveAspectRatio="none" className="h-full w-full" aria-hidden>
-          <line x1="6" y1="38" x2="314" y2="38" stroke="rgba(255,255,255,0.25)" strokeWidth="0.9" />
+        <svg
+          viewBox="0 0 320 76"
+          preserveAspectRatio="none"
+          className="h-full w-full"
+          aria-hidden
+        >
+          <line
+            x1="6"
+            y1="38"
+            x2="314"
+            y2="38"
+            stroke="rgba(255,255,255,0.25)"
+            strokeWidth="0.9"
+          />
           <line
             x1="160"
             y1="4"
@@ -813,7 +999,10 @@ function MomentumHistogramView({
             const y = isHome ? 38 - h : 38;
             const bucketStart = b.minuteEnd - 4;
             const hasGoal = events.some(
-              (ev) => ev.type === "goal" && ev.minute >= bucketStart && ev.minute <= b.minuteEnd
+              (ev) =>
+                ev.type === "goal" &&
+                ev.minute >= bucketStart &&
+                ev.minute <= b.minuteEnd,
             );
 
             return (
@@ -830,7 +1019,9 @@ function MomentumHistogramView({
                 {hasGoal && (
                   <circle
                     cx={x + barW / 2}
-                    cy={isHome ? Math.max(4, y - 3.5) : Math.min(72, y + h + 3.5)}
+                    cy={
+                      isHome ? Math.max(4, y - 3.5) : Math.min(72, y + h + 3.5)
+                    }
                     r="2.4"
                     fill="#fde047"
                   />
@@ -908,18 +1099,30 @@ function DetailedStatsView({
         return (
           <div key={r.label}>
             <div className="mb-0.5 flex items-center justify-between text-[9.5px] tabular-nums">
-              <span className="font-display font-medium text-white">{r.leftText}</span>
-              <span className="truncate px-1 text-[9px] text-emerald-100/75">{r.label}</span>
-              <span className="font-display font-medium text-white">{r.rightText}</span>
+              <span className="font-display font-medium text-white">
+                {r.leftText}
+              </span>
+              <span className="truncate px-1 text-[9px] text-emerald-100/75">
+                {r.label}
+              </span>
+              <span className="font-display font-medium text-white">
+                {r.rightText}
+              </span>
             </div>
             <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/12">
               <div
                 className="h-full"
-                style={{ width: `${leftPct}%`, backgroundColor: colors.homePrimary }}
+                style={{
+                  width: `${leftPct}%`,
+                  backgroundColor: colors.homePrimary,
+                }}
               />
               <div
                 className="h-full"
-                style={{ width: `${100 - leftPct}%`, backgroundColor: colors.awayPrimary }}
+                style={{
+                  width: `${100 - leftPct}%`,
+                  backgroundColor: colors.awayPrimary,
+                }}
               />
             </div>
           </div>
@@ -955,6 +1158,7 @@ function MatchTimelineStrip({
   onSelectPin: (idx: number) => void;
 }) {
   const liveClock = useLiveMatchClockSnapshot(match, match.minute);
+  const isVirtual = match.source === "virtual";
   const progressPct = isFinished
     ? 100
     : match.status === "live"
@@ -973,7 +1177,7 @@ function MatchTimelineStrip({
       {activePinnedEvent && (
         <div className="mb-1 flex justify-center">
           <span className="truncate rounded-full bg-white/14 px-2 py-0.2 font-display text-[9.5px] font-medium text-amber-200">
-            {activePinnedEvent.minute}’ ·{" "}
+            {formatEventMinute(activePinnedEvent, isVirtual)} ·{" "}
             {activePinnedEvent.type === "red_card" ? "🟥 Rouge" : "⚽ But"}{" "}
             {activePinnedEvent.player ? `${activePinnedEvent.player} ` : ""}
           </span>
@@ -1014,7 +1218,7 @@ function MatchTimelineStrip({
                 }}
                 className={cn(
                   "absolute top-1/2 grid h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border bg-[#082216] text-[8.5px] leading-none transition-transform",
-                  selected && "scale-125 ring-1 ring-amber-300"
+                  selected && "scale-125 ring-1 ring-amber-300",
                 )}
               >
                 {ev.type === "red_card" ? "🟥" : "⚽"}
@@ -1050,7 +1254,9 @@ function MiniStatGauge({
     <div className="px-1.5">
       <div className="flex items-center justify-between gap-1 text-[9.5px] tabular-nums">
         <span className="font-display font-medium text-white">{leftText}</span>
-        <span className="text-[8.5px] font-medium text-emerald-200/75">{label}</span>
+        <span className="text-[8.5px] font-medium text-emerald-200/75">
+          {label}
+        </span>
         <span className="font-display font-medium text-white">{rightText}</span>
       </div>
       <div className="mt-0.5 flex h-1 w-full overflow-hidden rounded-full bg-white/12">
@@ -1060,7 +1266,10 @@ function MiniStatGauge({
         />
         <div
           className="h-full"
-          style={{ width: `${100 - leftPct}%`, backgroundColor: colors.awayPrimary }}
+          style={{
+            width: `${100 - leftPct}%`,
+            backgroundColor: colors.awayPrimary,
+          }}
         />
       </div>
     </div>

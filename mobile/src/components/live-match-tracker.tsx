@@ -24,7 +24,7 @@ import {
   type LivePlayFrame,
   type MatchColors,
 } from "@/lib/live-telemetry";
-import { sanitizeMatchEvents } from "@/lib/match-events";
+import { sanitizeMatchEvents, formatEventMinute } from "@/lib/match-events";
 import { COLORS } from "@/theme/tokens";
 
 const PITCH_BG = require("../../assets/pitch-bg.jpg");
@@ -70,17 +70,17 @@ export function LiveMatchTracker({
 
   const colors = useMemo(
     () => resolveMatchColors(match.homeTeam, match.awayTeam),
-    [match.homeTeam, match.awayTeam]
+    [match.homeTeam, match.awayTeam],
   );
 
   const telemetry: LiveMatchTelemetry = useMemo(
     () => match.telemetry ?? computeMatchTelemetry(match),
-    [match]
+    [match],
   );
 
   const frame: LivePlayFrame = useMemo(
     () => computeLivePlayFrame(match, telemetry, nowMs),
-    [match, telemetry, nowMs]
+    [match, telemetry, nowMs],
   );
 
   const isDanger =
@@ -92,7 +92,7 @@ export function LiveMatchTracker({
 
   const events = useMemo(
     () => sanitizeMatchEvents(match.events, match.homeScore, match.awayScore),
-    [match.events, match.homeScore, match.awayScore]
+    [match.events, match.homeScore, match.awayScore],
   );
   const activePinIdx =
     pinnedEvent?.matchId === match.id ? pinnedEvent.idx : null;
@@ -180,7 +180,7 @@ export function LiveMatchTracker({
             setPinnedEvent((prev) =>
               prev && prev.matchId === match.id && prev.idx === idx
                 ? null
-                : { matchId: match.id, idx }
+                : { matchId: match.id, idx },
             )
           }
         />
@@ -356,7 +356,11 @@ function PitchRadarView({
   return (
     <View style={styles.pitchOuter}>
       <View style={styles.pitchFrame}>
-        <Image source={PITCH_BG} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+        <Image
+          source={PITCH_BG}
+          style={StyleSheet.absoluteFillObject}
+          resizeMode="cover"
+        />
         <Svg
           viewBox="0 0 340 112"
           preserveAspectRatio="xMidYMid meet"
@@ -440,9 +444,7 @@ function PitchRadarView({
             height="18"
             rx="1"
             fill={
-              homeGoalFlash
-                ? "rgba(250,204,21,0.45)"
-                : "rgba(255,255,255,0.12)"
+              homeGoalFlash ? "rgba(250,204,21,0.45)" : "rgba(255,255,255,0.12)"
             }
             stroke={homeGoalFlash ? "#fde047" : "rgba(255,255,255,0.72)"}
             strokeWidth={homeGoalFlash ? 1.3 : 0.9}
@@ -454,9 +456,7 @@ function PitchRadarView({
             height="18"
             rx="1"
             fill={
-              awayGoalFlash
-                ? "rgba(250,204,21,0.45)"
-                : "rgba(255,255,255,0.12)"
+              awayGoalFlash ? "rgba(250,204,21,0.45)" : "rgba(255,255,255,0.12)"
             }
             stroke={awayGoalFlash ? "#fde047" : "rgba(255,255,255,0.72)"}
             strokeWidth={awayGoalFlash ? 1.3 : 0.9}
@@ -549,8 +549,7 @@ function PitchRadarView({
               const cy = py(p.y);
               const fill =
                 p.team === "home" ? colors.homePrimary : colors.awayPrimary;
-              const txt =
-                p.team === "home" ? colors.homeText : colors.awayText;
+              const txt = p.team === "home" ? colors.homeText : colors.awayText;
               return (
                 <G key={p.id} x={cx} y={cy}>
                   {p.isCarrier ? (
@@ -569,9 +568,7 @@ function PitchRadarView({
                     cy="0"
                     r={p.role === "gk" ? 3.3 : p.isCarrier ? 3.6 : 3.1}
                     fill={fill}
-                    stroke={
-                      p.role === "gk" ? "#fde047" : "rgba(15,23,42,0.85)"
-                    }
+                    stroke={p.role === "gk" ? "#fde047" : "rgba(15,23,42,0.85)"}
                     strokeWidth={p.role === "gk" ? 1 : 0.8}
                   />
                   <SvgText
@@ -621,20 +618,14 @@ function PitchRadarView({
         {/* Repères d'attaque discrets */}
         <View pointerEvents="none" style={styles.cornerLeft}>
           <View
-            style={[
-              styles.cornerDot,
-              { backgroundColor: colors.homePrimary },
-            ]}
+            style={[styles.cornerDot, { backgroundColor: colors.homePrimary }]}
           />
           <Text style={styles.cornerText}>{initials(match.homeTeam)} →</Text>
         </View>
         <View pointerEvents="none" style={styles.cornerRight}>
           <Text style={styles.cornerText}>← {initials(match.awayTeam)}</Text>
           <View
-            style={[
-              styles.cornerDot,
-              { backgroundColor: colors.awayPrimary },
-            ]}
+            style={[styles.cornerDot, { backgroundColor: colors.awayPrimary }]}
           />
         </View>
 
@@ -711,7 +702,12 @@ function MomentumHistogramView({
       </View>
 
       <View style={styles.momentumSvgFrame}>
-        <Svg viewBox="0 0 320 76" preserveAspectRatio="none" width="100%" height="100%">
+        <Svg
+          viewBox="0 0 320 76"
+          preserveAspectRatio="none"
+          width="100%"
+          height="100%"
+        >
           <Line
             x1="6"
             y1="38"
@@ -756,7 +752,7 @@ function MomentumHistogramView({
               (ev) =>
                 ev.type === "goal" &&
                 ev.minute >= bucketStart &&
-                ev.minute <= b.minuteEnd
+                ev.minute <= b.minuteEnd,
             );
 
             return (
@@ -773,7 +769,9 @@ function MomentumHistogramView({
                 {hasGoal ? (
                   <Circle
                     cx={x + barW / 2}
-                    cy={isHome ? Math.max(4, y - 3.5) : Math.min(72, y + h + 3.5)}
+                    cy={
+                      isHome ? Math.max(4, y - 3.5) : Math.min(72, y + h + 3.5)
+                    }
                     r="2.4"
                     fill="#fde047"
                   />
@@ -898,6 +896,7 @@ function MatchTimelineStrip({
   onSelectPin: (idx: number) => void;
 }) {
   const liveClock = useLiveMatchClockSnapshot(match, match.minute);
+  const isVirtual = match.source === "virtual";
   const progressPct = isFinished
     ? 100
     : match.status === "live"
@@ -916,7 +915,7 @@ function MatchTimelineStrip({
       {activePinnedEvent ? (
         <View style={styles.pinnedPillRow}>
           <Text numberOfLines={1} style={styles.pinnedPillText}>
-            {activePinnedEvent.minute}’ ·{" "}
+            {formatEventMinute(activePinnedEvent, isVirtual)} ·{" "}
             {activePinnedEvent.type === "red_card" ? "🟥 Rouge" : "⚽ But"}{" "}
             {activePinnedEvent.player ? `${activePinnedEvent.player} ` : ""}
           </Text>
@@ -928,10 +927,7 @@ function MatchTimelineStrip({
         <View style={styles.timelineTrackWrap}>
           <View style={styles.timelineTrackBg}>
             <View
-              style={[
-                styles.timelineTrackFill,
-                { width: `${progressPct}%` },
-              ]}
+              style={[styles.timelineTrackFill, { width: `${progressPct}%` }]}
             />
           </View>
           <View style={styles.timelineMidMark} />
@@ -971,7 +967,9 @@ function MatchTimelineStrip({
             );
           })}
         </View>
-        <Text style={[styles.timelineEdgeText, { fontVariant: ["tabular-nums"] }]}>
+        <Text
+          style={[styles.timelineEdgeText, { fontVariant: ["tabular-nums"] }]}
+        >
           {rightClockLabel}
         </Text>
       </View>

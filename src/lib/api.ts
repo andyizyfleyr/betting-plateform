@@ -77,6 +77,8 @@ export interface ClientMatchEvent {
   team: string;
   minute: number;
   player?: string;
+  /** Matchs virtuels : seconde réelle du fait de match (0 → 299). */
+  atSecond?: number;
 }
 
 export interface ClientRealMatchStats {
@@ -331,7 +333,7 @@ const lastPublicServerTime: {
 };
 
 export function getLastPublicServerTime(
-  kind: "matches" | "predictions"
+  kind: "matches" | "predictions",
 ): string | null {
   return lastPublicServerTime[kind];
 }
@@ -347,7 +349,7 @@ export class ApiRequestError extends Error {
     status: number,
     code?: string,
     details?: OddsChangedDetails,
-    cashoutDetails?: CashoutChangedDetails
+    cashoutDetails?: CashoutChangedDetails,
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -379,8 +381,7 @@ const initialBrowserReloadAtMs: number = (() => {
   }
   try {
     const entries = performance.getEntriesByType?.("navigation") as
-      | PerformanceNavigationTiming[]
-      | undefined;
+      PerformanceNavigationTiming[] | undefined;
     if (entries && entries[0]?.type === "reload") {
       return Date.now();
     }
@@ -391,7 +392,10 @@ const initialBrowserReloadAtMs: number = (() => {
 })();
 
 function shouldAutoForceOnBrowserReload(): boolean {
-  return initialBrowserReloadAtMs > 0 && Date.now() - initialBrowserReloadAtMs < 4_500;
+  return (
+    initialBrowserReloadAtMs > 0 &&
+    Date.now() - initialBrowserReloadAtMs < 4_500
+  );
 }
 
 export function clearClientApiCaches(): void {
@@ -418,7 +422,7 @@ interface RequestExtraOptions {
 async function executeRequest<T>(
   rawUrl: string,
   init?: RequestInit,
-  extra?: RequestExtraOptions
+  extra?: RequestExtraOptions,
 ): Promise<T> {
   const isGet = !init?.method || init.method.toUpperCase() === "GET";
   const forceRefresh =
@@ -429,7 +433,8 @@ async function executeRequest<T>(
   if (forceRefresh) {
     clientEtagCache.delete(baseKeyUrl);
   }
-  const cached = isGet && !forceRefresh ? clientEtagCache.get(baseKeyUrl) : undefined;
+  const cached =
+    isGet && !forceRefresh ? clientEtagCache.get(baseKeyUrl) : undefined;
 
   const cacheMode: RequestCache = isPublicEdge ? "default" : "no-store";
   let mergedInit: RequestInit | undefined = isGet
@@ -461,7 +466,8 @@ async function executeRequest<T>(
   const onExternalAbort = () => controller.abort();
   if (externalSignal) {
     if (externalSignal.aborted) controller.abort();
-    else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    else
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
   }
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -473,7 +479,7 @@ async function executeRequest<T>(
     if (controller.signal.aborted && !externalSignal?.aborted) {
       throw new ApiRequestError(
         "Délai de connexion dépassé — veuillez réessayer.",
-        504
+        504,
       );
     }
     throw err;
@@ -531,7 +537,9 @@ async function executeRequest<T>(
       window.dispatchEvent(new Event("pulsebet:auth-expired"));
 
       if (hadSessionHint) {
-        void fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+        void fetch("/api/auth/logout", { method: "POST" }).catch(
+          () => undefined,
+        );
       }
 
       if (isProtectedPage) {
@@ -550,7 +558,7 @@ async function executeRequest<T>(
       res.status,
       data.code,
       isCashoutChanged ? undefined : data.details,
-      isCashoutChanged ? data.details : undefined
+      isCashoutChanged ? data.details : undefined,
     );
   }
 
@@ -594,7 +602,7 @@ async function executeRequest<T>(
 async function request<T>(
   url: string,
   init?: RequestInit,
-  extra?: RequestExtraOptions
+  extra?: RequestExtraOptions,
 ): Promise<T> {
   const isGet = !init?.method || init.method.toUpperCase() === "GET";
   if (!isGet || extra?.forceRefresh) {
@@ -681,10 +689,10 @@ export interface RealtimeConfigResponse {
   userToken: string | null;
 }
 
-
 export interface SmsPayment {
   ref: string;
-  status: "awaiting_transfer" | "submitted" | "credited" | "rejected" | "expired";
+  status:
+    "awaiting_transfer" | "submitted" | "credited" | "rejected" | "expired";
   operator: string;
   payToNumber: string;
   ussdCode: string;
@@ -719,13 +727,13 @@ export const api = {
     request<{ matches: ClientMatch[]; serverTime?: string }>(
       "/api/matches/slim",
       undefined,
-      opts
+      opts,
     ),
   matches: (opts?: RequestExtraOptions) =>
     request<{ matches: ClientMatch[]; serverTime?: string }>(
       "/api/matches",
       undefined,
-      opts
+      opts,
     ).then((res) => {
       rememberMatches(res.matches);
       return res;
@@ -734,7 +742,7 @@ export const api = {
     request<{ match: ClientMatch; serverTime?: string }>(
       `/api/matches/${id}`,
       undefined,
-      opts
+      opts,
     ).then((res) => {
       rememberSingleMatch(res.match);
       return res;
@@ -749,7 +757,7 @@ export const api = {
         ? `/api/matches/history?matchId=${matchId}`
         : "/api/matches/history",
       undefined,
-      opts
+      opts,
     ).then((res) => {
       rememberMatchHistory(res.matches, res.focusedMatch);
       return res;
@@ -758,21 +766,29 @@ export const api = {
     request<{ bets: ClientBet[]; balance: number | null }>(
       `/api/bets?filter=${filter}`,
       undefined,
-      opts
+      opts,
     ).then((res) => {
       rememberBets(res.bets);
       return res;
     }),
   finishedBetsPage: (cursor: string | null, opts?: RequestExtraOptions) =>
-    request<{ bets: ClientBet[]; balance: number | null; nextCursor: string | null }>(
+    request<{
+      bets: ClientBet[];
+      balance: number | null;
+      nextCursor: string | null;
+    }>(
       `/api/bets?filter=finished&pageSize=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      undefined, opts
-    ).then((res) => { rememberBets(res.bets); return res; }),
+      undefined,
+      opts,
+    ).then((res) => {
+      rememberBets(res.bets);
+      return res;
+    }),
   allBets: (opts?: RequestExtraOptions) =>
     request<{ bets: ClientBet[]; balance: number | null }>(
       "/api/bets?filter=all",
       undefined,
-      opts
+      opts,
     ).then((res) => {
       rememberBets(res.bets);
       return res;
@@ -780,23 +796,29 @@ export const api = {
   betById: (
     kind: "sport" | "prediction" | "combo",
     id: number,
-    opts?: RequestExtraOptions
+    opts?: RequestExtraOptions,
   ) =>
     request<{ bets: ClientBet[]; balance: number | null }>(
       `/api/bets?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(String(id))}`,
       undefined,
-      opts
+      opts,
     ).then((res) => {
       rememberBets(res.bets);
       return {
-        bet: res.bets.find((b) => (b.kind ?? "sport") === kind && b.id === id) ?? null,
+        bet:
+          res.bets.find((b) => (b.kind ?? "sport") === kind && b.id === id) ??
+          null,
         balance: res.balance,
       };
     }),
   deleteBet: (id: number, opts?: RequestExtraOptions) =>
-    request<{ ok: boolean; id: number }>(`/api/bets/${id}`, {
-      method: "DELETE",
-    }, opts),
+    request<{ ok: boolean; id: number }>(
+      `/api/bets/${id}`,
+      {
+        method: "DELETE",
+      },
+      opts,
+    ),
   pulse: (opts?: RequestExtraOptions) =>
     request<{
       balance: number;
@@ -821,11 +843,14 @@ export const api = {
     oddsPolicy?: OddsChangePolicy;
     idempotencyKey: string;
   }) =>
-    request<{ bet: ClientBet; balance: number; deduplicated?: boolean }>("/api/bets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }),
+    request<{ bet: ClientBet; balance: number; deduplicated?: boolean }>(
+      "/api/bets",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    ),
   placeComboBet: (payload: {
     expectedMaxPayoutXof?: number;
     legs: Array<{
@@ -842,17 +867,20 @@ export const api = {
     idempotencyKey: string;
   }) =>
     request<{
-      bet: { id: number; totalOdds: number; stake: number; potentialWin: number; boostPct: number };
+      bet: {
+        id: number;
+        totalOdds: number;
+        stake: number;
+        potentialWin: number;
+        boostPct: number;
+      };
       balance: number;
       deduplicated?: boolean;
-    }>(
-      "/api/bets/combo",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }
-    ),
+    }>("/api/bets/combo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
   cashOut: (payload: {
     betId: number;
     kind?: BetKind;
@@ -865,18 +893,29 @@ export const api = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-      }
+      },
     ),
   saveCoupon: (legs: ClientSavedCouponLeg[]) =>
     request<{ code: string }>("/api/coupons", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ legs: legs.map(({ kind, matchId, questionId, market, selection }) => ({ kind, matchId, questionId, market, selection })) }),
+      body: JSON.stringify({
+        legs: legs.map(({ kind, matchId, questionId, market, selection }) => ({
+          kind,
+          matchId,
+          questionId,
+          market,
+          selection,
+        })),
+      }),
     }),
   loadCoupon: (code: string) =>
-    request<{ code: string; legs: ClientSavedCouponLeg[]; skippedClosedCount: number; unavailable?: { title: string; reason: string }[] }>(
-      `/api/coupons?code=${encodeURIComponent(code)}`
-    ),
+    request<{
+      code: string;
+      legs: ClientSavedCouponLeg[];
+      skippedClosedCount: number;
+      unavailable?: { title: string; reason: string }[];
+    }>(`/api/coupons?code=${encodeURIComponent(code)}`),
   wallet: (opts?: RequestExtraOptions) =>
     request<ClientWalletData>("/api/wallet", undefined, opts).then((w) => {
       rememberWallet(w);
@@ -890,35 +929,37 @@ export const api = {
     /** Accepte d'abandonner le bonus restant pour retirer tout le solde. */
     forfeitBonus?: boolean;
   }) =>
-    request<{ withdrawal: ClientWithdrawal; balance: number; deduplicated?: boolean }>(
-      "/api/withdrawals",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }
-    ),
+    request<{
+      withdrawal: ClientWithdrawal;
+      balance: number;
+      deduplicated?: boolean;
+    }>("/api/withdrawals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
   cancelWithdrawal: (withdrawalId: number, idempotencyKey: string) =>
-    request<{ withdrawal: ClientWithdrawal; balance: number; deduplicated?: boolean }>(
-      "/api/withdrawals",
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ withdrawalId, idempotencyKey }),
-      }
-    ),
+    request<{
+      withdrawal: ClientWithdrawal;
+      balance: number;
+      deduplicated?: boolean;
+    }>("/api/withdrawals", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ withdrawalId, idempotencyKey }),
+    }),
   predictions: () =>
-    request<{ questions: ClientPrediction[] }>("/api/predictions?limit=100").then(
-      (res) => {
-        rememberPredictions(res.questions);
-        return res;
-      }
-    ),
+    request<{ questions: ClientPrediction[] }>(
+      "/api/predictions?limit=100",
+    ).then((res) => {
+      rememberPredictions(res.questions);
+      return res;
+    }),
   predictionsCatalog: (opts?: RequestExtraOptions) =>
     request<{ questions: ClientPrediction[]; serverTime?: string }>(
       "/api/predictions/catalog",
       undefined,
-      opts
+      opts,
     ).then((res) => {
       rememberPredictions(res.questions);
       return res;
@@ -939,14 +980,15 @@ export const api = {
     oddsPolicy?: OddsChangePolicy;
     idempotencyKey: string;
   }) =>
-    request<{ bet: ClientPredictionBet; balance: number; deduplicated?: boolean }>(
-      "/api/predictions",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }
-    ),
+    request<{
+      bet: ClientPredictionBet;
+      balance: number;
+      deduplicated?: boolean;
+    }>("/api/predictions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
   settings: () => request<{ user: ClientUser }>("/api/settings"),
   patchSettings: (patch: Partial<ClientUser>) =>
     request<{ user: ClientUser }>("/api/settings", {
@@ -1004,7 +1046,7 @@ export const api = {
       provider: "stripe" | "paypal",
       amount: number,
       idempotencyKey: string,
-      options?: { uiMode?: "embedded" | "hosted"; returnPath?: string }
+      options?: { uiMode?: "embedded" | "hosted"; returnPath?: string },
     ) =>
       request<{
         url: string | null;
@@ -1037,11 +1079,11 @@ export const api = {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ orderId, idempotencyKey }),
-        }
+        },
       ),
     status: (ref: string) =>
       request<{ status: string; credited: boolean }>(
-        `/api/payments/status?ref=${encodeURIComponent(ref)}`
+        `/api/payments/status?ref=${encodeURIComponent(ref)}`,
       ),
     /** Paiement par SMS (Bénin) : Mobile Money USSD + confirmation SMS. */
     sms: {
@@ -1057,7 +1099,7 @@ export const api = {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
-          }
+          },
         ),
       submit: (ref: string, payload: { txnRef: string; amountLocal: number }) =>
         request<{ ok: boolean; payment: SmsPayment; matched: boolean }>(
@@ -1066,11 +1108,11 @@ export const api = {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
-          }
+          },
         ),
       status: (ref: string) =>
         request<{ ok: boolean; payment: SmsPayment }>(
-          `/api/payments/sms/${encodeURIComponent(ref)}`
+          `/api/payments/sms/${encodeURIComponent(ref)}`,
         ),
     },
   },
@@ -1110,7 +1152,7 @@ export const api = {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
-        }
+        },
       ),
     resetPassword: (payload: {
       email: string;
@@ -1122,7 +1164,8 @@ export const api = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       }),
-    logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+    logout: () =>
+      request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
     me: () => request<{ user: ClientUser }>("/api/auth/me"),
     updateProfile: (payload: { name?: string; email?: string }) =>
       request<{ user: ClientUser }>("/api/auth/me", {
@@ -1135,22 +1178,16 @@ export const api = {
     getSettings: () =>
       request<{
         settings: Record<string, Record<string, unknown>>;
-        catalog?: Record<
-          string,
-          { label: string; description: string }
-        >;
+        catalog?: Record<string, { label: string; description: string }>;
       }>("/api/admin/settings"),
-    saveSetting: (
-      key: string,
-      value: Record<string, unknown>
-    ) =>
+    saveSetting: (key: string, value: Record<string, unknown>) =>
       request<{ ok: boolean; key: string; value: Record<string, unknown> }>(
         "/api/admin/settings",
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ key, value }),
-        }
+        },
       ),
   },
 };

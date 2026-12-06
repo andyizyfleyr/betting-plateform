@@ -63,7 +63,7 @@ export function parsePlayerLabel(raw?: string | null): ParsedPlayerLabel {
 function formatPlayerWithFlags(
   base: string,
   isOwnGoal: boolean,
-  isPenalty: boolean
+  isPenalty: boolean,
 ): string | undefined {
   const clean = base.replace(/\s+/g, " ").trim();
   // Repères « contre son camp » / penalty rendus en suffixe, sans parenthèses.
@@ -140,7 +140,7 @@ function initialMatchesGivenName(shortRaw: string, fullRaw: string): boolean {
  */
 export function samePlayerIdentity(
   nameA?: string | null,
-  nameB?: string | null
+  nameB?: string | null,
 ): boolean {
   const parsedA = parsePlayerLabel(nameA);
   const parsedB = parsePlayerLabel(nameB);
@@ -221,7 +221,7 @@ function isConciseShortName(base: string): boolean {
  */
 export function pickPreferredPlayerLabel(
   nameA?: string | null,
-  nameB?: string | null
+  nameB?: string | null,
 ): string | undefined {
   const a = parsePlayerLabel(nameA);
   const b = parsePlayerLabel(nameB);
@@ -251,7 +251,7 @@ export function pickPreferredPlayerLabel(
 export function sanitizeMatchEvents<T extends GenericMatchEvent>(
   events: readonly T[] | null | undefined,
   homeScore?: number | null,
-  awayScore?: number | null
+  awayScore?: number | null,
 ): T[] {
   if (!Array.isArray(events) || events.length === 0) return [];
 
@@ -273,7 +273,7 @@ export function sanitizeMatchEvents<T extends GenericMatchEvent>(
       const cleanPlayer = formatPlayerWithFlags(
         parsed.base,
         parsed.isOwnGoal,
-        parsed.isPenalty
+        parsed.isPenalty,
       );
       const clone: T = {
         ...raw,
@@ -286,16 +286,19 @@ export function sanitizeMatchEvents<T extends GenericMatchEvent>(
       }
       return { ev: clone, idx, parsed };
     })
-    .filter((item): item is { ev: T; idx: number; parsed: ParsedPlayerLabel } => item !== null)
+    .filter(
+      (item): item is { ev: T; idx: number; parsed: ParsedPlayerLabel } =>
+        item !== null,
+    )
     .sort((a, b) => a.ev.minute - b.ev.minute || a.idx - b.idx);
 
   if (normalized.length === 0) return [];
 
   let homeGoalCount = normalized.filter(
-    (x) => eventCategory(x.ev.type) === "goal" && x.ev.team === "home"
+    (x) => eventCategory(x.ev.type) === "goal" && x.ev.team === "home",
   ).length;
   let awayGoalCount = normalized.filter(
-    (x) => eventCategory(x.ev.type) === "goal" && x.ev.team === "away"
+    (x) => eventCategory(x.ev.type) === "goal" && x.ev.team === "away",
   ).length;
 
   const sideHasExcessGoals = (team: string): boolean => {
@@ -323,7 +326,10 @@ export function sanitizeMatchEvents<T extends GenericMatchEvent>(
 
     for (let i = deduped.length - 1; i >= 0; i--) {
       const prev = deduped[i];
-      if (eventCategory(prev.ev.type) !== cat || prev.ev.team !== item.ev.team) {
+      if (
+        eventCategory(prev.ev.type) !== cat ||
+        prev.ev.team !== item.ev.team
+      ) {
         continue;
       }
 
@@ -340,7 +346,10 @@ export function sanitizeMatchEvents<T extends GenericMatchEvent>(
           (minDiff === 0 && (!prev.parsed.base || !item.parsed.base));
 
         if (sameRed) {
-          const mergedLabel = pickPreferredPlayerLabel(prev.ev.player, item.ev.player);
+          const mergedLabel = pickPreferredPlayerLabel(
+            prev.ev.player,
+            item.ev.player,
+          );
           if (mergedLabel) prev.ev.player = mergedLabel;
           prev.parsed = parsePlayerLabel(prev.ev.player);
           mergedIntoExisting = true;
@@ -361,7 +370,9 @@ export function sanitizeMatchEvents<T extends GenericMatchEvent>(
         foldPlayerText(prev.parsed.base) !== foldPlayerText(item.parsed.base);
 
       if (minDiff === 0) {
-        const atStoppageBoundary = STOPPAGE_BOUNDARY_MINUTES.has(item.ev.minute);
+        const atStoppageBoundary = STOPPAGE_BOUNDARY_MINUTES.has(
+          item.ev.minute,
+        );
         const unnamedDuplicate =
           (!prev.parsed.base || !item.parsed.base) &&
           (excessOnSide || scoreUnknown || !atStoppageBoundary);
@@ -373,16 +384,26 @@ export function sanitizeMatchEvents<T extends GenericMatchEvent>(
             !atStoppageBoundary);
 
         if (namedDuplicate || unnamedDuplicate) {
-          const mergedLabel = pickPreferredPlayerLabel(prev.ev.player, item.ev.player);
+          const mergedLabel = pickPreferredPlayerLabel(
+            prev.ev.player,
+            item.ev.player,
+          );
           if (mergedLabel) prev.ev.player = mergedLabel;
           prev.parsed = parsePlayerLabel(prev.ev.player);
           decrementGoalCount(item.ev.team);
           mergedIntoExisting = true;
           break;
         }
-      } else if (minDiff === 1 && samePlayer && (variantSpelling || excessOnSide)) {
+      } else if (
+        minDiff === 1 &&
+        samePlayer &&
+        (variantSpelling || excessOnSide)
+      ) {
         // Écart d'arrondi d'une minute entre deux flux (ex. 23:59 -> 24' vs 23')
-        const mergedLabel = pickPreferredPlayerLabel(prev.ev.player, item.ev.player);
+        const mergedLabel = pickPreferredPlayerLabel(
+          prev.ev.player,
+          item.ev.player,
+        );
         if (mergedLabel) prev.ev.player = mergedLabel;
         prev.parsed = parsePlayerLabel(prev.ev.player);
         decrementGoalCount(item.ev.team);
@@ -403,7 +424,7 @@ export function sanitizeMatchEvents<T extends GenericMatchEvent>(
   const reconcileSideGoals = (
     list: T[],
     side: "home" | "away",
-    officialScore: number | null
+    officialScore: number | null,
   ): T[] => {
     if (officialScore == null) return list;
     const goalIndices: number[] = [];
@@ -416,7 +437,7 @@ export function sanitizeMatchEvents<T extends GenericMatchEvent>(
 
     if (officialScore === 0) {
       return list.filter(
-        (ev) => !(eventCategory(ev.type) === "goal" && ev.team === side)
+        (ev) => !(eventCategory(ev.type) === "goal" && ev.team === side),
       );
     }
 
@@ -465,30 +486,34 @@ export function reconcileRedCardCounts(
   rawEvents: readonly GenericMatchEvent[] | null | undefined,
   cleanEvents: readonly GenericMatchEvent[],
   redHome?: number | null,
-  redAway?: number | null
+  redAway?: number | null,
 ): { redHome: number; redAway: number } {
   const rawList = Array.isArray(rawEvents) ? rawEvents : [];
   const rawRedH = rawList.filter(
-    (e) => eventCategory(e.type) === "red" && e.team === "home"
+    (e) => eventCategory(e.type) === "red" && e.team === "home",
   ).length;
   const rawRedA = rawList.filter(
-    (e) => eventCategory(e.type) === "red" && e.team === "away"
+    (e) => eventCategory(e.type) === "red" && e.team === "away",
   ).length;
 
   const cleanRedH = cleanEvents.filter(
-    (e) => eventCategory(e.type) === "red" && e.team === "home"
+    (e) => eventCategory(e.type) === "red" && e.team === "home",
   ).length;
   const cleanRedA = cleanEvents.filter(
-    (e) => eventCategory(e.type) === "red" && e.team === "away"
+    (e) => eventCategory(e.type) === "red" && e.team === "away",
   ).length;
 
   const curH = Math.max(0, Math.round(redHome ?? 0));
   const curA = Math.max(0, Math.round(redAway ?? 0));
 
   const nextH =
-    rawRedH > cleanRedH && curH === rawRedH ? cleanRedH : Math.max(curH, cleanRedH);
+    rawRedH > cleanRedH && curH === rawRedH
+      ? cleanRedH
+      : Math.max(curH, cleanRedH);
   const nextA =
-    rawRedA > cleanRedA && curA === rawRedA ? cleanRedA : Math.max(curA, cleanRedA);
+    rawRedA > cleanRedA && curA === rawRedA
+      ? cleanRedA
+      : Math.max(curA, cleanRedA);
 
   return { redHome: nextH, redAway: nextA };
 }
@@ -502,7 +527,7 @@ export function reconcileRedCardCounts(
 export function formatGoalSummaryStrings(
   events?: readonly GenericMatchEvent[] | null,
   homeScore?: number | null,
-  awayScore?: number | null
+  awayScore?: number | null,
 ): { homeGoals: string[]; awayGoals: string[] } {
   const clean = sanitizeMatchEvents(events, homeScore, awayScore);
   const goals = clean.filter((e) => e.type === "goal");
@@ -532,15 +557,22 @@ export function formatGoalSummaryStrings(
         (grp) =>
           !grp.isOwnGoal &&
           grp.displayBase &&
-          samePlayerIdentity(grp.displayBase, parsed.base)
+          samePlayerIdentity(grp.displayBase, parsed.base),
       );
 
       if (existing) {
-        const preferred = pickPreferredPlayerLabel(existing.displayBase, parsed.base);
+        const preferred = pickPreferredPlayerLabel(
+          existing.displayBase,
+          parsed.base,
+        );
         if (preferred) {
-          existing.displayBase = parsePlayerLabel(preferred).base || existing.displayBase;
+          existing.displayBase =
+            parsePlayerLabel(preferred).base || existing.displayBase;
         }
-        existing.entries.push({ minute: g.minute, isPenalty: parsed.isPenalty });
+        existing.entries.push({
+          minute: g.minute,
+          isPenalty: parsed.isPenalty,
+        });
       } else {
         groups.push({
           displayBase: parsed.base,
@@ -556,7 +588,7 @@ export function formatGoalSummaryStrings(
         const label = formatPlayerWithFlags(
           grp.displayBase,
           grp.isOwnGoal,
-          only.isPenalty
+          only.isPenalty,
         );
         return label ? `${only.minute}’ ${label}` : `${only.minute}’`;
       }
@@ -572,4 +604,18 @@ export function formatGoalSummaryStrings(
     homeGoals: buildSideSummary("home"),
     awayGoals: buildSideSummary("away"),
   };
+}
+/**
+ * Horodatage affiché d'un fait de match : `23’` pour un match réel, `2:34` pour un
+ * match virtuel (5 minutes réelles).
+ */
+export function formatEventMinute(
+  event: { minute: number; atSecond?: number | null },
+  isVirtual = false,
+): string {
+  if (isVirtual && event.atSecond != null && Number.isFinite(event.atSecond)) {
+    const sec = Math.max(0, Math.floor(event.atSecond));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  }
+  return `${event.minute}’`;
 }
