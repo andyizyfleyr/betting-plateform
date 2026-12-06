@@ -64,7 +64,7 @@ export function LiveStatusBadge({
 export function formatGoalSummary(
   events?: ClientMatchEvent[],
   homeScore?: number | null,
-  awayScore?: number | null
+  awayScore?: number | null,
 ): {
   homeGoals: string[];
   awayGoals: string[];
@@ -143,9 +143,7 @@ function OddsCell({
         suspended && { opacity: 0.5 },
       ]}
     >
-      {!suspended ? (
-        <OddsTrendCorner trend={trend} inverted={active} />
-      ) : null}
+      {!suspended ? <OddsTrendCorner trend={trend} inverted={active} /> : null}
       <Text
         style={[
           styles.oddsTag,
@@ -158,10 +156,7 @@ function OddsCell({
         <Lock size={12} color={COLORS.dim} strokeWidth={2.3} />
       ) : (
         <Text
-          style={[
-            styles.oddsVal,
-            { color: oddsTrendTextColor(trend, active) },
-          ]}
+          style={[styles.oddsVal, { color: oddsTrendTextColor(trend, active) }]}
         >
           {formatOdds(odds, oddsFormat)}
         </Text>
@@ -312,7 +307,9 @@ function TeamRow({
         numberOfLines={1}
         style={[
           styles.teamName,
-          isFinished && !winner ? { color: COLORS.mist } : { color: COLORS.ink },
+          isFinished && !winner
+            ? { color: COLORS.mist }
+            : { color: COLORS.ink },
         ]}
       >
         {name}
@@ -399,7 +396,11 @@ function MatchCardInner({
             <Text numberOfLines={1} style={styles.leagueText}>
               {match.league}
             </Text>
-            {match.source === "virtual" && <View style={styles.virtuBadge}><Text style={styles.virtuText}>FIFA</Text></View>}
+            {match.source === "virtual" && (
+              <View style={styles.virtuBadge}>
+                <Text style={styles.virtuText}>FIFA</Text>
+              </View>
+            )}
           </View>
 
           <View style={styles.headerRight}>
@@ -414,10 +415,17 @@ function MatchCardInner({
                 <Text style={styles.finishedText}>Terminé</Text>
                 <ChevronRight size={12} color={COLORS.dim} strokeWidth={2.3} />
               </View>
+            ) : isReal && match.postponed ? (
+              <View style={styles.suspendedPill}>
+                <Lock size={10} color="#b45309" strokeWidth={2.4} />
+                <Text style={styles.suspendedText}>Reporté</Text>
+              </View>
             ) : isReal && match.kickoffReached ? (
               <View style={styles.suspendedPill}>
                 <Lock size={10} color="#b45309" strokeWidth={2.4} />
-                <Text style={styles.suspendedText}>Coup d&apos;envoi atteint</Text>
+                <Text style={styles.suspendedText}>
+                  Coup d&apos;envoi atteint
+                </Text>
               </View>
             ) : isReal ? (
               <View style={styles.kickoffPill}>
@@ -502,7 +510,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  virtuBadge: { backgroundColor: "#16a34a1a", paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
+  virtuBadge: {
+    backgroundColor: "#16a34a1a",
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
   virtuText: { color: "#15803d", fontSize: 9 },
   leagueRow: {
     flex: 1,

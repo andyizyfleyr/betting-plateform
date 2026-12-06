@@ -136,7 +136,9 @@ export interface RealSyncSummary {
 type JsonRec = Record<string, unknown>;
 
 function asRec(v: unknown): JsonRec | null {
-  return v != null && typeof v === "object" && !Array.isArray(v) ? (v as JsonRec) : null;
+  return v != null && typeof v === "object" && !Array.isArray(v)
+    ? (v as JsonRec)
+    : null;
 }
 
 function asArr(v: unknown): unknown[] {
@@ -144,7 +146,11 @@ function asArr(v: unknown): unknown[] {
 }
 
 function asStr(v: unknown): string {
-  return typeof v === "string" ? v.trim() : v != null && typeof v === "number" ? String(v) : "";
+  return typeof v === "string"
+    ? v.trim()
+    : v != null && typeof v === "number"
+      ? String(v)
+      : "";
 }
 
 function asNum(v: unknown): number | null {
@@ -186,16 +192,20 @@ function formatYmd(d: Date): string {
  * Crucial : l'endpoint ESPN Soccer v2 `/scoreboard` accepte `?dates=YYYYMMDD` par journée unique
  * mais rejette les plages `?dates=YYYYMMDD-YYYYMMDD` avec HTTP 400.
  */
-export function buildUtcDayYmds(fromDate: Date, toDate: Date, maxDays = 15): string[] {
+export function buildUtcDayYmds(
+  fromDate: Date,
+  toDate: Date,
+  maxDays = 15,
+): string[] {
   const startUtc = Date.UTC(
     fromDate.getUTCFullYear(),
     fromDate.getUTCMonth(),
-    fromDate.getUTCDate()
+    fromDate.getUTCDate(),
   );
   const endUtc = Date.UTC(
     toDate.getUTCFullYear(),
     toDate.getUTCMonth(),
-    toDate.getUTCDate()
+    toDate.getUTCDate(),
   );
   const out: string[] = [];
   const stepMs = 24 * 3600_000;
@@ -209,17 +219,20 @@ export function buildUtcDayYmds(fromDate: Date, toDate: Date, maxDays = 15): str
 async function mapWithConcurrency<T, R>(
   items: readonly T[],
   concurrency: number,
-  worker: (item: T) => Promise<R>
+  worker: (item: T) => Promise<R>,
 ): Promise<R[]> {
   if (items.length === 0) return [];
   const results = new Array<R>(items.length);
   let cursor = 0;
-  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    while (cursor < items.length) {
-      const idx = cursor++;
-      results[idx] = await worker(items[idx]);
-    }
-  });
+  const runners = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    async () => {
+      while (cursor < items.length) {
+        const idx = cursor++;
+        results[idx] = await worker(items[idx]);
+      }
+    },
+  );
   await Promise.all(runners);
   return results;
 }
@@ -292,15 +305,22 @@ export function normalizeClubKey(raw: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/&/g, " ")
     .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\b(fc|cf|sc|ac|as|ssc|rc|rcd|ud|cd|fk|sk|afc|sv|vfb|tsg|1)\b/g, " ")
+    .replace(
+      /\b(fc|cf|sc|ac|as|ssc|rc|rcd|ud|cd|fk|sk|afc|sv|vfb|tsg|1)\b/g,
+      " ",
+    )
     .replace(/\s+/g, " ")
     .trim();
-  return CLUB_CANONICAL_SYNONYMS[base] ?? CLUB_CANONICAL_SYNONYMS[raw.toLowerCase().trim()] ?? base;
+  return (
+    CLUB_CANONICAL_SYNONYMS[base] ??
+    CLUB_CANONICAL_SYNONYMS[raw.toLowerCase().trim()] ??
+    base
+  );
 }
 
 export function clubsMatchCanonical(
   nameA: string,
-  aliasesB: string | string[]
+  aliasesB: string | string[],
 ): boolean {
   const keyA = normalizeClubKey(nameA);
   if (!keyA) return false;
@@ -309,7 +329,11 @@ export function clubsMatchCanonical(
     const keyB = normalizeClubKey(cand);
     if (!keyB) continue;
     if (keyA === keyB) return true;
-    if (keyA.length >= 5 && keyB.length >= 5 && (keyA.includes(keyB) || keyB.includes(keyA))) {
+    if (
+      keyA.length >= 5 &&
+      keyB.length >= 5 &&
+      (keyA.includes(keyB) || keyB.includes(keyA))
+    ) {
       return true;
     }
   }
@@ -320,7 +344,7 @@ function normalizeDisplayMinute(
   rawClock: string,
   statusDetail = "",
   rawClockSeconds: number | null = null,
-  isSecondHalf = false
+  isSecondHalf = false,
 ): string {
   const tryParseToken = (tokenRaw: string): string | null => {
     const cleaned = tokenRaw.replace(/\s+/g, "").replace(/['’]\+/g, "+");
@@ -328,7 +352,7 @@ function normalizeDisplayMinute(
     if (/^(MT|HT|HALFTIME|MI-TEMPS)$/i.test(cleaned)) return "MT";
 
     const stopMatch = /^(\d{1,3})\+(\d{1,2})(?:[:.]\d{1,2})?['’"]?$/.exec(
-      cleaned
+      cleaned,
     );
     if (stopMatch) {
       const baseRaw = Number(stopMatch[1]);
@@ -363,7 +387,7 @@ function normalizeDisplayMinute(
   // Si `displayClock` est un placeholder nul ("0:00", "0.0", "0'") alors que `statusDetail`
   // ou `rawClockSeconds` porte la minute réelle du match, privilégie la mesure réelle.
   const isZeroPlaceholder = /^(0(?:[:.]0+)?['’"]?|00:00)$/.test(
-    rawClock.trim()
+    rawClock.trim(),
   );
   if (isZeroPlaceholder && statusDetail.trim()) {
     const fromDetail = tryParseToken(statusDetail);
@@ -426,7 +450,7 @@ function normalizeDisplayMinute(
 function isExtraTimeDetail(
   rawClock: string,
   periodNum: number | null,
-  secVal: number | null
+  secVal: number | null,
 ): boolean {
   if (periodNum != null && periodNum > 2) return true;
   const mPlus = /(\d+)\s*['’]?\s*\+\s*(\d+)/.exec(rawClock);
@@ -447,7 +471,7 @@ function isExtraTimeDetail(
 function parseClockMinuteInt(
   rawClock: string,
   periodNum: number | null,
-  secVal: number | null
+  secVal: number | null,
 ): number {
   const mPlus = /(\d+)\s*['’]?\s*\+\s*(\d+)/.exec(rawClock);
   if (mPlus) {
@@ -526,7 +550,9 @@ function extractLiveCurrentSideProb(sideNode: unknown): {
 } {
   const rec = asRec(sideNode);
   if (!rec) return { currentProb: null, preProb: null };
-  const currentProb = oddsTokenToImpliedProb(extractSideSubNodeToken(rec.current));
+  const currentProb = oddsTokenToImpliedProb(
+    extractSideSubNodeToken(rec.current),
+  );
   const preProb =
     oddsTokenToImpliedProb(extractSideSubNodeToken(rec.close)) ??
     oddsTokenToImpliedProb(extractSideSubNodeToken(rec.open)) ??
@@ -546,7 +572,10 @@ function poissonOverProb(lambdaTotal: number, line: number): number {
   return clamp(1 - cdf, 0.01, 0.99);
 }
 
-function solveExpectedGoalsFromOverLine(line: number, fairOverProb: number): number {
+function solveExpectedGoalsFromOverLine(
+  line: number,
+  fairOverProb: number,
+): number {
   let lo = 1.2;
   let hi = 4.6;
   const target = clamp(fairOverProb, 0.12, 0.88);
@@ -771,22 +800,31 @@ function leagueBaselineEloAndGoals(externalLeague: string): {
   if (slug === "esp.1") return { baseElo: 1745, avgGoals: 2.56 };
   if (slug === "ita.1") return { baseElo: 1745, avgGoals: 2.62 };
   if (slug === "ger.1") return { baseElo: 1745, avgGoals: 3.04 };
-  if (slug === "fra.1") return { baseElo: 1725, avgGoals: 2.70 };
+  if (slug === "fra.1") return { baseElo: 1725, avgGoals: 2.7 };
   if (slug === "uefa.europa") return { baseElo: 1755, avgGoals: 2.82 };
   if (slug === "uefa.europa.conf") return { baseElo: 1690, avgGoals: 2.76 };
-  if (slug === "por.1" || slug === "ned.1") return { baseElo: 1665, avgGoals: 2.86 };
-  if (slug === "tur.1" || slug === "bel.1") return { baseElo: 1650, avgGoals: 2.78 };
+  if (slug === "por.1" || slug === "ned.1")
+    return { baseElo: 1665, avgGoals: 2.86 };
+  if (slug === "tur.1" || slug === "bel.1")
+    return { baseElo: 1650, avgGoals: 2.78 };
   if (slug.endsWith(".2")) return { baseElo: 1595, avgGoals: 2.52 };
   return { baseElo: 1680, avgGoals: 2.68 };
 }
 
-function resolveClubElo(teamNames: string[], fallbackLeagueElo: number): number {
+function resolveClubElo(
+  teamNames: string[],
+  fallbackLeagueElo: number,
+): number {
   for (const raw of teamNames) {
     if (!raw) continue;
     const key = normalizeClubKey(raw);
     if (REAL_CLUB_ELO[key] != null) return REAL_CLUB_ELO[key];
     for (const [knownKey, elo] of Object.entries(REAL_CLUB_ELO)) {
-      if (knownKey.length >= 5 && key.length >= 5 && (key.includes(knownKey) || knownKey.includes(key))) {
+      if (
+        knownKey.length >= 5 &&
+        key.length >= 5 &&
+        (key.includes(knownKey) || knownKey.includes(key))
+      ) {
         return elo;
       }
     }
@@ -821,7 +859,7 @@ function computeSuggested1x2Odds(
   awayComp: JsonRec,
   externalLeague: string,
   homeNames: string[],
-  awayNames: string[]
+  awayNames: string[],
 ): {
   oddsHome: number;
   oddsDraw: number;
@@ -864,7 +902,7 @@ function computeSuggested1x2Odds(
         if (pOver != null && pUnder != null && pOver + pUnder > 0.5) {
           expectedTotalGoals = solveExpectedGoalsFromOverLine(
             ouLine,
-            pOver / (pOver + pUnder)
+            pOver / (pOver + pUnder),
           );
         } else {
           expectedTotalGoals = clamp(ouLine + 0.18, 1.85, 3.85);
@@ -882,8 +920,12 @@ function computeSuggested1x2Odds(
   }
 
   // Modèle structurel Club Elo + niveau de compétition + forme saison pondérée (remplace le simple V-N-D)
-  const eloH = resolveClubElo(homeNames, baseElo) + parseSeasonRecordAdjustmentElo(homeComp);
-  const eloA = resolveClubElo(awayNames, baseElo) + parseSeasonRecordAdjustmentElo(awayComp);
+  const eloH =
+    resolveClubElo(homeNames, baseElo) +
+    parseSeasonRecordAdjustmentElo(homeComp);
+  const eloA =
+    resolveClubElo(awayNames, baseElo) +
+    parseSeasonRecordAdjustmentElo(awayComp);
   const homeAdv = comp.neutralSite === true ? 0 : 62;
   const eloDiff = clamp(eloH + homeAdv - eloA, -460, 460);
 
@@ -891,7 +933,7 @@ function computeSuggested1x2Odds(
   const pDraw = clamp(
     0.235 * Math.exp(-Math.pow(eloDiff / 380, 2)) + 0.062,
     0.125,
-    0.298
+    0.298,
   );
   const decisive = 1 - pDraw;
   const pHome = clamp(decisive * winExpH, 0.035, 0.86);
@@ -901,7 +943,9 @@ function computeSuggested1x2Odds(
 
   // Un grand écart Elo augmente légèrement l'espérance de buts totale
   const mismatchBoost = Math.min(0.42, (Math.abs(eloDiff) / 400) * 0.34);
-  const expectedTotalGoals = round2(clamp(avgGoals + mismatchBoost, 2.15, 3.55));
+  const expectedTotalGoals = round2(
+    clamp(avgGoals + mismatchBoost, 2.15, 3.55),
+  );
 
   return {
     oddsHome: round2(clamp(1 / ((pHome / sum) * overround), 1.09, 21)),
@@ -927,9 +971,10 @@ function isLiveTripletCoherentWithScore(
   preOdds: { oddsHome: number; oddsDraw: number; oddsAway: number },
   homeScore: number,
   awayScore: number,
-  minuteInt: number
+  minuteInt: number,
 ): boolean {
-  const invSum = 1 / preOdds.oddsHome + 1 / preOdds.oddsDraw + 1 / preOdds.oddsAway || 1;
+  const invSum =
+    1 / preOdds.oddsHome + 1 / preOdds.oddsDraw + 1 / preOdds.oddsAway || 1;
   const preH = 1 / preOdds.oddsHome / invSum;
   const preD = 1 / preOdds.oddsDraw / invSum;
   const preA = 1 / preOdds.oddsAway / invSum;
@@ -938,7 +983,8 @@ function isLiveTripletCoherentWithScore(
   if (awayScore > homeScore && pA < preA - 0.03) return false;
   if (homeScore - awayScore >= 2 && minuteInt >= 55 && pH < 0.72) return false;
   if (awayScore - homeScore >= 2 && minuteInt >= 55 && pA < 0.72) return false;
-  if (homeScore === awayScore && minuteInt >= 72 && pD < preD - 0.02) return false;
+  if (homeScore === awayScore && minuteInt >= 72 && pD < preD - 0.02)
+    return false;
   return true;
 }
 
@@ -974,26 +1020,52 @@ function extractLiveFeedSignals(params: {
     return Number.isFinite(ts) ? new Date(ts).toISOString() : null;
   };
   // A scoreboard score is not proof that a separate odds quote was priced at that score.
-  const sourceScore = (rec: JsonRec): { scoreHome: number | null; scoreAway: number | null } => {
+  const sourceScore = (
+    rec: JsonRec,
+  ): { scoreHome: number | null; scoreAway: number | null } => {
     const score = asRec(rec.score);
     const parse = (value: unknown): number | null => {
-      if (typeof value !== "number" && (typeof value !== "string" || !/^\d+$/.test(value))) return null;
+      if (
+        typeof value !== "number" &&
+        (typeof value !== "string" || !/^\d+$/.test(value))
+      )
+        return null;
       const n = Number(value);
       return Number.isSafeInteger(n) && n >= 0 && n <= 50 ? n : null;
     };
-    return { scoreHome: parse(rec.homeScore ?? score?.home), scoreAway: parse(rec.awayScore ?? score?.away) };
+    return {
+      scoreHome: parse(rec.homeScore ?? score?.home),
+      scoreAway: parse(rec.awayScore ?? score?.away),
+    };
   };
-  type FeedSignal = { pH: number; pD: number; pA: number; sourceUpdatedAt: string | null; scoreHome: number | null; scoreAway: number | null };
+  type FeedSignal = {
+    pH: number;
+    pD: number;
+    pA: number;
+    sourceUpdatedAt: string | null;
+    scoreHome: number | null;
+    scoreAway: number | null;
+  };
   let bookLive: FeedSignal | null = null;
   for (const rawOddsItem of asArr(params.comp.odds)) {
     const oddsRec = asRec(rawOddsItem);
     if (!oddsRec) continue;
     const mlNode = asRec(oddsRec.moneyline);
-    const hSide = mlNode?.home ? extractLiveCurrentSideProb(mlNode.home) : extractLiveCurrentSideProb(oddsRec.homeTeamOdds);
-    const aSide = mlNode?.away ? extractLiveCurrentSideProb(mlNode.away) : extractLiveCurrentSideProb(oddsRec.awayTeamOdds);
-    const dSide = mlNode?.draw ? extractLiveCurrentSideProb(mlNode.draw) : extractLiveCurrentSideProb(oddsRec.drawOdds);
+    const hSide = mlNode?.home
+      ? extractLiveCurrentSideProb(mlNode.home)
+      : extractLiveCurrentSideProb(oddsRec.homeTeamOdds);
+    const aSide = mlNode?.away
+      ? extractLiveCurrentSideProb(mlNode.away)
+      : extractLiveCurrentSideProb(oddsRec.awayTeamOdds);
+    const dSide = mlNode?.draw
+      ? extractLiveCurrentSideProb(mlNode.draw)
+      : extractLiveCurrentSideProb(oddsRec.drawOdds);
 
-    if (hSide.currentProb != null && aSide.currentProb != null && dSide.currentProb != null) {
+    if (
+      hSide.currentProb != null &&
+      aSide.currentProb != null &&
+      dSide.currentProb != null
+    ) {
       const sCur = hSide.currentProb + dSide.currentProb + aSide.currentProb;
       if (sCur < 0.95 || sCur > 1.25) continue;
       const pH = hSide.currentProb / sCur;
@@ -1002,21 +1074,40 @@ function extractLiveFeedSignals(params: {
 
       // Vérifie que `current` est bien une ligne live dynamique et non une recopie statique de `open`/`close`
       let movedVsPre = minInt <= 6 && hScore === 0 && aScore === 0;
-      if (!movedVsPre && hSide.preProb != null && aSide.preProb != null && dSide.preProb != null) {
+      if (
+        !movedVsPre &&
+        hSide.preProb != null &&
+        aSide.preProb != null &&
+        dSide.preProb != null
+      ) {
         const sPre = hSide.preProb + dSide.preProb + aSide.preProb || 1;
         const maxDelta = Math.max(
           Math.abs(pH - hSide.preProb / sPre),
           Math.abs(pD - dSide.preProb / sPre),
-          Math.abs(pA - aSide.preProb / sPre)
+          Math.abs(pA - aSide.preProb / sPre),
         );
         movedVsPre = maxDelta >= 0.032;
       }
 
       if (
         movedVsPre &&
-        isLiveTripletCoherentWithScore(pH, pD, pA, params.preOdds, hScore, aScore, minInt)
+        isLiveTripletCoherentWithScore(
+          pH,
+          pD,
+          pA,
+          params.preOdds,
+          hScore,
+          aScore,
+          minInt,
+        )
       ) {
-        bookLive = { pH, pD, pA, sourceUpdatedAt: sourceTime(oddsRec), ...sourceScore(oddsRec) };
+        bookLive = {
+          pH,
+          pD,
+          pA,
+          sourceUpdatedAt: sourceTime(oddsRec),
+          ...sourceScore(oddsRec),
+        };
         break;
       }
     }
@@ -1024,30 +1115,54 @@ function extractLiveFeedSignals(params: {
 
   let espnLive: FeedSignal | null = null;
   const probCandidates: unknown[] = [];
-  const situationProb = asRec(asRec(params.comp.situation)?.lastPlay)?.probability;
+  const situationProb = asRec(
+    asRec(params.comp.situation)?.lastPlay,
+  )?.probability;
   if (situationProb) probCandidates.push(situationProb);
   const winProbArr = asArr(params.root?.winprobability);
-  if (winProbArr.length > 0) probCandidates.push(winProbArr[winProbArr.length - 1]);
+  if (winProbArr.length > 0)
+    probCandidates.push(winProbArr[winProbArr.length - 1]);
   const compProbs = asArr(params.comp.probabilities);
-  if (compProbs.length > 0) probCandidates.push(compProbs[compProbs.length - 1]);
+  if (compProbs.length > 0)
+    probCandidates.push(compProbs[compProbs.length - 1]);
 
   for (const cand of probCandidates) {
     const rec = asRec(cand);
     if (!rec) continue;
-    const rawH = normalizeProbValue(rec.homeWinPercentage ?? rec.homeWinProbability);
-    const rawA = normalizeProbValue(rec.awayWinPercentage ?? rec.awayWinProbability);
+    const rawH = normalizeProbValue(
+      rec.homeWinPercentage ?? rec.homeWinProbability,
+    );
+    const rawA = normalizeProbValue(
+      rec.awayWinPercentage ?? rec.awayWinProbability,
+    );
     const rawD = normalizeProbValue(
-      rec.tiePercentage ?? rec.drawPercentage ?? rec.drawProbability
+      rec.tiePercentage ?? rec.drawPercentage ?? rec.drawProbability,
     );
     if (rawH != null && rawA != null) {
-      const dVal = rawD ?? clamp(1 - rawH - rawA, 0.01, 0.90);
+      const dVal = rawD ?? clamp(1 - rawH - rawA, 0.01, 0.9);
       const s = rawH + dVal + rawA;
-      if (s >= 0.90 && s <= 1.10) {
+      if (s >= 0.9 && s <= 1.1) {
         const pH = rawH / s;
         const pD = dVal / s;
         const pA = rawA / s;
-        if (isLiveTripletCoherentWithScore(pH, pD, pA, params.preOdds, hScore, aScore, minInt)) {
-          espnLive = { pH, pD, pA, sourceUpdatedAt: sourceTime(rec), ...sourceScore(rec) };
+        if (
+          isLiveTripletCoherentWithScore(
+            pH,
+            pD,
+            pA,
+            params.preOdds,
+            hScore,
+            aScore,
+            minInt,
+          )
+        ) {
+          espnLive = {
+            pH,
+            pD,
+            pA,
+            sourceUpdatedAt: sourceTime(rec),
+            ...sourceScore(rec),
+          };
           break;
         }
       }
@@ -1067,11 +1182,19 @@ function extractLiveFeedSignals(params: {
       pDraw: round2((pDraw / s) * 100) / 100,
       pAway: round2((pAway / s) * 100) / 100,
       source: "blended",
-      sourceUpdatedAt: bookLive.sourceUpdatedAt && espnLive.sourceUpdatedAt
-        ? new Date(Math.min(Date.parse(bookLive.sourceUpdatedAt), Date.parse(espnLive.sourceUpdatedAt))).toISOString()
-        : null,
-      scoreHome: bookLive.scoreHome === espnLive.scoreHome ? bookLive.scoreHome : null,
-      scoreAway: bookLive.scoreAway === espnLive.scoreAway ? bookLive.scoreAway : null,
+      sourceUpdatedAt:
+        bookLive.sourceUpdatedAt && espnLive.sourceUpdatedAt
+          ? new Date(
+              Math.min(
+                Date.parse(bookLive.sourceUpdatedAt),
+                Date.parse(espnLive.sourceUpdatedAt),
+              ),
+            ).toISOString()
+          : null,
+      scoreHome:
+        bookLive.scoreHome === espnLive.scoreHome ? bookLive.scoreHome : null,
+      scoreAway:
+        bookLive.scoreAway === espnLive.scoreAway ? bookLive.scoreAway : null,
       updatedAtSec,
     };
   }
@@ -1082,7 +1205,8 @@ function extractLiveFeedSignals(params: {
       pAway: Math.round(bookLive.pA * 1000) / 1000,
       source: "bookmaker_live",
       sourceUpdatedAt: bookLive.sourceUpdatedAt,
-      scoreHome: bookLive.scoreHome, scoreAway: bookLive.scoreAway,
+      scoreHome: bookLive.scoreHome,
+      scoreAway: bookLive.scoreAway,
       updatedAtSec,
     };
   }
@@ -1092,7 +1216,8 @@ function extractLiveFeedSignals(params: {
     pAway: Math.round(espnLive!.pA * 1000) / 1000,
     source: "espn_live",
     sourceUpdatedAt: espnLive!.sourceUpdatedAt,
-    scoreHome: espnLive!.scoreHome, scoreAway: espnLive!.scoreAway,
+    scoreHome: espnLive!.scoreHome,
+    scoreAway: espnLive!.scoreAway,
     updatedAtSec,
   };
 }
@@ -1109,7 +1234,10 @@ function extractStatMap(statsArr: unknown[]): Map<string, string> {
   return out;
 }
 
-function parseShotsSummary(val: string | undefined): { total: number | null; onTarget: number | null } {
+function parseShotsSummary(val: string | undefined): {
+  total: number | null;
+  onTarget: number | null;
+} {
   if (!val) return { total: null, onTarget: null };
   const m = /(\d+)\s*\(\s*(\d+)\s*\)/.exec(val);
   if (m) {
@@ -1128,7 +1256,7 @@ function buildRealStatsFromMaps(
   htAwayScore: number | null,
   nowIso: string,
   clockSeconds: number | null = null,
-  clockPeriod: number | null = null
+  clockPeriod: number | null = null,
 ): RealMatchStats | null {
   const numFrom = (map: Map<string, string>, keys: string[]): number | null => {
     for (const k of keys) {
@@ -1147,15 +1275,25 @@ function buildRealStatsFromMaps(
   const sumShotsH = parseShotsSummary(homeMap.get("shotssummary"));
   const sumShotsA = parseShotsSummary(awayMap.get("shotssummary"));
 
-  const shotsTotalHome = numFrom(homeMap, ["totalshots", "shots"]) ?? sumShotsH.total;
-  const shotsTotalAway = numFrom(awayMap, ["totalshots", "shots"]) ?? sumShotsA.total;
+  const shotsTotalHome =
+    numFrom(homeMap, ["totalshots", "shots"]) ?? sumShotsH.total;
+  const shotsTotalAway =
+    numFrom(awayMap, ["totalshots", "shots"]) ?? sumShotsA.total;
   const shotsOnTargetHome =
     numFrom(homeMap, ["shotsontarget", "sog"]) ?? sumShotsH.onTarget;
   const shotsOnTargetAway =
     numFrom(awayMap, ["shotsontarget", "sog"]) ?? sumShotsA.onTarget;
 
-  const cornersHome = numFrom(homeMap, ["woncorners", "corners", "cornerkicks"]);
-  const cornersAway = numFrom(awayMap, ["woncorners", "corners", "cornerkicks"]);
+  const cornersHome = numFrom(homeMap, [
+    "woncorners",
+    "corners",
+    "cornerkicks",
+  ]);
+  const cornersAway = numFrom(awayMap, [
+    "woncorners",
+    "corners",
+    "cornerkicks",
+  ]);
   const foulsHome = numFrom(homeMap, ["foulscommitted", "fouls"]);
   const foulsAway = numFrom(awayMap, ["foulscommitted", "fouls"]);
   const offsidesHome = numFrom(homeMap, ["offsides"]);
@@ -1178,8 +1316,18 @@ function buildRealStatsFromMaps(
   if (!hasAny) return null;
 
   return {
-    possessionHome: posH != null ? Math.round(posH) : posA != null ? Math.max(0, 100 - Math.round(posA)) : null,
-    possessionAway: posA != null ? Math.round(posA) : posH != null ? Math.max(0, 100 - Math.round(posH)) : null,
+    possessionHome:
+      posH != null
+        ? Math.round(posH)
+        : posA != null
+          ? Math.max(0, 100 - Math.round(posA))
+          : null,
+    possessionAway:
+      posA != null
+        ? Math.round(posA)
+        : posH != null
+          ? Math.max(0, 100 - Math.round(posH))
+          : null,
     shotsTotalHome,
     shotsTotalAway,
     shotsOnTargetHome,
@@ -1209,7 +1357,7 @@ function parseDetailsEvents(
   homeTeamName = "",
   awayTeamName = "",
   homeScore: number | null = null,
-  awayScore: number | null = null
+  awayScore: number | null = null,
 ): { events: MatchTimelineEvent[]; redHome: number; redAway: number } {
   interface ParsedCandidate {
     type: "goal" | "red";
@@ -1241,19 +1389,26 @@ function parseDetailsEvents(
     const secVal = asNum(clockObj?.value);
 
     // Règlement paris 1xBet temps réglementaire (90 min) : on ignore prolongation (> 90') et tirs au but
-    if (d.shootout === true || isExtraTimeDetail(rawClock, periodNum, secVal)) continue;
+    if (d.shootout === true || isExtraTimeDetail(rawClock, periodNum, secVal))
+      continue;
 
     const teamObj = asRec(d.team);
     const teamId = asStr(teamObj?.id);
-    const teamDisplay = asStr(teamObj?.displayName || teamObj?.shortDisplayName || teamObj?.name);
+    const teamDisplay = asStr(
+      teamObj?.displayName || teamObj?.shortDisplayName || teamObj?.name,
+    );
     const side: "home" | "away" | null =
       teamId && homeTeamId && teamId === homeTeamId
         ? "home"
         : teamId && awayTeamId && teamId === awayTeamId
           ? "away"
-          : teamDisplay && homeTeamName && clubsMatchCanonical(teamDisplay, homeTeamName)
+          : teamDisplay &&
+              homeTeamName &&
+              clubsMatchCanonical(teamDisplay, homeTeamName)
             ? "home"
-            : teamDisplay && awayTeamName && clubsMatchCanonical(teamDisplay, awayTeamName)
+            : teamDisplay &&
+                awayTeamName &&
+                clubsMatchCanonical(teamDisplay, awayTeamName)
               ? "away"
               : null;
     if (!side) continue;
@@ -1313,7 +1468,12 @@ function parseDetailsEvents(
     const duplicate = candidates.find((prev) => {
       if (prev.type !== evType || prev.team !== side) return false;
       if (playId && prev.playId && playId === prev.playId) return true;
-      if (evType === "red" && athleteId && prev.athleteId && athleteId === prev.athleteId) {
+      if (
+        evType === "red" &&
+        athleteId &&
+        prev.athleteId &&
+        athleteId === prev.athleteId
+      ) {
         return true;
       }
       if (athleteId && prev.athleteId && athleteId === prev.athleteId) {
@@ -1321,7 +1481,10 @@ function parseDetailsEvents(
           secBucket != null &&
           prev.secBucket != null &&
           Math.abs(secBucket - prev.secBucket) <= 60;
-        if (stoppageMin === prev.stoppageMin && (sameClockSec || Math.abs(minute - prev.minute) <= 1)) {
+        if (
+          stoppageMin === prev.stoppageMin &&
+          (sameClockSec || Math.abs(minute - prev.minute) <= 1)
+        ) {
           return true;
         }
       }
@@ -1339,7 +1502,8 @@ function parseDetailsEvents(
       duplicate.player = pickPreferredPlayerLabel(duplicate.player, player);
       if (!duplicate.playId && playId) duplicate.playId = playId;
       if (!duplicate.athleteId && athleteId) duplicate.athleteId = athleteId;
-      if (duplicate.secBucket == null && secBucket != null) duplicate.secBucket = secBucket;
+      if (duplicate.secBucket == null && secBucket != null)
+        duplicate.secBucket = secBucket;
       continue;
     }
 
@@ -1363,8 +1527,12 @@ function parseDetailsEvents(
   }));
 
   const events = sanitizeMatchEvents(rawEvents, homeScore, awayScore);
-  const redHome = events.filter((e) => e.type === "red" && e.team === "home").length;
-  const redAway = events.filter((e) => e.type === "red" && e.team === "away").length;
+  const redHome = events.filter(
+    (e) => e.type === "red" && e.team === "home",
+  ).length;
+  const redAway = events.filter(
+    (e) => e.type === "red" && e.team === "away",
+  ).length;
   return { events, redHome, redAway };
 }
 
@@ -1373,7 +1541,7 @@ function extractLinescores90AndHt(
   rawScore: number | null,
   period: number,
   isCompleted: boolean,
-  statusName: string
+  statusName: string,
 ): { regScore: number | null; htScore: number | null } {
   // Compatible à la fois avec `{ value: 0 }` (scoreboard) et `{ displayValue: "0" }` (summary)
   const ls = asArr(compSide.linescores)
@@ -1381,7 +1549,8 @@ function extractLinescores90AndHt(
     .filter((n): n is number => n != null);
 
   const htScore =
-    ls.length >= 1 && (period >= 2 || isCompleted || statusName === "STATUS_HALFTIME")
+    ls.length >= 1 &&
+    (period >= 2 || isCompleted || statusName === "STATUS_HALFTIME")
       ? ls[0]
       : null;
 
@@ -1399,10 +1568,14 @@ function extractLinescores90AndHt(
   return { regScore: rawScore, htScore };
 }
 
-function pickTeamLabel(teamObj: JsonRec | null): { display: string; full: string; short: string } {
+function pickTeamLabel(teamObj: JsonRec | null): {
+  display: string;
+  full: string;
+  short: string;
+} {
   const full = asStr(teamObj?.displayName || teamObj?.name);
   const short = asStr(teamObj?.shortDisplayName || teamObj?.name);
-  const display = full && full.length <= 26 ? full : (short || full);
+  const display = full && full.length <= 26 ? full : short || full;
   return { display, full: full || display, short: short || display };
 }
 
@@ -1413,7 +1586,7 @@ export function parseEspnScoreboardEvent(
   rawEvent: unknown,
   externalLeague: string,
   leagueLabelFallback?: string,
-  nowIso = new Date().toISOString()
+  nowIso = new Date().toISOString(),
 ): ParsedFeedMatch | null {
   const ev = asRec(rawEvent);
   if (!ev) return null;
@@ -1424,10 +1597,14 @@ export function parseEspnScoreboardEvent(
   if (!externalId || competitors.length < 2) return null;
 
   const homeComp =
-    competitors.map(asRec).find((c) => asStr(c?.homeAway).toLowerCase() === "home") ??
+    competitors
+      .map(asRec)
+      .find((c) => asStr(c?.homeAway).toLowerCase() === "home") ??
     asRec(competitors[0]);
   const awayComp =
-    competitors.map(asRec).find((c) => asStr(c?.homeAway).toLowerCase() === "away") ??
+    competitors
+      .map(asRec)
+      .find((c) => asStr(c?.homeAway).toLowerCase() === "away") ??
     asRec(competitors[1]);
   if (!homeComp || !awayComp) return null;
 
@@ -1513,24 +1690,28 @@ export function parseEspnScoreboardEvent(
     rawHomeScore,
     period,
     regularTimeEnded,
-    statusName
+    statusName,
   );
   const { regScore: awayScore, htScore: htAwayRaw } = extractLinescores90AndHt(
     awayComp,
     rawAwayScore,
     period,
     regularTimeEnded,
-    statusName
+    statusName,
   );
 
-  const { events, redHome: detailRedH, redAway: detailRedA } = parseDetailsEvents(
+  const {
+    events,
+    redHome: detailRedH,
+    redAway: detailRedA,
+  } = parseDetailsEvents(
     asArr(comp.details),
     homeTeamId,
     awayTeamId,
     hNames.full,
     aNames.full,
     homeScore,
-    awayScore
+    awayScore,
   );
 
   // Déduction complémentaire du score MT si tous les buts du match sont présents dans `events`
@@ -1543,12 +1724,14 @@ export function parseEspnScoreboardEvent(
 
   const htHomeScore =
     htHomeRaw ??
-    (exactGoalCoverage && (period >= 2 || regularTimeEnded || statusName === "STATUS_HALFTIME")
+    (exactGoalCoverage &&
+    (period >= 2 || regularTimeEnded || statusName === "STATUS_HALFTIME")
       ? goalEvents.filter((g) => g.team === "home" && g.minute <= 45).length
       : null);
   const htAwayScore =
     htAwayRaw ??
-    (exactGoalCoverage && (period >= 2 || regularTimeEnded || statusName === "STATUS_HALFTIME")
+    (exactGoalCoverage &&
+    (period >= 2 || regularTimeEnded || statusName === "STATUS_HALFTIME")
       ? goalEvents.filter((g) => g.team === "away" && g.minute <= 45).length
       : null);
 
@@ -1563,7 +1746,8 @@ export function parseEspnScoreboardEvent(
   const isSecondHalfLive =
     status === "live" &&
     !isHalfTimeNow &&
-    (period >= 2 || (providedPeriod == null && (htHomeScore != null || htAwayScore != null)));
+    (period >= 2 ||
+      (providedPeriod == null && (htHomeScore != null || htAwayScore != null)));
   const effectiveLivePeriod = isSecondHalfLive ? Math.max(2, period) : period;
 
   const minute =
@@ -1578,7 +1762,7 @@ export function parseEspnScoreboardEvent(
                 displayClock,
                 statusDetail,
                 rawClockSeconds,
-                isSecondHalfLive
+                isSecondHalfLive,
               )
           : null;
 
@@ -1587,15 +1771,29 @@ export function parseEspnScoreboardEvent(
       ? normalizeEspnLiveClockSeconds(
           rawClockSeconds,
           effectiveLivePeriod,
-          minute
+          minute,
         )
       : null;
 
   const homeAliases = Array.from(
-    new Set([homeTeam, hNames.full, hNames.short, asStr(homeTeamObj?.abbreviation)].filter(Boolean))
+    new Set(
+      [
+        homeTeam,
+        hNames.full,
+        hNames.short,
+        asStr(homeTeamObj?.abbreviation),
+      ].filter(Boolean),
+    ),
   );
   const awayAliases = Array.from(
-    new Set([awayTeam, aNames.full, aNames.short, asStr(awayTeamObj?.abbreviation)].filter(Boolean))
+    new Set(
+      [
+        awayTeam,
+        aNames.full,
+        aNames.short,
+        asStr(awayTeamObj?.abbreviation),
+      ].filter(Boolean),
+    ),
   );
 
   const suggestedOdds = computeSuggested1x2Odds(
@@ -1604,7 +1802,7 @@ export function parseEspnScoreboardEvent(
     awayComp,
     externalLeague,
     homeAliases,
-    awayAliases
+    awayAliases,
   );
 
   const liveFeedProbs = extractLiveFeedSignals({
@@ -1628,7 +1826,7 @@ export function parseEspnScoreboardEvent(
           htAwayScore,
           nowIso,
           liveClockSeconds,
-          status === "live" ? effectiveLivePeriod : null
+          status === "live" ? effectiveLivePeriod : null,
         );
 
   const realStats: RealMatchStats | null =
@@ -1702,7 +1900,7 @@ export function parseEspnScoreboardEvent(
 export function parseEspnSummaryPayload(
   rawSummary: unknown,
   externalLeague = "all",
-  nowIso = new Date().toISOString()
+  nowIso = new Date().toISOString(),
 ): ParsedFeedMatch | null {
   const root = asRec(rawSummary);
   if (!root) return null;
@@ -1718,7 +1916,7 @@ export function parseEspnSummaryPayload(
       : asStr(headerLeague?.slug) || "all";
   const leagueFallback = officialLeagueLabel(
     resolvedLeague,
-    asStr(headerLeague?.name) || "Football"
+    asStr(headerLeague?.name) || "Football",
   );
 
   // Fusionne `keyEvents` dans `details` et injecte `pickcenter` + `winprobability` pour conserver les cotes live/pré-match
@@ -1749,7 +1947,7 @@ export function parseEspnSummaryPayload(
     syntheticEvent,
     resolvedLeague,
     leagueFallback,
-    nowIso
+    nowIso,
   );
   if (!base) return null;
 
@@ -1759,9 +1957,11 @@ export function parseEspnSummaryPayload(
   if (boxTeams.length >= 2) {
     const competitors = asArr(headerComp.competitors).map(asRec);
     const homeTeamComp =
-      competitors.find((c) => asStr(c?.homeAway).toLowerCase() === "home") ?? competitors[0];
+      competitors.find((c) => asStr(c?.homeAway).toLowerCase() === "home") ??
+      competitors[0];
     const awayTeamComp =
-      competitors.find((c) => asStr(c?.homeAway).toLowerCase() === "away") ?? competitors[1];
+      competitors.find((c) => asStr(c?.homeAway).toLowerCase() === "away") ??
+      competitors[1];
     const homeId = asStr(asRec(homeTeamComp?.team)?.id || homeTeamComp?.id);
     const awayId = asStr(asRec(awayTeamComp?.team)?.id || awayTeamComp?.id);
 
@@ -1793,12 +1993,13 @@ export function parseEspnSummaryPayload(
       base.htAwayScore,
       nowIso,
       base.realStats?.clockSeconds ?? null,
-      base.realStats?.clockPeriod ?? null
+      base.realStats?.clockPeriod ?? null,
     );
     if (richStats) {
       base.realStats = {
         ...richStats,
-        liveFeedProbs: base.liveFeedProbs ?? base.realStats?.liveFeedProbs ?? null,
+        liveFeedProbs:
+          base.liveFeedProbs ?? base.realStats?.liveFeedProbs ?? null,
         feedTotalGoalsExpected:
           base.suggestedOdds.expectedTotalGoals ??
           base.realStats?.feedTotalGoalsExpected ??
@@ -1818,7 +2019,10 @@ export function parseEspnSummaryPayload(
  *  COUCHE RÉSEAU SÉCURISÉE & REQUÊTES PAR JOURNÉE UNIQUE (`?dates=YYYYMMDD`)
  * ========================================================================== */
 
-async function fetchJsonSafe(url: string, timeoutMs = 6_000): Promise<unknown | null> {
+async function fetchJsonSafe(
+  url: string,
+  timeoutMs = 6_000,
+): Promise<unknown | null> {
   try {
     const res = await fetch(url, {
       method: "GET",
@@ -1858,7 +2062,7 @@ function extractCalendarYmds(lgObj: JsonRec | null): string[] {
 async function fetchLeagueSingleScoreboard(
   leagueSlug: string,
   ymd?: string,
-  timeoutMs = 6_000
+  timeoutMs = 6_000,
 ): Promise<SingleScoreboardResult> {
   const qs = ymd ? `?dates=${encodeURIComponent(ymd)}&limit=100` : "?limit=100";
   const url = `${ESPN_SOCCER_BASE}/${encodeURIComponent(leagueSlug)}/scoreboard${qs}`;
@@ -1871,19 +2075,30 @@ async function fetchLeagueSingleScoreboard(
   const lgObj = asRec(asArr(root.leagues)[0]);
   const calendarType = asStr(lgObj?.calendarType).toLowerCase();
   const calendarYmds = extractCalendarYmds(lgObj);
-  const fallbackLabel = officialLeagueLabel(leagueSlug, asStr(lgObj?.name) || "Football");
+  const fallbackLabel = officialLeagueLabel(
+    leagueSlug,
+    asStr(lgObj?.name) || "Football",
+  );
   const nowIso = new Date().toISOString();
   const items: ParsedFeedMatch[] = [];
 
   for (const rawEv of asArr(root.events)) {
-    const parsed = parseEspnScoreboardEvent(rawEv, leagueSlug, fallbackLabel, nowIso);
+    const parsed = parseEspnScoreboardEvent(
+      rawEv,
+      leagueSlug,
+      fallbackLabel,
+      nowIso,
+    );
     if (parsed) items.push(parsed);
   }
 
   return { ok: true, calendarType, calendarYmds, items };
 }
 
-function mergeParsedFeedMap(target: Map<string, ParsedFeedMatch>, incoming: ParsedFeedMatch[]): void {
+function mergeParsedFeedMap(
+  target: Map<string, ParsedFeedMatch>,
+  incoming: ParsedFeedMatch[],
+): void {
   const rank = (s: ParsedFeedMatch["status"]) =>
     s === "finished" ? 4 : s === "live" ? 3 : s === "postponed" ? 2 : 1;
 
@@ -1897,7 +2112,7 @@ function mergeParsedFeedMap(target: Map<string, ParsedFeedMatch>, incoming: Pars
 
 async function fetchLeagueScoreboardForDays(
   leagueSlug: string,
-  requestedYmds: string[]
+  requestedYmds: string[],
 ): Promise<ParsedFeedMatch[]> {
   const uniqueDays = [...new Set(requestedYmds)].sort();
   if (uniqueDays.length === 0) return [];
@@ -1916,7 +2131,7 @@ async function fetchLeagueScoreboardForDays(
   }
 
   const dayResults = await mapWithConcurrency(daysToQuery, 5, (ymd) =>
-    fetchLeagueSingleScoreboard(leagueSlug, ymd, 5_500)
+    fetchLeagueSingleScoreboard(leagueSlug, ymd, 5_500),
   );
   for (const res of dayResults) {
     mergeParsedFeedMap(merged, res.items);
@@ -1927,7 +2142,7 @@ async function fetchLeagueScoreboardForDays(
 
 async function fetchMatchSummary(
   externalId: string,
-  leagueSlug?: string | null
+  leagueSlug?: string | null,
 ): Promise<ParsedFeedMatch | null> {
   const slug = leagueSlug && leagueSlug.trim() ? leagueSlug.trim() : "all";
   const url = `${ESPN_SOCCER_BASE}/${encodeURIComponent(slug)}/summary?event=${encodeURIComponent(externalId)}`;
@@ -1947,7 +2162,8 @@ async function fetchMatchSummary(
   return null;
 }
 
-let cachedSettlementMode: { mode: RealMatchSettlementMode; ts: number } | null = null;
+let cachedSettlementMode: { mode: RealMatchSettlementMode; ts: number } | null =
+  null;
 
 export async function getRealMatchSettlementMode(): Promise<RealMatchSettlementMode> {
   if (cachedSettlementMode && Date.now() - cachedSettlementMode.ts < 15_000) {
@@ -1959,7 +2175,8 @@ export async function getRealMatchSettlementMode(): Promise<RealMatchSettlementM
       .from(adminSettings)
       .where(eq(adminSettings.settingKey, "real_match_settlement_mode"));
     const raw = (row?.value as { mode?: string } | undefined)?.mode;
-    const mode: RealMatchSettlementMode = raw === "confirm" ? "confirm" : "auto";
+    const mode: RealMatchSettlementMode =
+      raw === "confirm" ? "confirm" : "auto";
     cachedSettlementMode = { mode, ts: Date.now() };
     return mode;
   } catch {
@@ -1968,7 +2185,7 @@ export async function getRealMatchSettlementMode(): Promise<RealMatchSettlementM
 }
 
 export async function setRealMatchSettlementMode(
-  mode: RealMatchSettlementMode
+  mode: RealMatchSettlementMode,
 ): Promise<RealMatchSettlementMode> {
   await db
     .insert(adminSettings)
@@ -1995,15 +2212,19 @@ function mergeRealStatsForLiveOrFinished(
   prevStats: RealMatchStats | null | undefined,
   incomingStats: RealMatchStats | null | undefined,
   feed: ParsedFeedMatch,
-  nowIso: string
+  nowIso: string,
 ): RealMatchStats | null {
   if (!prevStats && !incomingStats && !feed.liveFeedProbs) return null;
 
   const base: RealMatchStats = {
-    possessionHome: incomingStats?.possessionHome ?? prevStats?.possessionHome ?? null,
-    possessionAway: incomingStats?.possessionAway ?? prevStats?.possessionAway ?? null,
-    shotsTotalHome: incomingStats?.shotsTotalHome ?? prevStats?.shotsTotalHome ?? null,
-    shotsTotalAway: incomingStats?.shotsTotalAway ?? prevStats?.shotsTotalAway ?? null,
+    possessionHome:
+      incomingStats?.possessionHome ?? prevStats?.possessionHome ?? null,
+    possessionAway:
+      incomingStats?.possessionAway ?? prevStats?.possessionAway ?? null,
+    shotsTotalHome:
+      incomingStats?.shotsTotalHome ?? prevStats?.shotsTotalHome ?? null,
+    shotsTotalAway:
+      incomingStats?.shotsTotalAway ?? prevStats?.shotsTotalAway ?? null,
     shotsOnTargetHome:
       incomingStats?.shotsOnTargetHome ?? prevStats?.shotsOnTargetHome ?? null,
     shotsOnTargetAway:
@@ -2012,8 +2233,10 @@ function mergeRealStatsForLiveOrFinished(
     cornersAway: incomingStats?.cornersAway ?? prevStats?.cornersAway ?? null,
     foulsHome: incomingStats?.foulsHome ?? prevStats?.foulsHome ?? null,
     foulsAway: incomingStats?.foulsAway ?? prevStats?.foulsAway ?? null,
-    offsidesHome: incomingStats?.offsidesHome ?? prevStats?.offsidesHome ?? null,
-    offsidesAway: incomingStats?.offsidesAway ?? prevStats?.offsidesAway ?? null,
+    offsidesHome:
+      incomingStats?.offsidesHome ?? prevStats?.offsidesHome ?? null,
+    offsidesAway:
+      incomingStats?.offsidesAway ?? prevStats?.offsidesAway ?? null,
     savesHome: incomingStats?.savesHome ?? prevStats?.savesHome ?? null,
     savesAway: incomingStats?.savesAway ?? prevStats?.savesAway ?? null,
     yellowCardsHome:
@@ -2032,10 +2255,10 @@ function mergeRealStatsForLiveOrFinished(
       null,
     clockSeconds:
       incomingStats?.clockSeconds ??
-      (feed.status === "live" ? prevStats?.clockSeconds ?? null : null),
+      (feed.status === "live" ? (prevStats?.clockSeconds ?? null) : null),
     clockPeriod:
       incomingStats?.clockPeriod ??
-      (feed.status === "live" ? prevStats?.clockPeriod ?? null : null),
+      (feed.status === "live" ? (prevStats?.clockPeriod ?? null) : null),
     liveFeedProbs:
       feed.status === "live"
         ? (feed.liveFeedProbs ??
@@ -2086,7 +2309,10 @@ function mergeRealStatsForLiveOrFinished(
         candSnap.shA !== last.shA ||
         candSnap.corH !== last.corH ||
         candSnap.corA !== last.corA;
-      if (candSnap.sec - last.sec >= 45 || (statChanged && candSnap.sec - last.sec >= 15)) {
+      if (
+        candSnap.sec - last.sec >= 45 ||
+        (statChanged && candSnap.sec - last.sec >= 15)
+      ) {
         prevSnaps.push(candSnap);
       }
     }
@@ -2102,7 +2328,7 @@ export async function applyFeedUpdateToRealMatch(
   m: MatchRow,
   feed: ParsedFeedMatch,
   settlementMode: RealMatchSettlementMode,
-  nowMs = Date.now()
+  nowMs = Date.now(),
 ): Promise<
   | "upcoming"
   | "upcoming_unchanged"
@@ -2132,7 +2358,8 @@ export async function applyFeedUpdateToRealMatch(
         suspended: true,
         minute: "Reporté",
         feedSyncedAt: now,
-        feedStatusNote: "POSTPONED: Match officiellement reporté/interrompu — marchés suspendus",
+        feedStatusNote:
+          "POSTPONED: Match officiellement reporté/interrompu — marchés suspendus",
       })
       .where(and(eq(matches.id, m.id), eq(matches.source, "manual")));
     return "postponed";
@@ -2145,25 +2372,43 @@ export async function applyFeedUpdateToRealMatch(
     const nextExtLeague = m.externalLeague ?? feed.externalLeague;
     const nextHomeLogo = m.homeLogo || feed.homeLogo;
     const nextAwayLogo = m.awayLogo || feed.awayLogo;
-    const kickoffChanged = Math.abs(m.startsAt.getTime() - feed.startsAt.getTime()) > 60_000;
+    const kickoffChanged =
+      Math.abs(m.startsAt.getTime() - feed.startsAt.getTime()) > 60_000;
     const metaChanged =
       m.externalId !== nextExtId ||
       m.externalLeague !== nextExtLeague ||
       m.homeLogo !== nextHomeLogo ||
       m.awayLogo !== nextAwayLogo;
 
-    const nextOddsHome = adminLockedOdds ? m.oddsHome : feed.suggestedOdds.oddsHome;
-    const nextOddsDraw = adminLockedOdds ? m.oddsDraw : feed.suggestedOdds.oddsDraw;
-    const nextOddsAway = adminLockedOdds ? m.oddsAway : feed.suggestedOdds.oddsAway;
+    const nextOddsHome = adminLockedOdds
+      ? m.oddsHome
+      : feed.suggestedOdds.oddsHome;
+    const nextOddsDraw = adminLockedOdds
+      ? m.oddsDraw
+      : feed.suggestedOdds.oddsDraw;
+    const nextOddsAway = adminLockedOdds
+      ? m.oddsAway
+      : feed.suggestedOdds.oddsAway;
     const oddsChanged =
       !adminLockedOdds &&
       (Math.abs(m.oddsHome - nextOddsHome) >= 0.03 ||
         Math.abs((m.oddsDraw ?? 3.2) - (nextOddsDraw ?? 3.2)) >= 0.03 ||
         Math.abs(m.oddsAway - nextOddsAway) >= 0.03);
 
-    const staleStamp = !m.feedSyncedAt || nowMs - m.feedSyncedAt.getTime() >= 30 * 60_000;
+    const staleStamp =
+      !m.feedSyncedAt || nowMs - m.feedSyncedAt.getTime() >= 30 * 60_000;
+    // Match reprogrammé : on lève l'état « reporté » (sinon il resterait suspendu à vie).
+    const wasPostponed =
+      m.minute === "Reporté" ||
+      Boolean(m.feedStatusNote?.startsWith("POSTPONED"));
 
-    if (kickoffChanged || metaChanged || oddsChanged || staleStamp) {
+    if (
+      kickoffChanged ||
+      metaChanged ||
+      oddsChanged ||
+      staleStamp ||
+      wasPostponed
+    ) {
       await db
         .update(matches)
         .set({
@@ -2176,13 +2421,18 @@ export async function applyFeedUpdateToRealMatch(
           oddsDraw: nextOddsDraw,
           oddsAway: nextOddsAway,
           feedSyncedAt: now,
+          ...(wasPostponed
+            ? { minute: null, suspended: false, finishedAt: null }
+            : {}),
           feedStatusNote:
             feed.suggestedOdds.source === "bookmaker"
               ? "Relié au flux officiel · Cotes bookmaker synchronisées"
               : "Relié au flux officiel · Cotes Elo + forme synchronisées",
         })
         .where(and(eq(matches.id, m.id), eq(matches.source, "manual")));
-      return kickoffChanged || metaChanged || oddsChanged ? "upcoming" : "upcoming_unchanged";
+      return kickoffChanged || metaChanged || oddsChanged
+        ? "upcoming"
+        : "upcoming_unchanged";
     }
     return "upcoming_unchanged";
   }
@@ -2194,21 +2444,29 @@ export async function applyFeedUpdateToRealMatch(
   const mergedEvents = sanitizeMatchEvents(
     rawCandidateEvents,
     nextHome,
-    nextAway
+    nextAway,
   );
   const reconciledReds = reconcileRedCardCounts(
     m.events,
     mergedEvents,
     prevRedH,
-    prevRedA
+    prevRedA,
   );
   const nextRedH =
     feed.realStats != null || feed.events.length > 0
-      ? Math.max(feed.redHome, mergedEvents.filter((e) => e.type !== "goal" && e.team === "home").length)
+      ? Math.max(
+          feed.redHome,
+          mergedEvents.filter((e) => e.type !== "goal" && e.team === "home")
+            .length,
+        )
       : Math.max(reconciledReds.redHome, feed.redHome);
   const nextRedA =
     feed.realStats != null || feed.events.length > 0
-      ? Math.max(feed.redAway, mergedEvents.filter((e) => e.type !== "goal" && e.team === "away").length)
+      ? Math.max(
+          feed.redAway,
+          mergedEvents.filter((e) => e.type !== "goal" && e.team === "away")
+            .length,
+        )
       : Math.max(reconciledReds.redAway, feed.redAway);
 
   const incidentChanged =
@@ -2222,7 +2480,7 @@ export async function applyFeedUpdateToRealMatch(
     m.realStats,
     feed.realStats,
     feed,
-    nowIso
+    nowIso,
   );
   const nextHtHome = feed.htHomeScore ?? m.htHomeScore ?? null;
   const nextHtAway = feed.htAwayScore ?? m.htAwayScore ?? null;
@@ -2253,17 +2511,21 @@ export async function applyFeedUpdateToRealMatch(
         m.minute !== "LIVE" &&
         parseClockMinuteInt(m.minute, null, null) >= 46);
 
-    let nextMinute = feed.minute ?? m.minute ?? (wasAlreadySecondHalf ? "46’" : "1’");
+    let nextMinute =
+      feed.minute ?? m.minute ?? (wasAlreadySecondHalf ? "46’" : "1’");
     if (nextMinute !== "MT" && wasAlreadySecondHalf) {
       nextMinute = normalizeDisplayMinute(
         nextMinute === "LIVE" ? "" : nextMinute,
         "",
         mergedStats?.clockSeconds ?? null,
-        true
+        true,
       );
       if (mergedStats) {
         mergedStats.clockPeriod = Math.max(2, mergedStats.clockPeriod ?? 2);
-        if (mergedStats.clockSeconds != null && mergedStats.clockSeconds < 2700) {
+        if (
+          mergedStats.clockSeconds != null &&
+          mergedStats.clockSeconds < 2700
+        ) {
           mergedStats.clockSeconds = 2700 + mergedStats.clockSeconds;
         }
       }
@@ -2293,9 +2555,17 @@ export async function applyFeedUpdateToRealMatch(
       realStats: mergedStats,
     });
 
-    const nextTickHistory = Array.isArray(m.tickHistory) ? [...m.tickHistory] : [];
-    const minNum = parseClockMinuteInt(nextMinute, null, mergedStats?.clockSeconds ?? null);
-    if (Math.abs(nextLiveHeadline.oddsHome - prevLiveHeadline.oddsHome) >= 0.04) {
+    const nextTickHistory = Array.isArray(m.tickHistory)
+      ? [...m.tickHistory]
+      : [];
+    const minNum = parseClockMinuteInt(
+      nextMinute,
+      null,
+      mergedStats?.clockSeconds ?? null,
+    );
+    if (
+      Math.abs(nextLiveHeadline.oddsHome - prevLiveHeadline.oddsHome) >= 0.04
+    ) {
       nextTickHistory.push({
         minute: minNum,
         market: "result",
@@ -2317,7 +2587,9 @@ export async function applyFeedUpdateToRealMatch(
         to: nextLiveHeadline.oddsDraw,
       });
     }
-    if (Math.abs(nextLiveHeadline.oddsAway - prevLiveHeadline.oddsAway) >= 0.04) {
+    if (
+      Math.abs(nextLiveHeadline.oddsAway - prevLiveHeadline.oddsAway) >= 0.04
+    ) {
       nextTickHistory.push({
         minute: minNum,
         market: "result",
@@ -2376,7 +2648,8 @@ export async function applyFeedUpdateToRealMatch(
   // Coup de sifflet final détecté (`feed.status === "finished"`)
   const firstFtAt = m.feedFinishedAt ?? now;
   const scoreChangedAtFt =
-    m.feedFinishedAt != null && (nextHome !== prevHome || nextAway !== prevAway);
+    m.feedFinishedAt != null &&
+    (nextHome !== prevHome || nextAway !== prevAway);
   // Si un but VAR tardif a rectifié le score pendant la fenêtre de confirmation, on repart pour 25s
   const effectiveFtStart = scoreChangedAtFt ? now : firstFtAt;
   // Si le match s'est terminé pendant une absence de visiteurs (match resté en `upcoming` en base
@@ -2425,7 +2698,10 @@ export async function applyFeedUpdateToRealMatch(
   if (!confirmationReady) {
     const secsLeft = Math.max(
       5,
-      Math.ceil((REAL_FT_CONFIRM_DELAY_MS - (nowMs - effectiveFtStart.getTime())) / 1_000)
+      Math.ceil(
+        (REAL_FT_CONFIRM_DELAY_MS - (nowMs - effectiveFtStart.getTime())) /
+          1_000,
+      ),
     );
     await db
       .update(matches)
@@ -2506,7 +2782,9 @@ export function isRealFeedSyncInFlight(): boolean {
   return inFlightRealSync !== null;
 }
 
-export async function hasOverdueRealMatches(nowMs = Date.now()): Promise<boolean> {
+export async function hasOverdueRealMatches(
+  nowMs = Date.now(),
+): Promise<boolean> {
   await ensureMatchStoreHydrated();
   const cachedManual = getCachedOpenManualMatches().filter((m) => m.autoSync);
   return cachedManual.some(
@@ -2514,7 +2792,7 @@ export async function hasOverdueRealMatches(nowMs = Date.now()): Promise<boolean
       m.feedFinishedAt != null ||
       (m.status !== "finished" &&
         nowMs - m.startsAt.getTime() >= 110 * 60_000 &&
-        (!m.feedSyncedAt || nowMs - m.feedSyncedAt.getTime() > 45_000))
+        (!m.feedSyncedAt || nowMs - m.feedSyncedAt.getTime() > 45_000)),
   );
 }
 
@@ -2529,7 +2807,7 @@ const EMPTY_SYNC_SUMMARY: RealSyncSummary = {
 
 export async function syncRealMatchesThrottled(
   force = false,
-  opts?: { manualRefresh?: boolean }
+  opts?: { manualRefresh?: boolean },
 ): Promise<RealSyncSummary> {
   if (inFlightRealSync) {
     return inFlightRealSync;
@@ -2542,21 +2820,27 @@ export async function syncRealMatchesThrottled(
   const ftConfirmationDueNow = precheckManual.some(
     (m) =>
       m.feedFinishedAt != null &&
-      nowMs - m.feedFinishedAt.getTime() >= REAL_FT_CONFIRM_DELAY_MS
+      nowMs - m.feedFinishedAt.getTime() >= REAL_FT_CONFIRM_DELAY_MS,
   );
 
   const minSyncGapMs = manualRefresh
     ? USER_MANUAL_REFRESH_SYNC_MS
     : LIVE_FEED_SYNC_MS;
 
-  if (!force && !ftConfirmationDueNow && nowMs - lastRealSyncAt < minSyncGapMs) {
+  if (
+    !force &&
+    !ftConfirmationDueNow &&
+    nowMs - lastRealSyncAt < minSyncGapMs
+  ) {
     return EMPTY_SYNC_SUMMARY;
   }
 
   inFlightRealSync = (async (): Promise<RealSyncSummary> => {
     try {
       await ensureMatchStoreHydrated(force || manualRefresh);
-      const cachedManual = getCachedOpenManualMatches().filter((m) => m.autoSync);
+      const cachedManual = getCachedOpenManualMatches().filter(
+        (m) => m.autoSync,
+      );
 
       // Fast-path en RAM (0 requête SQL vers Neon) lorsqu'il n'y a aucun match réel autoSync
       if (!force && !manualRefresh && cachedManual.length === 0) {
@@ -2569,7 +2853,7 @@ export async function syncRealMatchesThrottled(
           m.status === "live" ||
           m.feedFinishedAt != null ||
           !m.externalId ||
-          m.startsAt.getTime() <= nowMs + 20 * 60_000
+          m.startsAt.getTime() <= nowMs + 20 * 60_000,
       );
 
       // Fast-path en RAM (0 requête SQL vers Neon) s'il n'y a que des matchs réels lointains
@@ -2589,8 +2873,8 @@ export async function syncRealMatchesThrottled(
           and(
             eq(matches.source, "manual"),
             eq(matches.autoSync, true),
-            ne(matches.status, "finished")
-          )
+            ne(matches.status, "finished"),
+          ),
         );
 
       if (openManual.length === 0) {
@@ -2603,7 +2887,7 @@ export async function syncRealMatchesThrottled(
           m.status === "live" ||
           m.feedFinishedAt != null ||
           !m.externalId ||
-          m.startsAt.getTime() <= nowMs + 20 * 60_000
+          m.startsAt.getTime() <= nowMs + 20 * 60_000,
       );
 
       if (
@@ -2625,7 +2909,7 @@ export async function syncRealMatchesThrottled(
           !m.externalId ||
           !m.feedSyncedAt ||
           m.startsAt.getTime() <= nowMs + (manualRefresh ? 12 : 3) * 3600_000 ||
-          nowMs - m.feedSyncedAt.getTime() >= 30 * 60_000
+          nowMs - m.feedSyncedAt.getTime() >= 30 * 60_000,
       );
 
       if (candidatesToSync.length === 0) {
@@ -2664,7 +2948,7 @@ export async function syncRealMatchesThrottled(
         async ([slug, daySet]) => ({
           slug,
           items: await fetchLeagueScoreboardForDays(slug, [...daySet]),
-        })
+        }),
       );
 
       const byExternalId = new Map<string, ParsedFeedMatch>();
@@ -2708,16 +2992,19 @@ export async function syncRealMatchesThrottled(
             : [...byExternalId.values()];
           const hit = candidates.find(
             (cand) =>
-              Math.abs(cand.startsAt.getTime() - m.startsAt.getTime()) <= 48 * 3600_000 &&
+              Math.abs(cand.startsAt.getTime() - m.startsAt.getTime()) <=
+                48 * 3600_000 &&
               clubsMatchCanonical(m.homeTeam, cand.homeAliases) &&
-              clubsMatchCanonical(m.awayTeam, cand.awayAliases)
+              clubsMatchCanonical(m.awayTeam, cand.awayAliases),
           );
           if (hit) feedMatch = hit;
         }
 
         const extId = feedMatch?.externalId ?? m.externalId ?? null;
         const extLeague =
-          feedMatch?.externalLeague ?? m.externalLeague ?? resolveEspnSlugForLeague(m.league);
+          feedMatch?.externalLeague ??
+          m.externalLeague ??
+          resolveEspnSlugForLeague(m.league);
         const lastSum = extId ? (lastSummaryFetchByExtId.get(extId) ?? 0) : 0;
         const needsUrgentHtSummary =
           Boolean(feedMatch) &&
@@ -2743,7 +3030,10 @@ export async function syncRealMatchesThrottled(
             (force || nowMs - lastSum >= 20 * 60_000)
           ) {
             summaryPriority = 2;
-          } else if (!feedMatch && m.startsAt.getTime() <= nowMs + 2 * 3600_000) {
+          } else if (
+            !feedMatch &&
+            m.startsAt.getTime() <= nowMs + 2 * 3600_000
+          ) {
             summaryPriority = 2;
           } else if (
             feedMatch?.status === "finished" &&
@@ -2802,12 +3092,13 @@ export async function syncRealMatchesThrottled(
             if (
               sbBefore.minute === "MT" ||
               rich.minute === "LIVE" ||
-              (sbPeriod > richPeriod) ||
+              sbPeriod > richPeriod ||
               (sbSec != null && (richSec == null || sbSec > richSec + 20))
             ) {
               rich.minute = sbBefore.minute;
               if (rich.realStats) {
-                rich.realStats.clockSeconds = sbSec ?? rich.realStats.clockSeconds;
+                rich.realStats.clockSeconds =
+                  sbSec ?? rich.realStats.clockSeconds;
                 rich.realStats.clockPeriod = Math.max(sbPeriod, richPeriod);
               }
             }
@@ -2816,16 +3107,22 @@ export async function syncRealMatchesThrottled(
         }
       });
 
-      const entriesWithFeed = resolvedEntries.filter((e) => e.feedMatch !== null);
-      const outcomes = await mapWithConcurrency(entriesWithFeed, 6, async (entry) => {
-        const outcome = await applyFeedUpdateToRealMatch(
-          entry.m,
-          entry.feedMatch!,
-          settlementMode,
-          Date.now()
-        );
-        return { outcome, wasUnlinked: entry.wasUnlinked };
-      });
+      const entriesWithFeed = resolvedEntries.filter(
+        (e) => e.feedMatch !== null,
+      );
+      const outcomes = await mapWithConcurrency(
+        entriesWithFeed,
+        6,
+        async (entry) => {
+          const outcome = await applyFeedUpdateToRealMatch(
+            entry.m,
+            entry.feedMatch!,
+            settlementMode,
+            Date.now(),
+          );
+          return { outcome, wasUnlinked: entry.wasUnlinked };
+        },
+      );
 
       for (const { outcome, wasUnlinked } of outcomes) {
         if (outcome !== "ignored" && outcome !== "upcoming_unchanged") {
@@ -2854,7 +3151,9 @@ export async function syncRealMatchesThrottled(
 /**
  * Force la synchronisation immédiate d'un match réel précis (utilisé par l'admin ou la vérif live).
  */
-export async function syncSingleRealMatchNow(matchId: number): Promise<MatchRow | null> {
+export async function syncSingleRealMatchNow(
+  matchId: number,
+): Promise<MatchRow | null> {
   const [m] = await db.select().from(matches).where(eq(matches.id, matchId));
   if (!m || m.source !== "manual") return m ?? null;
 
@@ -2869,14 +3168,14 @@ export async function syncSingleRealMatchNow(matchId: number): Promise<MatchRow 
     const searchDays = buildUtcDayYmds(
       new Date(m.startsAt.getTime() - 24 * 3600_000),
       new Date(m.startsAt.getTime() + 48 * 3600_000),
-      5
+      5,
     );
     for (const candSlug of candidateSlugs) {
       const list = await fetchLeagueScoreboardForDays(candSlug, searchDays);
       const hit = list.find(
         (cand) =>
           clubsMatchCanonical(m.homeTeam, cand.homeAliases) &&
-          clubsMatchCanonical(m.awayTeam, cand.awayAliases)
+          clubsMatchCanonical(m.awayTeam, cand.awayAliases),
       );
       if (hit) {
         feedMatch = (await fetchMatchSummary(hit.externalId, candSlug)) ?? hit;
@@ -2890,14 +3189,17 @@ export async function syncSingleRealMatchNow(matchId: number): Promise<MatchRow 
       m,
       feedMatch,
       settlementMode,
-      Date.now()
+      Date.now(),
     );
     if (outcome !== "ignored" && outcome !== "upcoming_unchanged") {
       invalidateAllActiveCaches();
     }
   }
 
-  const [updated] = await db.select().from(matches).where(eq(matches.id, matchId));
+  const [updated] = await db
+    .select()
+    .from(matches)
+    .where(eq(matches.id, matchId));
   return updated ?? m;
 }
 
@@ -2905,14 +3207,21 @@ export async function syncSingleRealMatchNow(matchId: number): Promise<MatchRow 
  * Indique si un match réel en direct relié au flux automatique souffre d'un flux obsolète (> 90 s).
  */
 export function isRealMatchFeedStale(
-  m: Pick<MatchRow, "source" | "status" | "externalId" | "autoSync" | "feedSyncedAt">,
-  nowMs = Date.now()
+  m: Pick<
+    MatchRow,
+    "source" | "status" | "externalId" | "autoSync" | "feedSyncedAt"
+  >,
+  nowMs = Date.now(),
 ): boolean {
   if (m.source !== "manual" || m.status !== "live") return false;
   if (!m.externalId || !m.autoSync) return false;
   if (!m.feedSyncedAt) return true;
   const lastSync = m.feedSyncedAt.getTime();
-  return !Number.isFinite(lastSync) || lastSync > nowMs + 5_000 || nowMs - lastSync > STALE_LIVE_FEED_MAX_MS;
+  return (
+    !Number.isFinite(lastSync) ||
+    lastSync > nowMs + 5_000 ||
+    nowMs - lastSync > STALE_LIVE_FEED_MAX_MS
+  );
 }
 
 /**
@@ -2920,10 +3229,17 @@ export function isRealMatchFeedStale(
  * sur un ou plusieurs matchs réels en direct.
  */
 export async function verifyLiveRealMatchesBeforeBet(
-  targetMatches: MatchRow[]
-): Promise<{ ok: true; refreshedMap: Map<number, MatchRow> } | { ok: false; error: string }> {
-  const liveReal = targetMatches.filter((m) => m.source === "manual" && m.status === "live");
-  const refreshedMap = new Map<number, MatchRow>(targetMatches.map((m) => [m.id, m]));
+  targetMatches: MatchRow[],
+): Promise<
+  | { ok: true; refreshedMap: Map<number, MatchRow> }
+  | { ok: false; error: string }
+> {
+  const liveReal = targetMatches.filter(
+    (m) => m.source === "manual" && m.status === "live",
+  );
+  const refreshedMap = new Map<number, MatchRow>(
+    targetMatches.map((m) => [m.id, m]),
+  );
   if (liveReal.length === 0) {
     return { ok: true, refreshedMap };
   }
@@ -2933,18 +3249,22 @@ export async function verifyLiveRealMatchesBeforeBet(
     if (m.suspended || isRealMatchPostIncidentSuspended(m, now0)) {
       return {
         ok: false,
-        error: "Marchés momentanément suspendus suite à une action de jeu en direct",
+        error:
+          "Marchés momentanément suspendus suite à une action de jeu en direct",
       };
     }
     if (isRealMatchFeedStale(m, now0)) {
       return {
         ok: false,
-        error: "Flux direct en cours de resynchronisation — réessayez dans quelques secondes",
+        error:
+          "Flux direct en cours de resynchronisation — réessayez dans quelques secondes",
       };
     }
   }
 
-  const linkedLive = liveReal.filter((m) => Boolean(m.externalId && m.autoSync));
+  const linkedLive = liveReal.filter((m) =>
+    Boolean(m.externalId && m.autoSync),
+  );
   if (linkedLive.length === 0) {
     return { ok: true, refreshedMap };
   }
@@ -2958,13 +3278,17 @@ export async function verifyLiveRealMatchesBeforeBet(
         redHome: m.redHome ?? 0,
         redAway: m.redAway ?? 0,
       },
-    ])
+    ]),
   );
 
   // Buffer d'acceptation live type bookmaker (3 s) + relecture fraîche du flux officiel
-  await new Promise((resolve) => setTimeout(resolve, LIVE_ACCEPTANCE_BUFFER_MS));
+  await new Promise((resolve) =>
+    setTimeout(resolve, LIVE_ACCEPTANCE_BUFFER_MS),
+  );
 
-  const updatedList = await Promise.all(linkedLive.map((m) => syncSingleRealMatchNow(m.id)));
+  const updatedList = await Promise.all(
+    linkedLive.map((m) => syncSingleRealMatchNow(m.id)),
+  );
   const now1 = Date.now();
 
   for (const updated of updatedList) {
@@ -2982,7 +3306,8 @@ export async function verifyLiveRealMatchesBeforeBet(
     ) {
       return {
         ok: false,
-        error: "Les marchés viennent d'être suspendus sur ce direct — veuillez revalider",
+        error:
+          "Les marchés viennent d'être suspendus sur ce direct — veuillez revalider",
       };
     }
 
@@ -3008,7 +3333,7 @@ export async function verifyLiveRealMatchesBeforeBet(
 
 export async function discoverUpcomingRealMatches(
   leagueSlug = "top",
-  daysAhead = 7
+  daysAhead = 7,
 ): Promise<{
   fixtures: DiscoveredOfficialFixture[];
   reachable: boolean;
@@ -3022,7 +3347,9 @@ export async function discoverUpcomingRealMatches(
   const endYmd = windowYmds[windowYmds.length - 1];
 
   const isSingleCompetition = Boolean(leagueSlug && leagueSlug !== "top");
-  const slugs = isSingleCompetition ? [leagueSlug] : [...TOP_DISCOVERY_LEAGUE_SLUGS];
+  const slugs = isSingleCompetition
+    ? [leagueSlug]
+    : [...TOP_DISCOVERY_LEAGUE_SLUGS];
 
   let reachable = false;
   let extendedWindow = false;
@@ -3033,7 +3360,7 @@ export async function discoverUpcomingRealMatches(
     slugs.map(async (slug) => ({
       slug,
       res: await fetchLeagueSingleScoreboard(slug, undefined, 6_500),
-    }))
+    })),
   );
 
   const dayTasks: Array<{ slug: string; ymd: string }> = [];
@@ -3051,7 +3378,9 @@ export async function discoverUpcomingRealMatches(
     mergeParsedFeedMap(merged, relevantBase);
 
     if (res.ok && res.calendarType === "day" && res.calendarYmds.length > 0) {
-      let targetYmds = res.calendarYmds.filter((d) => d >= todayYmd && d <= endYmd);
+      let targetYmds = res.calendarYmds.filter(
+        (d) => d >= todayYmd && d <= endYmd,
+      );
       // Si l'admin a choisi une ligue précise sans match dans la fenêtre (ex. trêve ou 24h en semaine),
       // on remonte automatiquement les 3 prochaines dates officielles du calendrier !
       if (targetYmds.length === 0 && isSingleCompetition) {
@@ -3060,7 +3389,9 @@ export async function discoverUpcomingRealMatches(
           extendedWindow = true;
           mergeParsedFeedMap(
             merged,
-            res.items.filter((it) => it.status === "live" || it.status === "upcoming")
+            res.items.filter(
+              (it) => it.status === "live" || it.status === "upcoming",
+            ),
           );
         }
       }
@@ -3079,8 +3410,10 @@ export async function discoverUpcomingRealMatches(
   }
 
   // Étape 2 : requêtes unitaires `?dates=YYYYMMDD` avec contrôle de concurrence
-  const dayFetched = await mapWithConcurrency(dayTasks, 8, async ({ slug, ymd }) =>
-    fetchLeagueSingleScoreboard(slug, ymd, 6_500)
+  const dayFetched = await mapWithConcurrency(
+    dayTasks,
+    8,
+    async ({ slug, ymd }) => fetchLeagueSingleScoreboard(slug, ymd, 6_500),
   );
   for (const df of dayFetched) {
     if (df.ok) reachable = true;
@@ -3089,24 +3422,30 @@ export async function discoverUpcomingRealMatches(
 
   // Étape 3 : si une coupe précise (ex. C1 / C3) n'a aucun match sur 1–7 j, scan automatique jusqu'à J+14
   let activeCandidates = [...merged.values()].filter(
-    (f) => f.status === "upcoming" || f.status === "live"
+    (f) => f.status === "upcoming" || f.status === "live",
   );
-  if (activeCandidates.length === 0 && cupFallbackSlugs.length > 0 && clampedDays < 14) {
+  if (
+    activeCandidates.length === 0 &&
+    cupFallbackSlugs.length > 0 &&
+    clampedDays < 14
+  ) {
     const extStart = new Date(toDate.getTime() + 24 * 3600_000);
     const extEnd = new Date(now.getTime() + 14 * 24 * 3600_000);
     const extraYmds = buildUtcDayYmds(extStart, extEnd, 14);
     const extraTasks = cupFallbackSlugs.flatMap((slug) =>
-      extraYmds.map((ymd) => ({ slug, ymd }))
+      extraYmds.map((ymd) => ({ slug, ymd })),
     );
-    const extraFetched = await mapWithConcurrency(extraTasks, 8, async ({ slug, ymd }) =>
-      fetchLeagueSingleScoreboard(slug, ymd, 6_500)
+    const extraFetched = await mapWithConcurrency(
+      extraTasks,
+      8,
+      async ({ slug, ymd }) => fetchLeagueSingleScoreboard(slug, ymd, 6_500),
     );
     for (const ef of extraFetched) {
       if (ef.ok) reachable = true;
       mergeParsedFeedMap(merged, ef.items);
     }
     activeCandidates = [...merged.values()].filter(
-      (f) => f.status === "upcoming" || f.status === "live"
+      (f) => f.status === "upcoming" || f.status === "live",
     );
     if (activeCandidates.length > 0) extendedWindow = true;
   }
@@ -3125,7 +3464,9 @@ export async function discoverUpcomingRealMatches(
   const existingRows = await db
     .select({ id: matches.id, externalId: matches.externalId })
     .from(matches)
-    .where(and(eq(matches.source, "manual"), inArray(matches.externalId, extIds)));
+    .where(
+      and(eq(matches.source, "manual"), inArray(matches.externalId, extIds)),
+    );
 
   const existingByExt = new Map<string, number>();
   for (const r of existingRows) {

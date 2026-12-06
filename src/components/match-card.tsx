@@ -69,7 +69,7 @@ export function LiveStatusBadge({
 export function formatGoalSummary(
   events?: ClientMatchEvent[],
   homeScore?: number | null,
-  awayScore?: number | null
+  awayScore?: number | null,
 ): {
   homeGoals: string[];
   awayGoals: string[];
@@ -93,14 +93,16 @@ function MatchCardInner({
   const isReal = match.source === "manual";
   const realStatsAvailable = isReal && hasAnyRealStats(match.realStats);
   const marketCount = match.marketCount ?? match.markets?.length ?? 0;
-  const detailHref = isFinished ? `/resultats/${match.id}` : `/matchs/${match.id}`;
+  const detailHref = isFinished
+    ? `/resultats/${match.id}`
+    : `/matchs/${match.id}`;
 
   return (
     <article
       className={cn(
         "glass-card relative flex cursor-pointer flex-col overflow-hidden rounded-[14px] px-2.75 py-2.5 transition-colors hover:bg-elev/20 active:bg-elev/45 lg:rounded-2xl lg:p-3",
         !isFinished && "max-lg:min-h-[156px]",
-        className
+        className,
       )}
     >
       <CardOverlayLink
@@ -117,9 +119,16 @@ function MatchCardInner({
               Réel
             </span>
           )}
-          <SportIcon sport={match.sport} className="h-4 w-4 shrink-0 text-dim lg:h-3.5 lg:w-3.5" />
+          <SportIcon
+            sport={match.sport}
+            className="h-4 w-4 shrink-0 text-dim lg:h-3.5 lg:w-3.5"
+          />
           <span className="truncate font-medium">{match.league}</span>
-          {match.source === "virtual" && <span className="shrink-0 rounded bg-emerald-600/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700">FIFA</span>}
+          {match.source === "virtual" && (
+            <span className="shrink-0 rounded bg-emerald-600/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700">
+              FIFA
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -132,7 +141,9 @@ function MatchCardInner({
                     onClick={() => setShowTracker((s) => !s)}
                     className={cn(
                       "pointer-events-auto relative z-10 hidden items-center gap-1 rounded-full px-2 py-0.5 font-display text-[9.5px] font-medium transition-colors lg:inline-flex",
-                      showTracker ? "bg-emerald-700 text-white" : "bg-elev text-mist"
+                      showTracker
+                        ? "bg-emerald-700 text-white"
+                        : "bg-elev text-mist",
                     )}
                   >
                     <BarChart3 className="h-2.5 w-2.5" strokeWidth={2.4} />
@@ -145,7 +156,9 @@ function MatchCardInner({
                   onClick={() => setShowTracker((s) => !s)}
                   className={cn(
                     "pointer-events-auto relative z-10 hidden items-center gap-1 rounded-full px-2 py-0.5 font-display text-[9.5px] font-medium transition-colors lg:inline-flex",
-                    showTracker ? "bg-emerald-700 text-white" : "bg-elev text-mist"
+                    showTracker
+                      ? "bg-emerald-700 text-white"
+                      : "bg-elev text-mist",
                   )}
                 >
                   <Radio className="h-2.5 w-2.5" strokeWidth={2.4} />
@@ -162,6 +175,11 @@ function MatchCardInner({
             <span className="inline-flex items-center gap-0.5 rounded-md bg-elev px-2 py-0.5 font-display text-[9.5px] font-medium text-dim">
               Terminé
               <ChevronRight className="h-3 w-3" strokeWidth={2.3} />
+            </span>
+          ) : isReal && match.postponed ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 font-display text-[9.5px] font-medium text-rose-700">
+              <Lock className="h-2.5 w-2.5" strokeWidth={2.4} />
+              Reporté
             </span>
           ) : isReal && match.kickoffReached ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-display text-[9.5px] font-medium text-amber-700">
@@ -182,7 +200,6 @@ function MatchCardInner({
               <KickoffCountdown startsAt={match.startsAt} />
             </>
           )}
-
         </div>
       </div>
 
@@ -238,7 +255,10 @@ function MatchCardInner({
                 Total, Double chance, Score exact, MT-Fin…
               </span>
               <span className="inline-flex shrink-0 items-center gap-0.5 font-display font-medium text-ink">
-                <ChevronRight className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.4} />
+                <ChevronRight
+                  className="h-3.5 w-3.5 text-betclic-red"
+                  strokeWidth={2.4}
+                />
               </span>
             </div>
           )}
@@ -249,19 +269,34 @@ function MatchCardInner({
 }
 
 function areMatchCardPropsEqual(
-  prev: { match: ClientMatch; index?: number; nextUp?: boolean; className?: string },
-  next: { match: ClientMatch; index?: number; nextUp?: boolean; className?: string }
+  prev: {
+    match: ClientMatch;
+    index?: number;
+    nextUp?: boolean;
+    className?: string;
+  },
+  next: {
+    match: ClientMatch;
+    index?: number;
+    nextUp?: boolean;
+    className?: string;
+  },
 ): boolean {
-  if (prev.nextUp !== next.nextUp || prev.className !== next.className) return false;
+  if (prev.nextUp !== next.nextUp || prev.className !== next.className)
+    return false;
   const a = prev.match;
   const b = next.match;
   if (a === b) return true;
   const aResultCount =
-    a.markets?.find((g) => g.key === "result" || g.key === "1x2")?.outcomes.length ?? -1;
+    a.markets?.find((g) => g.key === "result" || g.key === "1x2")?.outcomes
+      .length ?? -1;
   const bResultCount =
-    b.markets?.find((g) => g.key === "result" || g.key === "1x2")?.outcomes.length ?? -1;
-  const aLastEv = a.events && a.events.length > 0 ? a.events[a.events.length - 1] : null;
-  const bLastEv = b.events && b.events.length > 0 ? b.events[b.events.length - 1] : null;
+    b.markets?.find((g) => g.key === "result" || g.key === "1x2")?.outcomes
+      .length ?? -1;
+  const aLastEv =
+    a.events && a.events.length > 0 ? a.events[a.events.length - 1] : null;
+  const bLastEv =
+    b.events && b.events.length > 0 ? b.events[b.events.length - 1] : null;
   return (
     a.id === b.id &&
     a.status === b.status &&
@@ -273,6 +308,7 @@ function areMatchCardPropsEqual(
     a.oddsAway === b.oddsAway &&
     a.suspended === b.suspended &&
     a.kickoffReached === b.kickoffReached &&
+    a.postponed === b.postponed &&
     a.startsAt === b.startsAt &&
     a.redHome === b.redHome &&
     a.redAway === b.redAway &&
@@ -320,14 +356,17 @@ const TeamRow = memo(function TeamRow({
       <span
         className={cn(
           "truncate font-display text-[12px] font-medium leading-snug lg:text-[11.5px]",
-          isFinished && !winner ? "text-mist" : "text-ink"
+          isFinished && !winner ? "text-mist" : "text-ink",
         )}
       >
         {name}
       </span>
 
       {redCards > 0 && (
-        <span className="inline-flex shrink-0 items-center gap-0.5" title={`${redCards} carton${redCards > 1 ? "s" : ""} rouge${redCards > 1 ? "s" : ""}`}>
+        <span
+          className="inline-flex shrink-0 items-center gap-0.5"
+          title={`${redCards} carton${redCards > 1 ? "s" : ""} rouge${redCards > 1 ? "s" : ""}`}
+        >
           {Array.from({ length: redCards }).map((_, i) => (
             <span
               key={i}
@@ -345,7 +384,7 @@ const TeamRow = memo(function TeamRow({
               ? "bg-betclic-red/10 text-betclic-red"
               : isFinished && winner
                 ? "bg-elev text-ink"
-                : "text-mist"
+                : "text-mist",
           )}
         >
           {score}
@@ -356,7 +395,8 @@ const TeamRow = memo(function TeamRow({
 });
 
 export function ResultOdds({ match }: { match: ClientMatch }) {
-  const { openBet, target, isInCombo, comboQuickMode, toggleComboLeg, toast } = useApp();
+  const { openBet, target, isInCombo, comboQuickMode, toggleComboLeg, toast } =
+    useApp();
   const comboUid = `sport-${match.id}`;
 
   // Si en fin de match une issue 1x2 est déjà fermée dans markets, on reflète exactement les issues ouvertes
@@ -367,7 +407,13 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
       ? new Set<string>()
       : null;
 
-  const cells: { key: string; tag: string; odds: number; label: string; closed: boolean }[] = [
+  const cells: {
+    key: string;
+    tag: string;
+    odds: number;
+    label: string;
+    closed: boolean;
+  }[] = [
     {
       key: "home",
       tag: "V1",
@@ -399,7 +445,7 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
     <div
       className={cn(
         "pointer-events-auto relative z-10 grid gap-1.5",
-        cells.length === 3 ? "grid-cols-3" : "grid-cols-2"
+        cells.length === 3 ? "grid-cols-3" : "grid-cols-2",
       )}
     >
       {cells.map((c) => {
@@ -447,7 +493,8 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
                   toast({
                     kind: "error",
                     title: "Mélange interdit",
-                    description: "Impossible de mélanger match réel et match virtuel.",
+                    description:
+                      "Impossible de mélanger match réel et match virtuel.",
                   });
                 }
                 return;
@@ -508,25 +555,28 @@ function OddsCell({
             ? "border-ink bg-ink text-white shadow-xs ring-2 ring-betclic-red/35"
             : "border-edge bg-elev/75 hover:border-ink/20 active:border-betclic-red/50 active:bg-betclic-red/8",
         pressing && !suspended && "ring-2 ring-betclic-red/50",
-        suspended && "cursor-not-allowed opacity-50"
+        suspended && "cursor-not-allowed opacity-50",
       )}
     >
       {!suspended && <OddsTrendCorner trend={trend} inverted={active} />}
       <span
         className={cn(
           "font-display text-[9.5px] font-medium lg:text-[10px]",
-          active ? "text-white/85" : "text-dim"
+          active ? "text-white/85" : "text-dim",
         )}
       >
         {tag}
       </span>
       {suspended ? (
-        <Lock className="h-3 w-3 text-dim lg:h-3.5 lg:w-3.5" strokeWidth={2.3} />
+        <Lock
+          className="h-3 w-3 text-dim lg:h-3.5 lg:w-3.5"
+          strokeWidth={2.3}
+        />
       ) : (
         <span
           className={cn(
             "font-display text-[11px] font-medium tabular-nums transition-colors duration-200 lg:text-[11.5px]",
-            oddsTrendTextClass(trend, active)
+            oddsTrendTextClass(trend, active),
           )}
         >
           {formatOdds(odds, oddsFormat)}

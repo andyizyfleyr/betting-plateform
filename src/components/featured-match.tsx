@@ -21,7 +21,7 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
   const { homeGoals, awayGoals } = formatGoalSummary(
     match.events,
     match.homeScore,
-    match.awayScore
+    match.awayScore,
   );
   const hasGoals = homeGoals.length > 0 || awayGoals.length > 0;
 
@@ -29,9 +29,7 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
     isLive && showTracker && (isReal ? realStatsAvailable : true);
 
   return (
-    <section
-      className="glass-card relative cursor-pointer overflow-hidden rounded-2xl border-edge p-4 transition-colors hover:border-ink/15 active:bg-elev/40 lg:p-6"
-    >
+    <section className="glass-card relative cursor-pointer overflow-hidden rounded-2xl border-edge p-4 transition-colors hover:border-ink/15 active:bg-elev/40 lg:p-6">
       <CardOverlayLink
         href={`/matchs/${match.id}`}
         label={`${match.homeTeam} – ${match.awayTeam}`}
@@ -43,12 +41,14 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
           <span
             className={cn(
               "shrink-0 rounded-md px-2 py-0.5 font-display text-[9.5px] font-medium uppercase tracking-wider text-white",
-              isReal ? "bg-emerald-600" : "bg-betclic-red"
+              isReal ? "bg-emerald-600" : "bg-betclic-red",
             )}
           >
             {isReal ? "Match réel" : "Virtuel · Direct"}
           </span>
-          <span className="truncate text-[10.5px] font-medium text-mist">{match.league}</span>
+          <span className="truncate text-[10.5px] font-medium text-mist">
+            {match.league}
+          </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -58,9 +58,7 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
               onClick={() => setShowTracker((s) => !s)}
               className={cn(
                 "pointer-events-auto relative z-10 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-display text-[10px] font-medium transition-colors",
-                showTracker
-                  ? "bg-emerald-700 text-white"
-                  : "bg-elev text-mist"
+                showTracker ? "bg-emerald-700 text-white" : "bg-elev text-mist",
               )}
             >
               {isReal ? (
@@ -78,7 +76,10 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
           )}
           <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-elev px-2.5 py-0.5 font-display text-[10px] font-medium text-ink">
             {marketCount > 0 ? `${marketCount} marchés` : "Marchés"}
-            <ChevronRight className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.4} />
+            <ChevronRight
+              className="h-3.5 w-3.5 text-betclic-red"
+              strokeWidth={2.4}
+            />
           </span>
         </div>
       </div>
@@ -86,7 +87,8 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
       <div
         className={cn(
           "pointer-events-none relative z-[1]",
-          hasLiveSidePanel && "xl:mt-4 xl:grid xl:grid-cols-2 xl:items-center xl:gap-6"
+          hasLiveSidePanel &&
+            "xl:mt-4 xl:grid xl:grid-cols-2 xl:items-center xl:gap-6",
         )}
       >
         <div>
@@ -104,7 +106,9 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
                     <span className="font-display text-[17.5px] font-medium leading-none tabular-nums text-ink">
                       {match.homeScore ?? 0}
                     </span>
-                    <span className="font-display text-[13.5px] font-medium text-dim">:</span>
+                    <span className="font-display text-[13.5px] font-medium text-dim">
+                      :
+                    </span>
                     <span className="font-display text-[17.5px] font-medium leading-none tabular-nums text-ink">
                       {match.awayScore ?? 0}
                     </span>
@@ -116,6 +120,16 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
                       suspended={match.suspended}
                     />
                   </div>
+                </>
+              ) : isReal && match.postponed ? (
+                <>
+                  <span className="rounded-lg bg-elev px-2.5 py-1 font-display text-[10.5px] font-medium text-dim">
+                    VS
+                  </span>
+                  <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 font-display text-[9.5px] font-medium text-rose-700">
+                    <Lock className="h-2.5 w-2.5" strokeWidth={2.4} />
+                    Match reporté
+                  </span>
                 </>
               ) : isReal && match.kickoffReached ? (
                 <>
@@ -141,7 +155,10 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
                   <span className="rounded-lg bg-elev px-2.5 py-1 font-display text-[10.5px] font-medium text-dim">
                     VS
                   </span>
-                  <KickoffCountdown startsAt={match.startsAt} className="mt-2" />
+                  <KickoffCountdown
+                    startsAt={match.startsAt}
+                    className="mt-2"
+                  />
                 </>
               )}
             </div>
