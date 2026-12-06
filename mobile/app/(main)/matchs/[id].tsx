@@ -28,6 +28,7 @@ import {
   MatchHero,
   type MatchHeroTab,
 } from "@/components/match-hero";
+import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
 import {
   hasPlayableOutcome,
   MatchMarketsList,
@@ -189,12 +190,19 @@ export default function MatchDetailScreen() {
     setRefreshing(false);
   }, [fetchMatch]);
 
+  // Phase d'attente (mi-temps, pause, but) : les marchés restent affichés,
+  // les cotes sont gelées et verrouillées par un cadenas gris.
+  const clock = useLiveMatchClockSnapshot(match ?? null, match?.minute ?? null);
+  const phasePaused = Boolean(clock.isPaused || clock.isHalfTime);
+  const marketsLocked = Boolean(match?.suspended) || phasePaused;
+
   const groups = useMemo(() => {
     const base = sanitizeMatchMarkets(match?.markets);
-    // Une option passée / un marché fermé disparaît : plus de trous, plus de triche.
-    if (!match || match.suspended) return base;
+    // Hors pause, un marché dont toutes les options sont closes disparaît :
+    // plus de trous, plus de triche. Pendant la pause, on garde tout.
+    if (!match || marketsLocked) return base;
     return base.filter(hasPlayableOutcome);
-  }, [match]);
+  }, [match, marketsLocked]);
 
   if (match && match.id !== initializedMatchId && groups.length > 0) {
     setInitializedMatchId(match.id);
@@ -231,6 +239,7 @@ export default function MatchDetailScreen() {
     isReal && hasAnyRealStats(match?.realStats)
   );
   const suspended = Boolean(match?.suspended);
+  const locked = marketsLocked;
 
   if (match === undefined) {
     return (
@@ -422,9 +431,21 @@ export default function MatchDetailScreen() {
             </View>
           </View>
         ) : (
+          <>
+          {locked ? (
+            <View style={styles.suspendedNote}>
+              <View style={styles.suspendedDot} />
+              <Text style={styles.suspendedNoteText}>
+                {clock.isHalfTime
+                  ? "Mi-temps — cotes suspendues, reprise des mises au coup d'envoi de la 2e période."
+                  : "Cotes suspendues quelques instants — elles se réactualisent automatiquement."}
+              </Text>
+            </View>
+          ) : null}
           <MatchMarketsList
+            matchId={match.id}
             groups={filteredGroups}
-            suspended={suspended}
+            suspended={locked}
             oddsFormat={oddsFormat}
             isOpen={(key) =>
               category !== "all" ? (openMap[key] ?? true) : Boolean(openMap[key])
@@ -448,6 +469,7 @@ export default function MatchDetailScreen() {
             onPick={handlePick}
             onLongPick={handleLongPick}
           />
+          </>
         )}
 
         {topTab === "info" && isFinished ? (
@@ -603,6 +625,29 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
     marginBottom: 8,
+  },
+  suspendedNote: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    marginHorizontal: 8,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "#eef1f5",
+  },
+  suspendedDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#9ca3af",
+  },
+  suspendedNoteText: {
+    flex: 1,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: "#5b6472",
   },
   closedMarketsTitle: {
     fontSize: 13,

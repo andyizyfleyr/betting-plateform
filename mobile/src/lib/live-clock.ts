@@ -507,6 +507,26 @@ function computeRealLiveSnapshot(
     };
   }
 
+  // Temps additionnel de 1re période : « 45+N » ne doit jamais devenir « 90+N »,
+  // même si le flux a déjà basculé sa période en 2.
+  const firstHalfStoppage = /^45\s*['’]?\s*\+\s*(\d{1,2})/.exec(rawMin);
+  if (
+    firstHalfStoppage &&
+    anchor?.phase !== "2H" &&
+    anchor?.phase !== "2H_STOPPAGE"
+  ) {
+    const added = Math.min(20, Math.max(1, Number(firstHalfStoppage[1])));
+    return {
+      display: `45+${added}’`,
+      badgeLabel: `45+${added}’`,
+      isHalfTime: false,
+      elapsedSeconds: 2700 + added * 60,
+      isPaused: false,
+      progressPct: 50,
+      gameMinute: 45,
+    };
+  }
+
   // La phase explicite prime : 2700 secondes peuvent être du temps additionnel de première période.
   const is2HAnchor = anchor?.phase === "1H" || anchor?.phase === "1H_STOPPAGE"
     ? false
@@ -714,11 +734,13 @@ export function computeLiveClockSnapshot(
 
   const period = input?.realStats?.clockPeriod;
   const firstHalfStoppage = /^45\s*['’]?\s*\+/.test((minute ?? "").trim());
-  const secondHalfHint = period === 1
+  const secondHalfHint = firstHalfStoppage
     ? false
-    : period != null && period >= 2
-      ? true
-      : !firstHalfStoppage && (
+    : period === 1
+      ? false
+      : period != null && period >= 2
+        ? true
+        : (
           parseMatchMinuteLabel(minute)?.half === 2 ||
           input?.htHomeScore != null ||
           input?.htAwayScore != null ||
