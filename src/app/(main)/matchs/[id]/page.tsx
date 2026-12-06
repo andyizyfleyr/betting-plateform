@@ -388,8 +388,9 @@ export default function MatchDetailPage() {
             )}
           </MatchStickyHeader>
 
-          {/* Aucun remplissage bas : la liste des marchés doit finir net sur le dernier marché. */}
-          <div>
+          {/* Exactement la hauteur du bottom-nav mobile (overlay fixe, masqué en lg) :
+              la liste finit net sur le dernier marché, sans le vide résiduel d'avant. */}
+          <div className="pb-[calc(59px+env(safe-area-inset-bottom,0px))] lg:pb-0">
             {topTab === "diffusion" ? (
               <div className="space-y-2 px-2 pt-2">
                 {isLive && !isReal && <LiveMatchTracker match={match} />}

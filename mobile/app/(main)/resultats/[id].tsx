@@ -208,7 +208,7 @@ export default function ResultDetailScreen() {
           },
         )}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: 8 }}
+        contentContainerStyle={{ paddingBottom: 12 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
