@@ -1,5 +1,5 @@
-import { count, eq } from "drizzle-orm";
-import { oddsProviderStats } from "@/lib/odds-1xbet";
+import { and, count, eq, ne } from "drizzle-orm";
+import { oddsCoverage, oddsProviderStats } from "@/lib/odds-1xbet";
 import { NextResponse } from "next/server";
 import {
   db,
@@ -12,7 +12,11 @@ import { matches, predictionQuestions } from "@/db/schema";
 import { classifyServerError } from "@/lib/db-error";
 import { ensureAdminSettingsWarm } from "@/lib/admin-settings-server";
 import { fcmStatus } from "@/lib/fcm";
-import { smsPaymentSettings, smsGatewayConfigured, usableAccounts } from "@/lib/sms-payment/config";
+import {
+  smsPaymentSettings,
+  smsGatewayConfigured,
+  usableAccounts,
+} from "@/lib/sms-payment/config";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -79,6 +83,20 @@ export async function GET() {
       db.select({ n: count() }).from(predictionQuestions),
     ]);
 
+    // Couverture réelle du bookmaker : combien de matchs réels ont une cote de référence.
+    const coverageRows = await db
+      .select({
+        homeTeam: matches.homeTeam,
+        awayTeam: matches.awayTeam,
+        status: matches.status,
+        homeScore: matches.homeScore,
+        awayScore: matches.awayScore,
+        startsAt: matches.startsAt,
+      })
+      .from(matches)
+      .where(and(eq(matches.source, "manual"), ne(matches.status, "finished")))
+      .limit(500);
+
     return NextResponse.json({
       ok: true,
       db: "connected",
@@ -90,6 +108,7 @@ export async function GET() {
       predictionsCount: predTotal?.n ?? 0,
       liveMatch: live ?? null,
       liveOdds: oddsProviderStats(),
+      oddsCoverage: oddsCoverage(coverageRows),
       ts: new Date().toISOString(),
     });
   } catch (err) {
@@ -105,7 +124,7 @@ export async function GET() {
         error: classified.message,
         detail: classified.detail,
       },
-      { status: classified.status }
+      { status: classified.status },
     );
   }
 }
