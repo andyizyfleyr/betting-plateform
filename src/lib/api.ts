@@ -6,6 +6,7 @@ import {
   type LiveClockAnchor,
   type LiveClockSource,
 } from "@/lib/live-clock";
+import { withoutPostponedMatches } from "@/lib/match-visibility";
 import {
   rememberBets,
   rememberMatches,
@@ -730,15 +731,21 @@ export const api = {
       "/api/matches/slim",
       undefined,
       opts,
-    ),
+    ).then((res) => ({
+      // Ceinture et bretelles : même si un cache edge sert une liste ancienne,
+      // un match reporté n'apparaît jamais dans l'interface.
+      ...res,
+      matches: withoutPostponedMatches(res.matches),
+    })),
   matches: (opts?: RequestExtraOptions) =>
     request<{ matches: ClientMatch[]; serverTime?: string }>(
       "/api/matches",
       undefined,
       opts,
     ).then((res) => {
-      rememberMatches(res.matches);
-      return res;
+      const matches = withoutPostponedMatches(res.matches);
+      rememberMatches(matches);
+      return { ...res, matches };
     }),
   matchById: (id: number, opts?: RequestExtraOptions) =>
     request<{ match: ClientMatch; serverTime?: string }>(

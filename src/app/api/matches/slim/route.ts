@@ -1,4 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
+import { isPostponedMatch } from "@/lib/match-visibility";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
 import { hydrateLiveMatchRow } from "@/db/engine";
@@ -48,7 +49,12 @@ export async function GET(req: NextRequest) {
     if (!manualRefresh) {
       const freshCached = getMatchesSlimPayloadCache();
       if (freshCached) {
-        return publicJsonWithEdgeCache(req, null, freshCached, MATCHES_SLIM_EDGE_POLICY);
+        return publicJsonWithEdgeCache(
+          req,
+          null,
+          freshCached,
+          MATCHES_SLIM_EDGE_POLICY,
+        );
       }
     }
 
@@ -69,9 +75,12 @@ export async function GET(req: NextRequest) {
 
         await ensureMatchStoreHydrated(manualRefresh);
         const now = Date.now();
-        const rows = getCachedAllMatchesForFeed().filter(isPubliclyOfferedMatch);
+        // Un match reporté n'est jamais proposé sur le site / l'app.
+        const rows = getCachedAllMatchesForFeed()
+          .filter(isPubliclyOfferedMatch)
+          .filter((row) => !isPostponedMatch(row));
         const slimMatches = rows.map((rawRow) =>
-          serializeSlimPublicMatch(hydrateLiveMatchRow(rawRow, now), now)
+          serializeSlimPublicMatch(hydrateLiveMatchRow(rawRow, now), now),
         );
 
         const payload = {
@@ -85,8 +94,11 @@ export async function GET(req: NextRequest) {
             catchingUp: true,
           };
         }
-        return { entry: setMatchesSlimPayloadCache(payload), catchingUp: false };
-      }
+        return {
+          entry: setMatchesSlimPayloadCache(payload),
+          catchingUp: false,
+        };
+      },
     );
 
     if (catchingUp) {
