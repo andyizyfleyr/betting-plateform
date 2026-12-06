@@ -17,6 +17,7 @@ import {
 } from "@/db/fixtures";
 import { getCachedMarketCalibratorMultiplier } from "./ml-weights";
 import {
+  getGameMarkets,
   getLiveQuote,
   getPreMatchQuote,
   getProviderLiveProbs,
@@ -1865,6 +1866,28 @@ export function computeRealLiveHeadline1x2Odds(m: RealMatchInput): {
  * interne : le flux ne les expose pas de façon univoque, et une cote attribuée au mauvais marché
  * serait pire que pas de cote du tout.
  */
+/**
+ * Score exact : quand le catalogage complet du match est disponible (`gameEvents`), les issues
+ * reprennent **les cotes du bookmaker** (groupId 136, `params` = [buts domicile, buts extérieur]).
+ */
+function applyProviderExactScore(
+  groups: MarketGroup[],
+  quote: ProviderQuote,
+): void {
+  const game = getGameMarkets(quote.gameId);
+  if (!game || game.exactScore.length === 0) return;
+  const byKey = new Map(
+    game.exactScore.map((l) => [`${l.home}_${l.away}`, l.odds]),
+  );
+  for (const g of groups) {
+    if (g.key !== "score_exact") continue;
+    g.outcomes = g.outcomes.map((o) => {
+      const odds = byKey.get(o.key);
+      return odds == null ? o : { ...o, odds: round2(odds) };
+    });
+  }
+}
+
 function applyProviderPrices(
   groups: MarketGroup[],
   quote: ProviderQuote,
@@ -2073,12 +2096,16 @@ export function buildRealMatchMarkets(
   }
 
   // Cotes du bookmaker de référence : priorité sur le modèle, mais jamais sur l'admin.
-  const adminLockedOdds = (m as { regime?: string | null }).regime === "admin_odds_locked";
+  const adminLockedOdds =
+    (m as { regime?: string | null }).regime === "admin_odds_locked";
   if (!adminLockedOdds) {
     const quote = isLive
       ? getLiveQuote(m.homeTeam, m.awayTeam, homeScore, awayScore)
       : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
-    if (quote) applyProviderPrices(generated, quote, { hasLiveEvolution });
+    if (quote) {
+      applyProviderPrices(generated, quote, { hasLiveEvolution });
+      applyProviderExactScore(generated, quote);
+    }
   }
 
   // Fusionne proprement les marchés personnalisés saisis par l'admin (sans jamais écraser les autres)

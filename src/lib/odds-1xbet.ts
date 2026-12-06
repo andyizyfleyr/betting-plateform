@@ -62,6 +62,8 @@ export type TotalLine = { line: number; over: number; under: number };
 
 export type ProviderQuote = {
   isLive: boolean;
+  /** Identifiant du match chez le bookmaker : clé du catalogue complet (`gameEvents`). */
+  gameId: number | null;
   homeKey: string;
   awayKey: string;
   homeName: string;
@@ -301,6 +303,7 @@ export function parseFeed(
 
     out.push({
       isLive,
+      gameId: asNum(game.id),
       homeKey: teamKey(homeName),
       awayKey: teamKey(awayName),
       homeName,
@@ -395,12 +398,22 @@ export async function refreshOddsProvider(force = false): Promise<void> {
     refresh(liveKey, "live", true, LIVE_TTL_MS, force),
     refresh(lineKey, "line", false, LINE_TTL_MS, force),
   ]);
+  // Catalogue complet des matchs live ouverts : quelques appels seulement, jamais bloquants
+  // pour le pricage (en cas d'échec le modèle interne reprend la main).
+  await refreshGameMarkets(cacheFor(liveKey).quotes, force);
 }
 
 export function oddsProviderStats() {
   const live = cacheFor(liveKey);
   const line = cacheFor(lineKey);
+  const games = gameCache();
+  let gamesFresh = 0;
+  const nowMs = Date.now();
+  for (const entry of games.values()) {
+    if (entry.quote && nowMs - entry.at <= GAME_TTL_MS * 4) gamesFresh++;
+  }
   return {
+    gameMarkets: { tracked: games.size, fresh: gamesFresh },
     enabled: isOddsProviderEnabled(),
     live: {
       quotes: live.quotes.length,
@@ -454,6 +467,162 @@ export function oddsCoverage(rows: CoverageRow[]) {
     uncovered: rows.length - covered,
     pct: rows.length ? Math.round((covered / rows.length) * 100) : null,
   };
+}
+
+/* ---------------------------------------------------------------------------------------- *
+ * Catalogue complet d'un match (`gameEvents`)
+ *
+ * Le flux de liste ne porte que quelques familles de marchés. Une fois le match identifié, son
+ * `id` (gameId) donne accès au catalogue complet du bookmaker pour **cette** rencontre :
+ * groupe 1 (1x2), 8 (double chance), 17 (totaux), et 136 (score exact, `eventParams.params`
+ * = [buts domicile, buts extérieur], type 731). Les autres groupes du flux ne sont pas mappés :
+ * on n'attribue une cote à un marché que si son identifiant est certain.
+ *
+ * Coût maîtrisé : uniquement les matchs live dont le marché est ouvert, cache court par gameId,
+ * concurrence limitée et repli silencieux (le modèle reprend la main si l'appel échoue).
+ * ---------------------------------------------------------------------------------------- */
+
+const GAME_URL = "https://1xbet.com/service-api/main-live-feed/v3/gameEvents";
+const GAME_TTL_MS = 15_000;
+const GAME_TIMEOUT_MS = 2_500;
+const GAME_MAX_PER_CYCLE = 8;
+const GAME_CONCURRENCY = 4;
+const GAME_CACHE_MAX = 200;
+
+export type ExactScoreLine = { home: number; away: number; odds: number };
+
+export type GameMarketQuote = {
+  gameId: number;
+  at: number;
+  exactScore: ExactScoreLine[];
+};
+
+type GameCacheEntry = {
+  at: number;
+  quote: GameMarketQuote | null;
+  inFlight: Promise<void> | null;
+  lastError: string | null;
+};
+
+const GAME_CACHE_KEY = "__pulse1xbetGameMarkets";
+
+function gameCache(): Map<number, GameCacheEntry> {
+  const g = globalThis as unknown as Record<
+    string,
+    Map<number, GameCacheEntry> | undefined
+  >;
+  if (!g[GAME_CACHE_KEY]) g[GAME_CACHE_KEY] = new Map();
+  return g[GAME_CACHE_KEY]!;
+}
+
+/** Transforme une réponse `gameEvents` en cotation exploitable (score exact uniquement). */
+export function parseGameEvents(
+  payload: unknown,
+  gameId: number,
+  now = Date.now(),
+): GameMarketQuote {
+  const rec = asRec(payload);
+  const groups = Array.isArray(rec?.eventGroups)
+    ? (rec!.eventGroups as unknown[])
+    : [];
+  const exactScore: ExactScoreLine[] = [];
+  for (const rawGroup of groups) {
+    const group = asRec(rawGroup);
+    if (!group || asNum(group.groupId) !== 136) continue;
+    const rows = Array.isArray(group.events) ? (group.events as unknown[]) : [];
+    for (const row of rows) {
+      const list = Array.isArray(row) ? row : [row];
+      for (const rawEvent of list) {
+        const e = asRec(rawEvent);
+        if (!e || asNum(e.type) !== 731 || e.blocked === true) continue;
+        const cf = asNum(e.cf);
+        const params = asRec(e.eventParams)?.params;
+        if (cf == null || cf <= 1.01) continue;
+        if (!Array.isArray(params) || params.length < 2) continue;
+        const home = asNum(params[0]);
+        const away = asNum(params[1]);
+        if (home == null || away == null) continue;
+        exactScore.push({ home, away, odds: cf });
+      }
+    }
+  }
+  return { gameId, at: now, exactScore };
+}
+
+async function loadGameMarkets(
+  cache: Map<number, GameCacheEntry>,
+  gameId: number,
+): Promise<void> {
+  let entry = cache.get(gameId);
+  if (!entry) {
+    entry = { at: 0, quote: null, inFlight: null, lastError: null };
+    cache.set(gameId, entry);
+  }
+  if (entry.inFlight) return entry.inFlight;
+  entry.inFlight = (async () => {
+    try {
+      const url =
+        `${GAME_URL}?cfView=3&countEvents=250&fcountry=25&gameId=${gameId}` +
+        `&gr=285&grMode=4&lng=fr&marketType=1&ref=1&supportedSpecialType=1`;
+      entry!.quote = parseGameEvents(
+        await fetchFeed(url, GAME_TIMEOUT_MS),
+        gameId,
+      );
+      entry!.lastError = null;
+    } catch (err) {
+      entry!.lastError = err instanceof Error ? err.message : String(err);
+    } finally {
+      entry!.at = Date.now();
+      entry!.inFlight = null;
+      if (cache.size > GAME_CACHE_MAX) {
+        const cutoff = Date.now() - 10 * 60_000;
+        for (const [id, e] of cache) {
+          if (!e.inFlight && e.at < cutoff) cache.delete(id);
+        }
+      }
+    }
+  })();
+  return entry.inFlight;
+}
+
+/**
+ * Rafraîchit le catalogue des matchs live dont le marché est **ouvert** (TTL 15 s, 8 matchs max
+ * par cycle, 4 appels en parallèle). Ne lève jamais.
+ */
+export async function refreshGameMarkets(
+  quotes: ProviderQuote[],
+  force = false,
+): Promise<void> {
+  if (!isOddsProviderEnabled()) return;
+  const cache = gameCache();
+  const now = Date.now();
+  const targets = quotes
+    .filter((q) => q.isLive && q.gameId != null && !q.blocked)
+    .map((q) => q.gameId as number)
+    .filter((id, i, arr) => arr.indexOf(id) === i)
+    .slice(0, GAME_MAX_PER_CYCLE)
+    .filter((id) => {
+      const entry = cache.get(id);
+      return force || !entry || now - entry.at >= GAME_TTL_MS;
+    });
+  for (let i = 0; i < targets.length; i += GAME_CONCURRENCY) {
+    await Promise.all(
+      targets
+        .slice(i, i + GAME_CONCURRENCY)
+        .map((id) => loadGameMarkets(cache, id)),
+    );
+  }
+}
+
+/** Catalogue en cache pour ce gameId (lecture synchrone, 60 s de fraîcheur). */
+export function getGameMarkets(
+  gameId: number | null | undefined,
+): GameMarketQuote | null {
+  if (gameId == null || !isOddsProviderEnabled()) return null;
+  const entry = gameCache().get(gameId);
+  if (!entry?.quote) return null;
+  if (Date.now() - entry.at > 60_000) return null;
+  return entry.quote;
 }
 
 /** Distance d'édition bornée : sert uniquement aux translittérations (Seville / Sevilla). */
