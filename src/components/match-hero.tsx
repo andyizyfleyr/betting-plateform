@@ -146,8 +146,9 @@ export function MatchHero({
         <div className="absolute inset-0 bg-gradient-to-b from-[#040a0e]/55 via-[#040c0a]/25 to-[#041a0e]/35" />
       </div>
 
-      {/* COUCHE 2 — carte sombre transparente */}
-      <div className="relative z-10 mx-3 mt-3 min-h-[250px] rounded-3xl border border-white/8 bg-black/70 p-3 shadow-[0_8px_18px_rgba(0,0,0,0.32)] backdrop-blur-[1px]">
+      {/* COUCHE 2 — carte translucide : le stade reste visible au travers */}
+      <div className="relative z-10 mx-3 mt-3 rounded-3xl shadow-[0_8px_18px_rgba(0,0,0,0.32)]">
+        <div className="relative overflow-hidden rounded-3xl border border-white/8 bg-gradient-to-b from-black/40 to-black/58 p-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -185,11 +186,11 @@ export function MatchHero({
           </div>
         </div>
 
-        <p className="mt-2.5 text-center font-display text-[13px] font-medium text-white/62">
+        <p className="mt-2 text-center font-display text-[13px] font-medium leading-4 text-white/62">
           {match.league}
         </p>
 
-        <div className="mt-2.5 flex items-center gap-1.5">
+        <div className="mt-2 flex items-center gap-1.5">
           <span
             className={cn(
               "min-w-0 flex-1 break-words text-right font-display font-semibold leading-tight text-white",
@@ -204,13 +205,13 @@ export function MatchHero({
           <div className="grid min-w-[62px] place-items-center">
             {hasScore ? (
               <div className="flex items-center font-display font-bold tabular-nums text-white">
-                <span className="text-[30px] leading-none">
+                <span className="text-[30px] leading-[32px]">
                   {match.homeScore ?? 0}
                 </span>
-                <span className="mx-1.5 text-[26px] leading-none text-white/90">
+                <span className="mx-1 text-[24px] leading-[30px] text-white/90">
                   :
                 </span>
-                <span className="text-[30px] leading-none">
+                <span className="text-[30px] leading-[32px]">
                   {match.awayScore ?? 0}
                 </span>
               </div>
@@ -235,31 +236,32 @@ export function MatchHero({
 
         {hasScore && (
           <>
-            <p className="mt-3 text-center font-display text-[13px] font-medium text-white/62">
+            <p className="mt-2 text-center font-display text-[13px] font-medium leading-4 text-white/62">
               temps écoulé :
             </p>
             <div className="mt-1 flex items-center justify-center gap-1">
               {suspended && (
-                <span className="grid h-[22px] w-[22px] place-items-center rounded-lg bg-amber-500/35">
+                <span className="grid h-5 w-5 place-items-center rounded-lg bg-amber-500/35">
                   <Lock className="h-3 w-3 text-white" strokeWidth={2.6} />
                 </span>
               )}
-              <span className="min-w-[34px] rounded-[7px] bg-black/85 px-1.5 py-0.5 text-center font-display text-[18px] font-bold tabular-nums text-white">
+              <span className="min-w-[30px] rounded-md bg-black/85 px-1 py-0 text-center font-display text-[18px] font-bold leading-[22px] tabular-nums text-white">
                 {pad2(gameMinute)}
               </span>
-              <span className="mx-1 font-display text-[15px] font-bold text-white/85">
+              <span className="mx-0.5 font-display text-[13px] font-bold text-white/85">
                 :
               </span>
-              <span className="min-w-[34px] rounded-[7px] bg-black/85 px-1.5 py-0.5 text-center font-display text-[18px] font-bold tabular-nums text-white">
+              <span className="min-w-[30px] rounded-md bg-black/85 px-1 py-0 text-center font-display text-[18px] font-bold leading-[22px] tabular-nums text-white">
                 {pad2(seconds)}
               </span>
             </div>
           </>
         )}
 
-        <p className="mt-2.5 text-center font-display text-[14px] font-medium text-white/70">
+        <p className="mt-2 text-center font-display text-[14px] font-medium leading-[17px] text-white/70">
           {periodLine}
         </p>
+        </div>
       </div>
 
       {/* COUCHE 3 — points du carrousel, sur la photo sous la carte */}
