@@ -15,7 +15,10 @@ import {
   minuteNumber,
 } from "@/lib/markets";
 import { clampDisplayOdds } from "@/db/fixtures";
-import { reconcileRedCardCounts, sanitizeMatchEvents } from "@/lib/match-events";
+import {
+  reconcileRedCardCounts,
+  sanitizeMatchEvents,
+} from "@/lib/match-events";
 import { isRealMatchFeedStale } from "@/lib/real-sports-feed";
 import { teamLogo } from "@/lib/team-logos";
 
@@ -35,28 +38,79 @@ function toNullableIso(v: Date | string | null | undefined): string | null {
  */
 /** Pays de la compétition, déduit du code ligue officiel (ex. « esp.1 » → Espagne). */
 const LEAGUE_COUNTRIES: Record<string, string> = {
-  esp: "Espagne", eng: "Angleterre", fra: "France", ger: "Allemagne",
-  ita: "Italie", por: "Portugal", ned: "Pays-Bas", bel: "Belgique",
-  tur: "Turquie", gre: "Grèce", sco: "Écosse", rus: "Russie",
-  ukr: "Ukraine", mex: "Mexique", usa: "États-Unis", bra: "Brésil",
-  arg: "Argentine", mar: "Maroc", egy: "Égypte", sau: "Arabie saoudite",
-  qat: "Qatar", uefa: "Europe", conmebol: "Amérique du Sud",
-  caf: "Afrique", afc: "Asie", fifa: "International", aut: "Autriche",
-  sui: "Suisse", cro: "Croatie", srb: "Serbie", pol: "Pologne",
-  den: "Danemark", swe: "Suède", nor: "Norvège", irl: "Irlande",
-  wal: "Pays de Galles", jpn: "Japon", kor: "Corée du Sud", chn: "Chine",
-  aus: "Australie", ind: "Inde", rsa: "Afrique du Sud", nga: "Nigéria",
-  cmr: "Cameroun", civ: "Côte d'Ivoire", sen: "Sénégal", alg: "Algérie",
-  tun: "Tunisie", col: "Colombie", chi: "Chili", per: "Pérou", uru: "Uruguay",
-  par: "Paraguay", ecu: "Équateur", ven: "Venezuela", bol: "Bolivie",
+  esp: "Espagne",
+  eng: "Angleterre",
+  fra: "France",
+  ger: "Allemagne",
+  ita: "Italie",
+  por: "Portugal",
+  ned: "Pays-Bas",
+  bel: "Belgique",
+  tur: "Turquie",
+  gre: "Grèce",
+  sco: "Écosse",
+  rus: "Russie",
+  ukr: "Ukraine",
+  mex: "Mexique",
+  usa: "États-Unis",
+  bra: "Brésil",
+  arg: "Argentine",
+  mar: "Maroc",
+  egy: "Égypte",
+  sau: "Arabie saoudite",
+  qat: "Qatar",
+  uefa: "Europe",
+  conmebol: "Amérique du Sud",
+  caf: "Afrique",
+  afc: "Asie",
+  fifa: "International",
+  aut: "Autriche",
+  sui: "Suisse",
+  cro: "Croatie",
+  srb: "Serbie",
+  pol: "Pologne",
+  den: "Danemark",
+  swe: "Suède",
+  nor: "Norvège",
+  irl: "Irlande",
+  wal: "Pays de Galles",
+  jpn: "Japon",
+  kor: "Corée du Sud",
+  chn: "Chine",
+  aus: "Australie",
+  ind: "Inde",
+  rsa: "Afrique du Sud",
+  nga: "Nigéria",
+  cmr: "Cameroun",
+  civ: "Côte d'Ivoire",
+  sen: "Sénégal",
+  alg: "Algérie",
+  tun: "Tunisie",
+  col: "Colombie",
+  chi: "Chili",
+  per: "Pérou",
+  uru: "Uruguay",
+  par: "Paraguay",
+  ecu: "Équateur",
+  ven: "Venezuela",
+  bol: "Bolivie",
 };
 const LEAGUE_NAMES: Record<string, string> = {
-  laliga: "Espagne", "la liga": "Espagne", "serie a": "Italie",
-  bundesliga: "Allemagne", "ligue 1": "France", "premier league": "Angleterre",
-  "champions league": "Europe", "europa league": "Europe",
-  "ligue des champions": "Europe", eredivisie: "Pays-Bas",
-  "primeira liga": "Portugal", "super lig": "Turquie", mls: "États-Unis",
-  "ligue 1 mobile": "Maroc", "botola": "Maroc",
+  laliga: "Espagne",
+  "la liga": "Espagne",
+  "serie a": "Italie",
+  bundesliga: "Allemagne",
+  "ligue 1": "France",
+  "premier league": "Angleterre",
+  "champions league": "Europe",
+  "europa league": "Europe",
+  "ligue des champions": "Europe",
+  eredivisie: "Pays-Bas",
+  "primeira liga": "Portugal",
+  "super lig": "Turquie",
+  mls: "États-Unis",
+  "ligue 1 mobile": "Maroc",
+  botola: "Maroc",
 };
 
 function matchCountry(m: {
@@ -78,7 +132,10 @@ function matchCountry(m: {
 
 /** Score à la mi-temps déduit des buts marqués jusqu'à la 45e (matchs virtuels). */
 function halfTimeScoreFromEvents(
-  events: ReadonlyArray<{ type?: string; team?: string; minute?: number }> | null | undefined
+  events:
+    | ReadonlyArray<{ type?: string; team?: string; minute?: number }>
+    | null
+    | undefined,
 ): { home: number; away: number } | null {
   if (!Array.isArray(events) || events.length === 0) return null;
   let home = 0;
@@ -96,18 +153,22 @@ function halfTimeScoreFromEvents(
   return seen ? { home, away } : null;
 }
 
-export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): ClientMatch {
+export function serializePublicMatch(
+  rawRow: MatchRow,
+  now = Date.now(),
+): ClientMatch {
   const cleanEvents = sanitizeMatchEvents(
     rawRow.events,
     rawRow.homeScore,
-    rawRow.awayScore
+    rawRow.awayScore,
   );
-  const { redHome: cleanRedHome, redAway: cleanRedAway } = reconcileRedCardCounts(
-    rawRow.events,
-    cleanEvents,
-    rawRow.redHome,
-    rawRow.redAway
-  );
+  const { redHome: cleanRedHome, redAway: cleanRedAway } =
+    reconcileRedCardCounts(
+      rawRow.events,
+      cleanEvents,
+      rawRow.redHome,
+      rawRow.redAway,
+    );
   const virtualHt =
     rawRow.source === "virtual" &&
     rawRow.status !== "upcoming" &&
@@ -236,9 +297,12 @@ export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): Client
     matchId: m.id,
   };
 
+  // Match terminé : on sert ses marchés d'archive (grille d'ouverture, verrouillée côté UI)
+  // au lieu d'une fiche vide. Les cotes live finales (`1,01` / `100,00`) n'ont aucune raison
+  // d'apparaître ici.
   const markets =
     m.status === "finished"
-      ? []
+      ? buildMarkets(m.homeTeam, m.awayTeam, formOpts)
       : m.status === "live"
         ? buildLiveMarkets(
             m.homeTeam,
@@ -246,7 +310,7 @@ export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): Client
             m.homeScore ?? 0,
             m.awayScore ?? 0,
             minuteNumber(m.minute),
-            formOpts
+            formOpts,
           )
         : buildMarkets(m.homeTeam, m.awayTeam, formOpts);
 
@@ -291,7 +355,10 @@ export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): Client
  * et uniquement le groupe `result` dans `markets`, tandis que `GET /api/matches/[id]` sert les
  * 18–19 groupes complets + `realStats` + `telemetry` à la demande.
  */
-export function serializeSlimPublicMatch(rawRow: MatchRow, now = Date.now()): ClientMatch {
+export function serializeSlimPublicMatch(
+  rawRow: MatchRow,
+  now = Date.now(),
+): ClientMatch {
   const full = serializePublicMatch(rawRow, now);
   const resGroup = full.markets.find((g) => g.key === "result");
   const { telemetry: _telemetry, realStats: _realStats, ...rest } = full;

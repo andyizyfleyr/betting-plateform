@@ -1,12 +1,7 @@
 import { AppState, type AppStateStatus } from "react-native";
 
 export type LiveClockPhase =
-  | "1H"
-  | "1H_STOPPAGE"
-  | "HT"
-  | "2H"
-  | "2H_STOPPAGE"
-  | "PAUSED";
+  "1H" | "1H_STOPPAGE" | "HT" | "2H" | "2H_STOPPAGE" | "PAUSED";
 
 export interface LiveClockAnchor {
   mode: "virtual" | "real";
@@ -65,18 +60,103 @@ export function stepMsForVirtualMatch(matchId: number): number {
   return VIRTUAL_STEP_MIN_MS + (h % (span + 1));
 }
 
+/** Nombre total de pas d'horloge d'un match virtuel (95 pas ≈ 10 min 08 s). */
+export const VIRTUAL_TOTAL_CLOCK_STEPS = 95;
+
+export interface VirtualStepClock {
+  display: string;
+  gameMinute: number;
+  isHalfTime: boolean;
+  isFinished: boolean;
+  phase: "1H" | "1H_STOPPAGE" | "HT" | "2H" | "2H_STOPPAGE" | "FT";
+}
+
+/**
+ * Grille horaire UNIQUE du match virtuel, indexée sur le numéro de pas écoulé.
+ *
+ * Source de vérité partagée par le moteur serveur (`computeClockState`) et par les
+ * horloges clientes web + mobile : le libellé affiché (`88’`, `45+2’`, `MT`, `90+3’`,
+ * `Terminé`) bascule donc exactement au même instant partout, et non plus une minute
+ * plus tôt ou plus tard sur le téléphone.
+ */
+export function virtualClockFromStep(rawStep: number): VirtualStepClock {
+  const step = Math.max(1, Math.floor(Number.isFinite(rawStep) ? rawStep : 1));
+  if (step <= 45) {
+    return {
+      display: `${step}’`,
+      gameMinute: step,
+      isHalfTime: false,
+      isFinished: false,
+      phase: "1H",
+    };
+  }
+  if (step === 46) {
+    return {
+      display: "45+2’",
+      gameMinute: 45,
+      isHalfTime: false,
+      isFinished: false,
+      phase: "1H_STOPPAGE",
+    };
+  }
+  if (step <= 48) {
+    return {
+      display: "MT",
+      gameMinute: 45,
+      isHalfTime: true,
+      isFinished: false,
+      phase: "HT",
+    };
+  }
+  if (step <= 93) {
+    return {
+      display: `${step - 3}’`,
+      gameMinute: step - 3,
+      isHalfTime: false,
+      isFinished: false,
+      phase: "2H",
+    };
+  }
+  if (step === 94) {
+    return {
+      display: "90+2’",
+      gameMinute: 90,
+      isHalfTime: false,
+      isFinished: false,
+      phase: "2H_STOPPAGE",
+    };
+  }
+  if (step === VIRTUAL_TOTAL_CLOCK_STEPS) {
+    return {
+      display: "90+3’",
+      gameMinute: 90,
+      isHalfTime: false,
+      isFinished: false,
+      phase: "2H_STOPPAGE",
+    };
+  }
+  return {
+    display: "Terminé",
+    gameMinute: 90,
+    isHalfTime: false,
+    isFinished: true,
+    phase: "FT",
+  };
+}
+
 export function formatMinuteOnlyLabel(
   raw: string | null | undefined,
-  periodHint?: 1 | 2 | null
+  periodHint?: 1 | 2 | null,
 ): string {
   const trimmed = (raw ?? "").trim();
   if (!trimmed) return periodHint === 2 ? "46’" : "LIVE";
   if (isHalfTimeLabel(trimmed)) return "MT";
   if (isStaticStatusLabel(trimmed)) return trimmed;
 
-  const stopMatch = /^(\d{1,3})\s*['’]?\s*\+\s*(\d{1,2})(?:[:.]\d{1,2})?\s*['’"]?$/.exec(
-    trimmed
-  );
+  const stopMatch =
+    /^(\d{1,3})\s*['’]?\s*\+\s*(\d{1,2})(?:[:.]\d{1,2})?\s*['’"]?$/.exec(
+      trimmed,
+    );
   if (stopMatch) {
     const baseRaw = Number(stopMatch[1]);
     const base = baseRaw;
@@ -93,7 +173,8 @@ export function formatMinuteOnlyLabel(
     }
     if (periodHint === 2 && rawMin <= 45) {
       if (rawMin < 45) {
-        const eff = sep === ":" ? 45 + rawMin + 1 : rawMin === 0 ? 46 : 45 + rawMin;
+        const eff =
+          sep === ":" ? 45 + rawMin + 1 : rawMin === 0 ? 46 : 45 + rawMin;
         return `${Math.min(90, eff)}’`;
       }
       return "46’";
@@ -135,15 +216,16 @@ interface ParsedMinuteInfo {
 
 export function parseMatchMinuteLabel(
   minute: string | null | undefined,
-  periodHint?: 1 | 2 | null
+  periodHint?: 1 | 2 | null,
 ): ParsedMinuteInfo | null {
   if (!minute) return null;
   const trimmed = minute.trim();
   if (!trimmed || isStaticStatusLabel(trimmed)) return null;
 
-  const stopMatch = /^(\d{1,3})\s*['’]?\s*\+\s*(\d{1,2})(?:[:.]\d{1,2})?\s*['’"]?$/.exec(
-    trimmed
-  );
+  const stopMatch =
+    /^(\d{1,3})\s*['’]?\s*\+\s*(\d{1,2})(?:[:.]\d{1,2})?\s*['’"]?$/.exec(
+      trimmed,
+    );
   if (stopMatch) {
     const baseMin = Number(stopMatch[1]);
     const addedMin = Math.max(1, Number(stopMatch[2]));
@@ -184,7 +266,8 @@ export function parseMatchMinuteLabel(
         addedMin,
         half: 1,
         phase: "1H_STOPPAGE",
-        expectedFloorSeconds: secInt == null ? 2700 + (addedMin - 1) * 60 : rawMin * 60 + secInt,
+        expectedFloorSeconds:
+          secInt == null ? 2700 + (addedMin - 1) * 60 : rawMin * 60 + secInt,
       };
     }
 
@@ -326,7 +409,7 @@ const clockRegistry = new Map<number, StoredClockEntry>();
 const realTrackers = new Map<number, RealMonotonicTracker>();
 
 export function registerLiveClockMatch(
-  match: LiveClockSource | null | undefined
+  match: LiveClockSource | null | undefined,
 ): void {
   if (!match) return;
   const id = Number(match.id ?? match.matchId ?? 0);
@@ -344,7 +427,7 @@ export function registerLiveClockMatch(
       ? match.startsAt.toISOString()
       : typeof match.startsAt === "string" && match.startsAt.length > 0
         ? match.startsAt
-        : prev?.startsAt ?? null;
+        : (prev?.startsAt ?? null);
   const source: "virtual" | "manual" =
     match.source === "manual" || match.clockAnchor?.mode === "real"
       ? "manual"
@@ -369,7 +452,7 @@ export function registerLiveClockMatch(
 }
 
 export function registerLiveClockMatches(
-  list: ReadonlyArray<LiveClockSource> | null | undefined
+  list: ReadonlyArray<LiveClockSource> | null | undefined,
 ): void {
   if (!Array.isArray(list)) return;
   for (const m of list) {
@@ -382,7 +465,7 @@ function computeVirtualLiveSnapshot(
   startsAtIso: string | null,
   fallbackMinute: string | null,
   customStepMs?: number | null,
-  nowMs = getAlignedServerNow()
+  nowMs = getAlignedServerNow(),
 ): LiveClockSnapshot {
   const startsAtMs = startsAtIso ? Date.parse(startsAtIso) : NaN;
   if (!Number.isFinite(startsAtMs)) {
@@ -406,89 +489,59 @@ function computeVirtualLiveSnapshot(
   const elapsedMs = Math.max(0, nowMs - startsAtMs);
   const exactStep = elapsedMs / stepMs;
 
-  if (exactStep < 45) {
-    const totalSimSec = Math.min(2699, Math.max(0, Math.floor(exactStep * 60)));
-    const gameMinute = Math.min(45, Math.max(1, Math.floor(exactStep) + 1));
-    const display = `${gameMinute}’`;
-    return {
-      display,
-      badgeLabel: display,
-      isHalfTime: false,
-      elapsedSeconds: totalSimSec,
-      isPaused: false,
-      progressPct: Math.min(50, Math.max(1.5, (totalSimSec / 5400) * 100)),
-      gameMinute,
-    };
-  }
+  // Libellé calé sur la MÊME grille que le moteur serveur : plus de « 90+1’ » côté
+  // téléphone quand l'API a déjà publié « 90+2’ ».
+  const grid = virtualClockFromStep(Math.floor(exactStep) + 1);
 
-  if (exactStep < 46) {
-    const stopM = Math.max(1, Math.min(2, Math.floor((exactStep - 45) * 2) + 1));
-    const display = `45+${stopM}’`;
+  if (grid.isFinished) {
     return {
-      display,
-      badgeLabel: display,
+      display: "Terminé",
+      badgeLabel: "Terminé",
       isHalfTime: false,
-      elapsedSeconds: 2700 + Math.max(0, Math.floor((exactStep - 45) * 60)),
-      isPaused: false,
-      progressPct: 50,
-      gameMinute: 45,
-    };
-  }
-
-  if (exactStep < 48) {
-    return {
-      display: "MT",
-      badgeLabel: "Mi-temps",
-      isHalfTime: true,
-      elapsedSeconds: 2700,
+      elapsedSeconds: 5580,
       isPaused: true,
-      progressPct: 50,
-      gameMinute: 45,
+      progressPct: 100,
+      gameMinute: 90,
     };
   }
 
-  if (exactStep < 93) {
-    const secIn2H = Math.min(
-      2699,
-      Math.max(0, Math.floor((exactStep - 48) * 60))
-    );
-    const totalSimSec = 2700 + secIn2H;
-    const gameMinute = Math.min(
-      90,
-      Math.max(46, Math.floor(exactStep - 48) + 46)
-    );
-    const display = `${gameMinute}’`;
-    return {
-      display,
-      badgeLabel: display,
-      isHalfTime: false,
-      elapsedSeconds: totalSimSec,
-      isPaused: false,
-      progressPct: Math.min(99.5, Math.max(50, (totalSimSec / 5400) * 100)),
-      gameMinute,
-    };
-  }
+  const elapsedSeconds = grid.isHalfTime
+    ? 2700
+    : grid.phase === "1H"
+      ? Math.min(2699, Math.max(0, Math.floor(exactStep * 60)))
+      : grid.phase === "1H_STOPPAGE"
+        ? 2700 + Math.min(119, Math.max(0, Math.floor((exactStep - 45) * 60)))
+        : grid.phase === "2H"
+          ? 2700 +
+            Math.min(2699, Math.max(0, Math.floor((exactStep - 48) * 60)))
+          : 5400 +
+            Math.min(179, Math.max(0, Math.floor((exactStep - 93) * 60)));
 
-  const stopM = Math.max(
-    1,
-    Math.min(3, Math.floor(((exactStep - 93) / 2) * 3) + 1)
-  );
-  const display = `90+${stopM}’`;
+  const progressPct = grid.isHalfTime
+    ? 50
+    : grid.phase === "1H" || grid.phase === "1H_STOPPAGE"
+      ? Math.min(50, Math.max(1.5, (elapsedSeconds / 5400) * 100))
+      : grid.phase === "2H"
+        ? Math.min(99.5, Math.max(50, (elapsedSeconds / 5400) * 100))
+        : 100;
+
   return {
-    display,
-    badgeLabel: display,
-    isHalfTime: false,
-    elapsedSeconds: 5400 + Math.max(0, Math.floor((exactStep - 93) * 60)),
-    isPaused: false,
-    progressPct: 100,
-    gameMinute: 90,
+    display: grid.display,
+    badgeLabel: grid.isHalfTime ? "Mi-temps" : grid.display,
+    isHalfTime: grid.isHalfTime,
+    elapsedSeconds,
+    isPaused: grid.isHalfTime,
+    progressPct,
+    gameMinute: grid.gameMinute,
   };
 }
 
 function parsedSecondsOf(minute: string | null): number {
   const parsed = parseMatchMinuteLabel(minute ?? "");
   const floor = parsed?.expectedFloorSeconds;
-  return typeof floor === "number" && Number.isFinite(floor) ? Math.max(0, floor) : 0;
+  return typeof floor === "number" && Number.isFinite(floor)
+    ? Math.max(0, floor)
+    : 0;
 }
 
 function computeRealLiveSnapshot(
@@ -496,7 +549,7 @@ function computeRealLiveSnapshot(
   minute: string | null,
   anchor: LiveClockAnchor | null,
   secondHalfHint = false,
-  nowMs = getAlignedServerNow()
+  nowMs = getAlignedServerNow(),
 ): LiveClockSnapshot {
   const rawMin = (minute ?? "").trim();
 
@@ -530,11 +583,12 @@ function computeRealLiveSnapshot(
   }
 
   // La phase explicite prime : 2700 secondes peuvent être du temps additionnel de première période.
-  const is2HAnchor = anchor?.phase === "1H" || anchor?.phase === "1H_STOPPAGE"
-    ? false
-    : anchor?.phase === "2H" || anchor?.phase === "2H_STOPPAGE"
-      ? true
-      : secondHalfHint;
+  const is2HAnchor =
+    anchor?.phase === "1H" || anchor?.phase === "1H_STOPPAGE"
+      ? false
+      : anchor?.phase === "2H" || anchor?.phase === "2H_STOPPAGE"
+        ? true
+        : secondHalfHint;
   const periodHint: 1 | 2 = is2HAnchor ? 2 : 1;
 
   if (anchor?.phase === "PAUSED" || isStaticStatusLabel(rawMin)) {
@@ -569,7 +623,7 @@ function computeRealLiveSnapshot(
       anchor.syncedAtMs != null && Number.isFinite(anchor.syncedAtMs)
         ? Math.min(
             180,
-            Math.max(0, Math.floor((nowMs - anchor.syncedAtMs) / 1000))
+            Math.max(0, Math.floor((nowMs - anchor.syncedAtMs) / 1000)),
           )
         : 0;
     serverTargetSec = baseAnchorSec + elapsedSec;
@@ -630,7 +684,7 @@ function computeRealLiveSnapshot(
       const stopSec = Math.max(0, currentSec - 2700);
       const stopM = Math.max(
         anchor?.stoppageAdded ?? 1,
-        Math.floor(stopSec / 60) + 1
+        Math.floor(stopSec / 60) + 1,
       );
       const display = `45+${stopM}’`;
       return {
@@ -643,7 +697,10 @@ function computeRealLiveSnapshot(
         gameMinute: 45,
       };
     }
-    const gameMinute = Math.min(45, Math.max(1, Math.floor(currentSec / 60) + 1));
+    const gameMinute = Math.min(
+      45,
+      Math.max(1, Math.floor(currentSec / 60) + 1),
+    );
     const display = `${gameMinute}’`;
     return {
       display,
@@ -661,7 +718,7 @@ function computeRealLiveSnapshot(
     const stopSec = Math.max(0, sec2H - 5400);
     const stopM = Math.max(
       anchor?.stoppageAdded ?? 1,
-      Math.floor(stopSec / 60) + 1
+      Math.floor(stopSec / 60) + 1,
     );
     const display = `90+${stopM}’`;
     return {
@@ -691,7 +748,7 @@ function computeRealLiveSnapshot(
 export function computeLiveClockSnapshot(
   input: LiveClockSource | null | undefined,
   fallbackMinute?: string | null,
-  nowMs = getAlignedServerNow()
+  nowMs = getAlignedServerNow(),
 ): LiveClockSnapshot {
   const id = Number(input?.id ?? input?.matchId ?? 0);
   const reg = id > 0 ? clockRegistry.get(id) : undefined;
@@ -728,7 +785,7 @@ export function computeLiveClockSnapshot(
       ? input.startsAt.toISOString()
       : typeof input?.startsAt === "string" && input.startsAt.length > 0
         ? input.startsAt
-        : anchor?.startsAt ?? reg?.startsAt ?? null;
+        : (anchor?.startsAt ?? reg?.startsAt ?? null);
 
   if (source === "virtual" && id > 0 && startsAt) {
     return computeVirtualLiveSnapshot(
@@ -736,7 +793,7 @@ export function computeLiveClockSnapshot(
       startsAt,
       minute,
       anchor?.stepMs ?? null,
-      nowMs
+      nowMs,
     );
   }
 
@@ -748,13 +805,11 @@ export function computeLiveClockSnapshot(
       ? false
       : period != null && period >= 2
         ? true
-        : (
-          parseMatchMinuteLabel(minute)?.half === 2 ||
+        : parseMatchMinuteLabel(minute)?.half === 2 ||
           input?.htHomeScore != null ||
           input?.htAwayScore != null ||
           input?.realStats?.htHomeScore != null ||
-          input?.realStats?.htAwayScore != null
-        );
+          input?.realStats?.htAwayScore != null;
 
   if (source === "manual" || !startsAt || id <= 0) {
     return computeRealLiveSnapshot(id, minute, anchor, secondHalfHint, nowMs);
@@ -765,12 +820,12 @@ export function computeLiveClockSnapshot(
     startsAt,
     minute,
     anchor?.stepMs ?? null,
-    nowMs
+    nowMs,
   );
 }
 
 export function isVirtualClockInput(
-  input: LiveClockSource | null | undefined
+  input: LiveClockSource | null | undefined,
 ): boolean {
   if (!input) return false;
   if (input.clockAnchor?.mode === "virtual") return true;
@@ -840,7 +895,7 @@ function syncSchedulerTimers() {
 
 export function subscribeLiveClock(
   mode: "fast" | "real",
-  listener: () => void
+  listener: () => void,
 ): () => void {
   const bucket = mode === "fast" ? fastListeners : realListeners;
   bucket.add(listener);

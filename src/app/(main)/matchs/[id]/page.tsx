@@ -5,11 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  ApiRequestError,
-  type ClientMatch,
-  type MarketGroup,
-} from "@/lib/api";
+import { ApiRequestError, type ClientMatch, type MarketGroup } from "@/lib/api";
 import { getCachedClientMatch } from "@/lib/client-entity-cache";
 import { sanitizeMatchEvents } from "@/lib/match-events";
 import {
@@ -64,12 +60,14 @@ function cachedGroups(id: number): MarketGroup[] {
 
 function detailQueryStatusFinished(
   a?: ClientMatch | null,
-  b?: ClientMatch | null
+  b?: ClientMatch | null,
 ): boolean {
   return a?.status === "finished" || b?.status === "finished";
 }
 
-function defaultOpenMarkets(match: ClientMatch | null | undefined): Record<string, boolean> {
+function defaultOpenMarkets(
+  match: ClientMatch | null | undefined,
+): Record<string, boolean> {
   const groups = match?.markets ?? [];
   const initial: Record<string, boolean> = {};
   // Comme la maquette : les deux premiers marchés sont dépliés.
@@ -106,7 +104,7 @@ export default function MatchDetailPage() {
       !paramPending && !invalidId && feedMatches
         ? feedMatches.find((m) => m.id === matchId)
         : undefined,
-    [paramPending, invalidId, feedMatches, matchId]
+    [paramPending, invalidId, feedMatches, matchId],
   );
 
   const [prevId, setPrevId] = useState(matchId);
@@ -114,20 +112,22 @@ export default function MatchDetailPage() {
   const [category, setCategory] = useState<SheetCategory>("all");
   const [initializedMatchId, setInitializedMatchId] = useState<number | null>(
     () => {
-      const c = paramPending || invalidId ? null : getCachedClientMatch(matchId);
+      const c =
+        paramPending || invalidId ? null : getCachedClientMatch(matchId);
       return c && (c.markets?.length ?? 0) > 0 ? matchId : null;
-    }
+    },
   );
   const [fullMarketsOpenedId, setFullMarketsOpenedId] = useState<number | null>(
     () => {
-      const c = paramPending || invalidId ? null : getCachedClientMatch(matchId);
+      const c =
+        paramPending || invalidId ? null : getCachedClientMatch(matchId);
       return c && (c.markets?.length ?? 0) > 1 ? matchId : null;
-    }
+    },
   );
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
     defaultOpenMarkets(
-      paramPending || invalidId ? null : getCachedClientMatch(matchId)
-    )
+      paramPending || invalidId ? null : getCachedClientMatch(matchId),
+    ),
   );
 
   if (matchId !== prevId) {
@@ -139,10 +139,10 @@ export default function MatchDetailPage() {
     setTopTab("info");
     setCategory("all");
     setInitializedMatchId(
-      cached && (cached.markets?.length ?? 0) > 0 ? matchId : null
+      cached && (cached.markets?.length ?? 0) > 0 ? matchId : null,
     );
     setFullMarketsOpenedId(
-      cached && (cached.markets?.length ?? 0) > 1 ? matchId : null
+      cached && (cached.markets?.length ?? 0) > 1 ? matchId : null,
     );
     setOpenMap(defaultOpenMarkets(cached));
   }
@@ -152,7 +152,7 @@ export default function MatchDetailPage() {
       paramPending || invalidId
         ? undefined
         : (getCachedClientMatch(matchId) ?? undefined),
-    [paramPending, invalidId, matchId]
+    [paramPending, invalidId, matchId],
   );
 
   const fallbackMatch = cachedInitialMatch ?? sharedFromFeed;
@@ -168,8 +168,7 @@ export default function MatchDetailPage() {
         (cachedInitialMatch.markets?.length ?? 0) > 1)
         ? cachedInitialMatch
         : null,
-    isFinished:
-      detailQueryStatusFinished(cachedInitialMatch, sharedFromFeed),
+    isFinished: detailQueryStatusFinished(cachedInitialMatch, sharedFromFeed),
   });
 
   const isNotFoundError =
@@ -188,9 +187,7 @@ export default function MatchDetailPage() {
           : undefined;
 
   const loadError =
-    !isNotFoundError &&
-    !detailQuery.data &&
-    detailQuery.error instanceof Error
+    !isNotFoundError && !detailQuery.data && detailQuery.error instanceof Error
       ? detailQuery.error.message
       : !isNotFoundError && detailQuery.isError && !detailQuery.data
         ? "Impossible de charger ce match."
@@ -227,7 +224,7 @@ export default function MatchDetailPage() {
   } else if (match && groups.length > 1 && fullMarketsOpenedId !== match.id) {
     setFullMarketsOpenedId(match.id);
     setOpenMap((prev) =>
-      Object.keys(prev).length >= 2 ? prev : defaultOpenMarkets(match)
+      Object.keys(prev).length >= 2 ? prev : defaultOpenMarkets(match),
     );
   }
 
@@ -247,13 +244,24 @@ export default function MatchDetailPage() {
 
   const cleanEvents = useMemo(
     () => (match ? sanitizeMatchEvents(match.events) : []),
-    [match]
+    [match],
   );
+
+  // « Buteur » pour un seul but, « Buteurs » dès qu'il y a plusieurs buteurs (parité mobile).
+  const scorersTitle = useMemo(() => {
+    const goals = cleanEvents.filter((ev) => ev.type === "goal");
+    const names = new Set(
+      goals.map((ev) => (ev.player ?? "").trim()).filter(Boolean),
+    );
+    return goals.length > 1 || names.size > 1 ? "Buteurs" : "Buteur";
+  }, [cleanEvents]);
 
   const isLive = match?.status === "live";
   const isFinished = match?.status === "finished";
   const isReal = match?.source === "manual";
-  const realStatsAvailable = Boolean(isReal && hasAnyRealStats(match?.realStats));
+  const realStatsAvailable = Boolean(
+    isReal && hasAnyRealStats(match?.realStats),
+  );
   const suspended = Boolean(match?.suspended);
 
   if (match === undefined) {
@@ -309,7 +317,7 @@ export default function MatchDetailPage() {
   const comboKeys = new Set(
     comboLegs
       .filter((l) => l.uid === `sport-${matchId}`)
-      .map((l) => `${l.market}:${l.selection}`)
+      .map((l) => `${l.market}:${l.selection}`),
   );
 
   const handlePick = (g: MarketGroup, cell: MatchMarketCell) => {
@@ -398,26 +406,71 @@ export default function MatchDetailPage() {
                 {!(isLive && !isReal) && !realStatsAvailable && (
                   <div className="rounded-2xl bg-white p-4 text-center">
                     <p className="font-display text-[12px] font-medium text-[#111827]">
-                      Diffusion indisponible pour cette rencontre.
+                      Statistiques indisponibles pour cette rencontre.
                     </p>
                   </div>
                 )}
+                {cleanEvents.length > 0 && (
+                  <div className="pt-2 pb-2">
+                    <h2 className="pl-1 font-display text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
+                      {scorersTitle}
+                    </h2>
+                    <div className="mt-1.5 overflow-hidden rounded-2xl bg-white">
+                      {cleanEvents.map((ev, idx) => (
+                        <div
+                          key={`${ev.minute}-${ev.type}-${idx}`}
+                          className="flex items-center justify-between gap-2 border-b border-[#eef0f4] px-[10px] py-[9px] text-[13px] last:border-b-0"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="inline-flex min-w-[30px] justify-center rounded-md bg-[#eceef2] px-1 py-0.5 font-display text-[11px] font-medium tabular-nums text-[#111]">
+                              {ev.minute}’
+                            </span>
+                            <span className="text-[12px]">
+                              {ev.type === "goal"
+                                ? "⚽"
+                                : ev.type === "red"
+                                  ? "🟥"
+                                  : "🟨"}
+                            </span>
+                            {ev.player ? (
+                              <span className="truncate font-medium text-[#111]">
+                                {ev.player}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="shrink-0 truncate text-[11px] text-[#6b7280]">
+                            {ev.team === "home"
+                              ? match.homeTeam
+                              : match.awayTeam}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            ) : isFinished || groups.length === 0 ? (
+            ) : groups.length === 0 ? (
               <div className="px-2 pt-2">
                 <div className="rounded-2xl bg-white p-4 text-center">
                   <p className="font-display text-[12px] font-medium text-[#111827]">
-                    {isFinished
-                      ? "Rencontre terminée — marchés clôturés."
-                      : "Aucun marché ouvert pour le moment."}
+                    Aucun marché ouvert pour le moment.
                   </p>
                 </div>
               </div>
             ) : (
               <>
+                {isFinished && (
+                  <div className="px-2 pt-2">
+                    <div className="rounded-2xl bg-white p-3 text-center">
+                      <p className="font-display text-[12px] font-medium text-[#111827]">
+                        Rencontre terminée — marchés clôturés.
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <MatchMarketsList
                   groups={filteredGroups}
-                  suspended={suspended}
+                  suspended={suspended || Boolean(isFinished)}
                   oddsFormat={oddsFormat}
                   isOpen={(key) =>
                     category !== "all"
@@ -452,41 +505,6 @@ export default function MatchDetailPage() {
                   Bilan du résultat
                   <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
                 </Link>
-              </div>
-            )}
-
-            {topTab === "info" && cleanEvents.length > 0 && (
-              <div className="px-2 pt-4 pb-2">
-                <h2 className="pl-1 font-display text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
-                  Chronologie
-                </h2>
-                <div className="mt-1.5 bg-white">
-                  {cleanEvents.map((ev, idx) => (
-                    <div
-                      key={`${ev.minute}-${ev.type}-${idx}`}
-                      className="flex items-center justify-between gap-2 border-b border-[#eef0f4] px-[10px] py-[9px] text-[13px] last:border-b-0"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="inline-flex min-w-[30px] justify-center rounded-md bg-[#eceef2] px-1 py-0.5 font-display text-[11px] font-medium tabular-nums text-[#111]">
-                          {ev.minute}’
-                        </span>
-                        <span className="text-[12px]">
-                          {ev.type === "goal"
-                            ? "⚽"
-                            : ev.type === "red"
-                              ? "🟥"
-                              : "🟨"}
-                        </span>
-                        <span className="truncate font-medium text-[#111]">
-                          {ev.player}
-                        </span>
-                      </div>
-                      <span className="shrink-0 truncate text-[11px] text-[#6b7280]">
-                        {ev.team === "home" ? match.homeTeam : match.awayTeam}
-                      </span>
-                    </div>
-                  ))}
-                </div>
               </div>
             )}
           </div>
