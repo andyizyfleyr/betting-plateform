@@ -18,7 +18,9 @@ export function MainShell({ children }: { children: ReactNode }) {
   const { user } = useApp();
 
   const isAdminShell =
-    user?.role === "admin" || pathname === "/admin" || pathname.startsWith("/admin/");
+    user?.role === "admin" ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/");
 
   if (isAdminShell) {
     return (
@@ -39,8 +41,10 @@ export function MainShell({ children }: { children: ReactNode }) {
   const isBetslipRoute =
     pathname === "/betslip" || pathname.startsWith("/betslip/");
 
-  // Fiche match : page plein écran comme la maquette (pas de barre du haut).
-  const isMatchDetail = /^\/matchs\/\d+\/?$/.test(pathname);
+  // Fiche match et page résultat : mêmes pages plein écran (hero maison, pas de barre du haut).
+  const isMatchDetail =
+    /^\/matchs\/\d+\/?$/.test(pathname) ||
+    /^\/resultats\/\d+\/?$/.test(pathname);
   if (isMatchDetail) {
     return (
       <div className="min-h-dvh w-full bg-[#f2f4f7]">
@@ -53,7 +57,9 @@ export function MainShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-deep">
-      <div className={pathname === "/parametres" ? "" : "hidden lg:block"}><SupportChat /></div>
+      <div className={pathname === "/parametres" ? "" : "hidden lg:block"}>
+        <SupportChat />
+      </div>
       <RouteWarmup />
       <MaintenanceBanner />
       <AppHeader />
@@ -64,13 +70,13 @@ export function MainShell({ children }: { children: ReactNode }) {
           "mx-auto flex w-full max-w-[1680px] flex-1 flex-col lg:grid lg:items-start lg:gap-3 lg:px-2.5 lg:py-3",
           isBetslipRoute
             ? "lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[252px_minmax(0,1fr)]"
-            : "lg:grid-cols-[240px_minmax(0,1fr)_308px] xl:grid-cols-[252px_minmax(0,1fr)_324px]"
+            : "lg:grid-cols-[240px_minmax(0,1fr)_308px] xl:grid-cols-[252px_minmax(0,1fr)_324px]",
         )}
       >
         <DesktopLeaguesSidebar />
         <main
           className={cn(
-            "min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom,0px))] lg:pb-0"
+            "min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom,0px))] lg:pb-0",
           )}
         >
           <NavigationTransitionLayer>{children}</NavigationTransitionLayer>

@@ -420,7 +420,7 @@ export default function MatchDetailScreen() {
           },
         )}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: 96 + insets.bottom }}
+        contentContainerStyle={{ paddingBottom: 8 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

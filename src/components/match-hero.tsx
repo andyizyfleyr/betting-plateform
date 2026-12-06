@@ -226,11 +226,14 @@ export function MatchHero({
   tab,
   onChangeTab,
   onBack,
+  dateLabel,
 }: {
   match: ClientMatch;
   tab: MatchHeroTab;
   onChangeTab: (next: MatchHeroTab) => void;
   onBack: () => void;
+  /** Ligne complémentaire sous le chrono (page résultat : « Officiel FT · date »). */
+  dateLabel?: string;
 }) {
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
@@ -408,7 +411,9 @@ export function MatchHero({
         {/* Temps écoulé : se replie au défilement */}
         <div
           style={{
-            height: "calc((1 - var(--p, 0)) * 80px)",
+            height: dateLabel
+              ? "calc((1 - var(--p, 0)) * 102px)"
+              : "calc((1 - var(--p, 0)) * 80px)",
             overflow: "hidden",
             opacity: "calc(1 - var(--p, 0) * 1.5)",
           }}
@@ -466,6 +471,20 @@ export function MatchHero({
           >
             {hasScore ? periodName : kickoff}
           </div>
+
+          {dateLabel ? (
+            <div
+              style={{
+                marginTop: 6,
+                fontSize: 11,
+                lineHeight: "13px",
+                textAlign: "center",
+                color: "#aab3b8",
+              }}
+            >
+              {dateLabel}
+            </div>
+          ) : null}
         </div>
       </div>
 
