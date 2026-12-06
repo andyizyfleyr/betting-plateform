@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useMemo } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { ArrowLeft, Star } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
