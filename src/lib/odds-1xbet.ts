@@ -565,6 +565,9 @@ export function oddsProviderStats() {
       extra: {
         quotes: cacheFor(lineExtraKey).quotes.length,
         lastError: cacheFor(lineExtraKey).lastError,
+        sample: cacheFor(lineExtraKey)
+          .quotes.slice(0, 5)
+          .map((q) => `${q.homeKey}|${q.awayKey}`),
       },
     },
   };
