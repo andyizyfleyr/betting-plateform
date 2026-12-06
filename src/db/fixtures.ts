@@ -1135,6 +1135,11 @@ export function realMatchScoreModel(params: {
     }
   }
 
+  // Total 90 min ramené dans la plage réelle d'un match professionnel : un total de 3.8 buts
+  // (artefact d'un ajustement 1x2 sans corrélation) rendait les marchés « buts » et le direct
+  // incohérents avec le marché.
+  baseTotal = clamp(baseTotal, 2.2, 3.3);
+
   // 2) Horloge de cotation live continue (1 min de 1’ à 74’, 30 s de 75’ à 90+’)
   const liveClockTiming = isLive
     ? resolveEffectiveRealLiveMinute(minute, params.minuteLabel, st)
@@ -1329,85 +1334,231 @@ export function realMatchScoreModel(params: {
   let remH = Math.max(0.003, liveH * remShare * redFactorH);
   let remA = Math.max(0.003, liveA * remShare * redFactorA);
 
-  // 7) Ancrage sans arbitrage sur les cotes live `current` bookmaker & probabilités live ESPN
-  const feedProbs = isLive ? st?.liveFeedProbs : null;
-  const sourceUpdatedAtMs = feedProbs?.sourceUpdatedAt ? Date.parse(feedProbs.sourceUpdatedAt) : NaN;
-  const sourceAgeMs = Date.now() - sourceUpdatedAtMs;
-  if (
-    feedProbs &&
-    Number.isFinite(sourceAgeMs) && sourceAgeMs >= 0 && sourceAgeMs <= 240_000 &&
-    feedProbs.scoreHome === homeScore && feedProbs.scoreAway === awayScore &&
-    Number.isFinite(feedProbs.pHome) &&
-    Number.isFinite(feedProbs.pDraw) &&
-    Number.isFinite(feedProbs.pAway) &&
-    [feedProbs.pHome, feedProbs.pDraw, feedProbs.pAway].every(p => p >= 0 && p <= 1) &&
-    feedProbs.pHome + feedProbs.pDraw + feedProbs.pAway >= 0.90 &&
-    feedProbs.pHome + feedProbs.pDraw + feedProbs.pAway <= 1.10
-  ) {
-    const curSec = st?.clockSeconds ?? null;
-    const ageSec =
-      curSec != null && feedProbs.updatedAtSec != null
-        ? Math.max(0, curSec - feedProbs.updatedAtSec)
-        : 0;
-    if (ageSec <= 240) {
-      const effectiveAgeSec = Math.max(ageSec, sourceAgeMs / 1000);
-      const freshness = effectiveAgeSec <= 90 ? 1 : clamp(1 - (effectiveAgeSec - 90) / 160, 0.25, 1);
-      const baseWeight =
-        feedProbs.source === "bookmaker_live"
-          ? 0.62
-          : feedProbs.source === "blended"
-            ? 0.58
-            : 0.38;
-      const wFeed = baseWeight * freshness;
+  // 7) Référence de marché in-play + ancrage sur les probabilités live du flux officiel.
+  //
+  // Le modèle statistique seul dérive fortement en direct : à 1-0 il laisse ~3 buts à jouer et
+  // polarise le partage vers le favori, d'où des prix qui n'existent chez aucun bookmaker
+  // (favori à 1.12 à la 11e, outsider à 17.56). Les cotes réelles suivent, elles, un profil
+  // stable, mesuré sur trois ancrages :
+  //   • 1-0 à la 14e (favori pré-match 1.59) -> ~1.42 / 4.40 / 8.50  (~1.8 but restant, ~50/50)
+  //   • 0-0 à la 27e (favori pré-match 1.22) -> ~1.30 / 5.00 / 11.0
+  //   • 0-0 à la 31e (favori pré-match 1.87) -> ~2.30 / 2.90 / 3.90
+  // D'où la règle : le total restant se réduit avec l'écart au score, et le partage se resserre
+  // vers 50/50 quand l'équipe menée pousse. Le flux officiel, s'il publie ses propres
+  // probabilités live, reste prioritaire sur cette référence.
+  const evalLive1x2 = (lh: number, la: number) => {
+    // Même fenêtre que la grille finale : sinon le solveur vise des probabilités que la grille
+    // publiée n'atteint jamais (écart systématique sur le nul).
+    const maxAdd = clamp(
+      Math.ceil(Math.max(lh, la) * 3 + 6),
+      7,
+      LIVE_MAX_REMAIN,
+    );
+    const g = bivariatePoissonGrid(
+      Math.max(0.003, lh),
+      Math.max(0.003, la),
+      maxAdd,
+      Math.pow(remShare, 0.75),
+    );
+    let pH = 0;
+    let pD = 0;
+    let pA = 0;
+    for (let i = 0; i <= maxAdd; i++) {
+      for (let j = 0; j <= maxAdd; j++) {
+        const v = g[i][j];
+        const fh = homeScore + i;
+        const fa = awayScore + j;
+        if (fh > fa) pH += v;
+        else if (fh === fa) pD += v;
+        else pA += v;
+      }
+    }
+    const s = pH + pD + pA || 1;
+    return { pH: pH / s, pD: pD / s, pA: pA / s };
+  };
 
-      const dcProbe = Math.pow(remShare, 0.75);
-      const evalLive1x2 = (lh: number, la: number) => {
-        const g = bivariatePoissonGrid(Math.max(0.003, lh), Math.max(0.003, la), 6, dcProbe);
-        let pH = 0;
-        let pD = 0;
-        let pA = 0;
-        for (let i = 0; i <= 6; i++) {
-          for (let j = 0; j <= 6; j++) {
-            const v = g[i][j];
-            const fh = homeScore + i;
-            const fa = awayScore + j;
-            if (fh > fa) pH += v;
-            else if (fh === fa) pD += v;
-            else pA += v;
+  /**
+   * Mêmes probabilités 1x2 en Poisson indépendant (sans corrélation ni Dixon-Coles) : sert de
+   * référence « marché » et de balayage bon marché pour localiser les λ, la grille publiée
+   * appliquant déjà sa propre correction sur le nul.
+   */
+  const cheapProbs = (lh: number, la: number) => {
+    const N = 12;
+    const pmf = (l: number) => {
+      const out: number[] = new Array(N + 1);
+      out[0] = Math.exp(-l);
+      for (let k = 1; k <= N; k++) out[k] = (out[k - 1] * l) / k;
+      return out;
+    };
+    const ph = pmf(Math.max(0.003, lh));
+    const pa = pmf(Math.max(0.003, la));
+    let pH = 0;
+    let pD = 0;
+    let pA = 0;
+    for (let i = 0; i <= N; i++) {
+      for (let j = 0; j <= N; j++) {
+        const v = ph[i] * pa[j];
+        const fh = homeScore + i;
+        const fa = awayScore + j;
+        if (fh > fa) pH += v;
+        else if (fh === fa) pD += v;
+        else pA += v;
+      }
+    }
+    const s = pH + pD + pA || 1;
+    return { pH: pH / s, pD: pD / s, pA: pA / s };
+  };
+
+  if (isLive) {
+    const modelProbs = evalLive1x2(remH, remA);
+
+    // Référence bookmaker : total 90 min ramené dans la plage réelle, réduit par l'écart au score
+    const diffAbs = Math.abs(homeScore - awayScore);
+    const refElapsed = clamp(1 - remShare, 0, 1);
+    const realTotal90 = clamp(baseTotal, 2.2, 3.2);
+    // Un match à sens unique produit moins de buts que la moyenne tant qu'il est jeune, mais
+    // l'équipe menée pousse de plus en plus fort à mesure que le chrono avance : le total restant
+    // remonte donc avec le temps écoulé (0-1 à la 72e : ~1.2 but encore à jouer).
+    const refBaseFactor =
+      diffAbs === 0 ? 1 : diffAbs === 1 ? 0.6 : diffAbs === 2 ? 0.7 : 0.78;
+    const refPushK =
+      diffAbs === 0 ? 0 : diffAbs === 1 ? 2.5 : diffAbs === 2 ? 1.6 : 1.4;
+    const refTotalFactor = refBaseFactor + refElapsed * refPushK;
+    // Plus le match avance, plus l'équipe qui mène est celle qui marque : elle défend bas,
+    // l'adversaire se découvre et concède les contres (le partage passe sous 50/50).
+    const refErosion =
+      diffAbs === 0
+        ? 0
+        : diffAbs === 1
+          ? 0.2 + refElapsed * 1.6
+          : diffAbs === 2
+            ? 0.35 + refElapsed * 1.8
+            : 0.4 + refElapsed * 2.0;
+    const refShareH = clamp(
+      0.5 + (shareH - 0.5) * (1 - refErosion),
+      0.15,
+      0.85,
+    );
+    const refRemTot = Math.max(0.05, realTotal90 * remShare * refTotalFactor);
+    // Référence en Poisson indépendant : la grille publiée applique déjà une correction
+    // Dixon-Coles qui gonfle le nul, la viser directement surévaluerait les prix de nul.
+    const refProbs = cheapProbs(
+      refRemTot * refShareH,
+      refRemTot * (1 - refShareH),
+    );
+
+    // Probabilités live publiées par le flux (bookmaker `current` / situation ESPN)
+    const fp = st?.liveFeedProbs ?? null;
+    const sourceUpdatedAtMs = fp?.sourceUpdatedAt
+      ? Date.parse(fp.sourceUpdatedAt)
+      : NaN;
+    // Beaucoup de matchs n'exposent pas `sourceUpdatedAt` : la fraîcheur est alors portée par
+    // `updatedAtSec` comparé à l'horloge officielle du match (contrôle plus bas).
+    const sourceFresh =
+      !fp?.sourceUpdatedAt ||
+      (Number.isFinite(sourceUpdatedAtMs) &&
+        Date.now() - sourceUpdatedAtMs >= 0 &&
+        Date.now() - sourceUpdatedAtMs <= 300_000);
+    const feedOk =
+      fp != null &&
+      sourceFresh &&
+      // Le flux ESPN publie `scoreHome`/`scoreAway` à `null` : le score de référence est alors
+      // celui du match synchronisé, ce qui suffit à garantir la cohérence de la cotation.
+      (fp.scoreHome == null || fp.scoreHome === homeScore) &&
+      (fp.scoreAway == null || fp.scoreAway === awayScore) &&
+      Number.isFinite(fp.pHome) &&
+      Number.isFinite(fp.pDraw) &&
+      Number.isFinite(fp.pAway) &&
+      [fp.pHome, fp.pDraw, fp.pAway].every((v) => v >= 0 && v <= 1) &&
+      fp.pHome + fp.pDraw + fp.pAway >= 0.9 &&
+      fp.pHome + fp.pDraw + fp.pAway <= 1.1;
+
+    let target = refProbs;
+    let wModel = 0.25;
+    if (feedOk && fp) {
+      const ageSec =
+        st?.clockSeconds != null && fp.updatedAtSec != null
+          ? Math.max(0, st.clockSeconds - fp.updatedAtSec)
+          : 0;
+      if (ageSec <= 300) {
+        const fSum = fp.pHome + fp.pDraw + fp.pAway || 1;
+        const wFeed =
+          fp.source === "bookmaker_live"
+            ? 0.88
+            : fp.source === "blended"
+              ? 0.72
+              : 0.5;
+        target = {
+          pH: refProbs.pH * (1 - wFeed) + (fp.pHome / fSum) * wFeed,
+          pD: refProbs.pD * (1 - wFeed) + (fp.pDraw / fSum) * wFeed,
+          pA: refProbs.pA * (1 - wFeed) + (fp.pAway / fSum) * wFeed,
+        };
+        wModel = 0.08;
+      }
+    }
+
+    const tSum = target.pH + target.pD + target.pA || 1;
+    // Bornes de cotation : aucune issue n'est cotée comme acquise (prix planchérisé à ~1.02)
+    const clampProb = (ph: number, pd: number, pa: number) => {
+      const h = clamp(ph, 0.02, 0.94);
+      const a = clamp(pa, 0.02, 0.94);
+      const d = clamp(pd, 0.03, 0.7);
+      const sum = h + d + a;
+      return { pH: h / sum, pD: d / sum, pA: a / sum };
+    };
+    const blended = clampProb(
+      (target.pH / tSum) * (1 - wModel) + modelProbs.pH * wModel,
+      (target.pD / tSum) * (1 - wModel) + modelProbs.pD * wModel,
+      (target.pA / tSum) * (1 - wModel) + modelProbs.pA * wModel,
+    );
+    const finalTarget = blended;
+
+    // Recalage des λ restants pour coller exactement à la cible. Le nul n'étant pas monotone
+    // en fonction du total dès qu'un but sépare les deux équipes, on balaie une grille puis on
+    // affine : balayage large en Poisson indépendant (très bon marché), affinage sur le modèle
+    // exact (bivarié + Dixon-Coles) pour rester aligné sur la grille publiée.
+    const err = (p: { pH: number; pD: number; pA: number }) =>
+      Math.pow(p.pH - finalTarget.pH, 2) +
+      Math.pow(p.pD - finalTarget.pD, 2) +
+      Math.pow(p.pA - finalTarget.pA, 2);
+
+    let bestTot = clamp(remH + remA, 0.06, 4.5);
+    let bestShare = clamp(remH / Math.max(0.006, remH + remA), 0.05, 0.95);
+    let bestErr = err(
+      cheapProbs(bestTot * bestShare, bestTot * (1 - bestShare)),
+    );
+    let totLo = 0.06;
+    let totHi = 4.5;
+    let shLo = 0.05;
+    let shHi = 0.95;
+    for (let pass = 0; pass < 3; pass++) {
+      const exact = pass > 0;
+      const nTot = pass === 0 ? 12 : 5;
+      const nSh = pass === 0 ? 11 : 5;
+      for (let a = 0; a <= nTot; a++) {
+        const tot = totLo + ((totHi - totLo) * a) / nTot;
+        for (let b = 0; b <= nSh; b++) {
+          const sh = shLo + ((shHi - shLo) * b) / nSh;
+          const p = exact
+            ? evalLive1x2(tot * sh, tot * (1 - sh))
+            : cheapProbs(tot * sh, tot * (1 - sh));
+          const e = err(p);
+          if (e < bestErr) {
+            bestErr = e;
+            bestTot = tot;
+            bestShare = sh;
           }
         }
-        const s = pH + pD + pA || 1;
-        return { pH: pH / s, pD: pD / s, pA: pA / s };
-      };
-
-      let calTot = clamp(remH + remA, 0.02, 4.5);
-      let calShareH = clamp(remH / Math.max(0.006, remH + remA), 0.04, 0.96);
-      const fSum = feedProbs.pHome + feedProbs.pDraw + feedProbs.pAway || 1;
-      const fH = feedProbs.pHome / fSum;
-      const fD = feedProbs.pDraw / fSum;
-      const fA = feedProbs.pAway / fSum;
-
-      for (let it = 0; it < 8; it++) {
-        const cur = evalLive1x2(calTot * calShareH, calTot * (1 - calShareH));
-        const dEdge = (fH - fA) - (cur.pH - cur.pA);
-        calShareH = clamp(calShareH + 0.34 * dEdge, 0.03, 0.97);
-        if (homeScore === awayScore) {
-          const dDraw = fD - cur.pD;
-          calTot = clamp(calTot * Math.exp(-1.15 * dDraw), 0.02, 4.5);
-        } else if (homeScore > awayScore) {
-          const dComeback = (fD + fA) - (cur.pD + cur.pA);
-          calTot = clamp(calTot * Math.exp(0.85 * dComeback), 0.02, 4.5);
-        } else {
-          const dComeback = (fD + fH) - (cur.pD + cur.pH);
-          calTot = clamp(calTot * Math.exp(0.85 * dComeback), 0.02, 4.5);
-        }
       }
-
-      const feedRemH = calTot * calShareH;
-      const feedRemA = calTot * (1 - calShareH);
-      remH = Math.max(0.003, remH * (1 - wFeed) + feedRemH * wFeed);
-      remA = Math.max(0.003, remA * (1 - wFeed) + feedRemA * wFeed);
+      const spanT = (totHi - totLo) / nTot;
+      const spanS = (shHi - shLo) / nSh;
+      totLo = Math.max(0.06, bestTot - spanT);
+      totHi = Math.min(4.5, bestTot + spanT);
+      shLo = Math.max(0.05, bestShare - spanS);
+      shHi = Math.min(0.95, bestShare + spanS);
     }
+    remH = Math.max(0.003, bestTot * bestShare);
+    remA = Math.max(0.003, bestTot * (1 - bestShare));
   }
 
   const liveMargin = isLive
