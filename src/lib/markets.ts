@@ -87,18 +87,37 @@ interface MarketDef {
   outcomes: (home: string, away: string) => OutcomeSpec[];
   rows?: (home: string, away: string) => MarketRowSpec[];
   /** Évaluation exacte d'une issue sur score final + chronologie (mi-temps & 1er but). */
-  win: (outcome: string, home: number, away: number, tl: MatchTimelineStats) => boolean;
+  win: (
+    outcome: string,
+    home: number,
+    away: number,
+    tl: MatchTimelineStats,
+  ) => boolean;
   /** Indique si le ticket est remboursé (void/push) sur ce résultat final (ex. DNB sur match nul). */
-  isVoid?: (outcome: string, home: number, away: number, tl: MatchTimelineStats) => boolean;
+  isVoid?: (
+    outcome: string,
+    home: number,
+    away: number,
+    tl: MatchTimelineStats,
+  ) => boolean;
   /** Probabilité directe issue du sous-modèle Mi-Temps / 1er but lorsqu'elle ne dépend pas que du score final. */
   splitProb?: (outcome: string, split: LiveHalfSplitModel) => number;
 }
 
 const SCORE_EXACT_LISTED = new Set([
-  "1_0", "2_0", "2_1",
-  "0_0", "1_1", "2_2",
-  "0_1", "0_2", "1_2",
-  "3_0", "3_1", "0_3", "1_3",
+  "1_0",
+  "2_0",
+  "2_1",
+  "0_0",
+  "1_1",
+  "2_2",
+  "0_1",
+  "0_2",
+  "1_2",
+  "3_0",
+  "3_1",
+  "0_3",
+  "1_3",
 ]);
 
 const MARKET_MAX_ODDS: Record<string, number> = {
@@ -129,17 +148,23 @@ function round2(n: number) {
 function effectiveMargin(
   market: string,
   baseMargin = marginOverround("result"),
-  margins?: MarketMarginSettings
+  margins?: MarketMarginSettings,
 ): number {
-  const m = margins ?? (getAdminSettingSync("market_margins") as unknown as MarketMarginSettings);
+  const m =
+    margins ??
+    (getAdminSettingSync("market_margins") as unknown as MarketMarginSettings);
   const ref = marginOverround("result", m);
-  return Math.round(baseMargin * (marginOverround(market, m) / ref) * 10000) / 10000;
+  return (
+    Math.round(baseMargin * (marginOverround(market, m) / ref) * 10000) / 10000
+  );
 }
 
 /** Marché actif selon le catalogue admin (désactivé → exclu des cotes générées). */
 function isMarketActive(key: string): boolean {
   if (RETIRED_MARKETS.includes(key)) return false;
-  const catalog = getAdminSettingSync("markets_catalog") as unknown as MarketsCatalogSettings;
+  const catalog = getAdminSettingSync(
+    "markets_catalog",
+  ) as unknown as MarketsCatalogSettings;
   return catalog.activeMarkets.includes(key) && !RETIRED_MARKETS.includes(key);
 }
 
@@ -153,7 +178,7 @@ function exposureAdjustedOdds(
   _outcome: string,
   modelOdds: number,
   _bets?: BetLike[],
-  skipMlCalibrator = false
+  skipMlCalibrator = false,
 ): number {
   void _outcome;
   void _bets;
@@ -240,7 +265,11 @@ const w = {
     return false;
   },
   htResult: (o: string, _h: number, _a: number, tl: MatchTimelineStats) =>
-    o === "home" ? tl.htHome > tl.htAway : o === "away" ? tl.htAway > tl.htHome : tl.htHome === tl.htAway,
+    o === "home"
+      ? tl.htHome > tl.htAway
+      : o === "away"
+        ? tl.htAway > tl.htHome
+        : tl.htHome === tl.htAway,
   htTotalOU: (o: string, _h: number, _a: number, tl: MatchTimelineStats) => {
     const m = /^ht_ou_(\d+)_(\d+)_(over|under)$/.exec(o);
     if (!m) return false;
@@ -252,7 +281,8 @@ const w = {
     const expected = `${htSymbol(tl.htHome, tl.htAway)}_${htSymbol(h, a)}`;
     return o === expected;
   },
-  firstScorer: (o: string, _h: number, _a: number, tl: MatchTimelineStats) => o === tl.firstScorer,
+  firstScorer: (o: string, _h: number, _a: number, tl: MatchTimelineStats) =>
+    o === tl.firstScorer,
   highestHalf: (o: string, _h: number, _a: number, tl: MatchTimelineStats) => {
     const g1 = tl.htHome + tl.htAway;
     const g2 = tl.h2Home + tl.h2Away;
@@ -261,7 +291,8 @@ const w = {
     if (o === "h2") return g2 > g1;
     return false;
   },
-  oddEven: (o: string, h: number, a: number) => ((h + a) % 2 === 0) === (o === "pair"),
+  oddEven: (o: string, h: number, a: number) =>
+    ((h + a) % 2 === 0) === (o === "pair"),
   totalExact: (o: string, h: number, a: number) =>
     o === "5+" ? h + a >= 5 : h + a === Number(o),
   scoreExact: (o: string, h: number, a: number) => {
@@ -341,18 +372,50 @@ const MARKETS: MarketDef[] = [
     category: "main",
     partition: false,
     outcomes: (h, a) => [
-      { key: "he_m1_home", label: `Handicap européen 0:1 V1 — ${h}`, short: "V1" },
+      {
+        key: "he_m1_home",
+        label: `Handicap européen 0:1 V1 — ${h}`,
+        short: "V1",
+      },
       { key: "he_m1_draw", label: "Handicap européen 0:1 X", short: "X" },
-      { key: "he_m1_away", label: `Handicap européen 0:1 V2 — ${a}`, short: "V2" },
-      { key: "he_p1_home", label: `Handicap européen 1:0 V1 — ${h}`, short: "V1" },
+      {
+        key: "he_m1_away",
+        label: `Handicap européen 0:1 V2 — ${a}`,
+        short: "V2",
+      },
+      {
+        key: "he_p1_home",
+        label: `Handicap européen 1:0 V1 — ${h}`,
+        short: "V1",
+      },
       { key: "he_p1_draw", label: "Handicap européen 1:0 X", short: "X" },
-      { key: "he_p1_away", label: `Handicap européen 1:0 V2 — ${a}`, short: "V2" },
-      { key: "he_m2_home", label: `Handicap européen 0:2 V1 — ${h}`, short: "V1" },
+      {
+        key: "he_p1_away",
+        label: `Handicap européen 1:0 V2 — ${a}`,
+        short: "V2",
+      },
+      {
+        key: "he_m2_home",
+        label: `Handicap européen 0:2 V1 — ${h}`,
+        short: "V1",
+      },
       { key: "he_m2_draw", label: "Handicap européen 0:2 X", short: "X" },
-      { key: "he_m2_away", label: `Handicap européen 0:2 V2 — ${a}`, short: "V2" },
-      { key: "he_p2_home", label: `Handicap européen 2:0 V1 — ${h}`, short: "V1" },
+      {
+        key: "he_m2_away",
+        label: `Handicap européen 0:2 V2 — ${a}`,
+        short: "V2",
+      },
+      {
+        key: "he_p2_home",
+        label: `Handicap européen 2:0 V1 — ${h}`,
+        short: "V1",
+      },
       { key: "he_p2_draw", label: "Handicap européen 2:0 X", short: "X" },
-      { key: "he_p2_away", label: `Handicap européen 2:0 V2 — ${a}`, short: "V2" },
+      {
+        key: "he_p2_away",
+        label: `Handicap européen 2:0 V2 — ${a}`,
+        short: "V2",
+      },
     ],
     rows: () => [
       { label: " 0:1", keys: ["he_m1_home", "he_m1_draw", "he_m1_away"] },
@@ -393,8 +456,16 @@ const MARKETS: MarketDef[] = [
     category: "main",
     partition: true,
     outcomes: () => [
-      { key: "oui", label: "Les deux équipes vont marquer : Oui", short: "Oui" },
-      { key: "non", label: "Les deux équipes vont marquer : Non", short: "Non" },
+      {
+        key: "oui",
+        label: "Les deux équipes vont marquer : Oui",
+        short: "Oui",
+      },
+      {
+        key: "non",
+        label: "Les deux équipes vont marquer : Non",
+        short: "Non",
+      },
     ],
     win: (o, h, a) => w.btts(o, h, a),
   },
@@ -419,12 +490,36 @@ const MARKETS: MarketDef[] = [
     category: "main",
     partition: true,
     outcomes: (h, a) => [
-      { key: "home_yes", label: `V1 ${h} et les deux marquent : Oui`, short: "V1 et Oui" },
-      { key: "home_no", label: `V1 ${h} et les deux marquent : Non`, short: "V1 et Non" },
-      { key: "draw_yes", label: "X et les deux marquent : Oui", short: "X et Oui" },
-      { key: "draw_no", label: "X et les deux marquent : Non", short: "X et Non" },
-      { key: "away_yes", label: `V2 ${a} et les deux marquent : Oui`, short: "V2 et Oui" },
-      { key: "away_no", label: `V2 ${a} et les deux marquent : Non`, short: "V2 et Non" },
+      {
+        key: "home_yes",
+        label: `V1 ${h} et les deux marquent : Oui`,
+        short: "V1 et Oui",
+      },
+      {
+        key: "home_no",
+        label: `V1 ${h} et les deux marquent : Non`,
+        short: "V1 et Non",
+      },
+      {
+        key: "draw_yes",
+        label: "X et les deux marquent : Oui",
+        short: "X et Oui",
+      },
+      {
+        key: "draw_no",
+        label: "X et les deux marquent : Non",
+        short: "X et Non",
+      },
+      {
+        key: "away_yes",
+        label: `V2 ${a} et les deux marquent : Oui`,
+        short: "V2 et Oui",
+      },
+      {
+        key: "away_no",
+        label: `V2 ${a} et les deux marquent : Non`,
+        short: "V2 et Non",
+      },
     ],
     win: (o, h, a) => w.resultBtts(o, h, a),
   },
@@ -442,7 +537,11 @@ const MARKETS: MarketDef[] = [
     ],
     win: w.htResult,
     splitProb: (o, s) =>
-      o === "home" ? s.htResult.home : o === "draw" ? s.htResult.draw : s.htResult.away,
+      o === "home"
+        ? s.htResult.home
+        : o === "draw"
+          ? s.htResult.draw
+          : s.htResult.away,
   },
   {
     key: "ht_total_ou",
@@ -452,10 +551,26 @@ const MARKETS: MarketDef[] = [
     partition: false,
     liveCloseMinute: 41,
     outcomes: () => [
-      { key: "ht_ou_0_5_over", label: "Total. 1ère mi-temps : Plus de 0.5", short: "TP 0.5" },
-      { key: "ht_ou_0_5_under", label: "Total. 1ère mi-temps : Moins de 0.5", short: "TM 0.5" },
-      { key: "ht_ou_1_5_over", label: "Total. 1ère mi-temps : Plus de 1.5", short: "TP 1.5" },
-      { key: "ht_ou_1_5_under", label: "Total. 1ère mi-temps : Moins de 1.5", short: "TM 1.5" },
+      {
+        key: "ht_ou_0_5_over",
+        label: "Total. 1ère mi-temps : Plus de 0.5",
+        short: "TP 0.5",
+      },
+      {
+        key: "ht_ou_0_5_under",
+        label: "Total. 1ère mi-temps : Moins de 0.5",
+        short: "TM 0.5",
+      },
+      {
+        key: "ht_ou_1_5_over",
+        label: "Total. 1ère mi-temps : Plus de 1.5",
+        short: "TP 1.5",
+      },
+      {
+        key: "ht_ou_1_5_under",
+        label: "Total. 1ère mi-temps : Moins de 1.5",
+        short: "TM 1.5",
+      },
     ],
     rows: () => [
       { label: "0.5", keys: ["ht_ou_0_5_over", "ht_ou_0_5_under"] },
@@ -477,13 +592,29 @@ const MARKETS: MarketDef[] = [
     category: "halftime",
     partition: true,
     outcomes: () => [
-      { key: "h1", label: "Mi-temps avec le plus de buts : 1ère mi-temps", short: "1ère MT" },
-      { key: "equal", label: "Mi-temps avec le plus de buts : Égalité", short: "Égalité" },
-      { key: "h2", label: "Mi-temps avec le plus de buts : 2ème mi-temps", short: "2ème MT" },
+      {
+        key: "h1",
+        label: "Mi-temps avec le plus de buts : 1ère mi-temps",
+        short: "1ère MT",
+      },
+      {
+        key: "equal",
+        label: "Mi-temps avec le plus de buts : Égalité",
+        short: "Égalité",
+      },
+      {
+        key: "h2",
+        label: "Mi-temps avec le plus de buts : 2ème mi-temps",
+        short: "2ème MT",
+      },
     ],
     win: w.highestHalf,
     splitProb: (o, s) =>
-      o === "h1" ? s.highestHalf.h1 : o === "equal" ? s.highestHalf.equal : s.highestHalf.h2,
+      o === "h1"
+        ? s.highestHalf.h1
+        : o === "equal"
+          ? s.highestHalf.equal
+          : s.highestHalf.h2,
   },
   {
     key: "goal_range",
@@ -540,7 +671,11 @@ const MARKETS: MarketDef[] = [
     ],
     win: w.firstScorer,
     splitProb: (o, s) =>
-      o === "home" ? s.firstScorer.home : o === "none" ? s.firstScorer.none : s.firstScorer.away,
+      o === "home"
+        ? s.firstScorer.home
+        : o === "none"
+          ? s.firstScorer.none
+          : s.firstScorer.away,
   },
   {
     key: "home_total",
@@ -549,10 +684,26 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: false,
     outcomes: (h) => [
-      { key: "h_0_5_over", label: `Total 1 ${h} : Plus de 0.5`, short: "TP 0.5" },
-      { key: "h_0_5_under", label: `Total 1 ${h} : Moins de 0.5`, short: "TM 0.5" },
-      { key: "h_1_5_over", label: `Total 1 ${h} : Plus de 1.5`, short: "TP 1.5" },
-      { key: "h_1_5_under", label: `Total 1 ${h} : Moins de 1.5`, short: "TM 1.5" },
+      {
+        key: "h_0_5_over",
+        label: `Total 1 ${h} : Plus de 0.5`,
+        short: "TP 0.5",
+      },
+      {
+        key: "h_0_5_under",
+        label: `Total 1 ${h} : Moins de 0.5`,
+        short: "TM 0.5",
+      },
+      {
+        key: "h_1_5_over",
+        label: `Total 1 ${h} : Plus de 1.5`,
+        short: "TP 1.5",
+      },
+      {
+        key: "h_1_5_under",
+        label: `Total 1 ${h} : Moins de 1.5`,
+        short: "TM 1.5",
+      },
     ],
     rows: () => [
       { label: "0.5", keys: ["h_0_5_over", "h_0_5_under"] },
@@ -567,10 +718,26 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: false,
     outcomes: (_, a) => [
-      { key: "a_0_5_over", label: `Total 2 ${a} : Plus de 0.5`, short: "TP 0.5" },
-      { key: "a_0_5_under", label: `Total 2 ${a} : Moins de 0.5`, short: "TM 0.5" },
-      { key: "a_1_5_over", label: `Total 2 ${a} : Plus de 1.5`, short: "TP 1.5" },
-      { key: "a_1_5_under", label: `Total 2 ${a} : Moins de 1.5`, short: "TM 1.5" },
+      {
+        key: "a_0_5_over",
+        label: `Total 2 ${a} : Plus de 0.5`,
+        short: "TP 0.5",
+      },
+      {
+        key: "a_0_5_under",
+        label: `Total 2 ${a} : Moins de 0.5`,
+        short: "TM 0.5",
+      },
+      {
+        key: "a_1_5_over",
+        label: `Total 2 ${a} : Plus de 1.5`,
+        short: "TP 1.5",
+      },
+      {
+        key: "a_1_5_under",
+        label: `Total 2 ${a} : Moins de 1.5`,
+        short: "TM 1.5",
+      },
     ],
     rows: () => [
       { label: "0.5", keys: ["a_0_5_over", "a_0_5_under"] },
@@ -585,8 +752,16 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: true,
     outcomes: (h) => [
-      { key: "oui", label: `${h} gagne sans encaisser de but : Oui`, short: "Oui" },
-      { key: "non", label: `${h} gagne sans encaisser de but : Non`, short: "Non" },
+      {
+        key: "oui",
+        label: `${h} gagne sans encaisser de but : Oui`,
+        short: "Oui",
+      },
+      {
+        key: "non",
+        label: `${h} gagne sans encaisser de but : Non`,
+        short: "Non",
+      },
     ],
     win: (o, h, a) => w.toNil("home")(o, h, a),
   },
@@ -597,8 +772,16 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: true,
     outcomes: (_, a) => [
-      { key: "oui", label: `${a} gagne sans encaisser de but : Oui`, short: "Oui" },
-      { key: "non", label: `${a} gagne sans encaisser de but : Non`, short: "Non" },
+      {
+        key: "oui",
+        label: `${a} gagne sans encaisser de but : Oui`,
+        short: "Oui",
+      },
+      {
+        key: "non",
+        label: `${a} gagne sans encaisser de but : Non`,
+        short: "Non",
+      },
     ],
     win: (o, h, a) => w.toNil("away")(o, h, a),
   },
@@ -637,8 +820,16 @@ const MARKETS: MarketDef[] = [
       { key: "a_1", label: `V2 ${a} gagne par 1 but`, short: "V2 par 1 but" },
       { key: "h_2", label: `V1 ${h} gagne par 2 buts`, short: "V1 par 2 buts" },
       { key: "a_2", label: `V2 ${a} gagne par 2 buts`, short: "V2 par 2 buts" },
-      { key: "h_3p", label: `V1 ${h} gagne par 3+ buts`, short: "V1 par 3+ buts" },
-      { key: "a_3p", label: `V2 ${a} gagne par 3+ buts`, short: "V2 par 3+ buts" },
+      {
+        key: "h_3p",
+        label: `V1 ${h} gagne par 3+ buts`,
+        short: "V1 par 3+ buts",
+      },
+      {
+        key: "a_3p",
+        label: `V2 ${a} gagne par 3+ buts`,
+        short: "V2 par 3+ buts",
+      },
       { key: "draw", label: "X — Match nul", short: "X" },
     ],
     win: (o, h, a) => w.winningMargin(o, h, a),
@@ -712,7 +903,7 @@ function rawProbOnModel(
   m: MarketDef,
   outcomeKey: string,
   model: LiveScoreModel,
-  split?: LiveHalfSplitModel
+  split?: LiveHalfSplitModel,
 ): number {
   if (m.splitProb) {
     return split ? m.splitProb(outcomeKey, split) : 0;
@@ -734,7 +925,8 @@ function rawProbOnModel(
 export function minuteNumber(minute: string | null | undefined): number {
   if (!minute) return 0;
   const trimmed = minute.trim().toUpperCase();
-  if (trimmed === "MT" || trimmed === "HT" || trimmed.includes("MI-TEMPS")) return 45;
+  if (trimmed === "MT" || trimmed === "HT" || trimmed.includes("MI-TEMPS"))
+    return 45;
   const plus = /^(\d+)\s*['’]?\s*\+\s*\d+/.exec(trimmed);
   if (plus) return Math.max(0, Math.min(90, parseInt(plus[1], 10)));
   const m = /^\d+/.exec(trimmed);
@@ -749,7 +941,7 @@ export function minuteNumber(minute: string | null | undefined): number {
  */
 export function isFirstHalfCompleted(
   minute: string | null | undefined,
-  status?: string | null
+  status?: string | null,
 ): boolean {
   if (status === "finished") return true;
   if (status && status !== "live") return false;
@@ -791,11 +983,12 @@ export function marketOutcomeSettled(
   homeScore: number,
   awayScore: number,
   minute: string | number | null | undefined,
-  opts?: MarketModelOpts
+  opts?: MarketModelOpts,
 ): boolean {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return false;
-  if (!def.outcomes("Domicile", "Extérieur").some((o) => o.key === outcome)) return false;
+  if (!def.outcomes("Domicile", "Extérieur").some((o) => o.key === outcome))
+    return false;
 
   const min = typeof minute === "number" ? minute : minuteNumber(minute);
   if (min >= 90) return true;
@@ -819,7 +1012,8 @@ export function marketOutcomeSettled(
           h2Away: 0,
           firstScorer: "none",
         };
-        if (def.win(outcome, homeScore + addH, awayScore + addA, tl)) sawTrue = true;
+        if (def.win(outcome, homeScore + addH, awayScore + addA, tl))
+          sawTrue = true;
         else sawFalse = true;
         if (sawTrue && sawFalse) return false;
       }
@@ -833,7 +1027,12 @@ export function marketOutcomeSettled(
 
   if (market === "highest_scoring_half") {
     if (min < 45) return false;
-    const tlNow = extractMatchTimelineStats(homeScore, awayScore, opts?.events, opts?.matchId ?? 0);
+    const tlNow = extractMatchTimelineStats(
+      homeScore,
+      awayScore,
+      opts?.events,
+      opts?.matchId ?? 0,
+    );
     const fixedG1 = tlNow.htHome + tlNow.htAway;
     const curG2 = Math.max(0, homeScore + awayScore - fixedG1);
     const max2Add = maxReachableAdditionalGoals(min, 90);
@@ -842,7 +1041,11 @@ export function marketOutcomeSettled(
     for (let add2 = 0; add2 <= max2Add; add2++) {
       const g2 = curG2 + add2;
       const hit =
-        outcome === "h1" ? fixedG1 > g2 : outcome === "equal" ? fixedG1 === g2 : g2 > fixedG1;
+        outcome === "h1"
+          ? fixedG1 > g2
+          : outcome === "equal"
+            ? fixedG1 === g2
+            : g2 > fixedG1;
       if (hit) sawTrue = true;
       else sawFalse = true;
       if (sawTrue && sawFalse) return false;
@@ -856,7 +1059,8 @@ export function marketOutcomeSettled(
 
   for (let addH = 0; addH <= maxAdd; addH++) {
     for (let addA = 0; addH + addA <= maxAdd; addA++) {
-      if (def.win(outcome, homeScore + addH, awayScore + addA, DUMMY_TL)) sawTrue = true;
+      if (def.win(outcome, homeScore + addH, awayScore + addA, DUMMY_TL))
+        sawTrue = true;
       else sawFalse = true;
       if (sawTrue && sawFalse) return false;
     }
@@ -878,7 +1082,7 @@ function buildMarketGroup(
   minute: number,
   isLive: boolean,
   opts?: MarketModelOpts,
-  bets?: BetLike[]
+  bets?: BetLike[],
 ): MarketGroup | null {
   if (isLive && m.liveCloseMinute != null && minute >= m.liveCloseMinute) {
     return null;
@@ -902,7 +1106,14 @@ function buildMarketGroup(
         .map((s) => {
           const prob = rawProbOnModel(m, s.key, model, split);
           const settled = isLive
-            ? marketOutcomeSettled(m.key, s.key, homeScore, awayScore, minute, opts) ||
+            ? marketOutcomeSettled(
+                m.key,
+                s.key,
+                homeScore,
+                awayScore,
+                minute,
+                opts,
+              ) ||
               prob < 0.008 ||
               prob > 0.985
             : prob < 0.006 || prob > 0.988;
@@ -910,19 +1121,26 @@ function buildMarketGroup(
         });
 
       // Si une issue d'une ligne est décidée ou hors plage cotable, toute la ligne est retirée
-      if (rowEntries.length < expectedCols || rowEntries.some((e) => e.settled)) continue;
+      if (rowEntries.length < expectedCols || rowEntries.some((e) => e.settled))
+        continue;
 
       const sumRow = rowEntries.reduce((acc, e) => acc + e.prob, 0) || 1;
       const oddsTuple = partitionOutcomeOdds(
         rowEntries.map((e) => e.prob / sumRow),
         overround,
-        maxOdds
+        maxOdds,
       );
       const rowOutcomes: MarketOutcome[] = rowEntries.map((e, idx) => ({
         key: e.spec.key,
         label: e.spec.label,
         short: e.spec.short,
-        odds: exposureAdjustedOdds(m.key, e.spec.key, oddsTuple[idx], bets, Boolean(opts?.skipMlCalibrator)),
+        odds: exposureAdjustedOdds(
+          m.key,
+          e.spec.key,
+          oddsTuple[idx],
+          bets,
+          Boolean(opts?.skipMlCalibrator),
+        ),
       }));
 
       builtRows.push({ label: rSpec.label, outcomes: rowOutcomes });
@@ -944,7 +1162,14 @@ function buildMarketGroup(
   const entries = specs.map((s) => {
     const prob = rawProbOnModel(m, s.key, model, split);
     const settled = isLive
-      ? marketOutcomeSettled(m.key, s.key, homeScore, awayScore, minute, opts) ||
+      ? marketOutcomeSettled(
+          m.key,
+          s.key,
+          homeScore,
+          awayScore,
+          minute,
+          opts,
+        ) ||
         prob < 0.006 ||
         prob > 0.985
       : false;
@@ -976,7 +1201,13 @@ function buildMarketGroup(
       key: e.spec.key,
       label: e.spec.label,
       short: e.spec.short,
-      odds: exposureAdjustedOdds(m.key, e.spec.key, oddsList[idx], bets, skipMl),
+      odds: exposureAdjustedOdds(
+        m.key,
+        e.spec.key,
+        oddsList[idx],
+        bets,
+        skipMl,
+      ),
     }));
   } else if (m.partition && open.length >= 2) {
     const sumOpen = open.reduce((acc, e) => acc + e.prob, 0);
@@ -984,13 +1215,19 @@ function buildMarketGroup(
       const oddsList = partitionOutcomeOdds(
         open.map((e) => e.prob / sumOpen),
         overround,
-        maxOdds
+        maxOdds,
       );
       outcomes = open.map((e, idx) => ({
         key: e.spec.key,
         label: e.spec.label,
         short: e.spec.short,
-        odds: exposureAdjustedOdds(m.key, e.spec.key, oddsList[idx], bets, skipMl),
+        odds: exposureAdjustedOdds(
+          m.key,
+          e.spec.key,
+          oddsList[idx],
+          bets,
+          skipMl,
+        ),
       }));
     } else {
       outcomes = open.map((e) => ({
@@ -1002,7 +1239,7 @@ function buildMarketGroup(
           e.spec.key,
           binaryOutcomeOdds(e.prob, overround, maxOdds),
           bets,
-          skipMl
+          skipMl,
         ),
       }));
     }
@@ -1016,7 +1253,7 @@ function buildMarketGroup(
         e.spec.key,
         binaryOutcomeOdds(e.prob, overround, maxOdds),
         bets,
-        skipMl
+        skipMl,
       ),
     }));
   }
@@ -1034,14 +1271,26 @@ export function buildMarkets(
   home: string,
   away: string,
   opts?: MarketModelOpts,
-  bets?: BetLike[]
+  bets?: BetLike[],
 ): MarketGroup[] {
   const model = liveScoreModel(home, away, 0, 0, 0, opts);
   const split = liveHalfSplitModel(home, away, 0, 0, 0, opts, model);
   const out: MarketGroup[] = [];
   for (const m of MARKETS) {
     if (!isMarketActive(m.key)) continue;
-    const grp = buildMarketGroup(m, home, away, model, split, 0, 0, 0, false, opts, bets);
+    const grp = buildMarketGroup(
+      m,
+      home,
+      away,
+      model,
+      split,
+      0,
+      0,
+      0,
+      false,
+      opts,
+      bets,
+    );
     if (grp) out.push(grp);
   }
   return out;
@@ -1054,10 +1303,18 @@ export function buildLiveMarkets(
   awayScore: number,
   minute: number,
   opts?: MarketModelOpts,
-  bets?: BetLike[]
+  bets?: BetLike[],
 ): MarketGroup[] {
   const model = liveScoreModel(home, away, homeScore, awayScore, minute, opts);
-  const split = liveHalfSplitModel(home, away, homeScore, awayScore, minute, opts, model);
+  const split = liveHalfSplitModel(
+    home,
+    away,
+    homeScore,
+    awayScore,
+    minute,
+    opts,
+    model,
+  );
   const out: MarketGroup[] = [];
   for (const m of MARKETS) {
     if (!isMarketActive(m.key)) continue;
@@ -1072,7 +1329,7 @@ export function buildLiveMarkets(
       minute,
       true,
       opts,
-      bets
+      bets,
     );
     if (grp) out.push(grp);
   }
@@ -1085,13 +1342,25 @@ export function marketOddsFor(
   home: string,
   away: string,
   opts?: MarketModelOpts,
-  bets?: BetLike[]
+  bets?: BetLike[],
 ): number | null {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return null;
   const model = liveScoreModel(home, away, 0, 0, 0, opts);
   const split = liveHalfSplitModel(home, away, 0, 0, 0, opts, model);
-  const grp = buildMarketGroup(def, home, away, model, split, 0, 0, 0, false, opts, bets);
+  const grp = buildMarketGroup(
+    def,
+    home,
+    away,
+    model,
+    split,
+    0,
+    0,
+    0,
+    false,
+    opts,
+    bets,
+  );
   return grp?.outcomes.find((o) => o.key === outcome)?.odds ?? null;
 }
 
@@ -1104,12 +1373,20 @@ export function liveMarketOddsFor(
   awayScore: number,
   minute: number,
   opts?: MarketModelOpts,
-  bets?: BetLike[]
+  bets?: BetLike[],
 ): number | null {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return null;
   const model = liveScoreModel(home, away, homeScore, awayScore, minute, opts);
-  const split = liveHalfSplitModel(home, away, homeScore, awayScore, minute, opts, model);
+  const split = liveHalfSplitModel(
+    home,
+    away,
+    homeScore,
+    awayScore,
+    minute,
+    opts,
+    model,
+  );
   const grp = buildMarketGroup(
     def,
     home,
@@ -1121,7 +1398,7 @@ export function liveMarketOddsFor(
     minute,
     true,
     opts,
-    bets
+    bets,
   );
   return grp?.outcomes.find((o) => o.key === outcome)?.odds ?? null;
 }
@@ -1134,7 +1411,7 @@ export function marketLabelFor(
   market: string,
   outcome: string,
   home: string,
-  away: string
+  away: string,
 ): string | null {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return null;
@@ -1149,7 +1426,7 @@ export function marketSettle(
   homeScore: number,
   awayScore: number,
   events?: MatchTimelineEvent[] | null,
-  matchId = 0
+  matchId = 0,
 ): { won: boolean; voided: boolean } {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return { won: false, voided: true };
@@ -1169,9 +1446,10 @@ export function marketWin(
   homeScore: number,
   awayScore: number,
   events?: MatchTimelineEvent[] | null,
-  matchId = 0
+  matchId = 0,
 ): boolean {
-  return marketSettle(market, outcome, homeScore, awayScore, events, matchId).won;
+  return marketSettle(market, outcome, homeScore, awayScore, events, matchId)
+    .won;
 }
 
 export function closingOddsFor(
@@ -1181,7 +1459,7 @@ export function closingOddsFor(
   away: string,
   homeScore: number,
   awayScore: number,
-  opts?: MarketModelOpts
+  opts?: MarketModelOpts,
 ): number | null {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return null;
@@ -1213,7 +1491,7 @@ export function liveOutcomeProbability(
   homeScore: number,
   awayScore: number,
   minute: number,
-  opts?: MarketModelOpts
+  opts?: MarketModelOpts,
 ): number | null {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return null;
@@ -1232,7 +1510,15 @@ export function liveOutcomeProbability(
   }
 
   const model = liveScoreModel(home, away, homeScore, awayScore, minute, opts);
-  const split = liveHalfSplitModel(home, away, homeScore, awayScore, minute, opts, model);
+  const split = liveHalfSplitModel(
+    home,
+    away,
+    homeScore,
+    awayScore,
+    minute,
+    opts,
+    model,
+  );
   return rawProbOnModel(def, outcome, model, split);
 }
 
@@ -1247,7 +1533,7 @@ export interface CustomMarketGroup {
 export function customMarketOdds(
   markets: CustomMarketGroup[] | null | undefined,
   market: string,
-  outcome: string
+  outcome: string,
 ): number | null {
   if (!markets || markets.length === 0) return null;
   const g = markets.find((m) => m.key === market);
@@ -1265,7 +1551,7 @@ export function customMarketOdds(
 export function customMarketLabel(
   markets: CustomMarketGroup[] | null | undefined,
   market: string,
-  outcome: string
+  outcome: string,
 ): string | null {
   if (!markets || markets.length === 0) return null;
   const g = markets.find((m) => m.key === market);
@@ -1280,14 +1566,24 @@ export function customMarketLabel(
   return g.outcomes.find((o) => o.key === outcome)?.label ?? null;
 }
 
-export function marketCatalog(): Array<{ key: string; label: string; short: string; outcomes: MarketOutcome[] }> {
+export function marketCatalog(): Array<{
+  key: string;
+  label: string;
+  short: string;
+  outcomes: MarketOutcome[];
+}> {
   return MARKETS.filter((m) => !RETIRED_MARKETS.includes(m.key)).map((m) => {
     const spec = m.outcomes("Domicile", "Extérieur");
     return {
       key: m.key,
       label: m.label,
       short: m.short,
-      outcomes: spec.map((o) => ({ key: o.key, label: o.label, short: o.short, odds: 2 })),
+      outcomes: spec.map((o) => ({
+        key: o.key,
+        label: o.label,
+        short: o.short,
+        odds: 2,
+      })),
     };
   });
 }
@@ -1306,19 +1602,33 @@ export const HT_DEPENDENT_MARKETS = new Set([
 ]);
 
 /** Fail closed when a half/first-goal market requires facts the feed has not verified. */
-function hasReliableRealMarketHistory(m: RealMatchInput, market: string, minuteLabel: string | null): boolean {
+function hasReliableRealMarketHistory(
+  m: RealMatchInput,
+  market: string,
+  minuteLabel: string | null,
+): boolean {
   if (m.status !== "live" || !HT_DEPENDENT_MARKETS.has(market)) return true;
   const h = m.homeScore;
   const a = m.awayScore;
-  if (!Number.isInteger(h) || !Number.isInteger(a) || h! < 0 || a! < 0) return false;
+  if (!Number.isInteger(h) || !Number.isInteger(a) || h! < 0 || a! < 0)
+    return false;
   if (market === "first_team_to_score") {
-    return h === 0 && a === 0 || hasVerifiedGoalTimeline(h!, a!, m.events ?? null);
+    return (
+      (h === 0 && a === 0) || hasVerifiedGoalTimeline(h!, a!, m.events ?? null)
+    );
   }
   if (!isFirstHalfCompleted(minuteLabel, m.status)) return true;
   if (h === 0 && a === 0) return true;
   const htH = m.htHomeScore;
   const htA = m.htAwayScore;
-  return Number.isInteger(htH) && Number.isInteger(htA) && htH! >= 0 && htA! >= 0 && htH! <= h! && htA! <= a!;
+  return (
+    Number.isInteger(htH) &&
+    Number.isInteger(htA) &&
+    htH! >= 0 &&
+    htA! >= 0 &&
+    htH! <= h! &&
+    htA! <= a!
+  );
 }
 
 const NEUTRAL_SPLIT_MODEL: LiveHalfSplitModel = {
@@ -1370,12 +1680,18 @@ export const REAL_POST_INCIDENT_SUSPEND_MS = 25_000;
 
 export function isRealMatchPostIncidentSuspended(
   m: Pick<RealMatchInput, "status" | "lastGoalAt">,
-  now = Date.now()
+  now = Date.now(),
 ): boolean {
   if (m.status !== "live" || !m.lastGoalAt) return false;
   const ts =
-    typeof m.lastGoalAt === "string" ? new Date(m.lastGoalAt).getTime() : m.lastGoalAt.getTime();
-  return Number.isFinite(ts) && now - ts >= 0 && now - ts < REAL_POST_INCIDENT_SUSPEND_MS;
+    typeof m.lastGoalAt === "string"
+      ? new Date(m.lastGoalAt).getTime()
+      : m.lastGoalAt.getTime();
+  return (
+    Number.isFinite(ts) &&
+    now - ts >= 0 &&
+    now - ts < REAL_POST_INCIDENT_SUSPEND_MS
+  );
 }
 
 /**
@@ -1385,17 +1701,19 @@ export function isRealMatchPostIncidentSuspended(
  */
 export function isRealMatchKickoffReached(
   m: Pick<RealMatchInput, "status" | "startsAt">,
-  now = Date.now()
+  now = Date.now(),
 ): boolean {
   if (m.status !== "upcoming") return false;
   const startMs =
-    typeof m.startsAt === "string" ? new Date(m.startsAt).getTime() : m.startsAt.getTime();
+    typeof m.startsAt === "string"
+      ? new Date(m.startsAt).getTime()
+      : m.startsAt.getTime();
   return Number.isFinite(startMs) && now >= startMs;
 }
 
 function effectiveRealMinuteLabel(
   m: RealMatchInput,
-  now = Date.now()
+  now = Date.now(),
 ): string | null {
   if (m.status !== "live") return m.minute ?? null;
   return normalizeRealLiveMinuteLabel(
@@ -1414,7 +1732,7 @@ function effectiveRealMinuteLabel(
           }
         : null,
     },
-    now
+    now,
   );
 }
 
@@ -1436,7 +1754,7 @@ export function effectiveMatchMinuteNumber(
       updatedAt?: string | null;
     } | null;
   },
-  now = Date.now()
+  now = Date.now(),
 ): number {
   if (m.source === "manual" && m.status === "live") {
     return minuteNumber(normalizeRealLiveMinuteLabel(m, now));
@@ -1482,22 +1800,35 @@ export function computeRealLiveHeadline1x2Odds(m: RealMatchInput): {
   });
 
   const resDef = MARKET_BY_KEY.get("result")!;
-  const pH = Math.max(0.0005, rawProbOnModel(resDef, "home", model, NEUTRAL_SPLIT_MODEL));
+  const pH = Math.max(
+    0.0005,
+    rawProbOnModel(resDef, "home", model, NEUTRAL_SPLIT_MODEL),
+  );
   const pD =
     m.oddsDraw != null
-      ? Math.max(0.0005, rawProbOnModel(resDef, "draw", model, NEUTRAL_SPLIT_MODEL))
+      ? Math.max(
+          0.0005,
+          rawProbOnModel(resDef, "draw", model, NEUTRAL_SPLIT_MODEL),
+        )
       : 0;
-  const pA = Math.max(0.0005, rawProbOnModel(resDef, "away", model, NEUTRAL_SPLIT_MODEL));
+  const pA = Math.max(
+    0.0005,
+    rawProbOnModel(resDef, "away", model, NEUTRAL_SPLIT_MODEL),
+  );
   const sum = pH + pD + pA || 1;
   const overround = model.margin;
 
   return {
-    oddsHome: round2(Math.min(45, Math.max(1.01, 1 / ((pH / sum) * overround)))),
+    oddsHome: round2(
+      Math.min(45, Math.max(1.01, 1 / ((pH / sum) * overround))),
+    ),
     oddsDraw:
       m.oddsDraw != null
         ? round2(Math.min(45, Math.max(1.01, 1 / ((pD / sum) * overround))))
         : null,
-    oddsAway: round2(Math.min(45, Math.max(1.01, 1 / ((pA / sum) * overround)))),
+    oddsAway: round2(
+      Math.min(45, Math.max(1.01, 1 / ((pA / sum) * overround))),
+    ),
   };
 }
 
@@ -1508,14 +1839,19 @@ export function computeRealLiveHeadline1x2Odds(m: RealMatchInput): {
  *   le chrono, les statistiques réelles, la pression des 12 dernières minutes et les probabilités live ESPN ;
  * - tout marché personnalisé saisi par l'admin dans `m.markets` remplace ou enrichit la grille.
  */
-export function buildRealMatchMarkets(m: RealMatchInput, now = Date.now()): MarketGroup[] {
+export function buildRealMatchMarkets(
+  m: RealMatchInput,
+  now = Date.now(),
+): MarketGroup[] {
   if (m.status === "finished") return [];
   if (isRealMatchKickoffReached(m, now)) return [];
 
   const isLive = m.status === "live";
   const homeScore = m.homeScore ?? 0;
   const awayScore = m.awayScore ?? 0;
-  const effMinuteLabel = isLive ? effectiveRealMinuteLabel(m, now) : (m.minute ?? null);
+  const effMinuteLabel = isLive
+    ? effectiveRealMinuteLabel(m, now)
+    : (m.minute ?? null);
   const minute = isLive ? minuteNumber(effMinuteLabel) : 0;
   if (isLive && minute >= 88) return [];
 
@@ -1567,7 +1903,7 @@ export function buildRealMatchMarkets(m: RealMatchInput, now = Date.now()): Mark
       awayScore,
       minute,
       true,
-      opts
+      opts,
     );
     if (liveResGroup) generated.push(liveResGroup);
   } else {
@@ -1633,7 +1969,9 @@ export function buildRealMatchMarkets(m: RealMatchInput, now = Date.now()): Mark
     const safeDef: MarketDef = {
       ...def,
       liveCloseMinute:
-        def.liveCloseMinute && def.liveCloseMinute <= 45 ? def.liveCloseMinute : undefined,
+        def.liveCloseMinute && def.liveCloseMinute <= 45
+          ? def.liveCloseMinute
+          : undefined,
     };
     const grp = buildMarketGroup(
       safeDef,
@@ -1645,7 +1983,7 @@ export function buildRealMatchMarkets(m: RealMatchInput, now = Date.now()): Mark
       awayScore,
       minute,
       isLive,
-      opts
+      opts,
     );
     if (grp) generated.push(grp);
   }
@@ -1660,7 +1998,15 @@ export function buildRealMatchMarkets(m: RealMatchInput, now = Date.now()): Mark
       }
       const openOutcomes = isLive
         ? cg.outcomes.filter(
-            (o) => !marketOutcomeSettled(cg.key, o.key, homeScore, awayScore, minute, opts)
+            (o) =>
+              !marketOutcomeSettled(
+                cg.key,
+                o.key,
+                homeScore,
+                awayScore,
+                minute,
+                opts,
+              ),
           )
         : cg.outcomes;
       if (openOutcomes.length === 0) {
@@ -1683,11 +2029,116 @@ export function buildRealMatchMarkets(m: RealMatchInput, now = Date.now()): Mark
   return generated;
 }
 
+export interface ScoreModelMarketsParams {
+  homeTeam: string;
+  awayTeam: string;
+  homeScore?: number;
+  awayScore?: number;
+  /** Minute « football » équivalente (0-90) : sert aux fermetures et aux issues acquises. */
+  minute?: number;
+  isLive?: boolean;
+  /** Modèle de score joint fourni par l'appelant (ex. grille Poisson du moteur virtuel). */
+  model: LiveScoreModel;
+  /** Fourni uniquement si les marchés de mi-temps doivent être exposés. */
+  splitModel?: LiveHalfSplitModel | null;
+  excludeMarkets?: readonly string[] | null;
+}
+
+/**
+ * Construit **le même catalogue de marchés que les matchs réels** (`MARKETS`, filtré par le
+ * catalogue admin) à partir d'un modèle de score fourni par l'appelant.
+ *
+ * Utilisé par les matchs virtuels : mêmes marchés, mêmes libellés, mêmes clés que le réel —
+ * seules les probabilités changent (grille Poisson sur le temps restant).
+ */
+export function buildScoreModelMarkets(
+  params: ScoreModelMarketsParams,
+): MarketGroup[] {
+  const homeScore = Math.max(0, Math.round(params.homeScore ?? 0));
+  const awayScore = Math.max(0, Math.round(params.awayScore ?? 0));
+  const minute = Math.max(0, Math.min(90, Math.round(params.minute ?? 0)));
+  const isLive = Boolean(params.isLive);
+  const excluded = new Set(params.excludeMarkets ?? []);
+  const split = params.splitModel ?? NEUTRAL_SPLIT_MODEL;
+  const hasSplit = Boolean(params.splitModel);
+
+  const opts: MarketModelOpts = {
+    events: [],
+    matchId: 0,
+    skipMlCalibrator: true,
+  };
+
+  const generated: MarketGroup[] = [];
+
+  for (const def of MARKETS) {
+    if (excluded.has(def.key)) continue;
+    if (!isMarketActive(def.key)) continue;
+    if (!hasSplit && HT_DEPENDENT_MARKETS.has(def.key)) continue;
+
+    // Pas de coupure « 1re mi-temps » hors mi-temps réelle : on ne garde que la fermeture douce.
+    const safeDef: MarketDef = {
+      ...def,
+      liveCloseMinute:
+        def.liveCloseMinute && def.liveCloseMinute <= 45
+          ? def.liveCloseMinute
+          : undefined,
+    };
+
+    const group = buildMarketGroup(
+      safeDef,
+      params.homeTeam,
+      params.awayTeam,
+      params.model,
+      split,
+      homeScore,
+      awayScore,
+      minute,
+      isLive,
+      opts,
+    );
+    if (!group) continue;
+
+    if (!isLive) {
+      generated.push(group);
+      continue;
+    }
+
+    // En direct : on retire les issues déjà mathématiquement acquises.
+    const openOutcomes = group.outcomes.filter(
+      (o) =>
+        !marketOutcomeSettled(
+          def.key,
+          o.key,
+          homeScore,
+          awayScore,
+          minute,
+          opts,
+        ),
+    );
+    if (openOutcomes.length === 0) continue;
+    if (group.rows) {
+      const rows = group.rows
+        .map((r) => ({
+          label: r.label,
+          outcomes: r.outcomes.filter((o) =>
+            openOutcomes.some((x) => x.key === o.key),
+          ),
+        }))
+        .filter((r) => r.outcomes.length > 0);
+      generated.push({ ...group, outcomes: openOutcomes, rows });
+    } else {
+      generated.push({ ...group, outcomes: openOutcomes });
+    }
+  }
+
+  return generated;
+}
+
 export function realMatchOddsFor(
   m: RealMatchInput,
   market: string,
   outcome: string,
-  now = Date.now()
+  now = Date.now(),
 ): { odds: number; label: string } | null {
   const groups = buildRealMatchMarkets(m, now);
   const g = groups.find((x) => x.key === market);
@@ -1706,7 +2157,7 @@ export function realMatchOddsFor(
 export function realMatchLiveProbability(
   m: RealMatchInput,
   market: string,
-  outcome: string
+  outcome: string,
 ): number | null {
   if ((m.sport ?? "football") !== "football") {
     const cOdds = customMarketOdds(m.markets ?? null, market, outcome);
@@ -1717,7 +2168,9 @@ export function realMatchLiveProbability(
   const isLive = m.status === "live";
   const homeScore = m.homeScore ?? 0;
   const awayScore = m.awayScore ?? 0;
-  const effMinuteLabel = isLive ? effectiveRealMinuteLabel(m) : (m.minute ?? null);
+  const effMinuteLabel = isLive
+    ? effectiveRealMinuteLabel(m)
+    : (m.minute ?? null);
   const minute = isLive ? minuteNumber(effMinuteLabel) : 0;
   if (!hasReliableRealMarketHistory(m, market, effMinuteLabel)) return null;
 
@@ -1796,7 +2249,7 @@ export function realMatchSettle(
   events?: MatchTimelineEvent[] | null,
   matchId = 0,
   htHomeScore?: number | null,
-  htAwayScore?: number | null
+  htAwayScore?: number | null,
 ): { won: boolean; voided: boolean } {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return { won: false, voided: true };
@@ -1832,9 +2285,21 @@ export function realMatchSettle(
     const effectiveEvents =
       exactEvents || !hasHtPair
         ? events
-        : synthesizeEventsFromHtScore(homeScore, awayScore, htHomeScore!, htAwayScore!);
+        : synthesizeEventsFromHtScore(
+            homeScore,
+            awayScore,
+            htHomeScore!,
+            htAwayScore!,
+          );
 
-    return marketSettle(market, outcome, homeScore, awayScore, effectiveEvents, matchId);
+    return marketSettle(
+      market,
+      outcome,
+      homeScore,
+      awayScore,
+      effectiveEvents,
+      matchId,
+    );
   }
 
   return marketSettle(market, outcome, homeScore, awayScore, events, matchId);
@@ -1861,7 +2326,12 @@ export function resolveConfirmedHalfTimeScore(params: {
   const a = Math.max(0, params.awayScore);
 
   if (params.source === "virtual") {
-    const tl = extractMatchTimelineStats(h, a, params.events ?? null, params.matchId ?? 0);
+    const tl = extractMatchTimelineStats(
+      h,
+      a,
+      params.events ?? null,
+      params.matchId ?? 0,
+    );
     return { htHome: tl.htHome, htAway: tl.htAway };
   }
 
@@ -1886,7 +2356,12 @@ export function resolveConfirmedHalfTimeScore(params: {
 
   // 3) Tous les buts du match sont couverts avec leur minute officielle dans `events`
   if (hasVerifiedGoalTimeline(h, a, params.events ?? null)) {
-    const tl = extractMatchTimelineStats(h, a, params.events ?? null, params.matchId ?? 0);
+    const tl = extractMatchTimelineStats(
+      h,
+      a,
+      params.events ?? null,
+      params.matchId ?? 0,
+    );
     return { htHome: tl.htHome, htAway: tl.htAway };
   }
 
@@ -1923,11 +2398,12 @@ export function tryEarlyLiveSettle(
     htAwayScore?: number | null;
     events?: MatchTimelineEvent[] | null;
     matchId?: number;
-  }
+  },
 ): EarlyLiveSettleDecision | null {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return null;
-  if (!def.outcomes("Domicile", "Extérieur").some((o) => o.key === outcome)) return null;
+  if (!def.outcomes("Domicile", "Extérieur").some((o) => o.key === outcome))
+    return null;
 
   const h = Math.max(0, params.homeScore);
   const a = Math.max(0, params.awayScore);
@@ -1997,7 +2473,8 @@ export function tryEarlyLiveSettle(
   if (market === "highest_scoring_half") {
     if (!htConfirmed) return null;
     const g1 = htConfirmed.htHome + htConfirmed.htAway;
-    const curG2 = Math.max(0, h - htConfirmed.htHome) + Math.max(0, a - htConfirmed.htAway);
+    const curG2 =
+      Math.max(0, h - htConfirmed.htHome) + Math.max(0, a - htConfirmed.htAway);
     if (curG2 > g1) {
       return {
         won: outcome === "h2",
@@ -2027,10 +2504,22 @@ export function tryEarlyLiveSettle(
     if (a > 0 && h === 0) {
       return { won: outcome === "away", voided: false, dependsOnGoals: true };
     }
-    if (params.source === "virtual" || hasVerifiedGoalTimeline(h, a, params.events ?? null)) {
-      const tl = extractMatchTimelineStats(h, a, params.events ?? null, params.matchId ?? 0);
+    if (
+      params.source === "virtual" ||
+      hasVerifiedGoalTimeline(h, a, params.events ?? null)
+    ) {
+      const tl = extractMatchTimelineStats(
+        h,
+        a,
+        params.events ?? null,
+        params.matchId ?? 0,
+      );
       if (tl.firstScorer !== "none") {
-        return { won: outcome === tl.firstScorer, voided: false, dependsOnGoals: true };
+        return {
+          won: outcome === tl.firstScorer,
+          voided: false,
+          dependsOnGoals: true,
+        };
       }
     }
     if (htConfirmed) {
