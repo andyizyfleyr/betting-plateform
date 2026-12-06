@@ -207,7 +207,8 @@ export default function ResultDetailPage() {
                 />
               </MatchStickyHeader>
 
-              <div className="pb-1">
+              {/* Hauteur du bottom-nav mobile : rien de plus, donc aucun vide en bas. */}
+              <div className="pb-[calc(59px+env(safe-area-inset-bottom,0px))] lg:pb-0">
                 {topTab === "diffusion" ? (
                   <div className="space-y-2 px-2 pt-2">
                     {item.source === "manual" &&
