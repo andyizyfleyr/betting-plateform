@@ -443,16 +443,6 @@ export default function MatchDetailScreen() {
           </View>
         ) : (
           <>
-          {locked ? (
-            <View style={styles.suspendedNote}>
-              <View style={styles.suspendedDot} />
-              <Text style={styles.suspendedNoteText}>
-                {clock.isHalfTime
-                  ? "Mi-temps — cotes suspendues, reprise des mises au coup d'envoi de la 2e période."
-                  : "Cotes suspendues quelques instants — elles se réactualisent automatiquement."}
-              </Text>
-            </View>
-          ) : null}
           <MatchMarketsList
             matchId={match.id}
             groups={filteredGroups}
@@ -653,29 +643,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
     marginBottom: 8,
-  },
-  suspendedNote: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    marginHorizontal: 8,
-    marginTop: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: "#eef1f5",
-  },
-  suspendedDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#9ca3af",
-  },
-  suspendedNoteText: {
-    flex: 1,
-    fontSize: 11.5,
-    lineHeight: 15,
-    color: "#5b6472",
   },
   closedMarketsTitle: {
     fontSize: 13,
