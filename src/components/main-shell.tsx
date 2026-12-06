@@ -39,6 +39,18 @@ export function MainShell({ children }: { children: ReactNode }) {
   const isBetslipRoute =
     pathname === "/betslip" || pathname.startsWith("/betslip/");
 
+  // Fiche match : page plein écran comme la maquette (pas de barre du haut).
+  const isMatchDetail = /^\/matchs\/[^/]+\/?$/.test(pathname);
+  if (isMatchDetail) {
+    return (
+      <div className="min-h-dvh w-full bg-[#f2f4f7]">
+        <main className="min-h-dvh w-full">
+          <NavigationTransitionLayer>{children}</NavigationTransitionLayer>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-dvh w-full flex-col bg-deep">
       <div className={pathname === "/parametres" ? "" : "hidden lg:block"}><SupportChat /></div>
