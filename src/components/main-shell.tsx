@@ -40,7 +40,7 @@ export function MainShell({ children }: { children: ReactNode }) {
     pathname === "/betslip" || pathname.startsWith("/betslip/");
 
   // Fiche match : page plein écran comme la maquette (pas de barre du haut).
-  const isMatchDetail = /^\/matchs\/[^/]+\/?$/.test(pathname);
+  const isMatchDetail = /^\/matchs\/\d+\/?$/.test(pathname);
   if (isMatchDetail) {
     return (
       <div className="min-h-dvh w-full bg-[#f2f4f7]">
