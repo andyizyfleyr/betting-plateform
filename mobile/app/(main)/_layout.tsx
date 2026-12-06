@@ -16,11 +16,14 @@ import { COLORS } from "@/theme/tokens";
 
 export function MainShellLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // La fiche match gère elle-même son hero : pas de top bar globale.
+  const segments = (pathname ?? "").split("/").filter(Boolean);
+  const isMatchDetail = segments[0] === "matchs" && segments.length === 2;
 
   return (
     <View style={styles.root}>
       <MaintenanceBanner />
-      <AppHeader />
+      {isMatchDetail ? null : <AppHeader />}
       <View style={styles.body}>{children}</View>
       <BottomNav />
 
