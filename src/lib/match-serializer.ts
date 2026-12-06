@@ -13,6 +13,7 @@ import {
   isRealMatchKickoffReached,
   isRealMatchPostIncidentSuspended,
   minuteNumber,
+  type MarketGroup,
 } from "@/lib/markets";
 import { clampDisplayOdds } from "@/db/fixtures";
 import {
@@ -153,6 +154,32 @@ function halfTimeScoreFromEvents(
   return seen ? { home, away } : null;
 }
 
+/**
+ * Fenêtre d'affichage des cotes : aucune sélection n'est publiée hors de
+ * [1,02 ; 34,00], quelle que soit la grille d'origine (avant-match, live, archive).
+ * Le calcul de pricing n'est pas touché, seulement la valeur affichée.
+ */
+function clampMarketOdds(groups: MarketGroup[]): MarketGroup[] {
+  return groups.map((g) => ({
+    ...g,
+    outcomes: g.outcomes.map((o) => ({
+      ...o,
+      odds: clampDisplayOdds(o.odds) ?? o.odds,
+    })),
+    ...(Array.isArray(g.rows)
+      ? {
+          rows: g.rows.map((r) => ({
+            ...r,
+            outcomes: r.outcomes.map((o) => ({
+              ...o,
+              odds: clampDisplayOdds(o.odds) ?? o.odds,
+            })),
+          })),
+        }
+      : {}),
+  }));
+}
+
 export function serializePublicMatch(
   rawRow: MatchRow,
   now = Date.now(),
@@ -226,7 +253,7 @@ export function serializePublicMatch(
       postIncidentSuspended ||
       feedStale ||
       lateLock;
-    const markets = buildRealMatchMarkets(m, now);
+    const markets = clampMarketOdds(buildRealMatchMarkets(m, now));
     const resGroup = markets.find((g) => g.key === "result");
     const liveHeadline =
       m.status === "live"
@@ -300,7 +327,7 @@ export function serializePublicMatch(
   // Match terminé : on sert ses marchés d'archive (grille d'ouverture, verrouillée côté UI)
   // au lieu d'une fiche vide. Les cotes live finales (`1,01` / `100,00`) n'ont aucune raison
   // d'apparaître ici.
-  const markets =
+  const markets = clampMarketOdds(
     m.status === "finished"
       ? buildMarkets(m.homeTeam, m.awayTeam, formOpts)
       : m.status === "live"
@@ -312,7 +339,8 @@ export function serializePublicMatch(
             minuteNumber(m.minute),
             formOpts,
           )
-        : buildMarkets(m.homeTeam, m.awayTeam, formOpts);
+        : buildMarkets(m.homeTeam, m.awayTeam, formOpts),
+  );
 
   const resGroup = markets.find((g) => g.key === "result");
   const oddsHome =
