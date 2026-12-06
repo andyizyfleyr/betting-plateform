@@ -102,9 +102,14 @@ function cellsFor(group: MarketGroup): { cells: MatchMarketCell[]; cols: number 
     const cells: MatchMarketCell[] = [];
     for (const row of group.rows) {
       for (const o of row.outcomes) {
+        const shortLabel = o.short ?? o.label;
+        const withLine =
+          row.label && !shortLabel.includes(row.label)
+            ? `${shortLabel} ${row.label}`
+            : shortLabel;
         cells.push({
           key: `${row.label}-${o.key}`,
-          label: row.label ? `${o.short ?? o.label} ${row.label}` : (o.short ?? o.label),
+          label: withLine,
           odds: o.odds,
           outcome: o,
         });
