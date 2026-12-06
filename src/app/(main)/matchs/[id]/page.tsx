@@ -222,7 +222,7 @@ export default function MatchDetailPage() {
       cacheGroups(match.id, live);
       return live;
     }
-    if (match.status === "finished" || match.marketCount === 0) return live;
+    if (match.status === "finished") return live;
     return cachedGroups(match.id);
   }, [match]);
 
@@ -231,7 +231,7 @@ export default function MatchDetailPage() {
     if (groups.length > 1) {
       setFullMarketsOpenedId(match.id);
     }
-    setOpenMap({});
+    setOpenMap(defaultOpenMarkets(match));
   } else if (match && groups.length > 1 && fullMarketsOpenedId !== match.id) {
     setFullMarketsOpenedId(match.id);
     setOpenMap((prev) => prev);
@@ -421,12 +421,6 @@ export default function MatchDetailPage() {
               </div>
             ) : (
               <>
-                {suspended && (
-                  <div className="mb-2 border border-amber-500/35 bg-[#fef3c7] px-3 py-1.5 text-center font-display text-[11px] font-medium text-amber-800">
-                    Marchés suspendus momentanément…
-                  </div>
-                )}
-
                 <MatchMarketsList
                   groups={filteredGroups}
                   suspended={suspended}
