@@ -1,45 +1,24 @@
 import React, { useMemo } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Animated,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { ArrowLeft, Star } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
-import { COLORS } from "@/theme/tokens";
-import type { ClientMatch, ClientMatchEvent } from "@/lib/api";
+import type { ClientMatch } from "@/lib/api";
 import { formatMatchDateTime } from "@/components/market-sheet";
 
 const HERO_BG = require("../../assets/match-hero-bg.jpg");
 
 export type MatchHeroTab = "info" | "diffusion";
 
-/** Marché spécifique à une mi-temps (1re période) plutôt qu'au temps réglementaire. */
-export function isHalfPeriodMarket(key: string): boolean {
-  return key.startsWith("ht_") || key === "highest_scoring_half";
-}
-
-/** Score de chaque période, déduit des buts de la chronologie. */
-export function computeHalfScores(events: ClientMatchEvent[]): {
-  first: [number, number];
-  second: [number, number];
-  total: number;
-} {
-  let h1 = 0;
-  let a1 = 0;
-  let h2 = 0;
-  let a2 = 0;
-  for (const ev of events) {
-    if (ev.type !== "goal") continue;
-    const minute = Number.parseInt(String(ev.minute).replace(/\D.*/, ""), 10);
-    const isFirst = Number.isFinite(minute) ? minute <= 45 : true;
-    if (ev.team === "home") {
-      if (isFirst) h1 += 1;
-      else h2 += 1;
-    } else {
-      if (isFirst) a1 += 1;
-      else a2 += 1;
-    }
-  }
-  return { first: [h1, a1], second: [h2, a2], total: h1 + a1 + h2 + a2 };
-}
+type P = Animated.AnimatedInterpolation<number>;
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
@@ -51,64 +30,78 @@ function teamNameSize(name: string): number {
   return 15;
 }
 
-function initials(name: string): string {
-  return name
+/** Écusson 34 × 40 avec l'étoile « favori » en bas à droite. */
+function TeamLogo({
+  name,
+  logo,
+  p,
+}: {
+  name: string;
+  logo?: string | null;
+  p: P;
+}) {
+  const initials = name
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
-}
 
-/** Écusson 34 × 40 avec l'étoile « favori » en bas à droite. */
-function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
   return (
     <View style={styles.logo}>
       {logo ? (
-        <Image
-          source={{ uri: logo }}
-          style={styles.logoImg}
-          resizeMode="contain"
-        />
+        <Image source={{ uri: logo }} style={styles.logoImg} resizeMode="contain" />
       ) : (
         <View style={styles.logoFallback}>
           <Text maxFontSizeMultiplier={1} style={styles.logoInitials}>
-            {initials(name)}
+            {initials}
           </Text>
         </View>
       )}
-      <View style={styles.star}>
+      <Animated.View
+        style={[
+          styles.star,
+          {
+            opacity: p.interpolate({
+              inputRange: [0, 0.4],
+              outputRange: [1, 0],
+              extrapolate: "clamp",
+            }),
+          },
+        ]}
+      >
         <Star size={12} color="#ffffff" fill="#ffffff" strokeWidth={0} />
-      </View>
+      </Animated.View>
     </View>
   );
 }
 
 export function MatchHero({
   match,
-  events,
   tab,
   onChangeTab,
   onBack,
+  p,
+  topInset = 0,
 }: {
   match: ClientMatch;
-  events: ClientMatchEvent[];
   tab: MatchHeroTab;
   onChangeTab: (next: MatchHeroTab) => void;
   onBack: () => void;
+  /** Progression 0 → 1 du repliement (pilotée par le défilement). */
+  p: P;
+  topInset?: number;
 }) {
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
-  const suspended = Boolean(match.suspended);
   const clock = useLiveMatchClockSnapshot(match, match.minute);
 
   const gameMinute = Math.max(
     0,
     Math.min(120, Number.isFinite(clock.gameMinute) ? clock.gameMinute : 0)
   );
-  // Temps réel du moteur d'horloge (ancré serveur), comme la maquette.
+  // Temps réel fourni par le moteur d'horloge (ancré serveur).
   const totalSeconds = Math.max(0, Math.round(clock.elapsedSeconds ?? 0));
-  const clockMinutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
 
   const hasScore = isLive || isFinished;
@@ -121,179 +114,325 @@ export function MatchHero({
         ? "2ème mi-temps"
         : "1ère mi-temps";
 
-  const scoreText = `${match.homeScore ?? 0}:${match.awayScore ?? 0}`;
+  const compactLine = `${periodName}. temps écoulé : ${pad2(gameMinute)}:${pad2(seconds)}`;
+  const kickoff = useMemo(
+    () => formatMatchDateTime(match.startsAt),
+    [match.startsAt]
+  );
 
   return (
-    <View style={styles.hero}>
-      {/* Fond : stade illustré, pleine largeur et pleine hauteur de la section */}
-      <Image source={HERO_BG} style={styles.bg} resizeMode="cover" />
+    <Animated.View
+      style={[
+        styles.hero,
+        {
+          paddingTop: p.interpolate({
+            inputRange: [0, 1],
+            outputRange: [topInset + 40, topInset + 12],
+          }),
+          paddingBottom: p.interpolate({
+            inputRange: [0, 1],
+            outputRange: [44, 30],
+          }),
+        },
+      ]}
+    >
+      <Animated.Image
+        source={HERO_BG}
+        style={[
+          styles.bg,
+          {
+            transform: [
+              {
+                translateY: p.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, -48.8],
+                }),
+              },
+            ],
+          },
+        ]}
+        resizeMode="cover"
+      />
 
       {/* Carte translucide */}
-      <View style={styles.cardShadow}>
-        <View style={styles.card}>
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              "rgba(8,14,22,0.34)",
-              "rgba(6,16,14,0.40)",
-              "rgba(4,20,10,0.48)",
+      <View
+        style={[
+          styles.card,
+          {
+            borderColor: "rgba(255,255,255,0.10)",
+          },
+        ]}
+      >
+        <LinearGradient
+          pointerEvents="none"
+          colors={[
+            "rgba(8,14,22,0.34)",
+            "rgba(6,16,14,0.40)",
+            "rgba(4,20,10,0.48)",
+          ]}
+          locations={[0, 0.55, 1]}
+          style={StyleSheet.absoluteFillObject}
+        />
+
+        <View style={styles.tabs}>
+          <Pressable
+            accessibilityLabel="Retour"
+            onPress={onBack}
+            style={({ pressed }) => [
+              styles.back,
+              pressed && { transform: [{ scale: 0.94 }] },
             ]}
-            locations={[0, 0.55, 1]}
-            style={StyleSheet.absoluteFillObject}
-          />
+          >
+            <ArrowLeft size={18} color="#ffffff" strokeWidth={2.4} />
+          </Pressable>
 
-          <View style={styles.tabs}>
-            <Pressable
-              accessibilityLabel="Retour"
-              onPress={onBack}
-              style={({ pressed }) => [
-                styles.back,
-                pressed && { transform: [{ scale: 0.94 }] },
-              ]}
-            >
-              <ArrowLeft size={18} color="#ffffff" strokeWidth={2.4} />
-            </Pressable>
-
-            <View style={styles.pill}>
-              {(
-                [
-                  { key: "info", label: "Information" },
-                  { key: "diffusion", label: "Diffusion" },
-                ] as const
-              ).map((item) => {
-                const active = tab === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => onChangeTab(item.key)}
-                    style={[styles.pillItem, active && styles.pillItemOn]}
+          <View style={styles.pill}>
+            {(
+              [
+                { key: "info", label: "Information" },
+                { key: "diffusion", label: "Diffusion" },
+              ] as const
+            ).map((item) => {
+              const active = tab === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => onChangeTab(item.key)}
+                  style={[styles.pillItem, active && styles.pillItemOn]}
+                >
+                  <Text
+                    maxFontSizeMultiplier={1}
+                    numberOfLines={1}
+                    style={[styles.pillLabel, active && styles.pillLabelOn]}
                   >
-                    <Text
-                      maxFontSizeMultiplier={1}
-                      numberOfLines={1}
-                      style={[
-                        styles.pillLabel,
-                        active && styles.pillLabelOn,
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
+        </View>
 
-          <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.comp}>
+        {/* Compétition : se replie au défilement */}
+        <Animated.View
+          style={{
+            height: p.interpolate({
+              inputRange: [0, 1],
+              outputRange: [24, 0],
+            }),
+            paddingTop: p.interpolate({
+              inputRange: [0, 1],
+              outputRange: [10, 0],
+            }),
+            opacity: p.interpolate({
+              inputRange: [0, 0.55],
+              outputRange: [1, 0],
+              extrapolate: "clamp",
+            }),
+            overflow: "hidden",
+          }}
+        >
+          <Text
+            maxFontSizeMultiplier={1}
+            numberOfLines={1}
+            style={styles.comp}
+          >
             {match.league}
           </Text>
+        </Animated.View>
 
-          <View style={styles.match}>
-            <Text
-              maxFontSizeMultiplier={1}
-              numberOfLines={2}
-              style={[
-                styles.name,
-                styles.nameLeft,
-                { fontSize: teamNameSize(match.homeTeam) },
-              ]}
-            >
-              {match.homeTeam}
-            </Text>
+        {/* Ligne compacte : apparaît quand la carte est repliée */}
+        <Animated.View
+          style={{
+            height: p.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, 24],
+            }),
+            paddingTop: p.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, 10],
+            }),
+            opacity: p.interpolate({
+              inputRange: [0.5, 1],
+              outputRange: [0, 1],
+              extrapolate: "clamp",
+            }),
+            overflow: "hidden",
+          }}
+        >
+          <Text
+            maxFontSizeMultiplier={1}
+            numberOfLines={1}
+            style={styles.comp}
+          >
+            {hasScore ? compactLine : kickoff}
+          </Text>
+        </Animated.View>
 
-            <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
+        <View style={styles.match}>
+          <Text
+            maxFontSizeMultiplier={1}
+            numberOfLines={2}
+            style={[
+              styles.name,
+              styles.nameLeft,
+              { fontSize: teamNameSize(match.homeTeam) },
+            ]}
+          >
+            {match.homeTeam}
+          </Text>
 
-            <Text maxFontSizeMultiplier={1} style={styles.score}>
-              {hasScore ? scoreText : "VS"}
-            </Text>
+          <TeamLogo name={match.homeTeam} logo={match.homeLogo} p={p} />
 
-            <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
+          <Text maxFontSizeMultiplier={1} style={styles.score}>
+            {hasScore
+              ? `${match.homeScore ?? 0}:${match.awayScore ?? 0}`
+              : "VS"}
+          </Text>
 
-            <Text
-              maxFontSizeMultiplier={1}
-              numberOfLines={2}
-              style={[
-                styles.name,
-                styles.nameRight,
-                { fontSize: teamNameSize(match.awayTeam) },
-              ]}
-            >
-              {match.awayTeam}
-            </Text>
-          </View>
+          <TeamLogo name={match.awayTeam} logo={match.awayLogo} p={p} />
+
+          <Text
+            maxFontSizeMultiplier={1}
+            numberOfLines={2}
+            style={[
+              styles.name,
+              styles.nameRight,
+              { fontSize: teamNameSize(match.awayTeam) },
+            ]}
+          >
+            {match.awayTeam}
+          </Text>
+        </View>
+
+        {/* Temps écoulé : se replie au défilement */}
+        <Animated.View
+          style={{
+            height: p.interpolate({
+              inputRange: [0, 1],
+              outputRange: [80, 0],
+            }),
+            opacity: p.interpolate({
+              inputRange: [0, 0.66],
+              outputRange: [1, 0],
+              extrapolate: "clamp",
+            }),
+            overflow: "hidden",
+          }}
+        >
+          <Text maxFontSizeMultiplier={1} style={styles.elapsedLabel}>
+            {hasScore ? "temps écoulé :" : "Coup d'envoi :"}
+          </Text>
 
           {hasScore ? (
-            <View>
-              <Text maxFontSizeMultiplier={1} style={styles.elapsedLabel}>
-                temps écoulé :
-              </Text>
-              <View style={styles.chrono}>
-                <View style={styles.clockBox}>
-                  <Text maxFontSizeMultiplier={1} style={styles.clockText}>
-                    {pad2(clockMinutes)}
-                  </Text>
-                </View>
-                <Text maxFontSizeMultiplier={1} style={styles.clockColon}>
-                  :
+            <View style={styles.chrono}>
+              <View style={styles.clockBox}>
+                <Text maxFontSizeMultiplier={1} style={styles.clockText}>
+                  {pad2(gameMinute)}
                 </Text>
-                <View style={styles.clockBox}>
-                  <Text maxFontSizeMultiplier={1} style={styles.clockText}>
-                    {pad2(seconds)}
-                  </Text>
-                </View>
               </View>
-              <Text maxFontSizeMultiplier={1} style={styles.period}>
-                {periodName}
+              <Text maxFontSizeMultiplier={1} style={styles.clockColon}>
+                :
               </Text>
+              <View style={styles.clockBox}>
+                <Text maxFontSizeMultiplier={1} style={styles.clockText}>
+                  {pad2(seconds)}
+                </Text>
+              </View>
             </View>
-          ) : (
-            <Text maxFontSizeMultiplier={1} style={styles.period}>
-              {formatMatchDateTime(match.startsAt)}
-            </Text>
-          )}
-        </View>
+          ) : null}
+
+          <Text maxFontSizeMultiplier={1} style={styles.period}>
+            {hasScore ? periodName : kickoff}
+          </Text>
+        </Animated.View>
       </View>
 
-      {/* Points du carrousel, posés sur le fond sous la carte */}
-      <View style={styles.dots}>
+      {/* Points du carrousel, sur le fond sous la carte */}
+      <Animated.View
+        style={[
+          styles.dots,
+          {
+            opacity: p.interpolate({
+              inputRange: [0, 0.33],
+              outputRange: [1, 0],
+              extrapolate: "clamp",
+            }),
+          },
+        ]}
+      >
         {Array.from({ length: 7 }).map((_, i) => (
           <View key={i} style={i === 0 ? styles.dotOn : styles.dot} />
         ))}
-      </View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+/** Barre de filtres (`.panel` du prototype) : feuille blanche sur le stade. */
+export function MatchFilterPanel({
+  items,
+  activeKey,
+  onSelect,
+}: {
+  items: Array<{ key: string; label: string }>;
+  activeKey: string;
+  onSelect: (key: string) => void;
+}) {
+  return (
+    <View style={styles.panel}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.panelContent}
+      >
+        {items.map((item) => {
+          const active = item.key === activeKey;
+          return (
+            <Pressable
+              key={item.key}
+              onPress={() => onSelect(item.key)}
+              style={[styles.chip, active && styles.chipActive]}
+            >
+              <Text
+                maxFontSizeMultiplier={1}
+                numberOfLines={1}
+                style={[styles.chipLabel, active && styles.chipLabelActive]}
+              >
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
 
+
 const styles = StyleSheet.create({
-  /** Section du haut : le stade occupe toute la surface. */
   hero: {
     position: "relative",
     overflow: "hidden",
-    marginHorizontal: -8,
-    paddingTop: 40,
     paddingHorizontal: 8,
-    paddingBottom: 44,
   },
   bg: {
-    ...StyleSheet.absoluteFillObject,
-    width: "100%",
-    height: "100%",
-  },
-  /** Porte l'ombre : la carte découpe son propre contenu. */
-  cardShadow: {
-    borderRadius: 24,
-    shadowColor: "#000000",
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: -60,
   },
   card: {
     borderRadius: 24,
     padding: 12,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
+    shadowColor: "#000000",
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
   },
   tabs: {
     flexDirection: "row",
@@ -344,8 +483,6 @@ const styles = StyleSheet.create({
     textShadowRadius: 0,
   },
   comp: {
-    height: 24,
-    paddingTop: 10,
     lineHeight: 14,
     textAlign: "center",
     fontSize: 12,
@@ -362,19 +499,14 @@ const styles = StyleSheet.create({
   },
   name: {
     flex: 1,
-    fontSize: 15,
     lineHeight: 17,
     color: "#ffffff",
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowRadius: 3,
     textShadowOffset: { width: 0, height: 1 },
   },
-  nameLeft: {
-    textAlign: "right",
-  },
-  nameRight: {
-    textAlign: "left",
-  },
+  nameLeft: { textAlign: "right" },
+  nameRight: { textAlign: "left" },
   logo: {
     position: "relative",
     width: 34,
@@ -383,10 +515,6 @@ const styles = StyleSheet.create({
   logoImg: {
     width: 34,
     height: 40,
-    shadowColor: "#000000",
-    shadowOpacity: 0.5,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 2 },
   },
   logoFallback: {
     width: 34,
@@ -413,7 +541,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(200,40,50,0.72)",
   },
   score: {
-    flex: 0,
     minWidth: 70,
     textAlign: "center",
     fontSize: 27,
@@ -440,6 +567,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     marginTop: 6,
+    height: 19,
   },
   clockBox: {
     width: 26,
@@ -448,6 +576,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#0d0d0d",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.10)",
   },
   clockText: {
     fontSize: 15,
@@ -493,5 +623,49 @@ const styles = StyleSheet.create({
     height: 2,
     borderRadius: 2,
     backgroundColor: "rgba(255,255,255,0.4)",
+  },
+  panel: {
+    marginTop: -20,
+    backgroundColor: "#ffffff",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 8,
+    paddingBottom: 12,
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 7,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 6,
+  },
+  panelContent: {
+    paddingHorizontal: 8,
+    gap: 8,
+    alignItems: "center",
+  },
+  chip: {
+    height: 33,
+    borderRadius: 17,
+    paddingHorizontal: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#ffffff",
+    shadowColor: "#000000",
+    shadowOpacity: 0.18,
+    shadowRadius: 2.5,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  chipActive: {
+    backgroundColor: "#d92d3a",
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  chipLabel: {
+    fontSize: 13,
+    color: "#111111",
+  },
+  chipLabelActive: {
+    color: "#ffffff",
+    fontWeight: "500",
   },
 });
