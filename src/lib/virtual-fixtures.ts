@@ -3,8 +3,8 @@ import { getAdminSettingSync, type VirtualSimulatorSettings } from "@/lib/admin-
 
 /** Nombre de matchs virtuels en direct simultanés max (configurable admin). */
 export const VIRTUAL_MAX_LIVE = 4;
-/** Intervalle entre deux coups d'envoi : 48 minutes = 2 880 000 ms (configurable admin).
- * 24h (1 440 min) ÷ 30 matchs par jour = 48 min entre chaque coup d'envoi. */
+/** Intervalle de repli entre deux coups d'envoi (utilisé si le simulateur est désactivé).
+ * L'intervalle effectif est calculé par `virtualKickoffGapMs()`. */
 export const VIRTUAL_KICKOFF_GAP_MS = 48 * 60_000; // 2 880 000 ms
 export const VIRTUAL_REMATCH_GAP_MS = 7 * 24 * 60 * 60_000;
 
@@ -86,7 +86,7 @@ export function buildVirtualFixturePool(classics: readonly VirtualFixtureTemplat
 }
 
 /** Planifie une file mondiale, sans laisser une revanche tardive bloquer les autres affiches. */
-export function planVirtualQueue<T>(items: readonly T[], cursor: number, fixtureOf: (item: T) => Pick<VirtualFixtureWindow, "home" | "away">, durationOf: (item: T) => number, existing: readonly VirtualFixtureWindow[]): Array<{ item: T; start: number; duration: number }> {
+export function planVirtualQueue<T>(items: readonly T[], cursor: number, fixtureOf: (item: T) => Pick<VirtualFixtureWindow, "home" | "away">, durationOf: (item: T) => number, existing: readonly VirtualFixtureWindow[], gapMs: number = virtualKickoffGapMs()): Array<{ item: T; start: number; duration: number }> {
   const remaining = [...items];
   const windows = [...existing];
   const planned: Array<{ item: T; start: number; duration: number }> = [];
@@ -101,7 +101,7 @@ export function planVirtualQueue<T>(items: readonly T[], cursor: number, fixture
     const duration = durationOf(item);
     planned.push({ item, start: bestStart, duration });
     windows.push({ ...fixtureOf(item), start: bestStart, end: bestStart + duration });
-    cursor = bestStart + VIRTUAL_KICKOFF_GAP_MS;
+    cursor = bestStart + gapMs;
   }
   return planned;
 }

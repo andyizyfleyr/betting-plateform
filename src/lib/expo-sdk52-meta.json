@@ -1,17 +1,17 @@
 {
-  "id": "e575f559-ab02-4243-a7df-b991e3cc1ee6",
-  "createdAt": "2026-12-06T17:04:23.212Z",
+  "id": "995ef086-6954-4606-ac95-a2cce47e3d0d",
+  "createdAt": "2026-12-06T17:21:45.068Z",
   "appVersion": "1.2.6",
   "versionCode": 9,
   "runtimeVersion": "pulse-sdk52-v1",
   "expoGoRuntimeVersion": "exposdk:52.0.0",
   "sdkVersion": "52.0.0",
   "launchAsset": {
-    "hash": "LSJJ0EMRVmzh_C4wKEyys70UBvk9q7ufVH3R2dXkzYw",
-    "key": "e575f559ab02024347dfb991e3cc1ee6",
+    "hash": "QvJAi3vKB6OlxGghY-Rpp-gNq77PNLKlUpj_5hgg9qQ",
+    "key": "995ef08669542606cc95a2cce47e3d0d",
     "contentType": "application/javascript",
     "fileExtension": ".hbc",
-    "relativePath": "/expo-sdk52/AppEntry-e575f559ab02.hbc"
+    "relativePath": "/expo-sdk52/AppEntry-995ef0866954.hbc"
   },
   "assets": [
     {
