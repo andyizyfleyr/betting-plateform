@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   Animated,
@@ -76,10 +82,10 @@ export default function MatchDetailScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [initializedMatchId, setInitializedMatchId] = useState<number | null>(
-    null
+    null,
   );
   const [fullMarketsOpenedId, setFullMarketsOpenedId] = useState<number | null>(
-    null
+    null,
   );
   const [refreshing, setRefreshing] = useState(false);
   const [pinnedMarkets, setPinnedMarkets] = useState<string[]>([]);
@@ -105,7 +111,7 @@ export default function MatchDetailScreen() {
         outputRange: [0, 1],
         extrapolate: "clamp",
       }),
-    [scrollY]
+    [scrollY],
   );
 
   if (matchId !== prevId) {
@@ -122,7 +128,7 @@ export default function MatchDetailScreen() {
       !invalidId && feedMatches
         ? feedMatches.find((m) => m.id === matchId)
         : undefined,
-    [invalidId, feedMatches, matchId]
+    [invalidId, feedMatches, matchId],
   );
 
   const cachedInitial = useMemo<ClientMatch | undefined>(
@@ -130,7 +136,7 @@ export default function MatchDetailScreen() {
       invalidId
         ? undefined
         : (getCachedClientMatch(matchId) ?? sharedFromFeed ?? undefined),
-    [invalidId, matchId, sharedFromFeed]
+    [invalidId, matchId, sharedFromFeed],
   );
 
   const detailQuery = useMobileMatchDetailQuery(matchId, {
@@ -159,9 +165,7 @@ export default function MatchDetailScreen() {
         : undefined;
 
   const loadError =
-    !isNotFoundError &&
-    !detailQuery.data &&
-    detailQuery.error instanceof Error
+    !isNotFoundError && !detailQuery.data && detailQuery.error instanceof Error
       ? detailQuery.error.message
       : !isNotFoundError && detailQuery.isError && !detailQuery.data
         ? "Impossible de charger cette rencontre."
@@ -238,12 +242,21 @@ export default function MatchDetailScreen() {
 
   const cleanEvents = useMemo(
     () => (match ? sanitizeMatchEvents(match.events) : []),
-    [match]
+    [match],
   );
+
+  // « BUTEUR » pour un seul but, « BUTEURS » dès qu'il y a plusieurs buteurs.
+  const scorersTitle = useMemo(() => {
+    const goals = cleanEvents.filter((ev) => ev.type === "goal");
+    const names = new Set(
+      goals.map((ev) => (ev.player ?? "").trim()).filter(Boolean),
+    );
+    return goals.length > 1 || names.size > 1 ? "Buteurs" : "Buteur";
+  }, [cleanEvents]);
 
   const isReal = match?.source === "manual";
   const realStatsAvailable = Boolean(
-    isReal && hasAnyRealStats(match?.realStats)
+    isReal && hasAnyRealStats(match?.realStats),
   );
   const suspended = Boolean(match?.suspended);
   const locked = marketsLocked;
@@ -260,7 +273,11 @@ export default function MatchDetailScreen() {
     return (
       <View style={styles.page}>
         <View style={styles.notFoundCard}>
-          <AlertTriangle size={20} color={COLORS.betclicRed} strokeWidth={2.2} />
+          <AlertTriangle
+            size={20}
+            color={COLORS.betclicRed}
+            strokeWidth={2.2}
+          />
           <Text style={styles.notFoundTitle}>
             {loadError ? "Connexion interrompue" : "Rencontre introuvable"}
           </Text>
@@ -268,11 +285,17 @@ export default function MatchDetailScreen() {
             {loadError ?? "Ce match n'est plus disponible."}
           </Text>
           <View style={styles.notFoundActions}>
-            <Pressable onPress={() => void fetchMatch()} style={styles.retryGrayBtn}>
+            <Pressable
+              onPress={() => void fetchMatch()}
+              style={styles.retryGrayBtn}
+            >
               <RefreshCw size={12} color={COLORS.ink} strokeWidth={2.2} />
               <Text style={styles.retryGrayText}>Réessayer</Text>
             </Pressable>
-            <Pressable onPress={() => router.push("/matchs")} style={styles.redBtn}>
+            <Pressable
+              onPress={() => router.push("/matchs")}
+              style={styles.redBtn}
+            >
               <Text style={styles.redBtnText}>Matchs</Text>
             </Pressable>
           </View>
@@ -282,18 +305,20 @@ export default function MatchDetailScreen() {
   }
 
   const categoryItems = CATEGORY_TABS.filter((t) =>
-    t.key === "all" ? groups.length > 0 : groups.some((g) => inferCategory(g) === t.key)
+    t.key === "all"
+      ? groups.length > 0
+      : groups.some((g) => inferCategory(g) === t.key),
   ).map((t) => ({ key: t.key as string, label: t.label }));
 
   const comboKeys = new Set(
     comboLegs
       .filter((l) => l.uid === `sport-${match.id}`)
-      .map((l) => `${l.market}:${l.selection}`)
+      .map((l) => `${l.market}:${l.selection}`),
   );
 
   const comboSelectionFor = (
     g: (typeof groups)[number],
-    cell: MatchMarketCell
+    cell: MatchMarketCell,
   ) => ({
     uid: `sport-${match.id}`,
     kind: "sport" as const,
@@ -316,7 +341,7 @@ export default function MatchDetailScreen() {
   /** Appui long : ajoute (ou retire) directement la sélection au coupon. */
   const handleLongPick = (
     g: (typeof groups)[number],
-    cell: MatchMarketCell
+    cell: MatchMarketCell,
   ) => {
     if (suspended) return;
     const selection = comboSelectionFor(g, cell);
@@ -383,10 +408,12 @@ export default function MatchDetailScreen() {
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
           {
             useNativeDriver: false,
-            listener: (e: { nativeEvent: { contentOffset: { y: number } } }) => {
+            listener: (e: {
+              nativeEvent: { contentOffset: { y: number } };
+            }) => {
               scrollYRef.current = e.nativeEvent.contentOffset.y;
             },
-          }
+          },
         )}
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: 96 + insets.bottom }}
@@ -420,8 +447,60 @@ export default function MatchDetailScreen() {
             {!(!isReal && isLive) && !realStatsAvailable ? (
               <View style={styles.closedMarketsCard}>
                 <Text style={styles.closedMarketsTitle}>
-                  Diffusion indisponible pour cette rencontre.
+                  Statistiques indisponibles pour cette rencontre.
                 </Text>
+              </View>
+            ) : null}
+
+            {cleanEvents.length > 0 ? (
+              <View style={{ paddingTop: 8, paddingBottom: 8 }}>
+                <Text style={styles.timelineHeading}>{scorersTitle}</Text>
+                <View style={styles.timelineCard}>
+                  {cleanEvents.map((ev, idx) => (
+                    <View
+                      key={`${ev.minute}-${ev.type}-${idx}`}
+                      style={[
+                        styles.timelineRow,
+                        idx > 0 && styles.timelineDivider,
+                      ]}
+                    >
+                      <View style={styles.timelineLeft}>
+                        <View style={styles.minuteBox}>
+                          <Text
+                            maxFontSizeMultiplier={1}
+                            style={styles.minuteText}
+                          >
+                            {ev.minute}’
+                          </Text>
+                        </View>
+                        <Text
+                          maxFontSizeMultiplier={1}
+                          style={styles.timelineEmoji}
+                        >
+                          {ev.type === "goal"
+                            ? "⚽"
+                            : ev.type === "red"
+                              ? "🟥"
+                              : "🟨"}
+                        </Text>
+                        <Text
+                          maxFontSizeMultiplier={1}
+                          numberOfLines={1}
+                          style={styles.timelinePlayer}
+                        >
+                          {ev.player}
+                        </Text>
+                      </View>
+                      <Text
+                        maxFontSizeMultiplier={1}
+                        numberOfLines={1}
+                        style={styles.timelineTeam}
+                      >
+                        {ev.team === "home" ? match.homeTeam : match.awayTeam}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               </View>
             ) : null}
           </View>
@@ -435,41 +514,41 @@ export default function MatchDetailScreen() {
                     ? "Aucun marché ouvert pour le moment."
                     : search.trim()
                       ? `Aucun marché ne correspond à « ${search.trim()} ».`
-                      : search.trim()
-                    ? `Aucun marché ne correspond à « ${search.trim()} ».`
-                    : "Aucun marché dans cette catégorie."}
+                      : "Aucun marché dans cette catégorie."}
               </Text>
             </View>
           </View>
         ) : (
           <>
-          <MatchMarketsList
-            matchId={match.id}
-            groups={filteredGroups}
-            suspended={locked}
-            oddsFormat={oddsFormat}
-            isOpen={(key) =>
-              category !== "all" ? (openMap[key] ?? true) : Boolean(openMap[key])
-            }
-            selected={
-              target && target.match.id === match.id
-                ? { market: target.market, selection: target.selection }
-                : null
-            }
-            comboKeys={comboKeys}
-            pinnedKeys={pinnedMarkets}
-            onTogglePin={togglePin}
-            onToggle={(key) =>
-              setOpenMap((prev) => ({
-                ...prev,
-                [key]: !(category !== "all"
-                  ? (prev[key] ?? true)
-                  : Boolean(prev[key])),
-              }))
-            }
-            onPick={handlePick}
-            onLongPick={handleLongPick}
-          />
+            <MatchMarketsList
+              matchId={match.id}
+              groups={filteredGroups}
+              suspended={locked}
+              oddsFormat={oddsFormat}
+              isOpen={(key) =>
+                category !== "all"
+                  ? (openMap[key] ?? true)
+                  : Boolean(openMap[key])
+              }
+              selected={
+                target && target.match.id === match.id
+                  ? { market: target.market, selection: target.selection }
+                  : null
+              }
+              comboKeys={comboKeys}
+              pinnedKeys={pinnedMarkets}
+              onTogglePin={togglePin}
+              onToggle={(key) =>
+                setOpenMap((prev) => ({
+                  ...prev,
+                  [key]: !(category !== "all"
+                    ? (prev[key] ?? true)
+                    : Boolean(prev[key])),
+                }))
+              }
+              onPick={handlePick}
+              onLongPick={handleLongPick}
+            />
           </>
         )}
 
@@ -486,45 +565,6 @@ export default function MatchDetailScreen() {
                 strokeWidth={2.4}
               />
             </Pressable>
-          </View>
-        ) : null}
-
-        {topTab === "info" && cleanEvents.length > 0 ? (
-          <View style={{ paddingHorizontal: 8, paddingTop: 16, paddingBottom: 8 }}>
-            <Text style={styles.timelineHeading}>Chronologie</Text>
-            <View style={styles.timelineCard}>
-              {cleanEvents.map((ev, idx) => (
-                <View
-                  key={`${ev.minute}-${ev.type}-${idx}`}
-                  style={[styles.timelineRow, idx > 0 && styles.timelineDivider]}
-                >
-                  <View style={styles.timelineLeft}>
-                    <View style={styles.minuteBox}>
-                      <Text maxFontSizeMultiplier={1} style={styles.minuteText}>
-                        {ev.minute}’
-                      </Text>
-                    </View>
-                    <Text maxFontSizeMultiplier={1} style={styles.timelineEmoji}>
-                      {ev.type === "goal" ? "⚽" : ev.type === "red" ? "🟥" : "🟨"}
-                    </Text>
-                    <Text
-                      maxFontSizeMultiplier={1}
-                      numberOfLines={1}
-                      style={styles.timelinePlayer}
-                    >
-                      {ev.player}
-                    </Text>
-                  </View>
-                  <Text
-                    maxFontSizeMultiplier={1}
-                    numberOfLines={1}
-                    style={styles.timelineTeam}
-                  >
-                    {ev.team === "home" ? match.homeTeam : match.awayTeam}
-                  </Text>
-                </View>
-              ))}
-            </View>
           </View>
         ) : null}
       </Animated.ScrollView>

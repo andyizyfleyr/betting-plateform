@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Search,
   Share2,
-  Star,
   X,
   Zap,
 } from "lucide-react-native";
@@ -45,15 +44,7 @@ function teamNameSize(name: string): number {
 }
 
 /** Écusson 34 × 40 avec l'étoile « favori » en bas à droite. */
-function TeamLogo({
-  name,
-  logo,
-  p,
-}: {
-  name: string;
-  logo?: string | null;
-  p: P;
-}) {
+function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -64,7 +55,11 @@ function TeamLogo({
   return (
     <View style={styles.logo}>
       {logo ? (
-        <Image source={{ uri: logo }} style={styles.logoImg} resizeMode="contain" />
+        <Image
+          source={{ uri: logo }}
+          style={styles.logoImg}
+          resizeMode="contain"
+        />
       ) : (
         <View style={styles.logoFallback}>
           <Text maxFontSizeMultiplier={1} style={styles.logoInitials}>
@@ -72,20 +67,6 @@ function TeamLogo({
           </Text>
         </View>
       )}
-      <Animated.View
-        style={[
-          styles.star,
-          {
-            opacity: p.interpolate({
-              inputRange: [0, 0.4],
-              outputRange: [1, 0],
-              extrapolate: "clamp",
-            }),
-          },
-        ]}
-      >
-        <Star size={12} color="#ffffff" fill="#ffffff" strokeWidth={0} />
-      </Animated.View>
     </View>
   );
 }
@@ -132,7 +113,7 @@ export function MatchHero({
 
   const kickoff = useMemo(
     () => formatMatchDateTime(match.startsAt),
-    [match.startsAt]
+    [match.startsAt],
   );
 
   const country = match.country ?? null;
@@ -148,7 +129,10 @@ export function MatchHero({
           accessibilityLabel="Retour"
           onPress={onBack}
           hitSlop={12}
-          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.65 }]}
+          style={({ pressed }) => [
+            styles.backBtn,
+            pressed && { opacity: 0.65 },
+          ]}
         >
           <ArrowLeft size={26} color="#ffffff" strokeWidth={2.2} />
         </Pressable>
@@ -182,18 +166,22 @@ export function MatchHero({
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Image source={HERO_BG} style={styles.cardBg} resizeMode="cover" />
           <LinearGradient
-            colors={["rgba(4,18,24,0.55)", "rgba(4,16,14,0.50)", "rgba(4,24,12,0.60)"]}
+            colors={[
+              "rgba(4,18,24,0.55)",
+              "rgba(4,16,14,0.50)",
+              "rgba(4,24,12,0.60)",
+            ]}
             locations={[0, 0.55, 1]}
             style={StyleSheet.absoluteFillObject}
           />
         </View>
 
-        {/* Barre Information / Diffusion */}
+        {/* Barre Information / Statistiques */}
         <View style={styles.tabBar}>
           {(
             [
               { key: "info", label: "Information" },
-              { key: "diffusion", label: "Diffusion" },
+              { key: "diffusion", label: "Statistiques" },
             ] as const
           ).map((item) => {
             const active = tab === item.key;
@@ -219,7 +207,10 @@ export function MatchHero({
         <Animated.View
           style={{
             height: p.interpolate({ inputRange: [0, 1], outputRange: [26, 0] }),
-            paddingTop: p.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }),
+            paddingTop: p.interpolate({
+              inputRange: [0, 1],
+              outputRange: [12, 0],
+            }),
             opacity: p.interpolate({
               inputRange: [0, 0.55],
               outputRange: [1, 0],
@@ -237,7 +228,10 @@ export function MatchHero({
         <Animated.View
           style={{
             height: p.interpolate({ inputRange: [0, 1], outputRange: [0, 24] }),
-            paddingTop: p.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }),
+            paddingTop: p.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, 10],
+            }),
             opacity: p.interpolate({
               inputRange: [0.5, 1],
               outputRange: [0, 1],
@@ -262,7 +256,7 @@ export function MatchHero({
             {match.homeTeam}
           </Text>
 
-          <TeamLogo name={match.homeTeam} logo={match.homeLogo} p={p} />
+          <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
 
           <Text maxFontSizeMultiplier={1} style={styles.score}>
             {hasScore
@@ -270,7 +264,7 @@ export function MatchHero({
               : "VS"}
           </Text>
 
-          <TeamLogo name={match.awayTeam} logo={match.awayLogo} p={p} />
+          <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
 
           <Text
             maxFontSizeMultiplier={1}
@@ -284,7 +278,10 @@ export function MatchHero({
         {/* Temps écoulé : se replie au défilement */}
         <Animated.View
           style={{
-            height: p.interpolate({ inputRange: [0, 1], outputRange: [104, 0] }),
+            height: p.interpolate({
+              inputRange: [0, 1],
+              outputRange: [104, 0],
+            }),
             opacity: p.interpolate({
               inputRange: [0, 0.66],
               outputRange: [1, 0],
@@ -339,7 +336,10 @@ export function MatchHero({
         animationType="fade"
         onRequestClose={() => setMenuOpen(false)}
       >
-        <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
+        <Pressable
+          style={styles.menuBackdrop}
+          onPress={() => setMenuOpen(false)}
+        >
           <View style={styles.menuCard}>
             <Pressable
               style={styles.menuItem}
@@ -605,17 +605,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: "#ffffff",
-  },
-  star: {
-    position: "absolute",
-    right: -10,
-    bottom: -8,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(200,40,50,0.72)",
   },
   score: {
     minWidth: 84,
