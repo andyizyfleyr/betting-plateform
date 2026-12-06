@@ -483,13 +483,15 @@ export default function MatchDetailScreen() {
                               ? "🟥"
                               : "🟨"}
                         </Text>
-                        <Text
-                          maxFontSizeMultiplier={1}
-                          numberOfLines={1}
-                          style={styles.timelinePlayer}
-                        >
-                          {ev.player}
-                        </Text>
+                        {ev.player ? (
+                          <Text
+                            maxFontSizeMultiplier={1}
+                            numberOfLines={1}
+                            style={styles.timelinePlayer}
+                          >
+                            {ev.player}
+                          </Text>
+                        ) : null}
                       </View>
                       <Text
                         maxFontSizeMultiplier={1}

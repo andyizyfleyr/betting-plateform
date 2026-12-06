@@ -411,7 +411,8 @@ export interface VirtualSimulatorSettings {
 export const DEFAULT_VIRTUAL_SIMULATOR: VirtualSimulatorSettings = {
   enabled: true,
   maxLive: 4,
-  kickoffGapMs: 48 * 60_000,
+  // 2 min 30 s : 4 matchs de ~10 min en parallèle = une chaîne virtuelle continue.
+  kickoffGapMs: 150_000,
 };
 
 export interface BrandingSettings {

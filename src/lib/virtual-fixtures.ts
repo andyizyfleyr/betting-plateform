@@ -14,10 +14,26 @@ export function virtualMaxLive(): number {
   return s.enabled ? s.maxLive : 0;
 }
 
-/** Valeur effective de l'intervalle entre coups d'envoi (admin configurable). */
+/** Durée réelle d'un match virtuel complet (95 pas de ~6,3 s ≈ 10 min 08 s). */
+export const VIRTUAL_MATCH_DURATION_MS = 608_000;
+
+/** Valeur effective de l'intervalle entre coups d'envoi (admin configurable).
+ *
+ * Un créneau plus long que `durée / maxLive` laisse la chaîne vide : avec
+ * l'ancien réglage (48 min entre deux coups d'envoi pour 10 min de jeu), le
+ * direct virtuel restait muet 38 minutes sur 48. On plafonne donc l'intervalle
+ * pour que le nombre de matchs simultanés demandé soit réellement atteint.
+ */
 export function virtualKickoffGapMs(): number {
   const s = getAdminSettingSync("virtual_simulator") as unknown as VirtualSimulatorSettings;
-  return s.enabled ? s.kickoffGapMs : VIRTUAL_KICKOFF_GAP_MS;
+  if (!s.enabled) return VIRTUAL_KICKOFF_GAP_MS;
+  const maxLive = Math.max(1, Math.floor(s.maxLive || 1));
+  const ceiling = Math.ceil(VIRTUAL_MATCH_DURATION_MS / maxLive);
+  const wanted =
+    Number.isFinite(s.kickoffGapMs) && s.kickoffGapMs > 0
+      ? s.kickoffGapMs
+      : VIRTUAL_KICKOFF_GAP_MS;
+  return Math.max(45_000, Math.min(wanted, ceiling));
 }
 export interface VirtualFixtureWindow { home: string; away: string; start: number; end: number }
 const team = virtualTeamIdentity;
