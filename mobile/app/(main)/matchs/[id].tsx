@@ -200,8 +200,11 @@ export default function MatchDetailScreen() {
   // Phase d'attente (mi-temps, pause, but) : les marchés restent affichés,
   // les cotes sont gelées et verrouillées par un cadenas gris.
   const clock = useLiveMatchClockSnapshot(match ?? null, match?.minute ?? null);
-  const phasePaused = Boolean(clock.isPaused || clock.isHalfTime);
-  const marketsLocked = Boolean(match?.suspended) || phasePaused;
+  // Une pause (mi-temps, temps mort) ne peut exister qu'en direct. Un match à venir garde ses
+  // marchés ouverts ; un match terminé les verrouille.
+  const phasePaused = isLive && Boolean(clock.isPaused || clock.isHalfTime);
+  const marketsLocked =
+    Boolean(match?.suspended) || phasePaused || Boolean(isFinished);
 
   const groups = useMemo(() => {
     const base = sanitizeMatchMarkets(match?.markets);
