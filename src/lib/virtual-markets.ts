@@ -1,26 +1,35 @@
 /**
- * Marchés et cotes des matchs virtuels — moteur de pricing **propre aux virtuels**.
+ * Marchés et cotes des matchs virtuels.
  *
- * Différences assumées avec le direct réel :
- * - aucune cote « calibrée » par l'IA ni par le carnet de paris : prix calculé en
- *   direct par un modèle Poisson borné sur le **temps réel restant** (0 → 5 min) ;
- * - grille réduite à 5 marchés (1x2, double chance, total, les deux marquent,
- *   nombre exact de buts) : pas de mi-temps, pas de cartons, pas de statistiques ;
- * - marge fixe appliquée puis cotes bornées dans la fenêtre d'affichage 1,02 – 34.
+ * Moteur de pricing propre aux virtuels (grille de Poisson sur le **temps réel restant**),
+ * mais **catalogue de marchés identique aux matchs réels** : mêmes clés, mêmes libellés,
+ * mêmes issues, mêmes bornes de cotes (`buildScoreModelMarkets` réutilise `MARKETS`).
+ *
+ * Différences assumées : le virtuel n'a ni mi-temps ni temps additionnel, donc les marchés
+ * qui dépendent d'une première période réelle (`ht_result`, `ht_total_ou`, `ht_ft`,
+ * `highest_scoring_half`, `first_team_to_score`) ne sont pas exposés.
  */
 
 import { teamStrength } from "@/db/fixtures";
-import type { MarketGroup, MarketOutcome } from "./markets";
+import type { LiveScoreModel } from "@/db/fixtures";
+import { buildScoreModelMarkets, type MarketGroup } from "./markets";
 import { VIRTUAL_MATCH_SECONDS } from "./virtual-match";
 
 /** Buts attendus sur un match virtuel complet (moyenne football réaliste). */
 const BASE_TOTAL_GOALS = 2.55;
-const TOTAL_LINES = [0.5, 1.5, 2.5, 3.5] as const;
-const MAX_GOALS = 9;
-const MARGIN_MAIN = 0.06;
-const MARGIN_SECONDARY = 0.08;
-const ODDS_MIN = 1.02;
-const ODDS_MAX = 34;
+/** Buts supplémentaires modélisés au-delà du score courant. */
+const MAX_ADDITIONAL_GOALS = 8;
+/** Marge de la maison intégrée à la grille virtuelle (overround). */
+const VIRTUAL_OVERROUND = 1.06;
+
+/** Marchés non exposés : ils exigent une première période réelle. */
+const VIRTUAL_EXCLUDED_MARKETS = [
+  "ht_result",
+  "ht_total_ou",
+  "ht_ft",
+  "highest_scoring_half",
+  "first_team_to_score",
+] as const;
 
 export interface VirtualMarketInput {
   home: string;
@@ -33,52 +42,24 @@ export interface VirtualMarketInput {
   awayForm?: number;
 }
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
-function priceOdds(prob: number, margin: number): number {
-  const p = Math.min(0.998, Math.max(0.002, prob));
-  return round2(Math.min(ODDS_MAX, Math.max(ODDS_MIN, 1 / (p * (1 + margin)))));
-}
-
 function factorial(n: number): number {
   let r = 1;
   for (let i = 2; i <= n; i++) r *= i;
   return r;
 }
 
-/** Loi de Poisson tronquée : `[P(0) … P(MAX_GOALS)]`, la masse restante est reportée sur le dernier. */
+/** Loi de Poisson tronquée : `[P(0) … P(MAX_ADDITIONAL_GOALS)]`, masse restante sur le dernier. */
 function poissonDistribution(lambda: number): number[] {
   const l = Math.max(0.0001, lambda);
   const out: number[] = [];
   let sum = 0;
-  for (let k = 0; k <= MAX_GOALS; k++) {
+  for (let k = 0; k <= MAX_ADDITIONAL_GOALS; k++) {
     const p = (Math.exp(-l) * Math.pow(l, k)) / factorial(k);
     out.push(p);
     sum += p;
   }
-  if (sum < 1) out[MAX_GOALS] += 1 - sum;
+  if (sum < 1) out[MAX_ADDITIONAL_GOALS] += 1 - sum;
   return out;
-}
-
-interface ScoreMatrix {
-  /** `matrix[buts dom. supplémentaires][buts ext. supplémentaires]` */
-  cells: number[][];
-  lambdaHome: number;
-  lambdaAway: number;
-}
-
-function scoreMatrix(lambdaHome: number, lambdaAway: number): ScoreMatrix {
-  const ph = poissonDistribution(lambdaHome);
-  const pa = poissonDistribution(lambdaAway);
-  const cells: number[][] = [];
-  for (let i = 0; i <= MAX_GOALS; i++) {
-    const row: number[] = [];
-    for (let j = 0; j <= MAX_GOALS; j++) row.push(ph[i] * pa[j]);
-    cells.push(row);
-  }
-  return { cells, lambdaHome, lambdaAway };
 }
 
 function remainingShare(elapsedSeconds: number): number {
@@ -102,198 +83,61 @@ function goalRates(input: VirtualMarketInput): { home: number; away: number } {
   return { home: total * homeShare, away: total * (1 - homeShare) };
 }
 
-interface VirtualProbabilities {
-  home: number;
-  draw: number;
-  away: number;
-  totalOver: Record<string, number>;
-  bttsYes: number;
-  exact: number[];
-}
-
-function computeProbabilities(input: VirtualMarketInput): VirtualProbabilities {
-  const rates = goalRates(input);
-  const { cells } = scoreMatrix(rates.home, rates.away);
-  let home = 0;
-  let draw = 0;
-  let away = 0;
-  let bttsYes = 0;
-  const totalOver: Record<string, number> = {};
-  for (const line of TOTAL_LINES) totalOver[String(line)] = 0;
-  const exact = new Array(6).fill(0);
-
-  for (let i = 0; i <= MAX_GOALS; i++) {
-    for (let j = 0; j <= MAX_GOALS; j++) {
-      const p = cells[i][j];
-      if (p <= 0) continue;
-      const finalHome = input.homeScore + i;
-      const finalAway = input.awayScore + j;
-      if (finalHome > finalAway) home += p;
-      else if (finalHome === finalAway) draw += p;
-      else away += p;
-      if (finalHome > 0 && finalAway > 0) bttsYes += p;
-      const total = finalHome + finalAway;
-      for (const line of TOTAL_LINES) {
-        if (total > line) totalOver[String(line)] += p;
-      }
-      exact[Math.min(5, total)] += p;
-    }
-  }
-
-  const sum = home + draw + away || 1;
-  return {
-    home: home / sum,
-    draw: draw / sum,
-    away: away / sum,
-    totalOver,
-    bttsYes,
-    exact,
-  };
-}
-
-function resultGroup(
-  input: VirtualMarketInput,
-  probs: VirtualProbabilities,
-): MarketGroup {
-  const outcomes: MarketOutcome[] = [
-    {
-      key: "home",
-      label: `V1 ${input.home}`,
-      short: "V1",
-      odds: priceOdds(probs.home, MARGIN_MAIN),
-    },
-    {
-      key: "draw",
-      label: "X",
-      short: "X",
-      odds: priceOdds(probs.draw, MARGIN_MAIN),
-    },
-    {
-      key: "away",
-      label: `V2 ${input.away}`,
-      short: "V2",
-      odds: priceOdds(probs.away, MARGIN_MAIN),
-    },
-  ];
-  return {
-    key: "result",
-    label: "1x2",
-    short: "1x2",
-    category: "main",
-    outcomes,
-  };
-}
-
-function doubleChanceGroup(
-  input: VirtualMarketInput,
-  probs: VirtualProbabilities,
-): MarketGroup {
-  const outcomes: MarketOutcome[] = [
-    {
-      key: "1X",
-      label: "1X",
-      short: "1X",
-      odds: priceOdds(probs.home + probs.draw, MARGIN_SECONDARY),
-    },
-    {
-      key: "12",
-      label: "12",
-      short: "12",
-      odds: priceOdds(probs.home + probs.away, MARGIN_SECONDARY),
-    },
-    {
-      key: "X2",
-      label: "2X",
-      short: "2X",
-      odds: priceOdds(probs.draw + probs.away, MARGIN_SECONDARY),
-    },
-  ];
-  return {
-    key: "double_chance",
-    label: "Double chance",
-    short: "1X · 12 · 2X",
-    category: "main",
-    outcomes,
-  };
-}
-
-function totalGroup(probs: VirtualProbabilities): MarketGroup {
-  const outcomes: MarketOutcome[] = [];
-  const rows: Array<{ label: string; outcomes: MarketOutcome[] }> = [];
-  for (const line of TOTAL_LINES) {
-    const over = probs.totalOver[String(line)];
-    const lineLabel = String(line);
-    const overOutcome: MarketOutcome = {
-      key: `ou_${lineLabel.replace(".", "_")}_over`,
-      label: `Total : Plus de ${lineLabel}`,
-      short: `TP ${lineLabel}`,
-      odds: priceOdds(over, MARGIN_SECONDARY),
-    };
-    const underOutcome: MarketOutcome = {
-      key: `ou_${lineLabel.replace(".", "_")}_under`,
-      label: `Total : Moins de ${lineLabel}`,
-      short: `TM ${lineLabel}`,
-      odds: priceOdds(1 - over, MARGIN_SECONDARY),
-    };
-    outcomes.push(overOutcome, underOutcome);
-    rows.push({ label: lineLabel, outcomes: [overOutcome, underOutcome] });
-  }
-  return {
-    key: "total_ou",
-    label: "Total",
-    short: "Total",
-    category: "main",
-    outcomes,
-    rows,
-  };
-}
-
-function bttsGroup(probs: VirtualProbabilities): MarketGroup {
-  return {
-    key: "btts",
-    label: "Les deux équipes vont marquer",
-    short: "Les 2 marquent",
-    category: "main",
-    outcomes: [
-      {
-        key: "oui",
-        label: "Les deux équipes vont marquer : Oui",
-        short: "Oui",
-        odds: priceOdds(probs.bttsYes, MARGIN_SECONDARY),
-      },
-      {
-        key: "non",
-        label: "Les deux équipes vont marquer : Non",
-        short: "Non",
-        odds: priceOdds(1 - probs.bttsYes, MARGIN_SECONDARY),
-      },
-    ],
-  };
-}
-
-function exactGroup(probs: VirtualProbabilities): MarketGroup {
-  const labels = ["0", "1", "2", "3", "4", "5+"];
-  return {
-    key: "total_exact",
-    label: "Nombre exact de buts",
-    short: "Nombre exact",
-    category: "goals",
-    outcomes: labels.map((key, idx) => ({
-      key,
-      label: `Nombre exact de buts : ${key === "5+" ? "5 ou plus" : key}`,
-      short: key === "5+" ? "5 ou +" : key,
-      odds: priceOdds(probs.exact[idx], MARGIN_SECONDARY),
-    })),
-  };
+/** Minute « football » équivalente d'un match virtuel (5 min réelles ≙ 90 min). */
+function equivalentMinute(elapsedSeconds: number): number {
+  const share = Math.max(
+    0,
+    Math.min(1, elapsedSeconds / VIRTUAL_MATCH_SECONDS),
+  );
+  return Math.round(share * 90);
 }
 
 /**
- * Grille complète d'un match virtuel à l'instant courant.
- *
- * `elapsedSeconds = 0` et `0-0` donnent la grille d'ouverture (avant-match, archive).
+ * Modèle de score joint d'un match virtuel : grille des scores finaux possibles
+ * (`grid[domicile][extérieur]`, somme = 1) conditionnée par le score courant.
  */
-export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
-  const clean: VirtualMarketInput = {
+function virtualScoreModel(input: VirtualMarketInput): LiveScoreModel {
+  const rates = goalRates(input);
+  const homeScore = Math.max(0, Math.floor(input.homeScore));
+  const awayScore = Math.max(0, Math.floor(input.awayScore));
+  const ph = poissonDistribution(rates.home);
+  const pa = poissonDistribution(rates.away);
+
+  const sizeHome = homeScore + MAX_ADDITIONAL_GOALS + 1;
+  const sizeAway = awayScore + MAX_ADDITIONAL_GOALS + 1;
+  const grid: number[][] = [];
+  let total = 0;
+
+  for (let i = 0; i < sizeHome; i++) {
+    const row: number[] = [];
+    for (let j = 0; j < sizeAway; j++) {
+      if (i < homeScore || j < awayScore) {
+        row.push(0);
+        continue;
+      }
+      const p = ph[i - homeScore] * pa[j - awayScore];
+      row.push(p);
+      total += p;
+    }
+    grid.push(row);
+  }
+
+  if (total > 0 && Math.abs(total - 1) > 1e-9) {
+    for (let i = 0; i < grid.length; i++) {
+      for (let j = 0; j < grid[i].length; j++) grid[i][j] /= total;
+    }
+  }
+
+  return {
+    grid,
+    margin: VIRTUAL_OVERROUND,
+    lamH: rates.home,
+    lamA: rates.away,
+  };
+}
+
+function sanitizeInput(input: VirtualMarketInput): VirtualMarketInput {
+  return {
     ...input,
     homeScore: Math.max(0, Math.floor(input.homeScore)),
     awayScore: Math.max(0, Math.floor(input.awayScore)),
@@ -302,35 +146,44 @@ export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
       Math.min(VIRTUAL_MATCH_SECONDS, input.elapsedSeconds),
     ),
   };
-  const probs = computeProbabilities(clean);
-  return [
-    resultGroup(clean, probs),
-    doubleChanceGroup(clean, probs),
-    totalGroup(probs),
-    bttsGroup(probs),
-    exactGroup(probs),
-  ];
 }
 
-/** Cotes du bandeau 1x2 (mêmes valeurs que la grille `result`). */
+/**
+ * Grille complète d'un match virtuel à l'instant courant — **même catalogue que le réel**.
+ *
+ * `elapsedSeconds = 0` et `0-0` donnent la grille d'ouverture (avant-match, archive).
+ */
+export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
+  const clean = sanitizeInput(input);
+  const model = virtualScoreModel(clean);
+  const isLive = clean.elapsedSeconds > 0;
+
+  return buildScoreModelMarkets({
+    homeTeam: clean.home,
+    awayTeam: clean.away,
+    homeScore: clean.homeScore,
+    awayScore: clean.awayScore,
+    minute: equivalentMinute(clean.elapsedSeconds),
+    isLive,
+    model,
+    splitModel: null,
+    excludeMarkets: VIRTUAL_EXCLUDED_MARKETS,
+  });
+}
+
+/** Cotes du bandeau 1x2 (identiques à la grille `result`). */
 export function virtualHeadline1x2(input: VirtualMarketInput): {
   oddsHome: number;
   oddsDraw: number;
   oddsAway: number;
 } {
-  const clean: VirtualMarketInput = {
-    ...input,
-    homeScore: Math.max(0, Math.floor(input.homeScore)),
-    awayScore: Math.max(0, Math.floor(input.awayScore)),
-    elapsedSeconds: Math.max(
-      0,
-      Math.min(VIRTUAL_MATCH_SECONDS, input.elapsedSeconds),
-    ),
-  };
-  const probs = computeProbabilities(clean);
+  const groups = buildVirtualMarkets(input);
+  const res = groups.find((g) => g.key === "result");
+  const odds = (key: string, fallback: number) =>
+    res?.outcomes.find((o) => o.key === key)?.odds ?? fallback;
   return {
-    oddsHome: priceOdds(probs.home, MARGIN_MAIN),
-    oddsDraw: priceOdds(probs.draw, MARGIN_MAIN),
-    oddsAway: priceOdds(probs.away, MARGIN_MAIN),
+    oddsHome: odds("home", 2),
+    oddsDraw: odds("draw", 3.2),
+    oddsAway: odds("away", 3.5),
   };
 }
