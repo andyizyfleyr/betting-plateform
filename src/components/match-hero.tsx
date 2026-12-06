@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft, Lock, Star } from "lucide-react";
 import { TeamAvatar } from "@/components/team-avatar";
 import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
 import { formatMatchDateTime } from "@/components/market-sheet";
@@ -48,7 +48,7 @@ function useElapsedSeconds(gameMinute: number, running: boolean): number {
   useEffect(() => {
     if (!running) return;
     startRef.current = Date.now();
-    const id = setInterval(() => {
+    const id = window.setInterval(() => {
       const seconds = Math.min(
         59,
         Math.floor((Date.now() - startRef.current) / 1_000)
@@ -59,7 +59,7 @@ function useElapsedSeconds(gameMinute: number, running: boolean): number {
           : { minute: gameMinute, seconds }
       );
     }, 1_000);
-    return () => clearInterval(id);
+    return () => window.clearInterval(id);
   }, [running, gameMinute]);
 
   if (!running) return 0;
@@ -67,6 +67,27 @@ function useElapsedSeconds(gameMinute: number, running: boolean): number {
 }
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
+
+/** Réduit légèrement la police des noms longs pour éviter toute coupure de mot. */
+function teamNameSize(name: string): string {
+  const len = name.trim().length;
+  if (len > 14) return "text-[12.5px]";
+  if (len > 11) return "text-[13.5px]";
+  if (len > 8) return "text-[14.5px]";
+  return "text-[15px]";
+}
+
+function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
+  return (
+    <div className="relative h-12 w-12 shrink-0">
+      <TeamAvatar name={name} logo={logo} size="hero" />
+      {/* Étoile « favori » décorative, comme sur la maquette */}
+      <span className="absolute -bottom-1 -right-1.5 grid h-7 w-7 place-items-center rounded-full border-2 border-[#0a0c10]/90 bg-betclic-red">
+        <Star className="h-3.5 w-3.5 fill-white text-white" strokeWidth={0} />
+      </span>
+    </div>
+  );
+}
 
 export function MatchHero({
   match,
@@ -94,6 +115,7 @@ export function MatchHero({
 
   const halves = useMemo(() => computeHalfScores(events), [events]);
   const hasScore = isLive || isFinished;
+  const isSecondHalf = isLive && !clock.isHalfTime && gameMinute > 45;
 
   const periodName = isFinished
     ? "Terminé"
@@ -103,86 +125,89 @@ export function MatchHero({
         : gameMinute > 45
           ? "2ème mi-temps"
           : "1ère mi-temps"
-      : "À venir";
+      : formatMatchDateTime(match.startsAt);
 
-  const periodLine = hasScore
-    ? halves.total > 0
-      ? `${periodName} (${halves.first[0]}-${halves.first[1]}, ${halves.second[0]}-${halves.second[1]})`
-      : periodName
-    : formatMatchDateTime(match.startsAt);
+  const periodLine =
+    isSecondHalf && halves.total > 0
+      ? `${periodName}, (${halves.first[0]}-${halves.first[1]}, ${halves.second[0]}-${halves.second[1]})`
+      : periodName;
 
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-[#0a1a12] pb-3 lg:rounded-3xl">
-      {/* Photo du stade en arrière-plan */}
-      {/* Photo ancrée en bas : on voit les tribunes puis la pelouse, jamais le toit */}
+    <section className="relative -mx-2 mt-[5px] overflow-hidden rounded-b-3xl pb-1.5">
+      {/* COUCHE 1 — photo du stade, derrière la carte ET les points */}
       <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/stadium-bg.jpg"
           alt=""
           className="absolute bottom-0 left-0 w-full object-cover"
-          style={{ height: "195%" }}
+          style={{ height: "150%" }}
         />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#040a0e]/55 via-[#040c0a]/25 to-[#041a0e]/35" />
       </div>
-      <div className="absolute inset-0 bg-gradient-to-b from-[#030a10]/92 via-[#051612]/42 to-[#062e18]/18" />
 
-      <div className="relative z-10 flex items-center gap-2 px-2.5 pt-2.5">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Retour"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-transform active:scale-95"
-        >
-          <ArrowLeft className="h-4 w-4" strokeWidth={2.4} />
-        </button>
+      {/* COUCHE 2 — carte sombre transparente */}
+      <div className="relative z-10 mx-3 mt-3 min-h-[250px] rounded-3xl border border-white/8 bg-black/70 p-3 shadow-[0_8px_18px_rgba(0,0,0,0.32)] backdrop-blur-[1px]">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Retour"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/16 text-white transition-transform active:scale-95"
+          >
+            <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2.4} />
+          </button>
 
-        <div className="flex flex-1 items-center gap-1 rounded-2xl bg-[#040a0e]/72 p-[3px] backdrop-blur-sm">
-          {(
-            [
-              { key: "info", label: "Information" },
-              { key: "diffusion", label: "Diffusion" },
-            ] as const
-          ).map((item) => {
-            const active = tab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => onChangeTab(item.key)}
-                className={cn(
-                  "flex-1 rounded-xl text-center font-display text-[14px] leading-9 transition-colors",
-                  active
-                    ? "bg-white font-bold text-[#111827]"
-                    : "font-semibold text-white/80 hover:text-white"
-                )}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+          <div className="flex flex-1 items-center gap-1 rounded-[14px] bg-white/10 p-0.5">
+            {(
+              [
+                { key: "info", label: "Information" },
+                { key: "diffusion", label: "Diffusion" },
+              ] as const
+            ).map((item) => {
+              const active = tab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => onChangeTab(item.key)}
+                  className={cn(
+                    "h-10 flex-1 rounded-xl text-center font-display text-[15px] font-bold transition-colors",
+                    active
+                      ? "bg-white text-[#0b0d12]"
+                      : "text-white/88 hover:text-white"
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
 
-      <div className="relative z-10 px-3 pt-2">
-        <p className="text-center font-display text-[12px] font-medium text-white/75 [text-shadow:0_1px_6px_rgba(0,0,0,0.5)]">
+        <p className="mt-2.5 text-center font-display text-[13px] font-medium text-white/62">
           {match.league}
         </p>
 
-        <div className="mt-2 flex items-center gap-2">
-          <div className="flex flex-1 items-center justify-end gap-2">
-            <span className="max-w-[96px] shrink text-right font-display text-[15px] font-bold leading-tight text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.5)]">
-              {match.homeTeam}
-            </span>
-            <TeamAvatar name={match.homeTeam} logo={match.homeLogo} size="hero" />
-          </div>
+        <div className="mt-2.5 flex items-center gap-1.5">
+          <span
+            className={cn(
+              "min-w-0 flex-1 break-words text-right font-display font-semibold leading-tight text-white",
+              teamNameSize(match.homeTeam)
+            )}
+          >
+            {match.homeTeam}
+          </span>
 
-          <div className="flex flex-col items-center px-1">
+          <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
+
+          <div className="grid min-w-[62px] place-items-center">
             {hasScore ? (
-              <div className="flex items-center font-display font-extrabold tabular-nums text-white">
+              <div className="flex items-center font-display font-bold tabular-nums text-white">
                 <span className="text-[30px] leading-none">
                   {match.homeScore ?? 0}
                 </span>
-                <span className="mx-1.5 text-[22px] leading-none text-white/90">
+                <span className="mx-1.5 text-[26px] leading-none text-white/90">
                   :
                 </span>
                 <span className="text-[30px] leading-none">
@@ -196,58 +221,58 @@ export function MatchHero({
             )}
           </div>
 
-          <div className="flex flex-1 items-center gap-2">
-            <TeamAvatar name={match.awayTeam} logo={match.awayLogo} size="hero" />
-            <span className="max-w-[96px] shrink font-display text-[15px] font-bold leading-tight text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.5)]">
-              {match.awayTeam}
-            </span>
-          </div>
+          <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
+
+          <span
+            className={cn(
+              "min-w-0 flex-1 break-words text-left font-display font-semibold leading-tight text-white",
+              teamNameSize(match.awayTeam)
+            )}
+          >
+            {match.awayTeam}
+          </span>
         </div>
 
         {hasScore && (
           <>
-            <p className="mt-2 text-center font-display text-[12px] font-medium text-white/60">
+            <p className="mt-3 text-center font-display text-[13px] font-medium text-white/62">
               temps écoulé :
             </p>
-            <div className="mt-1 flex items-center justify-center gap-1.5">
+            <div className="mt-1 flex items-center justify-center gap-1">
               {suspended && (
-                <span className="grid h-6 w-6 place-items-center rounded-lg bg-amber-500/30">
+                <span className="grid h-[22px] w-[22px] place-items-center rounded-lg bg-amber-500/35">
                   <Lock className="h-3 w-3 text-white" strokeWidth={2.6} />
                 </span>
               )}
-              <span className="min-w-[36px] rounded-lg bg-[#04060a]/90 px-1.5 py-0.5 text-center font-display text-[20px] font-bold tabular-nums text-white">
+              <span className="min-w-[34px] rounded-[7px] bg-black/85 px-1.5 py-0.5 text-center font-display text-[18px] font-bold tabular-nums text-white">
                 {pad2(gameMinute)}
               </span>
-              <span className="font-display text-[14px] font-bold text-white/85">
+              <span className="mx-1 font-display text-[15px] font-bold text-white/85">
                 :
               </span>
-              <span className="min-w-[36px] rounded-lg bg-[#04060a]/90 px-1.5 py-0.5 text-center font-display text-[20px] font-bold tabular-nums text-white">
+              <span className="min-w-[34px] rounded-[7px] bg-black/85 px-1.5 py-0.5 text-center font-display text-[18px] font-bold tabular-nums text-white">
                 {pad2(seconds)}
               </span>
             </div>
           </>
         )}
 
-        <p
-          className={cn(
-            "text-center font-display text-[12px] font-medium text-white/88",
-            hasScore ? "mt-2" : "mt-2 text-white/78"
-          )}
-        >
+        <p className="mt-2.5 text-center font-display text-[14px] font-medium text-white/70">
           {periodLine}
         </p>
+      </div>
 
-        <div className="mt-2 flex items-center justify-center gap-[5px]">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <span
-              key={i}
-              className={cn(
-                "block h-1 rounded-full",
-                i === 0 ? "w-3.5 bg-white" : "w-[7px] bg-white/32"
-              )}
-            />
-          ))}
-        </div>
+      {/* COUCHE 3 — points du carrousel, sur la photo sous la carte */}
+      <div className="relative z-10 mt-2.5 flex items-center justify-center gap-1.5">
+        {Array.from({ length: 7 }).map((_, i) => (
+          <span
+            key={i}
+            className={cn(
+              "block h-[3px] w-5 rounded-full",
+              i === 0 ? "bg-white" : "bg-white/32"
+            )}
+          />
+        ))}
       </div>
     </section>
   );

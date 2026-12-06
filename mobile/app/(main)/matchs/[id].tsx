@@ -222,7 +222,7 @@ export default function MatchDetailScreen() {
         />
       }
     >
-      <View style={{ marginTop: 10 }}>
+      <View style={{ marginTop: 0 }}>
         {match === undefined ? (
           <PulseFlashLoader compact />
         ) : match === null ? (
@@ -511,7 +511,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 8,
-    paddingTop: 8,
+    paddingTop: 0,
     paddingBottom: 24,
   },
   headerRow: {
