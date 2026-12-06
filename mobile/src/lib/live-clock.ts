@@ -813,11 +813,13 @@ function syncSchedulerTimers() {
 
   const active = currentAppState === "active";
 
+  // Matchs virtuels : 1 minute de jeu = ~6,3 s réelles, soit une seconde simulée
+  // toutes les ~105 ms. Un tick de 500 ms faisait sauter le chrono de 4 à 5 s.
   if (fastListeners.size > 0 && active) {
     if (!fastTimer) {
       fastTimer = setInterval(() => {
         notifySet(fastListeners);
-      }, 500);
+      }, 100);
     }
   } else if (fastTimer) {
     clearInterval(fastTimer);
