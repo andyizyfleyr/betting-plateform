@@ -39,7 +39,6 @@ export type SheetCategory =
 
 export const CATEGORY_TABS: Array<{ key: SheetCategory; label: string }> = [
   { key: "all", label: "Temps réglementaire" },
-  { key: "main", label: "Principaux" },
   { key: "halftime", label: "1ère mi-temps" },
   { key: "secondhalf", label: "2ème mi-temps" },
   { key: "goals", label: "Buts" },
@@ -102,10 +101,10 @@ export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
       "dnb",
       "double_chance",
       "handicap_euro",
-      "total_ou",
-      "btts",
+      "handicap",
       "result_total",
       "result_btts",
+      "ht_ft",
     ].includes(g.key)
   ) {
     return "main";
@@ -127,7 +126,19 @@ export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
   ) {
     return "scores";
   }
-  if (["total_exact", "odd_even", "goal_range"].includes(g.key)) return "goals";
+  if (
+    [
+      "total_ou",
+      "btts",
+      "total_exact",
+      "odd_even",
+      "goal_range",
+      "total_goals",
+      "goals_range",
+    ].includes(g.key)
+  ) {
+    return "goals";
+  }
   return "teams";
 }
 

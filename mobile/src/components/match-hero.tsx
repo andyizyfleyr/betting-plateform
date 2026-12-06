@@ -151,6 +151,7 @@ export function MatchHero({
         },
       ]}
     >
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Animated.Image
         source={HERO_BG}
         style={[
@@ -169,6 +170,7 @@ export function MatchHero({
         ]}
         resizeMode="cover"
       />
+      </View>
 
       {/* Carte translucide */}
       <View
@@ -416,6 +418,8 @@ export function MatchFilterPanel({
     <View style={styles.panel}>
       <ScrollView
         horizontal
+        scrollEnabled
+        nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.panelContent}
       >
@@ -667,6 +671,8 @@ const styles = StyleSheet.create({
   },
   panel: {
     marginTop: -20,
+    zIndex: 30,
+    elevation: 8,
     backgroundColor: "#ffffff",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -676,7 +682,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 7,
     shadowOffset: { width: 0, height: -4 },
-    elevation: 6,
   },
   panelContent: {
     paddingHorizontal: 8,
@@ -686,6 +691,7 @@ const styles = StyleSheet.create({
   chip: {
     height: 33,
     borderRadius: 17,
+    flexShrink: 0,
     paddingHorizontal: 13,
     alignItems: "center",
     justifyContent: "center",

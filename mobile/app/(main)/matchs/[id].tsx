@@ -371,13 +371,15 @@ export default function MatchDetailScreen() {
               </View>
             ) : null}
           </View>
-        ) : isFinished || groups.length === 0 ? (
+        ) : isFinished || groups.length === 0 || filteredGroups.length === 0 ? (
           <View style={{ paddingHorizontal: 8, paddingTop: 8 }}>
             <View style={styles.closedMarketsCard}>
               <Text style={styles.closedMarketsTitle}>
                 {isFinished
                   ? "Rencontre terminée — marchés clôturés."
-                  : "Aucun marché ouvert pour le moment."}
+                  : groups.length === 0
+                    ? "Aucun marché ouvert pour le moment."
+                    : "Aucun marché dans cette catégorie."}
               </Text>
             </View>
           </View>
@@ -467,7 +469,6 @@ export default function MatchDetailScreen() {
 
       {/* Bloc collant : stade + filtres */}
       <View
-        pointerEvents="box-none"
         style={styles.stick}
         onLayout={(e) => {
           if (scrollYRef.current > 2) return;
