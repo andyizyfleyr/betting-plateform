@@ -142,15 +142,8 @@ export function MatchHero({
 
   return (
     <Animated.View style={styles.hero}>
-      {/* Points du carrousel (en haut, comme 888starz) */}
-      <View style={[styles.dots, { paddingTop: topInset + 2 }]}>
-        {Array.from({ length: 6 }).map((_, i) => (
-          <View key={i} style={i === 0 ? styles.dotOn : styles.dot} />
-        ))}
-      </View>
-
       {/* Barre de titre cyan (comme 888starz) */}
-      <View style={styles.titleBar}>
+      <View style={[styles.titleBar, { paddingTop: topInset + 10 }]}>
         <Pressable
           accessibilityLabel="Retour"
           onPress={onBack}
@@ -503,7 +496,7 @@ const styles = StyleSheet.create({
   hero: {
     position: "relative",
     backgroundColor: "#0aa9c9",
-    paddingBottom: 8,
+    paddingBottom: 26,
   },
   titleBar: {
     flexDirection: "row",
@@ -680,23 +673,6 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     color: "rgba(255,255,255,0.85)",
   },
-  dots: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 11,
-  },
-  dotOn: {
-    width: 8,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: "#ffffff",
-  },
-  dot: {
-    width: 8,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.45)",
-  },
   menuBackdrop: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.35)",
@@ -732,12 +708,12 @@ const styles = StyleSheet.create({
     marginHorizontal: 10,
   },
   panel: {
-    marginTop: 0,
+    marginTop: -16,
     zIndex: 30,
     elevation: 8,
     backgroundColor: "#eceef1",
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
     paddingTop: 8,
     paddingBottom: 10,
     overflow: "hidden",
