@@ -120,7 +120,8 @@ function ActiveScreenSwitch() {
     <>
       <StatusBar
         style={isMatchDetail ? "light" : "dark"}
-        backgroundColor={isMatchDetail ? "#090D16" : COLORS.white}
+        translucent={isMatchDetail}
+        backgroundColor={isMatchDetail ? "transparent" : COLORS.white}
       />
       <MainShellLayout>{screen}</MainShellLayout>
     </>

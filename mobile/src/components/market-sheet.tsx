@@ -32,14 +32,16 @@ export type SheetCategory =
   | "all"
   | "main"
   | "halftime"
+  | "secondhalf"
   | "goals"
   | "teams"
   | "scores";
 
 export const CATEGORY_TABS: Array<{ key: SheetCategory; label: string }> = [
-  { key: "all", label: "Tous" },
+  { key: "all", label: "Temps réglementaire" },
   { key: "main", label: "Principaux" },
   { key: "halftime", label: "1ère mi-temps" },
+  { key: "secondhalf", label: "2ème mi-temps" },
   { key: "goals", label: "Buts" },
   { key: "teams", label: "Équipes" },
   { key: "scores", label: "Scores" },
@@ -83,15 +85,16 @@ export function formatMatchDateTime(iso: string | Date): string {
 }
 
 export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
+  const apiCategory = g.category as string | undefined;
   if (
-    g.category &&
-    (g.category === "main" ||
-      g.category === "halftime" ||
-      g.category === "goals" ||
-      g.category === "teams" ||
-      g.category === "scores")
+    apiCategory === "main" ||
+    apiCategory === "halftime" ||
+    apiCategory === "secondhalf" ||
+    apiCategory === "goals" ||
+    apiCategory === "teams" ||
+    apiCategory === "scores"
   ) {
-    return g.category;
+    return apiCategory;
   }
   if (
     [
@@ -107,8 +110,11 @@ export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
   ) {
     return "main";
   }
-  if (["ht_result", "ht_total_ou", "highest_scoring_half"].includes(g.key)) {
+  if (["ht_result", "ht_total_ou"].includes(g.key) || g.key.startsWith("ht_")) {
     return "halftime";
+  }
+  if (g.key.startsWith("sh_") || g.key.includes("second_half")) {
+    return "secondhalf";
   }
   if (
     [
