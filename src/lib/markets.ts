@@ -102,7 +102,7 @@ const SCORE_EXACT_LISTED = new Set([
 ]);
 
 const MARKET_MAX_ODDS: Record<string, number> = {
-  result: 100,
+  result: 34,
   dnb: 60,
   double_chance: 25,
   handicap_euro: 90,

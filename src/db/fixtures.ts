@@ -16,7 +16,14 @@ const ELO_SENSITIVITY = 0.034;
 const PREMATCH_MARGIN = 1.072;
 const LIVE_MARGIN_MIN = 1.075;
 const LIVE_MARGIN_MAX = 1.14;
-const LIVE_ODDS_MAX = 100;
+/**
+ * Fenêtre de cotation réelle d'un 1X2 en direct.
+ * Un bookmaker ne publie ni `100,00` (issue quasi impossible) ni `1,00` (issue acquise) :
+ * les prix sont bornés, la sélection devenue décidée est verrouillée et la marge est
+ * maintenue tant qu'elle reste atteignable.
+ */
+const LIVE_ODDS_MAX = 34;
+const LIVE_ODDS_MIN = 1.02;
 const LIVE_MAX_REMAIN = 14;
 
 export interface VirtualTeam {
@@ -364,10 +371,68 @@ export function binaryOutcomeOdds(p: number, overround: number, maxOdds = 150): 
   return round2(clamp(1 / pImp, 1.01, maxOdds));
 }
 
+/**
+ * Ramène un vecteur de probabilités implicites dans la fenêtre de cotation `[1/maxOdds, 1/minOdds]`
+ * en conservant, autant que possible, la somme demandée (donc la marge du marché).
+ *
+ * Sans bornage, une issue quasi acquise (`p = 0,996`) produit une cote de `1,01` et ses deux
+ * adversaires des cotes de `100,00` : c'est exactement l'écran « cotes cassées » constaté en
+ * fin de match virtuel. Ici l'excédent (ou le déficit) est redistribué sur les issues qui
+ * peuvent encore bouger, et les issues verrouillées restent à la borne.
+ */
+function clipImpliedProbabilities(implied: number[], minOdds: number, maxOdds: number): number[] {
+  const lo = 1 / maxOdds;
+  const hi = 1 / minOdds;
+  const target = implied.reduce((a, b) => a + b, 0);
+  const values = implied.slice();
+  const free = values.map(() => true);
+
+  for (let iter = 0; iter < 12; iter++) {
+    let sumFree = 0;
+    let sumFixed = 0;
+    for (let i = 0; i < values.length; i++) {
+      if (free[i]) sumFree += values[i];
+      else sumFixed += values[i];
+    }
+    if (sumFree <= 1e-9) break;
+    const k = (target - sumFixed) / sumFree;
+    let clamped = false;
+    for (let i = 0; i < values.length; i++) {
+      if (!free[i]) continue;
+      values[i] *= k;
+      if (values[i] <= lo) {
+        values[i] = lo;
+        free[i] = false;
+        clamped = true;
+      } else if (values[i] >= hi) {
+        values[i] = hi;
+        free[i] = false;
+        clamped = true;
+      }
+    }
+    if (!clamped) break;
+  }
+
+  return values.map((v) => clamp(v, lo, hi));
+}
+
 /** Cotes décimales d'une partition d'issues mutuellement exclusives (somme des probs = 1). */
-export function partitionOutcomeOdds(probs: number[], overround: number, maxOdds = 150): number[] {
+export function partitionOutcomeOdds(
+  probs: number[],
+  overround: number,
+  maxOdds = 150,
+  minOdds = LIVE_ODDS_MIN
+): number[] {
   const implied = applyOverround(probs, overround);
-  return implied.map((pImp) => round2(clamp(1 / pImp, 1.01, maxOdds)));
+  return clipImpliedProbabilities(implied, minOdds, maxOdds).map((pImp) =>
+    round2(clamp(1 / pImp, minOdds, maxOdds))
+  );
+}
+
+/** Borne une cote affichée dans la fenêtre bookmaker (protège des valeurs historiques `1,01` / `100,00`). */
+export function clampDisplayOdds(odds: number | null | undefined): number | null {
+  if (odds == null || !Number.isFinite(odds)) return null;
+  return round2(clamp(odds, LIVE_ODDS_MIN, LIVE_ODDS_MAX));
 }
 
 /** Calcule la ligne de handicap asiatique basée sur la différence de buts attendus. */
@@ -410,10 +475,13 @@ export function oddsFor(
   const [rawH, rawD, rawA] = partitionOutcomeOdds(
     [p.home, p.draw, p.away],
     PREMATCH_MARGIN,
-    LIVE_ODDS_MAX
+    LIVE_ODDS_MAX,
+    LIVE_ODDS_MIN
   );
   const cal = (o: number) =>
-    round2(clamp(o / getCachedMarketCalibratorMultiplier("result", o), 1.01, LIVE_ODDS_MAX));
+    round2(
+      clamp(o / getCachedMarketCalibratorMultiplier("result", o), LIVE_ODDS_MIN, LIVE_ODDS_MAX)
+    );
   return { oddsHome: cal(rawH), oddsDraw: cal(rawD), oddsAway: cal(rawA) };
 }
 
@@ -637,15 +705,14 @@ export function skellamCDF(k: number, lambda1: number, lambda2: number): number 
 
 /**
  * Paliers d'actualisation temporelle des cotes :
- * - Sur un match virtuel (5 min = 90’), 8 minutes simulées ≈ 25 secondes réelles :
- *   tant qu'aucun événement (but, carton rouge, mi-temps) ne survient, les cotes restent
- *   stables entre deux paliers au lieu de clignoter toutes les 3 secondes sans raison.
- * - Sur un match réel (`isReal: true`) : AUCUN gel de 6 minutes — progression continue
- *   minute par minute de 1’ à 74’ puis toutes les 30 secondes de 75’ à 90+’.
+ * - Sur un match virtuel (1 minute de jeu ≈ 6,3 s réelles), les cotes sont réévaluées tous les
+ *   DEUX minutes simulées (≈ 13 s réelles) : progression régulière et lisible, sans les sauts
+ *   brutaux de 6 minutes d'autrefois (une cote figée puis propulsée de +40 %).
+ *   Un incident (but, carton rouge, mi-temps) force évidemment une réévaluation immédiate.
+ * - Sur un match réel (`isReal: true`) : aucun gel — progression continue minute par minute de
+ *   1’ à 74’ puis toutes les 30 secondes de 75’ à 90+’.
  */
-const VIRTUAL_PRICING_CHECKPOINTS = [
-  0, 8, 16, 24, 32, 40, 45, 53, 61, 68, 75, 81, 85, 89, 90,
-] as const;
+const VIRTUAL_PRICING_STEP_MIN = 2;
 
 export function livePricingMinute(
   minute: number,
@@ -661,11 +728,11 @@ export function livePricingMinute(
   if (m <= 0) return 0;
   if (m >= 90) return 90;
 
-  let snapped = 0;
-  for (const cp of VIRTUAL_PRICING_CHECKPOINTS) {
-    if (cp <= m) snapped = cp;
-    else break;
-  }
+  const snapped = clamp(
+    Math.floor(m / VIRTUAL_PRICING_STEP_MIN) * VIRTUAL_PRICING_STEP_MIN,
+    2,
+    88
+  );
 
   const inc = opts?.lastIncidentMin ?? 0;
   if (inc > snapped && inc <= m) {
@@ -890,7 +957,9 @@ export function liveScoreModel(
     lastIncidentMin,
   });
   const elapsedShare = goalTimeCDF(pMin);
-  const remainingShare = pMin >= 90 ? 0.002 : clamp(1 - elapsedShare, 0.006, 1);
+  // Temps additionnel : ~3 minutes restantes (un but y est encore possible), et non plus
+  // « plus rien ne peut arriver » qui figeait le nul à 1,01 dès la 90e.
+  const remainingShare = pMin >= 90 ? 0.032 : clamp(1 - elapsedShare, 0.012, 1);
 
   let baseH = lambdaHome * (opts?.homeForm ?? 1);
   let baseA = lambdaAway * (opts?.awayForm ?? 1);
@@ -941,8 +1010,8 @@ export function liveScoreModel(
     baseA *= paceRatio;
   }
 
-  const remH = pMin >= 90 ? 0.001 : Math.max(0.002, baseH * remainingShare);
-  const remA = pMin >= 90 ? 0.001 : Math.max(0.002, baseA * remainingShare);
+  const remH = Math.max(0.002, baseH * remainingShare);
+  const remA = Math.max(0.002, baseA * remainingShare);
 
   const margin =
     pMin <= 0
@@ -2092,9 +2161,12 @@ export function liveOddsFor(
   const [rawH, rawD, rawA] = partitionOutcomeOdds(
     [pHome / tot, pDraw / tot, pAway / tot],
     model.margin,
-    LIVE_ODDS_MAX
+    LIVE_ODDS_MAX,
+    LIVE_ODDS_MIN
   );
   const cal = (o: number) =>
-    round2(clamp(o / getCachedMarketCalibratorMultiplier("result", o), 1.01, LIVE_ODDS_MAX));
+    round2(
+      clamp(o / getCachedMarketCalibratorMultiplier("result", o), LIVE_ODDS_MIN, LIVE_ODDS_MAX)
+    );
   return { oddsHome: cal(rawH), oddsDraw: cal(rawD), oddsAway: cal(rawA) };
 }

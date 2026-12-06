@@ -14,6 +14,7 @@ import {
   isRealMatchPostIncidentSuspended,
   minuteNumber,
 } from "@/lib/markets";
+import { clampDisplayOdds } from "@/db/fixtures";
 import { reconcileRedCardCounts, sanitizeMatchEvents } from "@/lib/match-events";
 import { isRealMatchFeedStale } from "@/lib/real-sports-feed";
 import { teamLogo } from "@/lib/team-logos";
@@ -204,9 +205,9 @@ export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): Client
       source: "manual" as const,
       homeLogo: teamLogo(m.homeTeam, m.homeLogo),
       awayLogo: teamLogo(m.awayTeam, m.awayLogo),
-      oddsHome,
-      oddsDraw,
-      oddsAway,
+      oddsHome: clampDisplayOdds(oddsHome) ?? oddsHome,
+      oddsDraw: clampDisplayOdds(oddsDraw) ?? oddsDraw,
+      oddsAway: clampDisplayOdds(oddsAway) ?? oddsAway,
       kickoffReached,
       suspended: effectiveSuspended,
       redHome: m.redHome ?? 0,
@@ -269,9 +270,9 @@ export function serializePublicMatch(rawRow: MatchRow, now = Date.now()): Client
     source: "virtual" as const,
     homeLogo: teamLogo(m.homeTeam, m.homeLogo),
     awayLogo: teamLogo(m.awayTeam, m.awayLogo),
-    oddsHome,
-    oddsDraw,
-    oddsAway,
+    oddsHome: clampDisplayOdds(oddsHome) ?? oddsHome,
+    oddsDraw: clampDisplayOdds(oddsDraw) ?? oddsDraw,
+    oddsAway: clampDisplayOdds(oddsAway) ?? oddsAway,
     suspended: Boolean(m.suspended),
     redHome: m.redHome ?? 0,
     redAway: m.redAway ?? 0,
