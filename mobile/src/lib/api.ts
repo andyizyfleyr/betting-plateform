@@ -8,6 +8,7 @@ import {
   seedSingleBetSnapshot,
   setCachedWalletSnapshot,
 } from "./entity-cache";
+import { withoutPostponedMatches } from "./match-visibility";
 import type { LiveClockAnchor } from "./live-clock";
 import {
   ApiHttpError,
@@ -723,16 +724,19 @@ export const api = {
         matches: ClientMatch[];
         serverTime?: string;
       }>("/api/matches/slim", { forceRefresh: opts?.forceRefresh });
-      seedMatchesSnapshot(data.matches);
-      return data;
+      // Un match reporté ne doit jamais apparaître dans l'app.
+      const matches = withoutPostponedMatches(data.matches);
+      seedMatchesSnapshot(matches);
+      return { ...data, matches };
     } catch (err) {
       if (err instanceof ApiHttpError && err.status === 404) {
         const fallback = await requestJson<{
           matches: ClientMatch[];
           serverTime?: string;
         }>("/api/matches", { forceRefresh: opts?.forceRefresh });
-        seedMatchesSnapshot(fallback.matches);
-        return fallback;
+        const matches = withoutPostponedMatches(fallback.matches);
+        seedMatchesSnapshot(matches);
+        return { ...fallback, matches };
       }
       throw err;
     }

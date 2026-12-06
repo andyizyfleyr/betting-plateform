@@ -1,4 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
+import { isPostponedMatch } from "@/lib/match-visibility";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
 import { hydrateLiveMatchRow } from "@/db/engine";
@@ -39,9 +40,11 @@ export async function POST(req: NextRequest) {
     await ensureMatchStoreHydrated();
 
     const now = Date.now();
-    const rows = getCachedAllMatchesForFeed().filter(isPubliclyOfferedMatch);
+    const rows = getCachedAllMatchesForFeed()
+      .filter(isPubliclyOfferedMatch)
+      .filter((row) => !isPostponedMatch(row));
     const slimMatches = rows.map((r) =>
-      serializeSlimPublicMatch(hydrateLiveMatchRow(r, now), now)
+      serializeSlimPublicMatch(hydrateLiveMatchRow(r, now), now),
     );
     const serverTime = new Date(now).toISOString();
 
