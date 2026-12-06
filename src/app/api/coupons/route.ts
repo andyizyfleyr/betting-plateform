@@ -1,4 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
+import { refreshOddsProvider } from "@/lib/odds-1xbet";
 import { randomInt } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
@@ -64,6 +65,9 @@ function normalizeServerCode(raw: string): string {
  * POST /api/coupons — Enregistre un coupon et renvoie un code à cinq caractères (ex. `D6M8A`).
  */
 export async function POST(req: NextRequest) {
+  // Cotes du bookmaker de référence : on rafraîchit le cache local avant de pricer, pour que
+  // le prix validé soit exactement celui affiché (aucun écart au moment de miser).
+  await refreshOddsProvider();
   try {
     await ensureSavedCouponsTable();
 

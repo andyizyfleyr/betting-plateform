@@ -1,4 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
+import { refreshOddsProvider } from "@/lib/odds-1xbet";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
@@ -103,6 +104,9 @@ const BET_COOLDOWN_MS = 700;
 const LIVE_VALIDATION_MS = 300;
 
 export async function GET(req: NextRequest) {
+  // Cotes du bookmaker de référence : on rafraîchit le cache local avant de pricer, pour que
+  // le prix validé soit exactement celui affiché (aucun écart au moment de miser).
+  await refreshOddsProvider();
   enterDbEgressRoute("GET /api/bets");
   try {
     await ensureSeeded();
