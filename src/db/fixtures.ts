@@ -1065,6 +1065,8 @@ export function realMatchScoreModel(params: {
   redAway?: number;
   events?: MatchTimelineEvent[] | null;
   realStats?: RealMatchLiveStatsInput | null;
+  /** Probabilités 1x2 dévigorisées d'un bookmaker (flux live externe), prioritaires sur le modèle. */
+  providerProbs?: { pH: number; pD: number; pA: number } | null;
 }): LiveScoreModel {
   const homeScore = Math.max(0, Math.round(params.homeScore ?? 0));
   const awayScore = Math.max(0, Math.round(params.awayScore ?? 0));
@@ -1481,9 +1483,29 @@ export function realMatchScoreModel(params: {
       fp.pHome + fp.pDraw + fp.pAway >= 0.9 &&
       fp.pHome + fp.pDraw + fp.pAway <= 1.1;
 
+    // Cotes d'un bookmaker réel (flux live externe) : elles priment sur tout le reste.
+    const provider = params.providerProbs ?? null;
+    const providerOk =
+      provider != null &&
+      Number.isFinite(provider.pH) &&
+      Number.isFinite(provider.pD) &&
+      Number.isFinite(provider.pA) &&
+      provider.pH > 0.01 &&
+      provider.pA > 0.01 &&
+      provider.pD > 0.01;
+
     let target = refProbs;
     let wModel = 0.25;
-    if (feedOk && fp) {
+    if (providerOk && provider) {
+      const pSum = provider.pH + provider.pD + provider.pA || 1;
+      target = {
+        pH: (provider.pH / pSum) * 0.95 + refProbs.pH * 0.05,
+        pD: (provider.pD / pSum) * 0.95 + refProbs.pD * 0.05,
+        pA: (provider.pA / pSum) * 0.95 + refProbs.pA * 0.05,
+      };
+      wModel = 0;
+    }
+    if (!providerOk && feedOk && fp) {
       const ageSec =
         st?.clockSeconds != null && fp.updatedAtSec != null
           ? Math.max(0, st.clockSeconds - fp.updatedAtSec)

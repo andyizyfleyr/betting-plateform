@@ -1,4 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
+import { refreshProviderLiveOdds } from "@/lib/live-odds-1xbet";
 import { isPostponedMatch } from "@/lib/match-visibility";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
@@ -27,6 +28,8 @@ export const maxDuration = 60;
  * - Protégé par comparaison temps-constant `Authorization: Bearer <PARTYKIT_SECRET>`.
  */
 export async function POST(req: NextRequest) {
+  // Cotes live réelles : rafraîchies au plus toutes les 12 s, jamais bloquantes.
+  await refreshProviderLiveOdds();
   enterDbEgressRoute("POST /api/realtime/tick");
   try {
     if (!verifyPartyBearerHeader(req.headers.get("authorization"))) {
