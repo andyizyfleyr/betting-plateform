@@ -321,12 +321,14 @@ export function AccordionItem({
         </Text>
         {isList ? (
           <View style={styles.accListMeta}>
-            <Text style={styles.accListCount}>({outcomesCount})</Text>
-            <Paintbrush size={13} color="#9aa1ad" strokeWidth={2} />
+            {open ? null : (
+              <Text style={styles.accListCount}>({outcomesCount})</Text>
+            )}
+            <Paintbrush size={16} color="#9aa1ad" strokeWidth={2} />
             <ChevronDown
-              size={17}
+              size={18}
               color={COLORS.betclicRed}
-              strokeWidth={2.6}
+              strokeWidth={2.4}
               style={open ? { transform: [{ rotate: "180deg" }] } : undefined}
             />
           </View>
@@ -1122,39 +1124,39 @@ const styles = StyleSheet.create({
   },
   accListRow: {
     backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#eef0f4",
   },
   accListHeader: {
-    minHeight: 54,
+    minHeight: 45,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingLeft: 10,
+    paddingRight: 12,
+    paddingVertical: 5,
   },
   accListTitle: {
     flex: 1,
-    paddingRight: 10,
-    fontSize: 14.5,
+    paddingRight: 8,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: "500",
     color: "#111827",
   },
   accListMeta: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
+    gap: 8,
   },
   accListCount: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: "500",
-    color: "#6b7280",
+    color: "#9aa0a8",
     fontVariant: ["tabular-nums"],
   },
   accListBody: {
     backgroundColor: "#ffffff",
-    paddingHorizontal: 12,
-    paddingBottom: 12,
+    paddingHorizontal: 8,
+    paddingBottom: 10,
   },
   accCard: {
     borderRadius: 12,
@@ -1234,9 +1236,9 @@ const styles = StyleSheet.create({
   },
   outcomeBtn: {
     height: 36,
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -1245,8 +1247,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   outcomeBtnIdle: {
-    backgroundColor: "rgba(238,240,244,0.65)",
-    borderColor: COLORS.edge,
+    backgroundColor: "#eceef2",
+    borderColor: "#e0e3e8",
   },
   outcomeBtnSelected: {
     backgroundColor: COLORS.betclicRed,
@@ -1258,11 +1260,11 @@ const styles = StyleSheet.create({
   },
   outcomeShort: {
     flex: 1,
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: "500",
   },
   outcomeOdds: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: "500",
     fontVariant: ["tabular-nums"],
   },

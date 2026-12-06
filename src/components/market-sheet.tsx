@@ -680,7 +680,7 @@ export function AccordionItem({
     <div
       className={cn(
         isList
-          ? "border-b border-[#eef0f4] bg-white last:border-b-0"
+          ? "bg-white"
           : "rounded-xl border border-edge bg-white lg:rounded-2xl"
       )}
     >
@@ -691,7 +691,7 @@ export function AccordionItem({
         className={cn(
           "flex w-full items-center justify-between text-left transition-colors",
           isList
-            ? "min-h-[54px] px-4 py-3.5 hover:bg-[#f7f8fa] active:bg-[#f2f4f7]"
+            ? "min-h-[45px] py-1.5 pl-2.5 pr-3 hover:bg-[#f7f8fa] active:bg-[#f2f4f7]"
             : "min-h-[38px] bg-elev/40 px-3 py-2 active:bg-elev/80 lg:min-h-[46px] lg:px-3.5 lg:py-2.5",
           !isList &&
             (open
@@ -702,24 +702,26 @@ export function AccordionItem({
         <span
           className={
             isList
-              ? "flex-1 pr-2.5 font-display text-[14.5px] font-medium leading-snug text-ink"
+              ? "flex-1 pr-2 font-display text-[14px] font-medium leading-[1.25] text-ink"
               : "pr-2 font-display text-[10.5px] font-medium leading-snug text-ink lg:text-[11px]"
           }
         >
           {group.label}
         </span>
         {isList ? (
-          <span className="flex shrink-0 items-center gap-2.5">
-            <span className="font-display text-[13.5px] font-medium tabular-nums text-[#6b7280]">
-              ({outcomesCount})
-            </span>
-            <Paintbrush className="h-3.5 w-3.5 text-[#9aa1ad]" strokeWidth={2} />
+          <span className="flex shrink-0 items-center gap-2">
+            {!open && (
+              <span className="font-display text-[13px] font-medium tabular-nums text-[#9aa0a8]">
+                ({outcomesCount})
+              </span>
+            )}
+            <Paintbrush className="h-4 w-4 text-[#9aa1ad]" strokeWidth={2} />
             <ChevronDown
               className={cn(
-                "h-4 w-4 text-betclic-red transition-transform duration-200",
+                "h-[18px] w-[18px] text-betclic-red transition-transform duration-200",
                 open && "rotate-180"
               )}
-              strokeWidth={2.6}
+              strokeWidth={2.4}
             />
           </span>
         ) : (
@@ -737,7 +739,7 @@ export function AccordionItem({
         <div
           className={
             isList
-              ? "bg-white px-3 pb-3"
+              ? "bg-white px-2 pb-2.5"
               : "rounded-b-xl border-t border-edge/70 bg-white p-2 lg:rounded-b-2xl lg:p-3"
           }
         >
@@ -781,12 +783,12 @@ function OutcomeCell({
       style={style}
       aria-disabled={suspended}
       className={cn(
-        "relative flex h-9 items-center justify-between gap-1.5 rounded-lg border px-2.5 transition-colors lg:h-11 lg:gap-2 lg:rounded-xl lg:px-3",
+        "relative flex h-9 items-center justify-between gap-1.5 rounded-xl border px-2.5 transition-colors lg:h-11 lg:gap-2 lg:rounded-xl lg:px-3",
         selected
           ? "border-betclic-red bg-betclic-red text-white shadow-xs"
           : inCombo
             ? "border-ink bg-ink text-white shadow-xs ring-2 ring-betclic-red/35"
-            : "border-edge bg-elev/65 active:border-betclic-red/50 active:bg-betclic-red/8",
+            : "border-[#e0e3e8] bg-[#eceef2] active:border-betclic-red/50 active:bg-betclic-red/8",
         pressing && !suspended && "ring-2 ring-betclic-red/50",
         suspended && "cursor-not-allowed opacity-50",
         className
@@ -795,7 +797,7 @@ function OutcomeCell({
       {!suspended && <OddsTrendCorner trend={trend} inverted={active} />}
       <span
         className={cn(
-          "truncate text-[10px] font-medium lg:text-[10.5px]",
+          "truncate text-[13px] font-medium",
           active ? "text-white/90" : "text-mist"
         )}
       >
@@ -806,7 +808,7 @@ function OutcomeCell({
       ) : (
         <span
           className={cn(
-            "shrink-0 font-display text-[11px] font-medium tabular-nums transition-colors duration-200 lg:text-[11.5px]",
+            "shrink-0 font-display text-[13px] font-medium tabular-nums transition-colors duration-200",
             oddsTrendTextClass(trend, active)
           )}
         >

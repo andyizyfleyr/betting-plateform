@@ -1,14 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { ArrowLeft, Lock, Star } from "lucide-react-native";
+import { ArrowLeft, Star } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
-import { TeamAvatar } from "@/components/team-avatar";
 import { COLORS } from "@/theme/tokens";
 import type { ClientMatch, ClientMatchEvent } from "@/lib/api";
 import { formatMatchDateTime } from "@/components/market-sheet";
 
-const STADIUM_BG = require("../../assets/stadium-bg.jpg");
+const HERO_BG = require("../../assets/match-hero-bg.jpg");
 
 export type MatchHeroTab = "info" | "diffusion";
 
@@ -70,22 +69,42 @@ function useElapsedSeconds(gameMinute: number, running: boolean): number {
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
-/** Réduit légèrement la police des noms longs pour éviter toute coupure de mot. */
+/** Réduit la police des noms très longs : on ne coupe jamais un mot. */
 function teamNameSize(name: string): number {
   const len = name.trim().length;
-  if (len > 14) return 12.5;
-  if (len > 11) return 13.5;
-  if (len > 8) return 14.5;
+  if (len > 16) return 13;
+  if (len > 13) return 14;
   return 15;
 }
 
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+/** Écusson 34 × 40 avec l'étoile « favori » en bas à droite. */
 function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
   return (
-    <View style={styles.logoWrap}>
-      <TeamAvatar name={name} logo={logo} size="lg" />
-      {/* Étoile « favori » décorative, comme sur la maquette */}
-      <View style={styles.starBadge}>
-        <Star size={14} color="#ffffff" fill="#ffffff" strokeWidth={0} />
+    <View style={styles.logo}>
+      {logo ? (
+        <Image
+          source={{ uri: logo }}
+          style={styles.logoImg}
+          resizeMode="contain"
+        />
+      ) : (
+        <View style={styles.logoFallback}>
+          <Text maxFontSizeMultiplier={1} style={styles.logoInitials}>
+            {initials(name)}
+          </Text>
+        </View>
+      )}
+      <View style={styles.star}>
+        <Star size={12} color="#ffffff" fill="#ffffff" strokeWidth={0} />
       </View>
     </View>
   );
@@ -115,182 +134,153 @@ export function MatchHero({
   );
   const seconds = useElapsedSeconds(gameMinute, isLive && !clock.isHalfTime);
 
-  const halves = useMemo(() => computeHalfScores(events), [events]);
   const hasScore = isLive || isFinished;
-  const isSecondHalf = isLive && !clock.isHalfTime && gameMinute > 45;
 
   const periodName = isFinished
     ? "Terminé"
-    : isLive
-      ? clock.isHalfTime
-        ? "Mi-temps"
-        : gameMinute > 45
-          ? "2ème mi-temps"
-          : "1ère mi-temps"
-      : formatMatchDateTime(match.startsAt);
+    : clock.isHalfTime
+      ? "Mi-temps"
+      : gameMinute > 45
+        ? "2ème mi-temps"
+        : "1ère mi-temps";
 
-  const periodLine =
-    isSecondHalf && halves.total > 0
-      ? `${periodName}, (${halves.first[0]}-${halves.first[1]}, ${halves.second[0]}-${halves.second[1]})`
-      : periodName;
+  const scoreText = `${match.homeScore ?? 0}:${match.awayScore ?? 0}`;
 
   return (
-    <View style={styles.section}>
-      {/* COUCHE 1 — photo du stade, derrière la carte ET les points */}
-      <View pointerEvents="none" style={styles.photoWrap}>
-        <Image source={STADIUM_BG} style={styles.photo} resizeMode="cover" />
-      </View>
-      <LinearGradient
-        pointerEvents="none"
-        colors={[
-          "rgba(4,10,14,0.55)",
-          "rgba(4,12,10,0.25)",
-          "rgba(4,26,14,0.35)",
-        ]}
-        locations={[0, 0.45, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+    <View style={styles.hero}>
+      {/* Fond : stade illustré, pleine largeur et pleine hauteur de la section */}
+      <Image source={HERO_BG} style={styles.bg} resizeMode="cover" />
 
-      {/* COUCHE 2 — carte translucide : le stade reste visible au travers */}
+      {/* Carte translucide */}
       <View style={styles.cardShadow}>
-      <View style={styles.card}>
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(0,0,0,0.40)", "rgba(0,0,0,0.58)"]}
-          locations={[0, 1]}
-          style={StyleSheet.absoluteFillObject}
-        />
-        <View style={styles.topRow}>
-          <Pressable
-            accessibilityLabel="Retour"
-            onPress={onBack}
-            style={({ pressed }) => [
-              styles.backBtn,
-              pressed && { transform: [{ scale: 0.94 }] },
+        <View style={styles.card}>
+          <LinearGradient
+            pointerEvents="none"
+            colors={[
+              "rgba(8,14,22,0.34)",
+              "rgba(6,16,14,0.40)",
+              "rgba(4,20,10,0.48)",
             ]}
-          >
-            <ArrowLeft size={18} color="#ffffff" strokeWidth={2.4} />
-          </Pressable>
+            locations={[0, 0.55, 1]}
+            style={StyleSheet.absoluteFillObject}
+          />
 
-          <View style={styles.segmentBar}>
-            {(
-              [
-                { key: "info", label: "Information" },
-                { key: "diffusion", label: "Diffusion" },
-              ] as const
-            ).map((item) => {
-              const active = tab === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() => onChangeTab(item.key)}
-                  style={[styles.segment, active && styles.segmentActive]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.segmentText,
-                      active && styles.segmentTextActive,
-                    ]}
+          <View style={styles.tabs}>
+            <Pressable
+              accessibilityLabel="Retour"
+              onPress={onBack}
+              style={({ pressed }) => [
+                styles.back,
+                pressed && { transform: [{ scale: 0.94 }] },
+              ]}
+            >
+              <ArrowLeft size={18} color="#ffffff" strokeWidth={2.4} />
+            </Pressable>
+
+            <View style={styles.pill}>
+              {(
+                [
+                  { key: "info", label: "Information" },
+                  { key: "diffusion", label: "Diffusion" },
+                ] as const
+              ).map((item) => {
+                const active = tab === item.key;
+                return (
+                  <Pressable
+                    key={item.key}
+                    onPress={() => onChangeTab(item.key)}
+                    style={[styles.pillItem, active && styles.pillItemOn]}
                   >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                    <Text
+                      maxFontSizeMultiplier={1}
+                      numberOfLines={1}
+                      style={[
+                        styles.pillLabel,
+                        active && styles.pillLabelOn,
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
-        </View>
 
-        <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.league}>
-          {match.league}
-        </Text>
-
-        <View style={styles.teamsRow}>
-          <Text
-            numberOfLines={2}
-            maxFontSizeMultiplier={1}
-            style={[
-              styles.teamName,
-              styles.teamNameLeft,
-              { fontSize: teamNameSize(match.homeTeam) },
-            ]}
-          >
-            {match.homeTeam}
+          <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.comp}>
+            {match.league}
           </Text>
 
-          <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
+          <View style={styles.match}>
+            <Text
+              maxFontSizeMultiplier={1}
+              numberOfLines={2}
+              style={[
+                styles.name,
+                styles.nameLeft,
+                { fontSize: teamNameSize(match.homeTeam) },
+              ]}
+            >
+              {match.homeTeam}
+            </Text>
 
-          <View style={styles.scoreWrap}>
-            {hasScore ? (
-              <View style={styles.scoreRow}>
-                <Text maxFontSizeMultiplier={1} style={styles.scoreDigit}>
-                  {match.homeScore ?? 0}
-                </Text>
-                <Text maxFontSizeMultiplier={1} style={styles.scoreColon}>
+            <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
+
+            <Text maxFontSizeMultiplier={1} style={styles.score}>
+              {hasScore ? scoreText : "VS"}
+            </Text>
+
+            <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
+
+            <Text
+              maxFontSizeMultiplier={1}
+              numberOfLines={2}
+              style={[
+                styles.name,
+                styles.nameRight,
+                { fontSize: teamNameSize(match.awayTeam) },
+              ]}
+            >
+              {match.awayTeam}
+            </Text>
+          </View>
+
+          {hasScore ? (
+            <View>
+              <Text maxFontSizeMultiplier={1} style={styles.elapsedLabel}>
+                temps écoulé :
+              </Text>
+              <View style={styles.chrono}>
+                <View style={styles.clockBox}>
+                  <Text maxFontSizeMultiplier={1} style={styles.clockText}>
+                    {pad2(gameMinute)}
+                  </Text>
+                </View>
+                <Text maxFontSizeMultiplier={1} style={styles.clockColon}>
                   :
                 </Text>
-                <Text maxFontSizeMultiplier={1} style={styles.scoreDigit}>
-                  {match.awayScore ?? 0}
-                </Text>
-              </View>
-            ) : (
-              <Text style={styles.vs}>VS</Text>
-            )}
-          </View>
-
-          <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
-
-          <Text
-            numberOfLines={2}
-            maxFontSizeMultiplier={1}
-            style={[
-              styles.teamName,
-              styles.teamNameRight,
-              { fontSize: teamNameSize(match.awayTeam) },
-            ]}
-          >
-            {match.awayTeam}
-          </Text>
-        </View>
-
-        {hasScore ? (
-          <>
-            <Text maxFontSizeMultiplier={1} style={styles.elapsedLabel}>
-              temps écoulé :
-            </Text>
-            <View style={styles.clockRow}>
-              {suspended ? (
-                <View style={styles.lockPill}>
-                  <Lock size={12} color="#ffffff" strokeWidth={2.6} />
+                <View style={styles.clockBox}>
+                  <Text maxFontSizeMultiplier={1} style={styles.clockText}>
+                    {pad2(seconds)}
+                  </Text>
                 </View>
-              ) : null}
-              <View style={styles.clockBox}>
-                <Text maxFontSizeMultiplier={1} style={styles.clockText}>
-                  {pad2(gameMinute)}
-                </Text>
               </View>
-              <Text maxFontSizeMultiplier={1} style={styles.clockColon}>
-                :
+              <Text maxFontSizeMultiplier={1} style={styles.period}>
+                {periodName}
               </Text>
-              <View style={styles.clockBox}>
-                <Text maxFontSizeMultiplier={1} style={styles.clockText}>
-                  {pad2(seconds)}
-                </Text>
-              </View>
             </View>
-          </>
-        ) : null}
-
-        <Text maxFontSizeMultiplier={1} style={styles.periodLine}>
-          {periodLine}
-        </Text>
+          ) : (
+            <Text maxFontSizeMultiplier={1} style={styles.period}>
+              {formatMatchDateTime(match.startsAt)}
+            </Text>
+          )}
+        </View>
       </View>
-      </View>
 
-      {/* COUCHE 3 — points du carrousel, posés sur la photo sous la carte */}
-      <View style={styles.dotsRow}>
+      {/* Points du carrousel, posés sur le fond sous la carte */}
+      <View style={styles.dots}>
         {Array.from({ length: 7 }).map((_, i) => (
-          <View key={i} style={i === 0 ? styles.dotActive : styles.dot} />
+          <View key={i} style={i === 0 ? styles.dotOn : styles.dot} />
         ))}
       </View>
     </View>
@@ -298,228 +288,233 @@ export function MatchHero({
 }
 
 const styles = StyleSheet.create({
-  /** Section du haut : pleine largeur d'écran, coins bas arrondis. */
-  section: {
+  /** Section du haut : le stade occupe toute la surface. */
+  hero: {
+    position: "relative",
+    overflow: "hidden",
     marginHorizontal: -8,
-    marginTop: 5,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    overflow: "hidden",
-    paddingBottom: 6,
+    paddingTop: 40,
+    paddingHorizontal: 8,
+    paddingBottom: 44,
   },
-  photoWrap: {
+  bg: {
     ...StyleSheet.absoluteFillObject,
-    overflow: "hidden",
-  },
-  photo: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     width: "100%",
-    height: "150%",
+    height: "100%",
   },
-  /** Porte l'ombre : la carte elle-même découpe son contenu (overflow hidden). */
+  /** Porte l'ombre : la carte découpe son propre contenu. */
   cardShadow: {
-    marginHorizontal: 12,
-    marginTop: 12,
     borderRadius: 24,
     shadowColor: "#000000",
-    shadowOpacity: 0.32,
-    shadowRadius: 18,
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
+    elevation: 5,
   },
-  /** Couche translucide (~50 %) : le stade reste bien visible au travers. */
   card: {
-    padding: 12,
     borderRadius: 24,
+    padding: 12,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: "rgba(255,255,255,0.10)",
   },
-  topRow: {
+  tabs: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 999,
+  back: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.16)",
+    backgroundColor: "rgba(255,255,255,0.14)",
   },
-  segmentBar: {
+  pill: {
     flex: 1,
     flexDirection: "row",
-    gap: 4,
+    height: 34,
     padding: 2,
     borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(0,0,0,0.5)",
   },
-  segment: {
+  pillItem: {
     flex: 1,
-    height: 40,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
-  segmentActive: {
+  pillItemOn: {
     backgroundColor: "#ffffff",
+    shadowColor: "#000000",
+    shadowOpacity: 0.35,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
   },
-  segmentText: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.88)",
+  pillLabel: {
+    fontSize: 14,
+    color: "#ffffff",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 3,
+    textShadowOffset: { width: 0, height: 1 },
   },
-  segmentTextActive: {
-    color: "#0b0d12",
-  },
-  league: {
-    marginTop: 8,
-    textAlign: "center",
-    fontSize: 13,
+  pillLabelOn: {
+    color: "#111111",
     fontWeight: "500",
-    color: "rgba(255,255,255,0.62)",
+    textShadowColor: "transparent",
+    textShadowRadius: 0,
   },
-  teamsRow: {
+  comp: {
+    height: 24,
+    paddingTop: 10,
+    lineHeight: 14,
+    textAlign: "center",
+    fontSize: 12,
+    color: "#aab3b8",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 3,
+    textShadowOffset: { width: 0, height: 1 },
+  },
+  match: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 8,
-    gap: 6,
+    gap: 8,
+    marginTop: 10,
   },
-  teamName: {
+  name: {
     flex: 1,
     fontSize: 15,
-    fontWeight: "600",
-    color: "#ffffff",
     lineHeight: 17,
+    color: "#ffffff",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 3,
+    textShadowOffset: { width: 0, height: 1 },
   },
-  teamNameLeft: {
+  nameLeft: {
     textAlign: "right",
   },
-  teamNameRight: {
+  nameRight: {
     textAlign: "left",
   },
-  logoWrap: {
-    width: 48,
-    height: 48,
+  logo: {
+    position: "relative",
+    width: 34,
+    height: 40,
   },
-  starBadge: {
-    position: "absolute",
-    right: -6,
-    bottom: -4,
-    width: 28,
-    height: 28,
-    borderRadius: 999,
+  logoImg: {
+    width: 34,
+    height: 40,
+    shadowColor: "#000000",
+    shadowOpacity: 0.5,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  logoFallback: {
+    width: 34,
+    height: 40,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.betclicRed,
-    borderWidth: 2,
-    borderColor: "rgba(10,12,16,0.9)",
+    backgroundColor: "rgba(255,255,255,0.18)",
   },
-  scoreWrap: {
-    minWidth: 62,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scoreRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  scoreDigit: {
-    fontSize: 30,
-    lineHeight: 32,
+  logoInitials: {
+    fontSize: 12,
     fontWeight: "700",
     color: "#ffffff",
-    fontVariant: ["tabular-nums"],
-    includeFontPadding: false,
   },
-  scoreColon: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.9)",
-    marginHorizontal: 5,
-    includeFontPadding: false,
+  star: {
+    position: "absolute",
+    right: -10,
+    bottom: -8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(200,40,50,0.72)",
   },
-  vs: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "rgba(255,255,255,0.9)",
+  score: {
+    flex: 0,
+    minWidth: 70,
+    textAlign: "center",
+    fontSize: 27,
+    letterSpacing: 3,
+    color: "#ffffff",
+    includeFontPadding: false,
+    textShadowColor: "rgba(0,0,0,0.55)",
+    textShadowRadius: 6,
+    textShadowOffset: { width: 0, height: 2 },
   },
   elapsedLabel: {
-    marginTop: 8,
+    marginTop: 12,
     textAlign: "center",
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: "500",
-    color: "rgba(255,255,255,0.62)",
+    fontSize: 12,
+    lineHeight: 14,
+    color: "#aab3b8",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 3,
+    textShadowOffset: { width: 0, height: 1 },
   },
-  clockRow: {
-    marginTop: 4,
+  chrono: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
-  },
-  lockPill: {
-    width: 20,
-    height: 20,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(245,158,11,0.35)",
+    gap: 6,
+    marginTop: 6,
   },
   clockBox: {
-    minWidth: 30,
-    paddingVertical: 0,
-    paddingHorizontal: 5,
+    width: 26,
+    height: 19,
     borderRadius: 6,
-    backgroundColor: "rgba(0,0,0,0.85)",
     alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#0d0d0d",
   },
   clockText: {
-    fontSize: 18,
-    lineHeight: 22,
-    fontWeight: "700",
+    fontSize: 15,
+    lineHeight: 17,
     color: "#ffffff",
-    fontVariant: ["tabular-nums"],
     includeFontPadding: false,
   },
   clockColon: {
-    marginHorizontal: 3,
-    fontSize: 13,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.85)",
+    fontSize: 15,
+    color: "#ffffff",
+    includeFontPadding: false,
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 3,
+    textShadowOffset: { width: 0, height: 1 },
   },
-  periodLine: {
-    marginTop: 8,
+  period: {
+    marginTop: 14,
     textAlign: "center",
-    fontSize: 14,
-    lineHeight: 17,
-    fontWeight: "500",
-    color: "rgba(255,255,255,0.70)",
+    fontSize: 13,
+    lineHeight: 15,
+    color: "#aab3b8",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 3,
+    textShadowOffset: { width: 0, height: 1 },
   },
-  dotsRow: {
-    marginTop: 10,
+  dots: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 22,
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 10,
   },
-  dotActive: {
-    width: 20,
-    height: 3,
+  dotOn: {
+    width: 9,
+    height: 2,
     borderRadius: 2,
     backgroundColor: "#ffffff",
   },
   dot: {
-    width: 20,
-    height: 3,
+    width: 9,
+    height: 2,
     borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.32)",
+    backgroundColor: "rgba(255,255,255,0.4)",
   },
 });
