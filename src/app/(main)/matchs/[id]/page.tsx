@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
@@ -44,6 +44,23 @@ import {
   RealMatchStatsCard,
 } from "@/components/real-match-stats-card";
 import { cn } from "@/lib/format";
+
+const GROUPS_CACHE_MAX = 24;
+const groupsCache = new Map<number, MarketGroup[]>();
+
+function cacheGroups(id: number, groups: MarketGroup[]) {
+  groupsCache.delete(id);
+  groupsCache.set(id, groups);
+  while (groupsCache.size > GROUPS_CACHE_MAX) {
+    const oldest = groupsCache.keys().next().value;
+    if (oldest === undefined) break;
+    groupsCache.delete(oldest);
+  }
+}
+
+function cachedGroups(id: number): MarketGroup[] {
+  return groupsCache.get(id) ?? [];
+}
 
 function detailQueryStatusFinished(
   a?: ClientMatch | null,
@@ -196,7 +213,18 @@ export default function MatchDetailPage() {
     return fallbackMatch;
   }, [paramPending, fetchedMatch, invalidId, fallbackMatch]);
 
-  const groups = useMemo(() => sanitizeMatchMarkets(match?.markets), [match]);
+  // Un rafraîchissement live peut arriver sans les marchés (frame « slim ») :
+  // on conserve la dernière liste connue pour que les marchés ne clignotent pas.
+  const groups = useMemo(() => {
+    const live = sanitizeMatchMarkets(match?.markets);
+    if (!match) return live;
+    if (live.length > 0) {
+      cacheGroups(match.id, live);
+      return live;
+    }
+    if (match.status === "finished" || match.marketCount === 0) return live;
+    return cachedGroups(match.id);
+  }, [match]);
 
   if (match && groups.length > 0 && initializedMatchId !== match.id) {
     setInitializedMatchId(match.id);
@@ -339,7 +367,9 @@ export default function MatchDetailPage() {
         style={{ fontFamily: 'Roboto, "Segoe UI", Arial, sans-serif' }}
       >
         <div className="relative mx-auto w-full max-w-[430px]">
-          <MatchStickyHeader>
+          <MatchStickyHeader
+            remeasureKey={`${topTab}-${category}-${groups.length}`}
+          >
             <MatchHero
               match={match}
               tab={topTab}

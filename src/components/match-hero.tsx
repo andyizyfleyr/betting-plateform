@@ -82,7 +82,14 @@ const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
  */
 const emptySubscribe = () => () => undefined;
 
-export function MatchStickyHeader({ children }: { children: ReactNode }) {
+export function MatchStickyHeader({
+  children,
+  remeasureKey,
+}: {
+  children: ReactNode;
+  /** Toute valeur qui change la hauteur du bloc (onglet, nombre de filtres…). */
+  remeasureKey?: string | number;
+}) {
   // Rendu uniquement côté client : le bloc est monté dans <body> (portal) pour
   // rester « fixed » quel que soit le conteneur de page.
   const isClient = useSyncExternalStore(
@@ -110,7 +117,6 @@ export function MatchStickyHeader({ children }: { children: ReactNode }) {
     };
 
     const meas = () => {
-      lastMeasure = Date.now();
       stick.style.setProperty("--p", "0");
       const full = stick.offsetHeight;
       stick.style.setProperty("--p", "1");
@@ -131,18 +137,6 @@ export function MatchStickyHeader({ children }: { children: ReactNode }) {
       });
     };
 
-    let lastMeasure = 0;
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => {
-            const now = Date.now();
-            if (now - lastMeasure < 250) return;
-            lastMeasure = now;
-            meas();
-          })
-        : null;
-    observer?.observe(stick);
-
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", meas);
     meas();
@@ -151,12 +145,11 @@ export function MatchStickyHeader({ children }: { children: ReactNode }) {
     }
 
     return () => {
-      observer?.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", meas);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [host]);
+  }, [host, remeasureKey]);
 
   return (
     <>
