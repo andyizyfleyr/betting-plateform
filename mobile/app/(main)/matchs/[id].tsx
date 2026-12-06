@@ -29,6 +29,7 @@ import {
   type MatchHeroTab,
 } from "@/components/match-hero";
 import {
+  hasPlayableOutcome,
   MatchMarketsList,
   type MatchMarketCell,
 } from "@/components/match-market-rows";
@@ -188,10 +189,12 @@ export default function MatchDetailScreen() {
     setRefreshing(false);
   }, [fetchMatch]);
 
-  const groups = useMemo(
-    () => sanitizeMatchMarkets(match?.markets),
-    [match]
-  );
+  const groups = useMemo(() => {
+    const base = sanitizeMatchMarkets(match?.markets);
+    // Une option passée / un marché fermé disparaît : plus de trous, plus de triche.
+    if (!match || match.suspended) return base;
+    return base.filter(hasPlayableOutcome);
+  }, [match]);
 
   if (match && match.id !== initializedMatchId && groups.length > 0) {
     setInitializedMatchId(match.id);
@@ -272,6 +275,58 @@ export default function MatchDetailScreen() {
       .map((l) => `${l.market}:${l.selection}`)
   );
 
+  const comboSelectionFor = (
+    g: (typeof groups)[number],
+    cell: MatchMarketCell
+  ) => ({
+    uid: `sport-${match.id}`,
+    kind: "sport" as const,
+    matchId: match.id,
+    matchSource: match.source,
+    title: `${match.homeTeam} – ${match.awayTeam}`,
+    homeTeam: match.homeTeam,
+    awayTeam: match.awayTeam,
+    homeLogo: match.homeLogo ?? null,
+    awayLogo: match.awayLogo ?? null,
+    league: match.league,
+    market: g.key,
+    selection: cell.outcome.key,
+    selectionLabel: cell.outcome.label,
+    odds: cell.outcome.odds,
+    startsAt: match.startsAt,
+    isLive: match.status === "live",
+  });
+
+  /** Appui long : ajoute (ou retire) directement la sélection au coupon. */
+  const handleLongPick = (
+    g: (typeof groups)[number],
+    cell: MatchMarketCell
+  ) => {
+    if (suspended) return;
+    const selection = comboSelectionFor(g, cell);
+    const res = toggleComboLeg(selection);
+    if (res === "full") {
+      toast({ kind: "error", title: "Betslip complet" });
+    } else if (res === "source_conflict") {
+      toast({
+        kind: "error",
+        title: "Mélange interdit",
+        description: "Impossible de mélanger match réel et match virtuel.",
+      });
+    } else if (res === "added" || res === "replaced") {
+      toast({
+        kind: "success",
+        title:
+          res === "replaced"
+            ? "Sélection remplacée dans le coupon"
+            : "Ajouté au coupon de pari",
+        description: `${selection.title} · ${selection.selectionLabel}`,
+      });
+    } else if (res === "removed") {
+      toast({ kind: "info", title: "Retiré du coupon" });
+    }
+  };
+
   const togglePin = (key: string) => {
     const next = pinnedMarkets.includes(key)
       ? pinnedMarkets.filter((k) => k !== key)
@@ -282,24 +337,7 @@ export default function MatchDetailScreen() {
 
   const handlePick = (g: (typeof groups)[number], cell: MatchMarketCell) => {
     if (comboQuickMode) {
-      const res = toggleComboLeg({
-        uid: `sport-${match.id}`,
-        kind: "sport",
-        matchId: match.id,
-        matchSource: match.source,
-        title: `${match.homeTeam} – ${match.awayTeam}`,
-        homeTeam: match.homeTeam,
-        awayTeam: match.awayTeam,
-        homeLogo: match.homeLogo ?? null,
-        awayLogo: match.awayLogo ?? null,
-        league: match.league,
-        market: g.key,
-        selection: cell.outcome.key,
-        selectionLabel: cell.outcome.label,
-        odds: cell.outcome.odds,
-        startsAt: match.startsAt,
-        isLive: match.status === "live",
-      });
+      const res = toggleComboLeg(comboSelectionFor(g, cell));
       if (res === "full") {
         toast({ kind: "error", title: "Betslip complet" });
       } else if (res === "source_conflict") {
@@ -408,6 +446,7 @@ export default function MatchDetailScreen() {
               }))
             }
             onPick={handlePick}
+            onLongPick={handleLongPick}
           />
         )}
 
