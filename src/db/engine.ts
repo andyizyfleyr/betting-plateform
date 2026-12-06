@@ -34,6 +34,21 @@ import {
 } from "@/lib/active-state-cache";
 import { minuteNumber } from "@/lib/markets";
 import { buildServerClockAnchor, virtualClockFromStep } from "@/lib/live-clock";
+import {
+  VIRTUAL_BATCH_SIZE,
+  VIRTUAL_MATCH_DURATION_MS,
+  VIRTUAL_MATCH_SECONDS,
+  isVirtualSlotStart,
+  virtualElapsedSeconds,
+  virtualSlotIndex,
+  virtualSlotStart,
+} from "@/lib/virtual-match";
+import {
+  buildVirtualScenario,
+  kickOffVirtualMatch,
+  stepVirtualMatchInMemory,
+  virtualOpeningOdds,
+} from "@/db/virtual-sim";
 import { fullHydrationColumns } from "@/lib/match-hydration-projection";
 import { ensureMlLoaded, recordMatchesFinishedBatchMl } from "@/lib/ml-engine";
 import { createServerRng, hmacUint32 } from "@/lib/server-rng";
@@ -67,23 +82,22 @@ const INTER_MATCH_GAP_MS = 3_000;
 
 /**
  * Rythme des matchs :
- * - Matchs virtuels automatiques (`source = "virtual"`) : durée totale de 10 minutes
- *   (95 pas d'horloge × [6 240 ms .. 6 400 ms] ≈ 9m53s .. 10m08s, moyenne exacte 10 min 00 s),
- *   avec au moins 3 minutes entre deux coups d'envoi successifs.
+ * - Matchs virtuels automatiques (`source = "virtual"`) : modèle dédié de 5 minutes
+ *   réelles, deux matchs par créneau de 1 h 36 (30 par 24 h), chrono mm:ss sans
+ *   temps additionnel (voir `src/lib/virtual-match.ts`).
  * - Matchs manuels créés par l'admin (`source = "manual"`) : rythme réel confortable (40 s / min)
  *   pour laisser le pilotage complet à l'administrateur.
  */
 export const MANUAL_MINUTE_REAL_MS = 40_000;
-export const VIRTUAL_STEP_MIN_MS = 6_240; // ~9 min 53 s au total
-export const VIRTUAL_STEP_MAX_MS = 6_400; // ~10 min 08 s au total (moyenne 10 min 00 s)
+// Conservés uniquement pour l'horloge des matchs réels pilotés par l'admin.
+export const VIRTUAL_STEP_MIN_MS = 6_240;
+export const VIRTUAL_STEP_MAX_MS = 6_400;
 const TOTAL_CLOCK_STEPS = 95;
 
-/** Plafond conservé pour les directs déjà existants (configurable admin). */
+/** Directs simultanés : les deux matchs du lot du créneau. */
 export function concurrentLiveVirtual(): number {
-  return virtualMaxLive();
+  return Math.max(1, VIRTUAL_BATCH_SIZE);
 }
-const MIN_ACTIVE_VIRTUAL = 11;
-const TARGET_ACTIVE_VIRTUAL = 12;
 
 const MATCH_REGIMES = [
   "balanced",
@@ -572,21 +586,27 @@ async function executeTick(now: number): Promise<void> {
   };
 
   // 1. Clôture d'abord en mémoire tout match live dont le temps réglementaire est écoulé
+  //    (modèle virtuel : 5 minutes réelles ; modèle réel : horloge de match classique).
   const stillLive: MatchRow[] = [];
   for (const m of liveMatches) {
-    const clock = computeClockState(
-      m.startsAt.getTime(),
-      now,
-      stepMsForMatch(m.id, m.source),
-    );
-    if (clock.phase === "FT") {
-      recordStepResult(m, stepLiveMatchInMemory(m, now, pressureFor(m), false));
+    const virtualOver =
+      virtualElapsedSeconds(m.startsAt.getTime(), now) >= VIRTUAL_MATCH_SECONDS;
+    const clockOver =
+      m.source === "virtual"
+        ? virtualOver
+        : computeClockState(
+            m.startsAt.getTime(),
+            now,
+            stepMsForMatch(m.id, m.source),
+          ).phase === "FT";
+    if (clockOver) {
+      recordStepResult(m, stepLiveInMemory(m, now, pressureFor(m)));
     } else {
       stillLive.push(m);
     }
   }
 
-  // 2. Plafonne proprement à `concurrentLiveVirtual()` matchs virtuels en direct simultanément
+  // 2. Deux directs simultanés au maximum (le lot du créneau).
   stillLive.sort((a, b) => {
     const betsDiff =
       (betsByMatch.get(b.id)?.length ?? 0) -
@@ -612,49 +632,42 @@ async function executeTick(now: number): Promise<void> {
     }
   }
 
-  // 3. Fait progresser en mémoire tous les matchs virtuels actuellement en direct
+  // 3. Fait progresser en mémoire tous les matchs virtuels actuellement en direct.
   let activeLives: MatchRow[] = [];
   for (const lm of keptLive) {
-    const res = stepLiveMatchInMemory(lm, now, pressureFor(lm), false);
+    const res = stepVirtualOrReal(lm, now);
     recordStepResult(lm, res);
     if (!res.finished) {
       activeLives.push(res.row);
     }
   }
 
-  // Démarre uniquement le prochain match dont l'heure de coup d'envoi est atteinte,
-  // et au plus une tentative par tick (une seule transaction SQL).
-  // Aucun démarrage anticipé : l'espacement de virtualKickoffGapMs() (48 min)
-  // plafonne le moteur à 30 matchs virtuels par jour, "ni plus ni moins".
-  if (activeLives.length < concurrentLiveVirtual()) {
+  // 4. Coup d'envoi : les deux matchs du créneau partent dans le même tick, et
+  //    uniquement lorsque leur heure (multiple de 1 h 36) est atteinte.
+  let slotsToStart = concurrentLiveVirtual() - activeLives.length;
+  while (slotsToStart > 0) {
     const nextDue = upcomingMatches
       .filter((m) => m.source === "virtual" && m.startsAt.getTime() <= now)
       .sort(
         (a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id,
       )[0];
-    if (nextDue) {
-      const claimed = await claimVirtualKickoff(nextDue, now);
-      if (claimed) {
-        const index = upcomingMatches.findIndex((u) => u.id === nextDue.id);
-        if (index >= 0) upcomingMatches.splice(index, 1);
-        const stepped = kickOffInMemory(
-          claimed,
-          now,
-          now,
-          pressureFor(claimed),
-        );
-        recordStepResult(claimed, stepped);
-        if (!stepped.finished) activeLives.push(stepped.row);
-      }
-    }
+    if (!nextDue) break;
+    const claimed = await claimVirtualKickoff(nextDue, now);
+    if (!claimed) break;
+    const index = upcomingMatches.findIndex((u) => u.id === nextDue.id);
+    if (index >= 0) upcomingMatches.splice(index, 1);
+    const started = startVirtualMatch(claimed, now);
+    recordStepResult(claimed, started);
+    if (!started.finished) activeLives.push(started.row);
+    slotsToStart--;
   }
 
-  // Met à jour immédiatement la RAM pour tous les matchs ayant avancé d'une minute
+  // Met à jour immédiatement la RAM pour tous les matchs ayant avancé
   if (ramDirtyRows.size > 0) {
     upsertCachedMatches([...ramDirtyRows.values()]);
   }
 
-  // Écriture SQL unique groupée UNIQUEMENT pour les jalons réels (coup d'envoi, but/carton, fin)
+  // Écriture SQL unique groupée UNIQUEMENT pour les jalons réels (coup d'envoi, but, fin)
   if (dbMilestoneRows.size > 0 || finishedRows.length > 0) {
     lastMilestoneDetected = true;
     await flushMatchUpdatesBatch(
@@ -664,22 +677,12 @@ async function executeTick(now: number): Promise<void> {
     );
   }
 
-  // 5. Regarnit la file et planifie les coups d'envoi à 3 minutes d'intervalle
-  const minQueuedNeeded = Math.max(
-    4,
-    MIN_ACTIVE_VIRTUAL - activeLives.length - 2,
-  );
-  if (
-    upcomingMatches.filter((m) => m.source === "virtual").length <
-    minQueuedNeeded
-  ) {
-    const refreshedActive = await ensureActiveSchedule(now);
-    const refreshedUpcoming = refreshedActive.filter(
-      (m) => m.status === "upcoming",
-    );
-    await syncUpcomingQueue(refreshedUpcoming, activeLives, now, betsByMatch);
-  } else {
-    await syncUpcomingQueue(upcomingMatches, activeLives, now, betsByMatch);
+  // 5. Grille : garantit 2 matchs à venir sur les prochains créneaux (30 / 24 h).
+  const queuedVirtual = upcomingMatches.filter(
+    (m) => m.source === "virtual",
+  ).length;
+  if (queuedVirtual < VIRTUAL_BATCH_SIZE * 2) {
+    await ensureActiveSchedule(now);
   }
 
   if ((finishedRows.length > 0 || lastCompletedEndMs > 0) && hasAnyExposure) {
@@ -687,347 +690,177 @@ async function executeTick(now: number): Promise<void> {
   }
 }
 
-async function syncUpcomingQueue(
-  upcomingMatches: MatchRow[],
-  activeLives: MatchRow[],
-  now: number,
-  betsByMatch: Map<number, PendingMatchTicket[]>,
-): Promise<void> {
-  const virtualQueue = upcomingMatches
-    .filter((m) => m.source === "virtual")
-    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id);
-
-  // Rééquilibrage automatique sans couture : parité 50/50 Domicile / Extérieur sur les matchs sans pari
-  let homeStrongCount = 0;
-  let awayStrongCount = 0;
-  for (const m of virtualQueue) {
-    const diff = teamStrength(m.homeTeam) - teamStrength(m.awayTeam);
-    if (diff >= 1) homeStrongCount++;
-    else if (diff <= -1) awayStrongCount++;
-  }
-
-  const [latestKickoff] = await db
-    .select({ startsAt: matches.startsAt })
-    .from(matches)
-    .where(
-      sql`${matches.source} = 'virtual' AND ${matches.status} IN ('live', 'finished')`,
-    )
-    .orderBy(sql`${matches.startsAt} DESC`)
-    .limit(1);
-  const cursor = Math.max(
-    now,
-    latestKickoff
-      ? latestKickoff.startsAt.getTime() + virtualKickoffGapMs()
-      : now,
-  );
-
-  interface QueuedMatchPatch {
-    id: number;
-    homeTeam: string;
-    awayTeam: string;
-    homeForm: number;
-    awayForm: number;
-    startsAtIso: string;
-    oddsHome: number;
-    oddsDraw: number;
-    oddsAway: number;
-    homeLogo: string | null;
-    awayLogo: string | null;
-  }
-
-  const queueTeams = [
-    ...new Set(
-      virtualQueue
-        .flatMap((m) => [
-          ...virtualTeamAliases(m.homeTeam),
-          ...virtualTeamAliases(m.awayTeam),
-        ])
-        .map((t) => t.toLowerCase().trim()),
-    ),
-  ];
-  const recentFinished = queueTeams.length
-    ? await db
-        .select({
-          homeTeam: matches.homeTeam,
-          awayTeam: matches.awayTeam,
-          startsAt: matches.startsAt,
-          finishedAt: matches.finishedAt,
-        })
-        .from(matches)
-        .where(
-          sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)} AND lower(trim(${matches.homeTeam})) IN (${sql.join(
-            queueTeams.map((t) => sql`${t}`),
-            sql`, `,
-          )}) AND lower(trim(${matches.awayTeam})) IN (${sql.join(
-            queueTeams.map((t) => sql`${t}`),
-            sql`, `,
-          )})`,
-        )
-    : [];
-  const windows: VirtualFixtureWindow[] = [
-    ...activeLives.map((m) => ({
-      home: m.homeTeam,
-      away: m.awayTeam,
-      start: m.startsAt.getTime(),
-      end: expectedMatchEndMs(m, now),
-    })),
-    ...recentFinished.map((m) => ({
-      home: m.homeTeam,
-      away: m.awayTeam,
-      start: m.startsAt.getTime(),
-      end: m.finishedAt?.getTime() ?? m.startsAt.getTime() + 608_000,
-    })),
-  ];
-  const patches: QueuedMatchPatch[] = [];
-  const ramUpdatedQueue: MatchRow[] = [];
-
-  const planned = planVirtualQueue(
-    virtualQueue,
-    cursor,
-    (m) => ({ home: m.homeTeam, away: m.awayTeam }),
-    (m) => matchDurationMs(m.id, "virtual"),
-    windows,
-  );
-  for (const { item: m, start: desiredStartsAt } of planned) {
-    let homeTeam = m.homeTeam;
-    let awayTeam = m.awayTeam;
-    let homeForm = m.homeForm ?? 1;
-    let awayForm = m.awayForm ?? 1;
-
-    const hasPendingBets = (betsByMatch.get(m.id)?.length ?? 0) > 0;
-    const isScenarioPinned =
-      Boolean(m.scenarioLocked) ||
-      (m.scenarioNonce ?? 0) > 0 ||
-      Array.isArray(m.scriptedEvents);
-    const strengthDiff = teamStrength(homeTeam) - teamStrength(awayTeam);
-
-    if (
-      !hasPendingBets &&
-      !isScenarioPinned &&
-      homeStrongCount - awayStrongCount >= 2 &&
-      strengthDiff >= 1
-    ) {
-      homeTeam = m.awayTeam;
-      awayTeam = m.homeTeam;
-      homeForm = m.awayForm ?? 1;
-      awayForm = m.homeForm ?? 1;
-      homeStrongCount--;
-      awayStrongCount++;
-    } else if (
-      !hasPendingBets &&
-      !isScenarioPinned &&
-      awayStrongCount - homeStrongCount >= 3 &&
-      strengthDiff <= -1
-    ) {
-      homeTeam = m.awayTeam;
-      awayTeam = m.homeTeam;
-      homeForm = m.awayForm ?? 1;
-      awayForm = m.homeForm ?? 1;
-      awayStrongCount--;
-      homeStrongCount++;
-    }
-
-    const freshOdds = oddsFor(homeTeam, awayTeam, {
-      homeForm,
-      awayForm,
-      redHome: m.redHome ?? 0,
-      redAway: m.redAway ?? 0,
-      league: m.league,
-    });
-    const homeLogo = teamLogo(homeTeam) || m.homeLogo;
-    const awayLogo = teamLogo(awayTeam) || m.awayLogo;
-
-    const swapped = homeTeam !== m.homeTeam;
-    const driftMs = Math.abs(m.startsAt.getTime() - desiredStartsAt);
-    const oddsChanged =
-      Math.abs(m.oddsHome - freshOdds.oddsHome) > 0.02 ||
-      Math.abs((m.oddsDraw ?? 0) - freshOdds.oddsDraw) > 0.02 ||
-      Math.abs(m.oddsAway - freshOdds.oddsAway) > 0.02;
-
-    if (
-      swapped ||
-      driftMs > 6_000 ||
-      oddsChanged ||
-      homeLogo !== m.homeLogo ||
-      awayLogo !== m.awayLogo
-    ) {
-      const nextStartsAt = new Date(desiredStartsAt);
-      ramUpdatedQueue.push({
-        ...m,
-        homeTeam,
-        awayTeam,
-        homeForm,
-        awayForm,
-        startsAt: nextStartsAt,
-        oddsHome: freshOdds.oddsHome,
-        oddsDraw: freshOdds.oddsDraw,
-        oddsAway: freshOdds.oddsAway,
-        homeLogo: homeLogo ?? null,
-        awayLogo: awayLogo ?? null,
-      });
-
-      // Persiste en base uniquement en cas d'inversion d'affiche ou de dérive horaire > 1 s
-      if (swapped || driftMs > 1_000) {
-        patches.push({
-          id: m.id,
-          homeTeam,
-          awayTeam,
-          homeForm,
-          awayForm,
-          startsAtIso: nextStartsAt.toISOString(),
-          oddsHome: freshOdds.oddsHome,
-          oddsDraw: freshOdds.oddsDraw,
-          oddsAway: freshOdds.oddsAway,
-          homeLogo: homeLogo ?? null,
-          awayLogo: awayLogo ?? null,
-        });
-      }
-    }
-  }
-
-  if (ramUpdatedQueue.length > 0) {
-    upsertCachedMatches(ramUpdatedQueue);
-  }
-
-  // Mise à jour SQL groupée uniquement pour les changements structurels réels
-  if (patches.length > 0) {
-    const tuples = sql.join(
-      patches.map(
-        (p) =>
-          sql`(${p.id}::int, ${p.homeTeam}::text, ${p.awayTeam}::text, ${p.homeForm}::float8, ${p.awayForm}::float8, ${p.startsAtIso}::timestamptz::timestamp, ${p.oddsHome}::float8, ${p.oddsDraw}::float8, ${p.oddsAway}::float8, ${p.homeLogo}::text, ${p.awayLogo}::text)`,
-      ),
-      sql`, `,
-    );
-    await db.execute(sql`
-      UPDATE "matches" AS m
-      SET
-        "home_team" = v.home_team,
-        "away_team" = v.away_team,
-        "home_form" = v.home_form,
-        "away_form" = v.away_form,
-        "starts_at" = v.starts_at,
-        "odds_home" = v.odds_home,
-        "odds_draw" = v.odds_draw,
-        "odds_away" = v.odds_away,
-        "home_logo" = v.home_logo,
-        "away_logo" = v.away_logo
-      FROM (VALUES ${tuples}) AS v(
-        id, home_team, away_team, home_form, away_form, starts_at, odds_home, odds_draw, odds_away, home_logo, away_logo
-      )
-      WHERE m."id" = v.id AND m."status" = 'upcoming'
-    `);
-  }
-}
+/**
+ * Grille des matchs virtuels.
+ *
+ * Le modèle virtuel est **indépendant du modèle réel** : un match dure 5 minutes et
+ * deux matchs partent ensemble à chaque créneau de 1 h 36, aligné sur l'UTC. Comme
+ * 1 h 36 × 15 = 24 h, chaque journée compte **exactement 30 matchs** (15 × 2), ni
+ * plus ni moins, sans compteur d'état à maintenir.
+ */
+const VIRTUAL_GRID_AHEAD_SLOTS = 3;
 
 async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
   await ensureMatchStoreHydrated();
   const activeVirtual = getCachedActiveVirtualMatches();
+  const nowSlot = virtualSlotIndex(now);
+  const lastSlot = nowSlot + VIRTUAL_GRID_AHEAD_SLOTS;
 
-  // Les affiches lointaines (par exemple des doublons déjà réservés) ne doivent pas
-  // empêcher la création d'une file utilisable à court terme.
-  const nearHorizon = now + TARGET_ACTIVE_VIRTUAL * virtualKickoffGapMs();
-  const nearCount = activeVirtual.filter(
-    (m) => m.status === "live" || m.startsAt.getTime() <= nearHorizon,
-  ).length;
-  if (nearCount >= MIN_ACTIVE_VIRTUAL - 2) return activeVirtual;
-
-  const busyTeams = new Set<string>();
-  let tailStartMs: number | null = null;
-  let netHomeStronger = 0;
-
+  const rowsBySlot = new Map<number, MatchRow[]>();
+  const offGrid: MatchRow[] = [];
   for (const m of activeVirtual) {
-    busyTeams.add(virtualTeamIdentity(m.homeTeam));
-    busyTeams.add(virtualTeamIdentity(m.awayTeam));
-    const diff = teamStrength(m.homeTeam) - teamStrength(m.awayTeam);
-    if (diff >= 1) netHomeStronger++;
-    else if (diff <= -1) netHomeStronger--;
-    if (m.status === "live" || m.startsAt.getTime() <= nearHorizon) {
-      tailStartMs = Math.max(
-        tailStartMs ?? m.startsAt.getTime(),
-        m.startsAt.getTime(),
-      );
+    const startMs = m.startsAt.getTime();
+    if (m.status === "live") {
+      const slot = isVirtualSlotStart(startMs) ? virtualSlotIndex(startMs) : -1;
+      if (slot >= 0) rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
+      continue;
+    }
+    if (isVirtualSlotStart(startMs)) {
+      if (startMs + VIRTUAL_MATCH_DURATION_MS <= now) continue;
+      const slot = virtualSlotIndex(startMs);
+      rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
+    } else {
+      offGrid.push(m);
     }
   }
 
+  // Créneaux à compléter (le créneau courant compte tant que son match n'est pas fini).
+  const needs: number[] = [];
+  for (let slot = nowSlot; slot <= lastSlot; slot++) {
+    const startMs = virtualSlotStart(slot);
+    if (startMs + VIRTUAL_MATCH_DURATION_MS <= now) continue;
+    const have = (rowsBySlot.get(slot) ?? []).length;
+    for (let i = have; i < VIRTUAL_BATCH_SIZE; i++) needs.push(slot);
+  }
+
+  if (needs.length === 0 && offGrid.length === 0) return activeVirtual;
+
+  // Les lignes héritées hors grille sont recyclées : on garde celles qui portent
+  // des paris en cours (elles iront au bout), les autres sont replacées sur la grille.
+  let reusable: MatchRow[] = [];
+  if (offGrid.length > 0) {
+    const ids = offGrid.map((m) => m.id);
+    const withBets = new Set<number>();
+    for (const row of await db
+      .select({ matchId: bets.matchId })
+      .from(bets)
+      .where(inArray(bets.matchId, ids))) {
+      if (row.matchId != null) withBets.add(row.matchId);
+    }
+    reusable = offGrid.filter((m) => !withBets.has(m.id));
+  }
+
+  if (needs.length === 0 && reusable.length === 0) return activeVirtual;
+
+  const busyTeams = new Set<string>();
+  for (const list of rowsBySlot.values()) {
+    for (const m of list) {
+      busyTeams.add(virtualTeamIdentity(m.homeTeam));
+      busyTeams.add(virtualTeamIdentity(m.awayTeam));
+    }
+  }
   const recentFixtures = await db
     .select({ homeTeam: matches.homeTeam, awayTeam: matches.awayTeam })
     .from(matches)
     .where(
-      sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}`,
+      sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '300 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}`,
     );
   const excludedPairs = new Set(
     recentFixtures.map((m) => virtualPairKey(m.homeTeam, m.awayTeam)),
   );
-  const waveSlot = Math.floor(now / 600_000);
-  const waveOffset =
-    hmacUint32(`wave-offset|${waveSlot}`) % FIXTURE_POOL.length;
-  const stepStride = coprimeStride(
-    FIXTURE_POOL.length,
-    hmacUint32(`wave-step|${waveSlot}`),
-  );
-  const needed = Math.max(0, TARGET_ACTIVE_VIRTUAL - nearCount);
-  const chosen: FixtureTemplate[] = [];
 
-  for (let i = 0; i < FIXTURE_POOL.length && chosen.length < needed; i++) {
-    const raw =
-      FIXTURE_POOL[(waveOffset + i * stepStride) % FIXTURE_POOL.length];
-    if (
-      busyTeams.has(virtualTeamIdentity(raw.home)) ||
-      busyTeams.has(virtualTeamIdentity(raw.away)) ||
-      excludedPairs.has(virtualPairKey(raw.home, raw.away))
-    )
-      continue;
-    busyTeams.add(virtualTeamIdentity(raw.home));
-    busyTeams.add(virtualTeamIdentity(raw.away));
-    const oriented = orientFixtureBalanced(
-      raw,
-      `${waveSlot}|${i}`,
-      netHomeStronger,
+  const pickFixture = (
+    seedTag: string,
+    net: number,
+  ): FixtureTemplate | null => {
+    const pool = FIXTURE_POOL;
+    const offset = hmacUint32(`grid-offset|${seedTag}`) % pool.length;
+    const stride = coprimeStride(
+      pool.length,
+      hmacUint32(`grid-step|${seedTag}`),
     );
-    const diff = teamStrength(oriented.home) - teamStrength(oriented.away);
-    if (diff >= 1) netHomeStronger++;
-    else if (diff <= -1) netHomeStronger--;
-    chosen.push(oriented);
-  }
+    for (let i = 0; i < pool.length; i++) {
+      const raw = pool[(offset + i * stride) % pool.length];
+      if (
+        busyTeams.has(virtualTeamIdentity(raw.home)) ||
+        busyTeams.has(virtualTeamIdentity(raw.away)) ||
+        excludedPairs.has(virtualPairKey(raw.home, raw.away))
+      ) {
+        continue;
+      }
+      busyTeams.add(virtualTeamIdentity(raw.home));
+      busyTeams.add(virtualTeamIdentity(raw.away));
+      return orientFixtureBalanced(raw, seedTag, net);
+    }
+    return null;
+  };
 
-  let nextStart = Math.max(
-    now,
-    tailStartMs === null ? now : tailStartMs + virtualKickoffGapMs(),
-  );
-  const rows: Array<typeof matches.$inferInsert> = [];
+  let netHomeStronger = 0;
+  const insertRows: Array<typeof matches.$inferInsert> = [];
+  const updates: Array<{
+    id: number;
+    fixture: FixtureTemplate;
+    startsAtMs: number;
+    regime: string;
+    homeForm: number;
+    awayForm: number;
+    odds: { oddsHome: number; oddsDraw: number; oddsAway: number };
+  }> = [];
 
-  chosen.forEach((fx, idx) => {
+  needs.forEach((slot, idx) => {
+    const seedTag = `slot-${slot}-${idx}`;
+    const fixture = pickFixture(seedTag, netHomeStronger);
+    if (!fixture) return;
     const rng = createServerRng(
-      `sched-v4|${waveSlot}|${fx.home}|${fx.away}|${idx}`,
+      `grid-v5|${slot}|${idx}|${fixture.home}|${fixture.away}`,
     );
     const regime = MATCH_REGIMES[Math.floor(rng() * MATCH_REGIMES.length)];
-    // Forme du jour symétrique centrée sur 1.00 (aucun biais directionnel)
     const homeForm = Math.round((0.91 + rng() * 0.18) * 100) / 100;
     const awayForm = Math.round((0.91 + rng() * 0.18) * 100) / 100;
-
-    const startsAt = new Date(nextStart);
-    nextStart += virtualKickoffGapMs();
-
-    const preOdds = oddsFor(fx.home, fx.away, {
+    const odds = virtualOpeningOdds(
+      fixture.home,
+      fixture.away,
       homeForm,
       awayForm,
-      league: fx.league,
-    });
-    rows.push({
+    );
+    const diff = teamStrength(fixture.home) - teamStrength(fixture.away);
+    if (diff >= 1) netHomeStronger++;
+    else if (diff <= -1) netHomeStronger--;
+
+    const recycled = reusable.shift();
+    if (recycled) {
+      updates.push({
+        id: recycled.id,
+        fixture,
+        startsAtMs: virtualSlotStart(slot),
+        regime,
+        homeForm,
+        awayForm,
+        odds,
+      });
+      return;
+    }
+    insertRows.push({
       sport: "football",
-      league: fx.league,
-      homeTeam: fx.home,
-      awayTeam: fx.away,
-      homeLogo: teamLogo(fx.home),
-      awayLogo: teamLogo(fx.away),
+      league: fixture.league,
+      homeTeam: fixture.home,
+      awayTeam: fixture.away,
+      homeLogo: teamLogo(fixture.home),
+      awayLogo: teamLogo(fixture.away),
       homeScore: null,
       awayScore: null,
       status: "upcoming",
       minute: null,
-      startsAt,
-      oddsHome: preOdds.oddsHome,
-      oddsDraw: preOdds.oddsDraw,
-      oddsAway: preOdds.oddsAway,
+      startsAt: new Date(virtualSlotStart(slot)),
+      oddsHome: odds.oddsHome,
+      oddsDraw: odds.oddsDraw,
+      oddsAway: odds.oddsAway,
+      openOddsHome: odds.oddsHome,
+      openOddsDraw: odds.oddsDraw,
+      openOddsAway: odds.oddsAway,
+      closeOddsHome: odds.oddsHome,
+      closeOddsDraw: odds.oddsDraw,
+      closeOddsAway: odds.oddsAway,
       suspended: false,
       redHome: 0,
       redAway: 0,
@@ -1041,97 +874,150 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     });
   });
 
-  if (rows.length > 0) {
+  // Lignes recyclées qui n'ont pas trouvé de créneau : supprimées si elles sont vides.
+  const unused = reusable.filter((m) => !updates.some((u) => u.id === m.id));
+  if (unused.length > 0) {
+    const ids = unused.map((m) => m.id);
+    // Suppression best-effort : une ligne référencée par un historique de paris reste
+    // en place (elle sera simplement laissée hors grille, sans impact sur le quota).
+    try {
+      await db
+        .delete(matches)
+        .where(
+          and(
+            inArray(matches.id, ids),
+            eq(matches.source, "virtual"),
+            eq(matches.status, "upcoming"),
+          ),
+        );
+    } catch {
+      /* ignoré : la ligne sera réexaminée au prochain tick */
+    }
+  }
+
+  let created: MatchRow[] = [];
+  const touched: MatchRow[] = [];
+  if (insertRows.length > 0) {
     const insertedRows = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '2500ms'`);
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`,
       );
-      const existing = await tx
+      // Deux instances peuvent viser le même créneau : on recompte sous verrou pour
+      // ne jamais dépasser 2 matchs par créneau (donc 30 par 24 h).
+      const slotStarts = [
+        ...new Set(insertRows.map((r) => (r.startsAt as Date).getTime())),
+      ];
+      const taken = await tx
         .select({
-          status: matches.status,
-          homeTeam: matches.homeTeam,
-          awayTeam: matches.awayTeam,
+          startsAt: matches.startsAt,
+          count: sql<number>`count(*)::int`,
         })
         .from(matches)
         .where(
-          sql`${matches.source} = 'virtual' AND (${matches.status} IN ('live','upcoming') OR (${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '608 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}))`,
-        );
-      const accepted: typeof rows = [];
-      const occupied = existing
-        .filter((m) => m.status !== "finished")
-        .map((m) => ({ home: m.homeTeam, away: m.awayTeam }));
-      const recentPairs = new Set(
-        existing
-          .filter((m) => m.status === "finished")
-          .map((m) => virtualPairKey(m.homeTeam, m.awayTeam)),
-      );
-      for (const row of rows) {
-        const fixture = { home: row.homeTeam, away: row.awayTeam };
-        if (
-          occupied.some((other) => sharesVirtualTeam(fixture, other)) ||
-          recentPairs.has(virtualPairKey(fixture.home, fixture.away))
+          sql`${matches.source} = 'virtual' AND ${matches.status} IN ('live','upcoming') AND ${matches.startsAt} IN (${sql.join(
+            slotStarts.map((ms) => sql`${new Date(ms)}`),
+            sql`, `,
+          )})`,
         )
-          continue;
-        accepted.push(row);
-        occupied.push(fixture);
-      }
-      return accepted.length
-        ? tx.insert(matches).values(accepted).returning()
-        : [];
-    });
-    const mode = await getScenarioMode();
-    if (mode === "locked" && insertedRows.length > 0) {
-      const neutral: MatchBookPressure = { tickets: [], houseTightness: 1 };
-      const lockTuples = insertedRows.map((ins) => {
-        const sim = simulateMatchRange(
-          ins,
-          0,
-          90,
-          0,
-          0,
-          0,
-          0,
-          [],
-          neutral,
-          false,
-        );
-        ins.scenarioLocked = true;
-        ins.scriptedEvents = sim.events;
-        return sql`(${ins.id}::int, ${JSON.stringify(sim.events)}::jsonb)`;
+        .groupBy(matches.startsAt);
+      const used = new Map<number, number>(
+        taken.map((t) => [t.startsAt.getTime(), Number(t.count) || 0]),
+      );
+      const accepted = insertRows.filter((r) => {
+        const ms = (r.startsAt as Date).getTime();
+        const n = used.get(ms) ?? 0;
+        if (n >= VIRTUAL_BATCH_SIZE) return false;
+        used.set(ms, n + 1);
+        return true;
       });
-      await db.execute(sql`
-        UPDATE "matches" AS m
-        SET "scenario_locked" = true, "scripted_events" = v.scripted_events
-        FROM (VALUES ${sql.join(lockTuples, sql`, `)}) AS v(id, scripted_events)
-        WHERE m."id" = v.id
-      `);
-    }
-    upsertCachedMatches(insertedRows);
-    return [...activeVirtual, ...insertedRows];
+      if (accepted.length === 0) return [];
+      return tx.insert(matches).values(accepted).returning();
+    });
+    created = insertedRows;
   }
-  return activeVirtual;
+  for (const u of updates) {
+    const [row] = await db
+      .update(matches)
+      .set({
+        league: u.fixture.league,
+        homeTeam: u.fixture.home,
+        awayTeam: u.fixture.away,
+        homeLogo: teamLogo(u.fixture.home),
+        awayLogo: teamLogo(u.fixture.away),
+        startsAt: new Date(u.startsAtMs),
+        oddsHome: u.odds.oddsHome,
+        oddsDraw: u.odds.oddsDraw,
+        oddsAway: u.odds.oddsAway,
+        openOddsHome: u.odds.oddsHome,
+        openOddsDraw: u.odds.oddsDraw,
+        openOddsAway: u.odds.oddsAway,
+        closeOddsHome: u.odds.oddsHome,
+        closeOddsDraw: u.odds.oddsDraw,
+        closeOddsAway: u.odds.oddsAway,
+        regime: u.regime,
+        homeForm: u.homeForm,
+        awayForm: u.awayForm,
+        suspended: false,
+        redHome: 0,
+        redAway: 0,
+        events: [],
+        tickHistory: [],
+        markets: null,
+      })
+      .where(and(eq(matches.id, u.id), eq(matches.status, "upcoming")))
+      .returning();
+    if (row) touched.push(row);
+  }
+
+  const refreshed = [...created, ...touched];
+  if (refreshed.length === 0) return activeVirtual;
+  upsertCachedMatches(refreshed);
+  const replacedIds = new Set(touched.map((r) => r.id));
+  return [...activeVirtual.filter((m) => !replacedIds.has(m.id)), ...refreshed];
 }
 
-function kickOffInMemory(
+/** Fait avancer un match réel (flux/admin) avec l'horloge de match classique. */
+function stepLiveInMemory(
   m: MatchRow,
-  scheduledStartsAtMs: number,
   now: number,
   pressure: MatchBookPressure,
 ): { changed: boolean; finished: boolean; row: MatchRow } {
-  const kickoffDate = new Date(scheduledStartsAtMs);
-  const liveDraft: MatchRow = {
-    ...m,
-    status: "live",
-    homeScore: m.homeScore ?? 0,
-    awayScore: m.awayScore ?? 0,
-    minute: "1'",
-    startsAt: kickoffDate,
-    homeLogo: teamLogo(m.homeTeam) || m.homeLogo,
-    awayLogo: teamLogo(m.awayTeam) || m.awayLogo,
-  };
+  return stepLiveMatchInMemory(m, now, pressure, false);
+}
 
-  return stepLiveMatchInMemory(liveDraft, now, pressure, true);
+/** Aiguillage : le direct virtuel et le direct réel n'utilisent pas le même moteur. */
+function stepVirtualOrReal(
+  m: MatchRow,
+  now: number,
+): { changed: boolean; finished: boolean; row: MatchRow } {
+  if (m.source === "virtual") return stepVirtualMatchInMemory(m, now);
+  return stepLiveMatchInMemory(
+    m,
+    now,
+    { tickets: [], houseTightness: 1 },
+    false,
+  );
+}
+
+/**
+ * Coup d'envoi d'un match virtuel : la chronologie complète des 5 minutes est tirée
+ * et figée tout de suite, le tick ne fera plus que la révéler.
+ */
+function startVirtualMatch(
+  m: MatchRow,
+  now: number,
+): { changed: boolean; finished: boolean; row: MatchRow } {
+  const scenario = buildVirtualScenario(
+    `${m.id}|${m.scenarioNonce ?? 0}`,
+    m.homeTeam,
+    m.awayTeam,
+  );
+  return {
+    changed: true,
+    finished: false,
+    row: kickOffVirtualMatch(m, now, scenario),
+  };
 }
 
 /**
@@ -1550,7 +1436,7 @@ export async function pruneOldFinishedVirtualMatches(): Promise<void> {
     DELETE FROM "matches" m
     WHERE m."source" = 'virtual'
       AND m."status" = 'finished'
-      AND COALESCE(m."finished_at", m."starts_at" + interval '608 seconds') < now() - interval '7 days 1 hour'
+      AND COALESCE(m."finished_at", m."starts_at" + interval '300 seconds') < now() - interval '7 days 1 hour'
       AND m."id" NOT IN (
         SELECT "id"
         FROM "matches"
@@ -1902,9 +1788,7 @@ function buildForecastForRow(
   };
 }
 
-export async function getAdminMatchForecasts(
-  matchRows: MatchRow[],
-): Promise<{
+export async function getAdminMatchForecasts(matchRows: MatchRow[]): Promise<{
   mode: ScenarioMode;
   forecasts: Record<number, AdminMatchForecast>;
 }> {
@@ -2402,6 +2286,10 @@ export function hydrateLiveMatchRow(
   if (base.status !== "live") {
     return base;
   }
+  // Le direct virtuel suit son propre moteur (chronologie figée sur 5 minutes).
+  if (base.source === "virtual") {
+    return stepVirtualMatchInMemory(base, nowMs).row;
+  }
   const stepped = stepLiveMatchInMemory(
     base,
     nowMs,
@@ -2436,21 +2324,27 @@ export async function checkpointVirtualMatchesForBet(
       continue;
     }
     const cached = getCachedMatchById(raw.id);
-    // Privilégie la ligne la plus avancée entre PostgreSQL et le store mémoire
+    // Privilégie la ligne la plus avancée entre PostgreSQL et le store mémoire.
+    // Un match virtuel se compare au nombre de faits révélés (son chrono est du temps réel).
     const base =
       cached &&
       cached.status === "live" &&
-      minuteNumber(cached.minute) >= minuteNumber(raw.minute) &&
-      (cached.events?.length ?? 0) >= (raw.events?.length ?? 0)
+      (raw.source === "virtual"
+        ? (cached.events?.length ?? 0) >= (raw.events?.length ?? 0)
+        : minuteNumber(cached.minute) >= minuteNumber(raw.minute) &&
+          (cached.events?.length ?? 0) >= (raw.events?.length ?? 0))
         ? cached
         : raw;
 
-    const stepped = stepLiveMatchInMemory(
-      base,
-      nowMs,
-      { tickets: [], houseTightness: 1 },
-      false,
-    );
+    const stepped =
+      base.source === "virtual"
+        ? stepVirtualMatchInMemory(base, nowMs)
+        : stepLiveMatchInMemory(
+            base,
+            nowMs,
+            { tickets: [], houseTightness: 1 },
+            false,
+          );
     out.set(raw.id, stepped.row);
     if (
       stepped.finished ||

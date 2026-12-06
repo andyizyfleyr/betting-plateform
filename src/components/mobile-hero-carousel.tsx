@@ -51,7 +51,7 @@ const HERO_SLIDES: HeroSlide[] = [
     player: "Multiplex IA",
     club: "Matchs Virtuels 24h/24",
     title: "Matchs Virtuels 24h/24",
-    description: "4 directs simultanés de 10 min : cotes dynamiques non-stop.",
+    description: "Matchs de 5 minutes, 2 directs par créneau, 30 matchs par 24 h.",
     ctaLabel: "Voir les virtuels",
     action: { type: "virtual" },
     image: "/images/hero/virtual-matches.webp",

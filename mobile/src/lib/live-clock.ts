@@ -43,6 +43,9 @@ export interface LiveClockSnapshot {
   elapsedSeconds: number;
 }
 
+/** Durée réelle d'un match virtuel : 5 minutes (modèle dédié, sans temps additionnel). */
+const VIRTUAL_MATCH_SECONDS = 300;
+const VIRTUAL_ENDED_LABEL = "Terminé";
 const VIRTUAL_STEP_MIN_MS = 6_240;
 const VIRTUAL_STEP_MAX_MS = 6_400;
 
@@ -152,6 +155,9 @@ export function formatMinuteOnlyLabel(
   if (!trimmed) return periodHint === 2 ? "46’" : "LIVE";
   if (isHalfTimeLabel(trimmed)) return "MT";
   if (isStaticStatusLabel(trimmed)) return trimmed;
+  // Horloge réelle d'un match virtuel (`2:34`) : on l'affiche telle quelle, elle
+  // n'est pas une minute de jeu.
+  if (/^\d{1,2}:\d{2}$/.test(trimmed)) return trimmed;
 
   const stopMatch =
     /^(\d{1,3})\s*['’]?\s*\+\s*(\d{1,2})(?:[:.]\d{1,2})?\s*['’"]?$/.exec(
@@ -467,72 +473,39 @@ function computeVirtualLiveSnapshot(
   customStepMs?: number | null,
   nowMs = getAlignedServerNow(),
 ): LiveClockSnapshot {
+  // Modèle virtuel : 5 minutes réelles, horloge mm:ss continue, aucun temps additionnel.
   const startsAtMs = startsAtIso ? Date.parse(startsAtIso) : NaN;
   if (!Number.isFinite(startsAtMs)) {
     const label = formatMinuteOnlyLabel(fallbackMinute);
-    const ht = isHalfTimeLabel(label);
     return {
-      display: ht ? "MT" : label,
-      badgeLabel: ht ? "Mi-temps" : label,
-      isHalfTime: ht,
-      elapsedSeconds: 2700,
-      isPaused: ht,
-      progressPct: 50,
-      gameMinute: 45,
-    };
-  }
-
-  const stepMs =
-    customStepMs && customStepMs >= 1_000
-      ? customStepMs
-      : stepMsForVirtualMatch(matchId);
-  const elapsedMs = Math.max(0, nowMs - startsAtMs);
-  const exactStep = elapsedMs / stepMs;
-
-  // Libellé calé sur la MÊME grille que le moteur serveur : plus de « 90+1’ » côté
-  // téléphone quand l'API a déjà publié « 90+2’ ».
-  const grid = virtualClockFromStep(Math.floor(exactStep) + 1);
-
-  if (grid.isFinished) {
-    return {
-      display: "Terminé",
-      badgeLabel: "Terminé",
+      display: label,
+      badgeLabel: label,
       isHalfTime: false,
-      elapsedSeconds: 5580,
-      isPaused: true,
-      progressPct: 100,
-      gameMinute: 90,
+      elapsedSeconds: 0,
+      isPaused: false,
+      progressPct: 0,
+      gameMinute: 1,
     };
   }
-
-  const elapsedSeconds = grid.isHalfTime
-    ? 2700
-    : grid.phase === "1H"
-      ? Math.min(2699, Math.max(0, Math.floor(exactStep * 60)))
-      : grid.phase === "1H_STOPPAGE"
-        ? 2700 + Math.min(119, Math.max(0, Math.floor((exactStep - 45) * 60)))
-        : grid.phase === "2H"
-          ? 2700 +
-            Math.min(2699, Math.max(0, Math.floor((exactStep - 48) * 60)))
-          : 5400 +
-            Math.min(179, Math.max(0, Math.floor((exactStep - 93) * 60)));
-
-  const progressPct = grid.isHalfTime
-    ? 50
-    : grid.phase === "1H" || grid.phase === "1H_STOPPAGE"
-      ? Math.min(50, Math.max(1.5, (elapsedSeconds / 5400) * 100))
-      : grid.phase === "2H"
-        ? Math.min(99.5, Math.max(50, (elapsedSeconds / 5400) * 100))
-        : 100;
-
+  const elapsed = Math.max(
+    0,
+    Math.min(VIRTUAL_MATCH_SECONDS, (nowMs - startsAtMs) / 1000),
+  );
+  const finished = elapsed >= VIRTUAL_MATCH_SECONDS;
+  const label = finished
+    ? VIRTUAL_ENDED_LABEL
+    : `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, "0")}`;
   return {
-    display: grid.display,
-    badgeLabel: grid.isHalfTime ? "Mi-temps" : grid.display,
-    isHalfTime: grid.isHalfTime,
-    elapsedSeconds,
-    isPaused: grid.isHalfTime,
-    progressPct,
-    gameMinute: grid.gameMinute,
+    display: label,
+    badgeLabel: label,
+    isHalfTime: false,
+    elapsedSeconds: Math.floor(elapsed),
+    isPaused: finished,
+    progressPct: Math.min(100, (elapsed / VIRTUAL_MATCH_SECONDS) * 100),
+    gameMinute: Math.max(
+      1,
+      Math.min(90, Math.ceil((elapsed / VIRTUAL_MATCH_SECONDS) * 90)),
+    ),
   };
 }
 

@@ -1080,8 +1080,10 @@ function VirtualSimulatorEditor({
   return (
     <>
       <ToggleRow label="Activer le simulateur virtuel" value={draft.enabled as boolean} onChange={set} keyName="enabled" />
-      <NumberRow label="Matchs live simultanés" unit="matchs" value={draft.maxLive as number} onChange={set} keyName="maxLive" />
-      <NumberRow label="Écart entre coups d'envoi" unit="ms" value={draft.kickoffGapMs as number} onChange={set} keyName="kickoffGapMs" />
+      <div className="rounded-xl border border-edge bg-elev/40 px-3 py-2.5 text-[11.5px] leading-relaxed text-ink">
+        Modèle fixe : match de <b>5 minutes</b> (horloge réelle, sans temps additionnel),
+        <b> 2 matchs</b> par créneau, un créneau toutes les <b>1 h 36</b> → <b>30 matchs par 24 h</b>.
+      </div>
     </>
   );
 }

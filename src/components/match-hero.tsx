@@ -248,13 +248,16 @@ export function MatchHero({
 
   const hasScore = isLive || isFinished;
 
+  // Un match virtuel ne se découpe pas en mi-temps : il affiche son horloge réelle.
   const periodName = isFinished
     ? "Terminé"
-    : clock.isHalfTime
-      ? "Mi-temps"
-      : gameMinute > 45
-        ? "2ème mi-temps"
-        : "1ère mi-temps";
+    : match.source === "virtual"
+      ? "En cours"
+      : clock.isHalfTime
+        ? "Mi-temps"
+        : gameMinute > 45
+          ? "2ème mi-temps"
+          : "1ère mi-temps";
 
   const compactLine = `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`;
   const kickoff = useMemo(

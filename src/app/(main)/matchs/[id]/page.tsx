@@ -7,7 +7,7 @@ import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiRequestError, type ClientMatch, type MarketGroup } from "@/lib/api";
 import { getCachedClientMatch } from "@/lib/client-entity-cache";
-import { sanitizeMatchEvents } from "@/lib/match-events";
+import { formatEventMinute, sanitizeMatchEvents } from "@/lib/match-events";
 import {
   forceRefreshMatchDetail,
   useMatchDetailQuery,
@@ -258,6 +258,7 @@ export default function MatchDetailPage() {
 
   const isLive = match?.status === "live";
   const isFinished = match?.status === "finished";
+  const isVirtual = match?.source === "virtual";
   const isReal = match?.source === "manual";
   const realStatsAvailable = Boolean(
     isReal && hasAnyRealStats(match?.realStats),
@@ -423,7 +424,7 @@ export default function MatchDetailPage() {
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <span className="inline-flex min-w-[30px] justify-center rounded-md bg-[#eceef2] px-1 py-0.5 font-display text-[11px] font-medium tabular-nums text-[#111]">
-                              {ev.minute}’
+                              {formatEventMinute(ev, isVirtual)}
                             </span>
                             <span className="text-[12px]">
                               {ev.type === "goal"
