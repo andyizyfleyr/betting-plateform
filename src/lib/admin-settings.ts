@@ -393,7 +393,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 4;
+export const MARKETS_CATALOG_VERSION = 5;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -416,6 +416,17 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   },
   // Fautes, tirs et handicap de la 2ème mi-temps (book uniquement).
   { version: 4, markets: ["fouls_total_ou", "shots_total_ou", "h2_handicap"] },
+  // Handicaps des familles statistiques + hors-jeu (book uniquement).
+  {
+    version: 5,
+    markets: [
+      "cards_handicap",
+      "shots_on_target_handicap",
+      "fouls_handicap",
+      "offsides_total_ou",
+      "offsides_handicap",
+    ],
+  },
 ];
 
 /** Applique les activations de version sur des réglages lus en base (ou leurs defaults). */
@@ -459,6 +470,11 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "fouls_total_ou",
     "shots_total_ou",
     "h2_handicap",
+    "cards_handicap",
+    "shots_on_target_handicap",
+    "fouls_handicap",
+    "offsides_total_ou",
+    "offsides_handicap",
   ],
   activeLeagues: [],
   version: MARKETS_CATALOG_VERSION,

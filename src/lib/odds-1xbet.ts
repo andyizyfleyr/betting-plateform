@@ -904,6 +904,7 @@ export type SubGameKind =
   | "shots"
   | "shots_total"
   | "fouls"
+  | "offsides"
   | "exact_score"
   | "other";
 
@@ -1000,14 +1001,38 @@ function describeGamePayload(payload: unknown, gameId: number): string {
   return `groupes introuvables (gameId=${gameId}; shape=${shape}; keys=${keys}; top=${top}; subs=${subs?.length ?? 0}; ids=${ids})`;
 }
 
+/**
+ * Noms constatés à exclure avant toute autre règle : sous-jeux d'un autre type
+ * (statistiques, combinés, joueurs, événements divers) sans marché réglable.
+ */
+const EXCLUDED_SUB_GAME_NAMES = [
+  "statistique",
+  "résultats",
+  "resultats",
+  "combiné",
+  "combine",
+  "duel de joueurs",
+  "remplacement",
+  "médicale",
+  "medicale",
+  "var",
+  "première chose",
+  "premiere chose",
+] as const;
+
 /** Classification d'un sous-jeu à partir du nom publié par le book (jamais d'identifiant deviné). */
 function classifySubGame(name: string): SubGameKind {
   const n = name.toLowerCase();
+  if (EXCLUDED_SUB_GAME_NAMES.some((w) => n.includes(w))) return "other";
   if (n.includes("corner")) return "corners";
-  if (n.includes("carton") || n.includes("card")) return "cards";
+  // « Cartons jaunes » uniquement : le sous-jeu « Cartons » mélange jaunes et rouges et ne
+  // peut pas être réglé avec la seule statistique de cartons jaunes.
+  if (/cartons? jaunes?/.test(n) || n.includes("yellow")) return "cards";
+  if (n.includes("carton") || n.includes("card")) return "other";
   if (n.includes("cadr") || n.includes("on target")) return "shots";
   if (n.includes("tir") || n.includes("shot")) return "shots_total";
   if (n.includes("faute") || n.includes("foul")) return "fouls";
+  if (n.includes("hors-jeu") || n.includes("offsid")) return "offsides";
   if (n.includes("score") || n.includes("compte")) return "exact_score";
   if (n.includes("2ème") || n.includes("2eme") || n.includes("2e mi") || n.includes("deuxième"))
     return "h2";
@@ -1024,8 +1049,11 @@ function classifySubGame(name: string): SubGameKind {
 const SUB_GAME_TYPE_IDS: Record<number, Exclude<SubGameKind, "h1" | "h2" | "exact_score" | "other">> =
   {
     2: "corners",
-    8: "cards",
-    10: "cards",
+    8: "cards", // « Cartons jaunes » uniquement
+    12: "shots", // « Tirs Cadrés »
+    13: "offsides", // « Hors-jeu »
+    14: "fouls", // « Fautes »
+    95: "shots_total", // « Tirs vers le but »
   };
 
 /** Nom français d'un sous-jeu (le book le publie dans un des champs suivants). */
@@ -1094,8 +1122,9 @@ export function parseGameLines(
         corners: "Corners",
         cards: "Cartons jaunes",
         shots: "Tirs cadrés",
-        shots_total: "Tirs",
+        shots_total: "Tirs vers le but",
         fouls: "Fautes",
+        offsides: "Hors-jeu",
       };
       const displayName = name || FALLBACK_NAMES[kind] || "";
       const subGroups = Array.isArray(sg.eventGroups) ? (sg.eventGroups as unknown[]) : [];
@@ -1104,6 +1133,15 @@ export function parseGameLines(
       const handicaps = handicapsFromEvents(eventsInGroups(subGroups, 2));
       const result = resultFromEvents(eventsInGroups(subGroups, 1));
       if (totals.length === 0 && handicaps.length === 0 && !result) continue;
+      // Une seule citation par famille : le sous-jeu « match entier » (period absent) prime
+      // sur ses variantes mi-temps, sinon on garderait des doublons de clés de marché.
+      const period = asNum(sg.period);
+      const existingIdx = subGames.findIndex((x) => x.kind === kind);
+      if (period == null) {
+        if (existingIdx >= 0) subGames.splice(existingIdx, 1);
+      } else if (existingIdx >= 0) {
+        continue;
+      }
       subGames.push({ name: displayName, kind, result, totals, handicaps });
     }
   }

@@ -89,41 +89,71 @@ vérifier hors ligne, livrer en **une** PR.
 
 ## Sous-jeux : données constatées (match 773342392, 2026-11-26)
 
-`marketType=6` (13 chunks, ~130 Ko) publie les **noms français** des sous-jeux dans
-`subGamesForMainGame[].subGameName`, avec `gameTypeId` et `period` :
+Payload de référence : `gameEvents?...&cfView=3&countEvents=250&gr=285&marketType=1`
+(match 773342392, 762 Ko) fourni par l'utilisateur. Il publie **40 sous-jeux nommés**
+dans `subGamesForMainGame[].subGameName`, avec `gameTypeId`, `period` et des
+`eventGroups` **remplis**.
 
-| `subGameName` | `gameTypeId` | `period` | `eventGroups` |
+| `subGameName` | `gameTypeId` | `period` | Traitement |
 | --- | --- | --- | --- |
-| `1ère mi-temps` | — | 1 | remplis (19, 20, 136) |
-| `2ème mi-temps` | — | 2 | remplis (19, 20, 136) |
-| `Corners` / `Corners. 1ère mi-temps` / `Corners. 2ème mi-temps` | 2 | — / 1 / 2 | **vides** sur ce match |
-| `Cartons jaunes` (+ `. 1ère/. 2ème mi-temps`) | 8 | — / 1 / 2 | **vides** |
-| `Cartons` | 10 | — | vides |
-| `Cartons. Statistiques` | 42 | — | vides |
-| `Duel de joueurs (buts)` | 109 | — / 1 / 2 | vides |
-| `Remplacements. 1ère mi-temps` | 30 | 1 | vides |
-| `Résultats du Combiné` | 41 | — | remplis (2476, 2478) |
-| `Autres Résultats` | 40 | — | vides |
-| (buteurs) | — | — | remplies : `type: 833`, `player.name`, `eventParams.playerNames` |
+| `1ère mi-temps` | — | 1 | `h1` (scalaire, pas de marché book-only) |
+| `2ème mi-temps` | — | 2 | `h2` → `h2_result`, `h2_total_ou`, `h2_handicap` |
+| `Corners` (+ `. 1ère/. 2ème mi-temps`) | 2 | — / 1 / 2 | `corners` → totaux + handicaps |
+| `Cartons jaunes` (+ mi-temps) | 8 | — / 1 / 2 | `cards` → totaux + handicaps |
+| `Cartons` | 10 | — | **exclu** (mélange jaunes/rouges, 3 groupes) |
+| `Cartons. Statistiques` | 42 | — | exclu (pas de source de règlement) |
+| `Tirs Cadrés` (+ mi-temps) | 12 | — / 1 / 2 | `shots` → totaux + handicaps |
+| `Tirs vers le but` (+ mi-temps) | 95 | — / 1 / 2 | `shots_total` → totaux |
+| `Fautes` (+ mi-temps) | 14 | — / 1 / 2 | `fouls` → totaux + handicaps |
+| `Hors-jeu` (+ mi-temps) | 13 | — / 1 / 2 | `offsides` → totaux + handicaps |
+| `Touches` (55), `Dégagements de but` (53), `Remplacements` (30), `Contrôles VAR` (124), `Équipe médicale` (135), `Première chose à arriver` (67), `Stats joueurs` (52), `Duel de joueurs (buts)` (109), `Résultats du Combiné` (41), `Autres Résultats` (40) | — | — | `other` : **aucun marché** (pas de statistique réelle pour régler) |
 
-Enseignements :
+### Pièges
 
-- `gameTypeId 2 = corners`, `8 = cartons jaunes`, `10 = cartons`, `41 = combiné`,
-  `42 = cartons (statistiques)`, `109 = duels de joueurs (buts)`. Paires **constatées**,
-  utilisables comme repli quand le nom n'est pas publié.
-- `period` seul + absence de `gameTypeId` = mi-temps du jeu principal (1 = 1ère, 2 = 2ème).
-- `marketType=1` (85–88 chunks) contient les **prix**, mais les sous-jeux y sont énormes et
-  leurs noms arrivent en fin d'objet : vérifier la présence de `subGameName` dans ce flux
-  avant d'en dépendre (repli structurel implémenté : `gameTypeId`, puis `period`).
-- Corners/cartons : `eventGroups` souvent **vides** en pré-match ; ne pas promettre ces
-  marchés sur tous les matchs.
-- Buteurs : cotes par joueur disponibles (`type 833`), mais **aucune source de règlement**
-  joueur par joueur dans l'app → ne pas exposer.
+- L'ancien payload `marketType=1` de 88 chunks (sans `subGameName`, `eventsCount 1210`)
+  est un **format différent** : corners/cartons y apparaissent vides. Ne jamais conclure
+  « non coté » sur cette seule base ; demander le payload `cfView=3&countEvents=250`.
+- Les noms sont **au pluriel** (`Cartons jaunes`) : les détections doivent tolérer le `s`
+  (d'où la regex `/cartons? jaunes?/`).
+- Déduplication : une seule citation par famille, le sous-jeu « match entier » (`period`
+  absent) prime et évince ses variantes mi-temps.
+
+### Échelles réellement cotées (à ne pas élargir sans preuve)
+
+| Famille | Totaux | Handicaps |
+| --- | --- | --- |
+| Corners | 5.5 → 13.5 (pas de 1) | −2.5, −2, −1.5, −1 + miroir 1 → 2.5 |
+| Cartons jaunes | 1.5 → 5.5 | ±1.5 |
+| Tirs Cadrés | 5.5 → 14.5 | −5.5 → −1.5 + 1.5 / 2.5 |
+| Tirs vers le but | 27.5 → 30.5 | −8.5 → −1.5 + 1.5 / 2.5 |
+| Fautes | 17.5 → 23.5 | ±1.5 / ±2.5 / ±3.5 |
+| Hors-jeu | 1.5 → 5.5 | ±1.5 / ±2.5 |
+| 2ème mi-temps | 0.5 → 4.5 | ±1 / ±1.5 |
+| Corners 1ère MT | 3.5 / 4.5 / 5.5 | aucun |
+
+Ces échelles bornent les listes `*_LINES` de `src/lib/markets.ts` : une ligne absente du
+book ne produit jamais d'option (aucune cote inventée).
 
 ### Conséquence sur les marchés serveur
 
-`subGames` est maintenant parsé et classé (`h1`, `h2`, `corners`, `cards`, `shots`,
-`exact_score`, `other`). Les marchés « book uniquement » (`h2_result`, `h2_total_ou`,
-`corners_total_ou`, `corners_handicap`, `cards_total_ou`, `shots_on_target_total_ou`) ne sont
-créés **que** si le sous-jeu correspondant est coté : aucune cote inventée, et un pari sur un
-match sans données est remboursé (`isVoid` + règlement sur stats réelles).
+14 marchés « book uniquement » (`MARKETS_CATALOG_VERSION = 5`) : `h2_result`,
+`h2_total_ou`, `h2_handicap`, `corners_total_ou`, `corners_handicap`, `cards_total_ou`,
+`cards_handicap`, `shots_on_target_total_ou`, `shots_on_target_handicap`, `shots_total_ou`,
+`fouls_total_ou`, `fouls_handicap`, `offsides_total_ou`, `offsides_handicap`.
+
+Préfixes d'issues : `co_` / `cha_` (corners), `cd_` / `cdh_` (jaunes), `sot_` / `soth_`
+(tirs cadrés), `st_` (tirs), `fl_` / `flh_` (fautes), `of_` / `ofh_` (hors-jeu), `h2_` /
+`h2h_` (2ème MT). `splitStatKey()` dérive la statistique du préfixe : **toute nouvelle
+famille doit y être déclarée**, sinon le pari est remboursé.
+
+Contrôle hors ligne de bout en bout (payload → prix → règlement) :
+
+```ts
+const q = parseGameLines(payload, 773342392)!;
+const groups = buildBookOnlyMarkets(q, "Venezia", "Sassuolo"); // 13 marchés / 135 options
+```
+
+Règles de règlement : totaux `>` / `<` stricts, ligne entière atteinte = remboursé ;
+handicaps sur le différentiel signé (le côté « extérieur » porte la ligne miroir) ;
+2ème mi-temps calculée par `score − score MT` (remboursé si le score MT manque) ;
+statistique absente = remboursé.
