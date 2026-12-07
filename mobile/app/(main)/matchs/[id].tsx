@@ -25,8 +25,8 @@ import {
   useMobileMatchDetailQuery,
 } from "@/lib/party-realtime";
 import {
-  CATEGORY_TABS,
-  inferCategory,
+  matchesCategory,
+  familyFilterItems,
   sanitizeMatchMarkets,
   type SheetCategory,
 } from "@/components/market-sheet";
@@ -237,7 +237,7 @@ export default function MatchDetailScreen() {
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
     return groups.filter((g) => {
-      if (category !== "all" && inferCategory(g) !== category) return false;
+      if (!matchesCategory(g, category)) return false;
       if (q && !g.label.toLowerCase().includes(q)) return false;
       return true;
     });
