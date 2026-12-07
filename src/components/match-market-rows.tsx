@@ -210,8 +210,11 @@ function cellsFor(
     for (const row of group.rows) {
       for (const o of row.outcomes) {
         const shortLabel = o.short ?? o.label;
+        // Le libellé court peut déjà porter sa ligne (« TP 2.5 », « V2 +1.5 ») : on ne
+        // concatène la ligne de la rangée que s'il n'en contient aucune.
+        const selfDescribing = /\d/.test(shortLabel);
         const withLine =
-          row.label && !shortLabel.includes(row.label)
+          row.label && !selfDescribing && !shortLabel.includes(row.label)
             ? `${shortLabel} ${row.label}`
             : shortLabel;
         const { odds, locked } = resolveOdds(matchId, group.key, o);

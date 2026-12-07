@@ -484,17 +484,20 @@ const MARKETS: MarketDef[] = [
     outcomes: (h, a) =>
       ASIAN_LINES.flatMap((line) => {
         const token = asianToken(line);
-        const shown = line > 0 ? `+${line}` : String(line);
+        // La ligne s'applique à l'équipe 1 : la colonne « 2 » porte le handicap miroir,
+        // comme chez le bookmaker (V1 −1.5 face à V2 +1.5).
+        const homeSign = line > 0 ? `+${line}` : String(line);
+        const awaySign = line > 0 ? `-${line}` : `+${Math.abs(line)}`;
         return [
           {
             key: `ha_${token}_home`,
-            label: `Handicap ${shown} : V1 ${h}`,
-            short: `V1 ${shown}`,
+            label: `Handicap ${homeSign} : V1 ${h}`,
+            short: `V1 ${homeSign}`,
           },
           {
             key: `ha_${token}_away`,
-            label: `Handicap ${shown} : V2 ${a}`,
-            short: `V2 ${shown}`,
+            label: `Handicap ${awaySign} : V2 ${a}`,
+            short: `V2 ${awaySign}`,
           },
         ];
       }),
