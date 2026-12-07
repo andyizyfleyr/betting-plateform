@@ -49,8 +49,31 @@ hors-jeu…) : le sous-jeu ne change que la statistique mesurée.
 | 136 / 8863 | Score exact complet (122 issues) / réduit (17 issues) | `eventParams = [buts1, buts2]` |
 | 104 | Comment le 1er but sera marqué | tir / tête / coup franc / pénalty / CSC / pas de but |
 
-**Encore non identifiés** : 11212 (9 issues), 11412 (12), 11491 (8), 11492 (7), 11514 (2),
-11515 (1), 11581 (3, très probablement 1x2 « 2UP » : même écart au 1x2 que dans le relevé).
+### Statut : 171 groupes sur 171 nommés
+
+Le dictionnaire complet (4 990 marchés, fichiers 1 à 79) a été fourni par l'utilisateur et
+confronté au payload de référence : **les 402 groupes qu'un match de football renvoie se
+ramènent à 171 identifiants distincts, tous nommés** (les 10 absents du dictionnaire — 1, 2, 8,
+14, 15, 17, 19, 62, 99, 2854 — sont ceux que `convertir_cotes.py` fournit en dur). Inventaire
+complet dans `docs/1xbet-dictionnaire-marches.json`.
+
+Corrections apportées par le dictionnaire (mes hypothèses de forme étaient fausses) :
+
+| `groupId` | Nom officiel | Conséquence |
+| --- | --- | --- |
+| 20 | Prochain but | ce n'est pas « total 3 issues » |
+| 11212 | **1X2 + Chaque équipe va marquer** | ce n'est pas MT-Fin (le MT-Fin est le groupe 11) |
+| 11412 | **Double Chance + Les deux équipes vont marquer** | idem |
+| 11581 | 1X2 (2UP) | hypothèse confirmée |
+| 104 | Comment le but sera marqué | tir / tête / coup franc / pénalty / CSC / pas de but |
+| 8863 | Score Exact (17 Issues) | confirmé |
+| 11491 / 11492 / 11514 / 11515 | **OptionBet-Total / -Handicap / -Total 1 / -Total 2** | offres « à la carte » (le joueur choisit sa ligne) : **à exclure**, pas des marchés de tableau |
+
+Autres familles nommées et disponibles : 11 MT-Fin · 28 Total exact · 60 Premier à obtenir N
+· 132 Multicorner · 309 Total à telle minute · 2460 Corner dans l'intervalle · 9400 Carton jaune
+jusqu'à la minute · 918 Moment du 1er carton · 832 Prochain carton · 3619 Dernier hors-jeu ·
+10744 Hors-jeu de l'équipe · 883 Équipe 1 marque un pénalty · 769 Premier tir cadré · 881/2382/
+9405 Première / dernière chose à arriver · 2390/2392 Performance d'équipe · 2480 Total points.
 
 ## 2. Échelles réellement cotées (constatées, à ne pas élargir sans preuve)
 

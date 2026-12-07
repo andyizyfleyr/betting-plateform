@@ -1,42 +1,1275 @@
 {
-  "_source": "https://1xbet.com/genfiles/cms/betstemplates/v2/bets_model_short_fr_1.json (sport 1 = football, relevé du 2026-12-07)",
-  "_note": "Dictionnaire officiel des libellés 1xBet : groupId -> nom du marché, types -> nom de l'issue. Les fichiers 1..150 sont fusionnés par convertir_cotes.py. Ce fichier ne contient que le football du fichier n°1, récupéré malgré le géoblocage (accès CDN). Les groupes 1, 2, 8, 14, 15, 17, 19, 62, 99 et 2854 sont absents de ce dictionnaire (le script les fournit en dur via sa constante BASE).",
-  "football": {
-    "4": { "nom": "Résultat première mi-temps", "types": { "77": "12", "78": "X", "79": "V1", "80": "2X", "81": "V2", "82": "1X" } },
-    "5": { "nom": "1 va marquer", "types": { "184": "Oui", "185": "Non", "186": "Oui (2 va marquer)", "187": "Non (2 va marquer)" } },
-    "6": { "nom": "Total première mi-temps", "types": { "83": "() Plus de", "84": "() Moins de" } },
-    "7": { "nom": "Score exact (variante)", "types": { "3537": "():() Ou ():() - Oui", "3538": "():() Ou ():() - Non", "10623": "Tout autre score" } },
-    "9": { "nom": "Nul 0:0", "types": { "178": "Oui", "215": "Non", "2185": "Oui (match nul)", "2186": "Non (match nul)" } },
-    "10": { "nom": "Résultat + Total", "types": { "4395": "V1 Et TP ()", "4396": "V1 Et TM ()", "4397": "V2 Et TP ()", "4398": "V2 Et TM ()", "4401": "X Et TP ()", "4402": "X Et TM ()" } },
-    "11": { "nom": "MT-Fin", "types": { "15": "V1/V1", "16": "V1/X", "17": "V1/V2", "18": "X/V1", "19": "X/X", "20": "X/V2", "21": "V2/V1", "22": "V2/X", "23": "V2/V2", "2858": "V1/2X", "2859": "V2/1X", "3527": "V1/2X - Oui", "3528": "V1/2X - Non", "3529": "V2/1X - Oui", "3530": "V2/1X - Non" } },
-    "12": { "nom": "But dans l'intervalle de temps - Oui", "types": { "68": "0-15 Mins", "70": "16-30 Mins", "72": "31-45 Mins", "74": "46-60 Mins", "76": "61-75 Mins", "350": "Equipe 1: 1-15 Mins", "352": "Equipe 1: 16-30 Mins", "354": "Equipe 1: 31-45 Mins", "356": "Equipe 1: 46-60 Mins", "358": "Equipe 1: 61-75 Mins", "360": "Equipe 1: 76-90 Mins", "362": "Equipe 2: 1-15 Mins", "364": "Equipe 2: 16-30 Mins", "366": "Equipe 2: 31-45 Mins", "368": "Equipe 2: 46-60 Mins", "370": "Equipe 2: 61-75 Mins", "372": "Equipe 2: 76-90 Mins", "630": "But () Entre 0-15 Mins", "631": "But () Entre 16-30 Mins", "632": "But () Entre 31-45 Mins", "633": "But () Entre 46-60 Mins", "634": "But () Entre 61-75 Mins", "635": "But () à la 76ème Min et +", "636": "Pas de But ()", "2951": "Equipe 1 : Minutes ()-()", "2952": "Equipe 2 : Minutes ()-()", "4399": "But () ()-() Min", "4400": "But () ()+ Min" } },
-    "13": { "nom": "But dans l'intervalle de temps - Non", "types": { "67": "But () Entre 0-15 Mins", "69": "But () Entre 16-30 Mins", "71": "But () Entre 31-45 Mins", "73": "But () Entre 46-60 Mins", "75": "But () Entre 61-75 Mins", "351": "Equipe 1: 1-15 Mins", "353": "Equipe 1: 16-30 Mins", "355": "Equipe 1: 31-45 Mins", "357": "Equipe 1: 46-60 Mins", "359": "Equipe 1: 61-75 Mins", "361": "Equipe 1: 76-90 Mins", "363": "Equipe 2: 1-15 Mins", "365": "Equipe 2: 16-30 Mins", "367": "Equipe 2: 31-45 Mins", "369": "Equipe 2: 46-60 Mins", "371": "Equipe 2: 61-75 Mins", "373": "Equipe 2: 76-90 Mins", "2953": "Equipe 1 : Minutes ()-()", "2954": "Equipe 2 : Minutes ()-()" } },
-    "18": { "nom": "Score dans chaque mi-temps", "types": { "188": "1 > 2", "189": "1 = 2", "190": "1 < 2" } },
-    "20": { "nom": "Prochain but", "types": { "388": "Equipe 1 Va Marquer But ()", "389": "Equipe 2 Va Marquer But ()", "390": "Pas de But ()" } },
-    "25": { "nom": "Résultat du match incluant prolongation et tirs au but", "types": { "123": "V1", "124": "V2" } },
-    "27": { "nom": "Handicap Européen", "types": { "424": "() V1", "425": "() X", "426": "() V2" } },
-    "28": { "nom": "Total exact", "types": { "1709": "() Ou Plus - Oui", "1710": "() Ou Plus - Non", "1737": "De () A () - Oui", "1738": "De () A () - Non", "1770": "() - Oui", "1771": "() - Non", "2329": "() Ou Moins - Oui", "2330": "() Ou Moins - Non", "3831": "Pas de Buts" } },
-    "29": { "nom": "Intervalle total 1", "types": { "1711": "() Ou Plus", "1739": "De () A ()", "1772": "()", "3592": "() - Oui", "3593": "() - Non", "3594": "De () A () - Oui", "3595": "De () A () - Non", "4208": "() Ou Moins" } },
-    "30": { "nom": "Intervalle total 2", "types": { "1712": "() Ou Plus", "1740": "De () A ()", "1773": "()", "3596": "() - Oui", "3597": "() - Non", "3598": "De () A () - Oui", "3599": "De () A () - Non", "4209": "() Ou Moins" } },
-    "32": { "nom": "But dans chaque mi-temps", "types": { "478": "Oui", "479": "Non" } },
-    "33": { "nom": "Equipe marquant le premier but / moment du premier but", "types": { "1858": "Equipe 1", "1859": "Equipe 2", "4415": "Pas de Buts", "979": "()-() Min. - Oui", "980": "()-() Min. - Non", "1884": "Minute () ou Après - Oui", "1885": "Minute () ou Après - Non" } },
-    "34": { "nom": "Moment du deuxième but", "types": { "483": "()-() Mins", "484": "()-() Mins", "485": "Pas de Deuxième But" } },
-    "43": { "nom": "Equipe 1 va gagner au moins une mi-temps", "types": { "504": "Oui", "505": "Non" } },
-    "44": { "nom": "Equipe 2 va gagner au moins une mi-temps", "types": { "506": "Oui", "507": "Non" } },
-    "49": { "nom": "Nul dans au moins une mi-temps", "types": { "516": "Oui", "517": "Non" } },
-    "50": { "nom": "Pénalty accordé", "types": { "518": "Oui", "519": "Non", "4110": "() Plus de (total pénalties accordés)", "4111": "() Moins de (idem)", "4112": "() Plus de (total 1ère MT)", "4113": "() Moins de (idem)", "4114": "() Plus de (total 2ème MT)", "4115": "() Moins de (idem)", "4116": "() Plus de (pénalties marqués)", "4117": "() Moins de (idem)", "4118": "() Plus de (pénalties manqués)", "4119": "() Moins de (idem)" } }
+ "_source": "dictionnaire officiel 1xBet (bets_model_short_fr_1..79.json, 4990 marchés) fusionné avec la constante BASE du script de récupération ; ne conserve que les groupes réellement présents dans un payload gameEvents de football",
+ "_note": "type -> libellé de l'issue. '()' est remplacé par le paramètre de la ligne (2.5, -1, ...).",
+ "groupes": {
+  "1": {
+   "nom": "1X2",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
   },
-  "groupes_fournis_en_dur_par_le_script": {
-    "1": "1X2 (V1 / X / V2)",
-    "2": "Handicap (1 (()) / 2 (()))",
-    "8": "Double chance (1X / 12 / 2X)",
-    "14": "Total pair/impair (Pair / Impair)",
-    "15": "Total 1 (Plus de () / Moins de ())",
-    "17": "Total (Plus de () / Moins de ())",
-    "19": "Deux équipes vont marquer (Oui / Non / Chaque équipe va marquer () ou plus - Oui/Non)",
-    "62": "Total 2 (Plus de () / Moins de ())",
-    "99": "Total asiatique (Plus de () / Moins de ())",
-    "2854": "Handicap asiatique (1 (()) / 2 (()))"
+  "2": {
+   "nom": "Handicap",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
   },
-  "encore_inconnus": [104, 136, 8863, 11212, 11412, 11491, 11492, 11514, 11515, 11581]
+  "8": {
+   "nom": "Double chance",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
+  },
+  "11": {
+   "nom": "MT-Fin",
+   "types": {
+    "15": "V1/V1",
+    "16": "V1/X",
+    "17": "V1/V2",
+    "18": "X/V1",
+    "19": "X/X",
+    "20": "X/V2",
+    "21": "V2/V1",
+    "22": "V2/X",
+    "23": "V2/V2"
+   }
+  },
+  "14": {
+   "nom": "Total pair/impair",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
+  },
+  "15": {
+   "nom": "Total 1",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
+  },
+  "17": {
+   "nom": "Total",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
+  },
+  "18": {
+   "nom": "Score dans chaque mi-temps",
+   "types": {
+    "188": "1 > 2",
+    "189": "1 = 2",
+    "190": "1 < 2"
+   }
+  },
+  "19": {
+   "nom": "Deux équipes vont marquer",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
+  },
+  "20": {
+   "nom": "Prochain but",
+   "types": {
+    "388": "Equipe 1 Va Marquer But ()",
+    "389": "Equipe 2 Va Marquer But ()",
+    "390": "Pas de But ()"
+   }
+  },
+  "27": {
+   "nom": "Handicap Européen",
+   "types": {
+    "424": "() V1",
+    "425": "() X",
+    "426": "() V2"
+   }
+  },
+  "28": {
+   "nom": "Total exact",
+   "types": {
+    "1709": "() Ou Plus - Oui",
+    "1737": "De () A () - Oui"
+   }
+  },
+  "50": {
+   "nom": "Pénalty accordé",
+   "types": {
+    "518": "Oui",
+    "519": "Non"
+   }
+  },
+  "60": {
+   "nom": "Premier à obtenir N buts",
+   "types": {
+    "2172": "Premier à Obtenir () - V1",
+    "2173": "Premier à Obtenir () - V2",
+    "2174": "Premier à Obtenir () - Aucune"
+   }
+  },
+  "62": {
+   "nom": "Total 2",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
+  },
+  "87": {
+   "nom": "Total 3 Issues",
+   "types": {
+    "739": "Plus de ()",
+    "741": "Exact ()",
+    "743": "Moins de ()"
+   }
+  },
+  "88": {
+   "nom": "Total Individuel 1 3 Issues",
+   "types": {
+    "749": "Plus de ()",
+    "751": "Égal à ()",
+    "753": "Moins de ()"
+   }
+  },
+  "89": {
+   "nom": "Total Individuel 2 3 Issues",
+   "types": {
+    "763": "Plus de ()",
+    "764": "Exact ()",
+    "765": "Moins de ()"
+   }
+  },
+  "99": {
+   "nom": "Total asiatique",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
+  },
+  "104": {
+   "nom": "Comment le but sera marqué",
+   "types": {
+    "818": "But Numéro () - Marqué Par Tir",
+    "819": "But Numéro () - Tête",
+    "820": "But Numéro () - Coup Franc",
+    "821": "But Numéro () - Pénalty",
+    "822": "But Numéro () - But Contre Son Camp",
+    "2488": "Pas de But Numéro ()"
+   }
+  },
+  "117": {
+   "nom": "Joueur qui va marquer premier but",
+   "types": {
+    "833": "[]",
+    "2960": "Pas de Buts"
+   }
+  },
+  "118": {
+   "nom": "Joueur qui va marquer dernier but",
+   "types": {
+    "834": "[]",
+    "2961": "Pas de Buts"
+   }
+  },
+  "119": {
+   "nom": "Joueur qui va marquer un but",
+   "types": {
+    "5869": "[] - Oui",
+    "5870": "[] - Non"
+   }
+  },
+  "132": {
+   "nom": "Multicorner",
+   "types": {
+    "850": "() Plus de",
+    "851": "() Moins de"
+   }
+  },
+  "136": {
+   "nom": "Score exact",
+   "types": {
+    "731": "()-()",
+    "3786": "Score Exact - Tout Autre Score"
+   }
+  },
+  "154": {
+   "nom": "Equipe marquant le dernier but",
+   "types": {
+    "475": "Equipe 1",
+    "476": "Pas de Buts",
+    "477": "Equipe 2"
+   }
+  },
+  "279": {
+   "nom": "Moment du premier corner",
+   "types": {
+    "1129": "()-() Min. - Oui"
+   }
+  },
+  "309": {
+   "nom": "Total à telle Minute",
+   "types": {
+    "1197": "Plus de () à la Minute ()",
+    "1198": "Moins de () à la Minute ()"
+   }
+  },
+  "317": {
+   "nom": "Des corners seront tirés depuis les quatre coins du terrain",
+   "types": {
+    "1206": "Oui",
+    "1207": "Non"
+   }
+  },
+  "737": {
+   "nom": "Total de buts marqués par un joueur",
+   "types": {
+    "1444": "[] TP ()",
+    "1445": "[] TM ()"
+   }
+  },
+  "765": {
+   "nom": "Qui va marquer premier but et score du match",
+   "types": {
+    "1505": "[] Va Marquer Premier But Et Score Du Match ()-()"
+   }
+  },
+  "769": {
+   "nom": "Premier tir cadré",
+   "types": {
+    "1508": "Equipe 1",
+    "1509": "Equipe 2"
+   }
+  },
+  "830": {
+   "nom": "Equipe va tirer le dernier corner",
+   "types": {
+    "1688": "Prochain Corner () Equipe 1",
+    "1689": "Prochain Corner () Equipe 2",
+    "1691": "Equipe 1",
+    "1692": "Equipe 2"
+   }
+  },
+  "832": {
+   "nom": "Equipe va recevoir le carton jaune suivant",
+   "types": {
+    "1693": "Prochain () C/J Equipe 1",
+    "1694": "Prochain () C/J Equipe 2",
+    "1695": "Pas de () C/J",
+    "1696": "Equipe 1",
+    "1697": "Equipe 2"
+   }
+  },
+  "852": {
+   "nom": "Une équipe va gagner sans prendre de buts",
+   "types": {
+    "1808": "Oui",
+    "1809": "Non"
+   }
+  },
+  "881": {
+   "nom": "Touche avant faute",
+   "types": {
+    "1012": "Oui",
+    "1013": "Non",
+    "1014": "Oui",
+    "1015": "Non",
+    "1019": "Oui",
+    "1020": "Non",
+    "1021": "Oui",
+    "1022": "Non",
+    "1023": "Oui",
+    "1024": "Non",
+    "3556": "Oui",
+    "3557": "Non"
+   }
+  },
+  "883": {
+   "nom": "Equipe 1 marque un pénalty",
+   "types": {
+    "991": "Equipe 1",
+    "992": "Equipe 2"
+   }
+  },
+  "906": {
+   "nom": "Evénement",
+   "types": {
+    "1871": "[]"
+   }
+  },
+  "914": {
+   "nom": "Moment du dernier corner",
+   "types": {
+    "1889": "()-() Min. - Oui"
+   }
+  },
+  "918": {
+   "nom": "Moment du premier carton jaune",
+   "types": {
+    "1895": "()-() Min. - Oui",
+    "1897": "()-() Min. - Oui",
+    "1898": "()-() Min. - Non"
+   }
+  },
+  "1156": {
+   "nom": "Qui va marquer deux buts (doublé)",
+   "types": {
+    "855": "[]"
+   }
+  },
+  "1158": {
+   "nom": "Qui va faire le coup du chapeau",
+   "types": {
+    "856": "[]"
+   }
+  },
+  "2382": {
+   "nom": "Va arriver dans 5 premières minutes",
+   "types": {
+    "2741": "But - Oui",
+    "2742": "But - Non",
+    "2743": "Corner - Oui",
+    "2744": "Corner - Non",
+    "2745": "Carton - Oui",
+    "2746": "Carton - Non",
+    "2747": "Pénalty - Oui",
+    "2748": "Pénalty - Non"
+   }
+  },
+  "2390": {
+   "nom": "Performance Equipe 1",
+   "types": {
+    "2759": "()-() Points",
+    "2760": "() Points Ou Plus"
+   }
+  },
+  "2392": {
+   "nom": "Performance Equipe 2",
+   "types": {
+    "2762": "()-() Points",
+    "2763": "() Points Ou Plus"
+   }
+  },
+  "2398": {
+   "nom": "Moment du premier carton",
+   "types": {
+    "2770": "()-() Mins",
+    "2771": "Pas de Carton"
+   }
+  },
+  "2402": {
+   "nom": "Un joueur sera averti pendant le match dans l'intervalle de temps",
+   "types": {
+    "2774": "()-() Min. - Oui",
+    "2775": "()-() Min. - Non"
+   }
+  },
+  "2404": {
+   "nom": "Équipe 1 Total dans l'Intervalle de temps",
+   "types": {
+    "2776": "Minutes ()-() (0,5) Plus de",
+    "2777": "Minutes ()-() (0,5) Moins de"
+   }
+  },
+  "2406": {
+   "nom": "Équipe 2 Total dans l'Intervalle de temps",
+   "types": {
+    "2778": "Minutes ()-() (0,5) Plus de",
+    "2779": "Minutes ()-() (0,5) Moins de"
+   }
+  },
+  "2410": {
+   "nom": "Corners et Cartons",
+   "types": {
+    "2783": "Moins De () Corners Et Moins De () Cartons",
+    "2784": "Moins De () Corners Et ()-() Cartons",
+    "2785": "Moins De () Corners Et Plus De () Cartons",
+    "2786": "Plus De () Corners Et Moins De () Cartons",
+    "2787": "Plus De () Corners Et ()-() Cartons",
+    "2788": "Plus De () Corners Et Plus De () Cartons",
+    "2800": "()-() Corners Et Moins De () Cartons",
+    "2801": "()-() Corners Et ()-() Cartons",
+    "2802": "()-() Corners Et Plus De () Cartons"
+   }
+  },
+  "2428": {
+   "nom": "Equipe 1, Corner dans intervalle de temps",
+   "types": {
+    "2815": "()-() Min. - Oui",
+    "2816": "()-() Min. - Non"
+   }
+  },
+  "2430": {
+   "nom": "Equipe 2, Corner dans intervalle de temps",
+   "types": {
+    "2817": "()-() Min. - Oui",
+    "2818": "()-() Min. - Non"
+   }
+  },
+  "2460": {
+   "nom": "Corner dans l'intervalle de temps",
+   "types": {
+    "2860": "()-() Min. - Oui",
+    "2861": "()-() Min. - Non"
+   }
+  },
+  "2466": {
+   "nom": "Joueur va marquer dans les deux mi-temps",
+   "types": {
+    "4474": "[] - Oui"
+   }
+  },
+  "2468": {
+   "nom": "Equipe 1, Premier joueur à marquer",
+   "types": {
+    "2870": "[]",
+    "3034": "Pas de Buts"
+   }
+  },
+  "2470": {
+   "nom": "Equipe 2, Premier joueur à marquer",
+   "types": {
+    "2871": "[]",
+    "3035": "Pas de Buts"
+   }
+  },
+  "2476": {
+   "nom": "Buts et Cartons",
+   "types": {
+    "2879": "Moins De () Buts Et Moins De () Cartons",
+    "2880": "Moins De () Buts Et ()-() Cartons",
+    "2881": "Moins De () Buts Et Plus De () Cartons",
+    "2882": "Plus De () Buts Et Moins De () Cartons",
+    "2883": "Plus De () Buts Et ()-() Cartons",
+    "2884": "Plus De () Buts Et Plus De () Cartons"
+   }
+  },
+  "2478": {
+   "nom": "Buts et Corners",
+   "types": {
+    "2888": "Moins De () Buts Et Moins De () Corners",
+    "2889": "Moins De () Buts Et ()-() Corners",
+    "2890": "Moins De () Buts Et Plus De () Corners",
+    "2891": "Plus De () Buts Et Moins De () Corners",
+    "2892": "Plus De () Buts Et ()-() Corners",
+    "2893": "Plus De () Buts Et Plus De () Corners"
+   }
+  },
+  "2480": {
+   "nom": "Total Points dans Match",
+   "types": {
+    "2898": "()-() Points",
+    "2899": "() Points Ou Plus"
+   }
+  },
+  "2484": {
+   "nom": "Résultat + Corners + Cartons",
+   "types": {
+    "2903": "V1 Et Moins De () Corners Et Moins De () Cartons",
+    "2904": "V1 Et Moins De () Corners Et Plus De () Cartons",
+    "2905": "V1 Et ()-() Corners Et ()-() Cartons",
+    "2906": "V1 Et Plus De () Corners Et Moins De () Cartons",
+    "2907": "V1 Et Plus De () Corners Et Plus De () Cartons",
+    "2908": "V1 Et Moins De () Corners Et ()-() Cartons",
+    "2909": "V1 Et ()-() Corners Et Moins De () Cartons",
+    "2910": "V1 Et ()-() Corners Et Plus De () Cartons",
+    "2911": "V1 Et Plus De () Corners Et ()-() Cartons",
+    "2912": "X Et Moins De () Corners Et Moins De () Cartons",
+    "2913": "X Et Moins De () Corners Et Plus De () Cartons",
+    "2914": "X Et ()-() Corners Et ()-() Cartons",
+    "2915": "X Et Plus De () Corners Et Moins De () Cartons",
+    "2916": "X Et Plus De () Corners Et Plus De () Cartons",
+    "2917": "X Et Moins De () Corners Et ()-() Cartons",
+    "2918": "X Et ()-() Corners Et Moins De () Cartons",
+    "2919": "X Et ()-() Corners Et Plus De () Cartons",
+    "2920": "X Et Plus De () Corners Et ()-() Cartons",
+    "2921": "V2 Et Moins De () Corners Et Moins De () Cartons",
+    "2922": "V2 Et Moins De () Corners Et Plus De () Cartons",
+    "2923": "V2 Et ()-() Corners Et ()-() Cartons",
+    "2924": "V2 Et Plus De () Corners Et Moins De () Cartons",
+    "2925": "V2 Et Plus De () Corners Et Plus De () Cartons",
+    "2926": "V2 Et Moins De () Corners Et ()-() Cartons",
+    "2927": "V2 Et ()-() Corners Et Moins De () Cartons",
+    "2928": "V2 Et ()-() Corners Et Plus De () Cartons",
+    "2929": "V2 Et Plus De () Corners Et ()-() Cartons"
+   }
+  },
+  "2487": {
+   "nom": "Joueur, But dans intervalle de temps",
+   "types": {
+    "2267": "[] ():00 - ():00 Minute - Oui"
+   }
+  },
+  "2490": {
+   "nom": "Equipe va obtenir le prochain carton",
+   "types": {
+    "2955": "Carton () - Equipe 1",
+    "2956": "Carton () - Equipe 2",
+    "2957": "Carton () - Aucune Equipe",
+    "2958": "Equipe 1",
+    "2959": "Equipe 2",
+    "6169": "Pas de Carton"
+   }
+  },
+  "2496": {
+   "nom": "Joueur va marquer de la tête",
+   "types": {
+    "2989": "[] Va marquer de la tête"
+   }
+  },
+  "2663": {
+   "nom": "1, Résultat + Total",
+   "types": {
+    "196": "V1 Et TM () - Oui",
+    "197": "V1 Et TP () - Oui",
+    "198": "1X Et TM () - Oui",
+    "199": "1X Et TP () - Oui",
+    "206": "V1 Et TM () - Non",
+    "207": "V1 Et TP () - Non",
+    "208": "1X Et TM () - Non",
+    "209": "1X Et TP () - Non"
+   }
+  },
+  "2665": {
+   "nom": "2, Résultat + Total",
+   "types": {
+    "191": "V2 Et TM () - Oui",
+    "192": "V2 Et TP () - Oui",
+    "193": "2X Et TM () - Oui",
+    "194": "2X Et TP () - Oui",
+    "211": "V2 Et TM () - Non",
+    "212": "V2 Et TP () - Non",
+    "213": "2X Et TM () - Non",
+    "214": "2X Et TP () - Non"
+   }
+  },
+  "2667": {
+   "nom": "Nul + total",
+   "types": {
+    "201": "X Et TM () - Oui",
+    "202": "X Et TM () - Non",
+    "203": "X Et TP () - Oui",
+    "204": "X Et TP () - Non"
+   }
+  },
+  "2728": {
+   "nom": "Qui va marquer un but et Score du match",
+   "types": {
+    "3539": "[] et ()-() - Oui"
+   }
+  },
+  "2732": {
+   "nom": "Va faire une passe décisive",
+   "types": {
+    "3545": "[] - Oui",
+    "3546": "[] - Non"
+   }
+  },
+  "2854": {
+   "nom": "Handicap asiatique",
+   "types": {},
+   "source": "BASE (absent du dictionnaire)"
+  },
+  "2866": {
+   "nom": "Equipe 1 gagne sans prendre de but",
+   "types": {
+    "200": "Oui",
+    "205": "Non"
+   }
+  },
+  "2867": {
+   "nom": "Equipe 2 gagne sans prendre de but",
+   "types": {
+    "195": "Oui",
+    "210": "Non"
+   }
+  },
+  "2987": {
+   "nom": "V1 + Total 1",
+   "types": {
+    "3973": "V1 et Total 1 Plus de () - Oui",
+    "3974": "V1 et Total 1 Plus de () - Non",
+    "10334": "V1 Et Total 1 Moins de () - Oui",
+    "10335": "V1 Et Total 1 Moins de () - Non"
+   }
+  },
+  "2989": {
+   "nom": "V2 + Total 2",
+   "types": {
+    "3975": "V2 et Total 2 Plus de () - Oui",
+    "3976": "V2 et Total 2 Plus de () - Non",
+    "10336": "V2 And Total 2 Moins de () - Oui",
+    "10337": "V2 And Total 2 Moins de () - Non"
+   }
+  },
+  "3085": {
+   "nom": "Total Fautes sur joueur",
+   "types": {
+    "4197": "[] Plus de ()"
+   }
+  },
+  "3091": {
+   "nom": "Joueur va marquer et Equipe 1 va gagner",
+   "types": {
+    "1428": "[] Et V1 - Oui",
+    "1429": "[] Et V1 - Non"
+   }
+  },
+  "3093": {
+   "nom": "Joueur va marquer et Equipe 2 va gagner",
+   "types": {
+    "1432": "[] Et V2 - Oui",
+    "1433": "[] Et V2 - Non"
+   }
+  },
+  "3095": {
+   "nom": "Qui va marquer un but + 1X",
+   "types": {
+    "3541": "[] et 1Х - Oui",
+    "3542": "[] et 1Х - Non"
+   }
+  },
+  "3097": {
+   "nom": "Qui va marquer un but + 2X",
+   "types": {
+    "3543": "[] et 2Х - Oui",
+    "3544": "[] et 2Х - Non"
+   }
+  },
+  "3201": {
+   "nom": "Joueur, Total Buts de la tête",
+   "types": {
+    "4365": "[] Plus de ()"
+   }
+  },
+  "3217": {
+   "nom": "Total Tirs cadrés",
+   "types": {
+    "4416": "[] Plus de ()"
+   }
+  },
+  "3241": {
+   "nom": "Joueur va marquer dans 1ère mi-temps",
+   "types": {
+    "4469": "[] - Oui",
+    "4470": "[] - Non"
+   }
+  },
+  "3243": {
+   "nom": "Joueur va marquer dans 2ème mi-temps",
+   "types": {
+    "4472": "[] - Oui",
+    "4473": "[] - Non"
+   }
+  },
+  "3245": {
+   "nom": "Joueur va marquer depuis l'extérieur de la surface de réparation",
+   "types": {
+    "4476": "[] - Oui"
+   }
+  },
+  "3247": {
+   "nom": "Joueur va marquer plus que Equipe 2",
+   "types": {
+    "4478": "[] - Oui",
+    "4479": "[] - Non"
+   }
+  },
+  "3249": {
+   "nom": "Joueur va marquer plus que Equipe 1",
+   "types": {
+    "4480": "[] - Oui",
+    "4481": "[] - Non"
+   }
+  },
+  "3275": {
+   "nom": "Equipe 1 va gagner et joueur va marquer un but",
+   "types": {
+    "4868": "[] Et Score 1-0, 2-0 ou 2-1",
+    "4869": "[] Et Score 1-0, 2-1 ou 3-1",
+    "4870": "[] Et Score 2-0, 2-1 ou 3-1"
+   }
+  },
+  "3277": {
+   "nom": "Qui va marquer un but et score du match",
+   "types": {
+    "4871": "[] Et Score 0-1, 0-2 ou 1-2",
+    "4872": "[] Et Score 0-1, 1-2 ou 1-3",
+    "4873": "[] Et Score 0-2, 1-2 ou 1-3"
+   }
+  },
+  "3287": {
+   "nom": "Joueur va marquer + V1 + Les deux équipes marquent",
+   "types": {
+    "4531": "[] Va Marquer + V1 + Les Deux Marquent"
+   }
+  },
+  "3289": {
+   "nom": "Joueur va marquer + V2 + Les deux équipes marquent",
+   "types": {
+    "4532": "[] Va Marquer + V2 + Les Deux Marquent"
+   }
+  },
+  "3305": {
+   "nom": "Total Fautes commises par un joueur",
+   "types": {
+    "4544": "[] Plus de ()"
+   }
+  },
+  "3309": {
+   "nom": "Total 1 Nombre exact de buts",
+   "types": {
+    "4555": "()",
+    "4556": "Total Équipe 1 - () Buts ou plus"
+   }
+  },
+  "3311": {
+   "nom": "Total 2 Nombre exact de buts",
+   "types": {
+    "4563": "()",
+    "4564": "Total Équipe 2 - () Buts ou plus"
+   }
+  },
+  "3349": {
+   "nom": "Joueur qui va recevoir le carton le plus rapide (Premier à être averti)",
+   "types": {
+    "4640": "[]"
+   }
+  },
+  "3357": {
+   "nom": "Total Tirs en direction du but",
+   "types": {
+    "4650": "[] Plus de ()"
+   }
+  },
+  "3405": {
+   "nom": "Total hors-jeu joueur",
+   "types": {
+    "4720": "[] Plus de ()"
+   }
+  },
+  "3619": {
+   "nom": "Dernier hors-jeu",
+   "types": {
+    "5128": "Equipe 1",
+    "5129": "Equipe 2"
+   }
+  },
+  "6887": {
+   "nom": "Joueur va être expulsé",
+   "types": {
+    "5457": "[] - Oui"
+   }
+  },
+  "7041": {
+   "nom": "Joueur, Total Passes Décisives",
+   "types": {
+    "5677": "[], Plus de ()"
+   }
+  },
+  "7169": {
+   "nom": "Qui va marquer et Total Match",
+   "types": {
+    "5901": "[] Et TP ()",
+    "5902": "[] Et TM ()"
+   }
+  },
+  "7225": {
+   "nom": "Equipe 1, Multi Corner",
+   "types": {
+    "5974": "Plus de ()",
+    "5975": "() Moins de"
+   }
+  },
+  "7227": {
+   "nom": "Equipe 2, Multi Corner",
+   "types": {
+    "5976": "Plus de ()",
+    "5977": "() Moins de"
+   }
+  },
+  "7733": {
+   "nom": "Handicap 1 + Total",
+   "types": {
+    "6644": "Handicap 1 () + TP ()",
+    "6645": "Handicap 1 () + TM ()"
+   }
+  },
+  "7735": {
+   "nom": "Handicap 2 + Total",
+   "types": {
+    "6646": "Handicap 2 () + TP ()",
+    "6647": "Handicap 2 () + TM ()"
+   }
+  },
+  "7807": {
+   "nom": "Prochain Corner (2 Issues)",
+   "types": {
+    "6756": "Corner () - Equipe 1 (2 Issues)",
+    "6757": "Corner () - Equipe 2 (2 Issues)"
+   }
+  },
+  "7809": {
+   "nom": "Prochain Carton jaune (2 Issues)",
+   "types": {
+    "6758": "C/J () - Equipe 1 (2 Issues)",
+    "6759": "C/J () - Equipe 2 (2 Issues)"
+   }
+  },
+  "8029": {
+   "nom": "Equipe 1, Joueur va marquer le Dernier But",
+   "types": {
+    "7073": "[]",
+    "15617": "Pas de Buts"
+   }
+  },
+  "8031": {
+   "nom": "Equipe 2, Joueur va marquer le Dernier But",
+   "types": {
+    "7074": "[]",
+    "15618": "Pas de Buts"
+   }
+  },
+  "8099": {
+   "nom": "Equipe 1 va gagner la Première Mi-temps avec une Différence",
+   "types": {
+    "7173": "Par exactement () But(s) - Oui"
+   }
+  },
+  "8101": {
+   "nom": "Equipe 2 va gagner la Première Mi-temps avec une Différence",
+   "types": {
+    "7175": "Par exactement () But(s) - Oui"
+   }
+  },
+  "8203": {
+   "nom": "L'Arbitre assistant vidéo sera sollicité",
+   "types": {
+    "7416": "Oui",
+    "7417": "Non"
+   }
+  },
+  "8235": {
+   "nom": "Equipe 1 va mener grâce à un But du Joueur",
+   "types": {
+    "7454": "[] - Oui",
+    "7455": "[] - Non"
+   }
+  },
+  "8237": {
+   "nom": "Equipe 2 va mener grâce à un But du Joueur",
+   "types": {
+    "7456": "[] - Oui",
+    "7457": "[] - Non"
+   }
+  },
+  "8427": {
+   "nom": "Equipe asiatique Total 1",
+   "types": {
+    "7778": "() Plus de",
+    "7779": "() Moins de"
+   }
+  },
+  "8429": {
+   "nom": "Equipe asiatique Total 2",
+   "types": {
+    "7780": "() Plus de",
+    "7781": "() Moins de"
+   }
+  },
+  "8579": {
+   "nom": "Joueur Va Marquer Et Faire Une Passe Décisive",
+   "types": {
+    "8149": "[] - Oui"
+   }
+  },
+  "8863": {
+   "nom": "Score Exact (17 Issues)",
+   "types": {
+    "8617": "Score exact ()-() (17 Issues)",
+    "8618": "Score Exact Après ()-() - Tout autre"
+   }
+  },
+  "8991": {
+   "nom": "Buts. Résultats des Combinés",
+   "types": {
+    "10908": "Plus de () Buts dans chaque Mi-Temps, Plus de () Cartons dans chaque Mi-Temps, Plus de () Corners dans chaque Mi-Temps",
+    "10949": "[] va marquer Plus de () Buts et [] va tirer Plus de () Corners",
+    "11210": "[] Plus de () Buts, [] Plus de () Corners, [] Plus de () Cartons",
+    "14894": "Plus de () Buts pour chaque équipe, Plus de () Corners pour chaque équipe & Plus de () Cartons pour chaque équipe",
+    "16352": "[] va marquer () Buts ou plus dans chaque mi-temps, [] va obtenir () corners ou plus dans chaque mi-temps et [] va recevoir () cartons ou plus dans chaque mi-temps"
+   }
+  },
+  "8993": {
+   "nom": "Corners. Résultats des Combinés",
+   "types": {
+    "11131": "Chaque Equipe va tirer () Corners ou Plus dans Chaque Mi-Temps",
+    "16349": "[] - () Corners ou plus dans chaque mi-temps et [] - () Cartons ou plus dans chaque mi-temps"
+   }
+  },
+  "8995": {
+   "nom": "Cartons. Résultats des Combinés",
+   "types": {
+    "8815": "Chaque Equipe aura Plus de () Cartons dans Chaque Mi-temps",
+    "8817": "Chaque Equipe aura Plus de () Cartons",
+    "9065": "Chaque Equipe Va Manquer Un Pénalty"
+   }
+  },
+  "8997": {
+   "nom": "Victoire. Résultats des Combinés",
+   "types": {
+    "11170": "[] va gagner, [] va recevoir le Plus de Cartons, [] va tirer le Plus de Corners"
+   }
+  },
+  "8999": {
+   "nom": "Les Deux Equipes Vont Marquer. Résultats des Combinés",
+   "types": {
+    "8823": "Les Deux Equipes vont marquer et Chaque Equipe aura Plus de () Corners et Chaque Equipe aura Plus de () Cartons"
+   }
+  },
+  "9120": {
+   "nom": "Total de Tacles Du Joueur",
+   "types": {
+    "9290": "[], Plus de ()"
+   }
+  },
+  "9151": {
+   "nom": "Total de L'Equipe 1 A La Minute",
+   "types": {
+    "9436": "TP () A La Minute ()",
+    "9437": "TM () A La Minute ()"
+   }
+  },
+  "9152": {
+   "nom": "Total de L'Equipe 2 A La Minute",
+   "types": {
+    "9438": "TP () A La Minute ()",
+    "9439": "TM () A La Minute ()"
+   }
+  },
+  "9224": {
+   "nom": "Qui Va Marquer Un But A Tout Moment",
+   "types": {
+    "9686": "[] Ou [] - Oui"
+   }
+  },
+  "9242": {
+   "nom": "Evénement",
+   "types": {
+    "1893": "[] - Oui"
+   }
+  },
+  "9322": {
+   "nom": "Les Deux Equipes Vont Marquer + Résultat Double",
+   "types": {
+    "9954": "Au Moins Une Equipe Ne Va Pas Marquer Et 1X - Oui",
+    "9955": "Au Moins Une Equipe Ne Va Pas Marquer Et 1X - Non",
+    "9956": "Au Moins Une Equipe Ne Va Pas Marquer Et 2X - Oui",
+    "9957": "Au Moins Une Equipe Ne Va Pas Marquer Et 2X - Non"
+   }
+  },
+  "9346": {
+   "nom": "Chaque équipe, Total dans l'intervalle de temps",
+   "types": {
+    "13546": "Chaque Équipe Total Plus de () De ():00 À ():59 - Oui",
+    "13547": "Chaque Équipe Total Plus de () De ():00 À ():59 - Non"
+   }
+  },
+  "9380": {
+   "nom": "Equipe 1, Total Intermédiaire",
+   "types": {
+    "13538": "TP () de ():00 à ():59",
+    "13539": "TM () de ():00 à ():59"
+   }
+  },
+  "9381": {
+   "nom": "Equipe 2, Total Intermédiaire",
+   "types": {
+    "13542": "TP () de ():00 à ():59",
+    "13543": "TM () de ():00 à ():59"
+   }
+  },
+  "9399": {
+   "nom": "Corner Jusqu'A La Minute",
+   "types": {
+    "10176": "Numéro () Jusqu'A La Minute () - Non"
+   }
+  },
+  "9400": {
+   "nom": "Carton Jaune Jusqu'A La Minute",
+   "types": {
+    "10177": "Numéro () Jusqu'A La Minute () - Oui",
+    "10178": "Numéro () Jusqu'A La Minute () - Non"
+   }
+  },
+  "9403": {
+   "nom": "L'Equipe médicale entrera sur le Terrain",
+   "types": {
+    "7422": "Oui",
+    "7423": "Non",
+    "8218": "() Fois ou Plus - Oui",
+    "8219": "() Fois ou Plus - Non"
+   }
+  },
+  "9405": {
+   "nom": "Dernière Chose A Arriver",
+   "types": {
+    "10197": "Touche",
+    "10198": "Faute",
+    "10199": "Dégagement De But",
+    "10200": "Hors-Jeu",
+    "10201": "Corner",
+    "10202": "But"
+   }
+  },
+  "9429": {
+   "nom": "2X + Total Equipe 2",
+   "types": {
+    "10342": "2X Et Plus de () - Oui",
+    "10343": "2X Et Plus de () - Non",
+    "10344": "2X Et Moins de () - Oui",
+    "10345": "2X Et Moins de () - Non"
+   }
+  },
+  "9886": {
+   "nom": "Les Deux Equipes vont recevoir des Cartons",
+   "types": {
+    "11990": "Oui",
+    "11991": "Non",
+    "12006": "() ou Plus Chacune - Oui",
+    "12007": "() ou Plus Chacune - Non"
+   }
+  },
+  "9939": {
+   "nom": "Nombre exact",
+   "types": {
+    "4548": "() - Oui",
+    "4549": "() - Non",
+    "4550": "De () A () - Oui",
+    "4551": "De () A () - Non",
+    "4552": "() Ou Plus - Oui",
+    "4553": "() Ou Plus - Non"
+   }
+  },
+  "10065": {
+   "nom": "Le pénalty accordé sera marqué",
+   "types": {
+    "2862": "Oui",
+    "2863": "Non"
+   }
+  },
+  "10069": {
+   "nom": "Joueur va marquer ou faire une Passe décisive",
+   "types": {
+    "12792": "[] - Oui",
+    "12793": "[] - Non"
+   }
+  },
+  "10103": {
+   "nom": "Expulsion",
+   "types": {
+    "520": "Oui",
+    "521": "Non"
+   }
+  },
+  "10106": {
+   "nom": "1X + Total Equipe 1",
+   "types": {
+    "10338": "1X Et Plus de () - Oui",
+    "10339": "1X Et Plus de () - Non",
+    "10340": "1X Et Moins de () - Oui",
+    "10341": "1X Et Moins de () - Non"
+   }
+  },
+  "10744": {
+   "nom": "Hors-jeu de l'équipe (2 Issues)",
+   "types": {
+    "14589": "Équipe 1, Hors-jeu () (2 Issues)",
+    "14590": "Équipe 2, Hors-jeu () (2 Issues)"
+   }
+  },
+  "10792": {
+   "nom": "Total de sauvetages du Joueur",
+   "types": {
+    "14733": "[] Plus de ()"
+   }
+  },
+  "10843": {
+   "nom": "Un pénalty sera accordé aux deux équipes",
+   "types": {
+    "14890": "Oui"
+   }
+  },
+  "11049": {
+   "nom": "Joueur qui va marquer un but et Résultat du match",
+   "types": {
+    "15382": "[], V1",
+    "15383": "[], V2",
+    "15384": "[], X"
+   }
+  },
+  "11085": {
+   "nom": "Nombre exact de Buts par joueur. Statistiques.",
+   "types": {
+    "15468": "[] - ()"
+   }
+  },
+  "11116": {
+   "nom": "Joueurs. Passes décisives",
+   "types": {
+    "16614": "[] et [] Au moins l'un des deux fera une passe décisive"
+   }
+  },
+  "11142": {
+   "nom": "Joueur qui va marquer un but, remplacements compris",
+   "types": {
+    "15619": "[] - Oui"
+   }
+  },
+  "11143": {
+   "nom": "Le joueur fera une passe décisive Remplaçants compris",
+   "types": {
+    "15621": "[] - Oui"
+   }
+  },
+  "11144": {
+   "nom": "Joueur qui va marquer un but ou faire une passe décisive, remplacements compris",
+   "types": {
+    "15623": "[] - Oui"
+   }
+  },
+  "11212": {
+   "nom": "1X2 + Chaque équipe va marquer",
+   "types": {
+    "15770": "V1 Et Chaque Equipe Va Marquer – Oui",
+    "15771": "V2 Et Chaque Equipe Va Marquer – Oui",
+    "15772": "X Et Chaque Equipe Va Marquer – Oui",
+    "15773": "V1 Et Chaque Equipe Va Marquer – Non",
+    "15774": "V2 Et Chaque Equipe Va Marquer – Non",
+    "15775": "X Et Chaque Equipe Va Marquer – Non",
+    "15776": "V1 + Chaque équipe va marquer () ou Plus - Oui",
+    "15777": "V2 + Chaque équipe va marquer () ou Plus - Oui",
+    "15778": "X + Chaque équipe va marquer () ou Plus - Oui"
+   }
+  },
+  "11296": {
+   "nom": "Total de tirs cadrés, y compris les remplacements et les prolongations",
+   "types": {
+    "15988": "[] Plus de ()"
+   }
+  },
+  "11412": {
+   "nom": "Double Chance + Les deux équipes vont marquer",
+   "types": {
+    "16258": "12 Et Chaque Equipe Va Marquer – Oui",
+    "16259": "1X Et Chaque Equipe Va Marquer – Oui",
+    "16260": "2X Et Chaque Equipe Va Marquer – Oui",
+    "16261": "12 Et Chaque Equipe Va Marquer – Non",
+    "16262": "1X Et Chaque Equipe Va Marquer – Non",
+    "16263": "2X Et Chaque Equipe Va Marquer – Non",
+    "16264": "12 + Chaque équipe va marquer () ou Plus - Oui",
+    "16265": "1X + Chaque équipe va marquer () ou Plus - Oui",
+    "16266": "2X + Chaque équipe va marquer () ou Plus - Oui",
+    "16267": "12 + Chaque équipe va marquer () ou Plus - Non",
+    "16268": "1X + Chaque équipe va marquer () ou Plus - Non",
+    "16269": "2X + Chaque équipe va marquer () ou Plus - Non"
+   }
+  },
+  "11413": {
+   "nom": "Total de têtes cadrées",
+   "types": {
+    "16270": "[] Plus de ()"
+   }
+  },
+  "11414": {
+   "nom": "Total de tirs du pied droit cadrés",
+   "types": {
+    "16272": "[] Plus de ()"
+   }
+  },
+  "11415": {
+   "nom": "Total de tirs du pied gauche cadrés",
+   "types": {
+    "16274": "[] Plus de ()"
+   }
+  },
+  "11416": {
+   "nom": "Total de tirs cadrés depuis l'extérieur de la surface",
+   "types": {
+    "16276": "[] Plus de ()"
+   }
+  },
+  "11444": {
+   "nom": "Équipe va marquer en premier dans chaque mi-temps",
+   "types": {
+    "16354": "[] va marquer en premier dans chaque mi-temps"
+   }
+  },
+  "11491": {
+   "nom": "OptionBet-Total",
+   "types": {
+    "16453": "Plus de ()",
+    "16454": "Moins de ()"
+   }
+  },
+  "11492": {
+   "nom": "OptionBet-Handicap",
+   "types": {
+    "16455": "1 ()",
+    "16456": "2 ()"
+   }
+  },
+  "11514": {
+   "nom": "OptionBet-Total 1",
+   "types": {
+    "16505": "Plus de ()"
+   }
+  },
+  "11515": {
+   "nom": "OptionBet-Total 2",
+   "types": {
+    "16507": "Plus de ()"
+   }
+  },
+  "11556": {
+   "nom": "Joueurs. Cartons jaunes",
+   "types": {
+    "16615": "[] et [] Au moins l'un des deux recevra un carton"
+   }
+  },
+  "11557": {
+   "nom": "Joueurs. Buts et passes décisives",
+   "types": {
+    "16616": "[] et [] Au moins l'un des deux marquera ou fera une passe décisive"
+   }
+  },
+  "11558": {
+   "nom": "Joueurs. Buts",
+   "types": {
+    "16617": "[] ou [] va marquer le premier but"
+   }
+  },
+  "11566": {
+   "nom": "Joueur va marquer le premier but, remplacements compris",
+   "types": {
+    "16646": "[] - Oui"
+   }
+  },
+  "11567": {
+   "nom": "Joueur va marquer le dernier but, remplacements compris",
+   "types": {
+    "16648": "[] - Oui"
+   }
+  },
+  "11568": {
+   "nom": "Total de Buts marqués par un joueur, remplacements compris",
+   "types": {
+    "16650": "[] TP ()"
+   }
+  },
+  "11570": {
+   "nom": "Joueur va marquer de la tête, remplacements compris",
+   "types": {
+    "16656": "[] - Oui"
+   }
+  },
+  "11571": {
+   "nom": "Joueur va marquer depuis l'extérieur de la surface de réparation, remplacements compris",
+   "types": {
+    "16658": "[] - Oui"
+   }
+  },
+  "11581": {
+   "nom": "1X2 (2UP)",
+   "types": {
+    "16684": "V1",
+    "16685": "Match nul",
+    "16686": "V2"
+   }
+  }
+ }
 }
