@@ -1973,6 +1973,8 @@ export function realMatchHalfSplitModel(params: {
     htFt,
     htGrid: normalize(htGrid),
     h2Grid: normalize(h2Grid),
+    lamH: Math.max(0, fullModel.lamH),
+    lamA: Math.max(0, fullModel.lamA),
     highestHalf: {
       h1: h1More / sumHalf,
       equal: hEqual / sumHalf,
@@ -2033,6 +2035,32 @@ export interface MatchTimelineStats {
  * depuis le journal d'événements `events`, avec repli cohérent si un score manuel
  * a été forcé sans journal détaillé.
  */
+/**
+ * Séquence **vérifiée** des buts (minute + équipe), dans l'ordre. Retourne `null` dès que la
+ * chronologie ne couvre pas exactement le score officiel : les marchés du temps des buts sont
+ * alors remboursés, jamais réglés sur une chronologie devinée.
+ */
+export function verifiedGoalSequence(
+  homeScore: number,
+  awayScore: number,
+  events?: MatchTimelineEvent[] | null
+): Array<{ minute: number; side: "home" | "away" }> | null {
+  const h = Math.max(0, Math.round(homeScore));
+  const a = Math.max(0, Math.round(awayScore));
+  const goals = sanitizeMatchEvents(events ?? null, h, a)
+    .map((e, idx) => ({ e, idx }))
+    .filter(({ e }) => e.type === "goal" && (e.team === "home" || e.team === "away"))
+    .sort((x, y) => x.e.minute - y.e.minute || x.idx - y.idx)
+    .map(({ e }) => e);
+  if (goals.length !== h + a) return null;
+  if (goals.filter((g) => g.team === "home").length !== h) return null;
+  if (goals.filter((g) => g.team === "away").length !== a) return null;
+  return goals.map((g) => ({
+    minute: clamp(Math.round(g.minute), 0, 130),
+    side: g.team === "home" ? "home" : ("away" as "home" | "away"),
+  }));
+}
+
 export function extractMatchTimelineStats(
   homeScore: number,
   awayScore: number,
@@ -2116,6 +2144,9 @@ export interface LiveHalfSplitModel {
   htGrid: number[][];
   /** Grille jointe normalisée des buts de la 2ème période. */
   h2Grid: number[][];
+  /** Espérance de buts restants à domicile / à l'extérieur (processus de buts). */
+  lamH: number;
+  lamA: number;
 }
 
 /**
@@ -2331,6 +2362,8 @@ export function liveHalfSplitModel(
     htFt,
     htGrid: normalize(htGrid),
     h2Grid: normalize(h2Grid),
+    lamH: Math.max(0, fullModel.lamH),
+    lamA: Math.max(0, fullModel.lamA),
     highestHalf: {
       h1: h1More / sumHalf,
       equal: hEqual / sumHalf,
