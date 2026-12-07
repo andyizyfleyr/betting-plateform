@@ -175,15 +175,19 @@ const CORNERS_HANDICAP_LINES = [-2.5, -2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2, 2.5];
 const CARDS_TOTAL_LINES = [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5];
 const CARDS_HANDICAP_LINES = [-1.5, -0.5, 0.5, 1.5];
 const SHOTS_ON_TARGET_LINES = [
-  5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5,
+  5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5,
+  14, 14.5,
 ];
 const SHOTS_ON_TARGET_HANDICAP_LINES = [-5.5, -4.5, -3.5, -2.5, -1.5, 1.5, 2.5];
 const SHOTS_TOTAL_LINES = [
   25.5, 26, 26.5, 27, 27.5, 28, 28.5, 29, 29.5, 30, 30.5, 31, 31.5,
 ];
-const SHOTS_TOTAL_HANDICAP_LINES = [-8.5, -7.5, -6.5, -5.5, -4.5, -3.5, -2.5, -1.5, 1.5, 2.5];
+const SHOTS_TOTAL_HANDICAP_LINES = [
+  -8.5, -7.5, -6.5, -5.5, -4.5, -3.5, -2.5, -1.5, 1.5, 2.5,
+];
 const FOULS_TOTAL_LINES = [
-  16.5, 17, 17.5, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5, 22, 22.5, 23, 23.5, 24, 24.5,
+  16.5, 17, 17.5, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5, 22, 22.5, 23, 23.5,
+  24, 24.5,
 ];
 const FOULS_HANDICAP_LINES = [-3.5, -2.5, -1.5, 1.5, 2.5, 3.5];
 const OFFSIDES_TOTAL_LINES = [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5];
@@ -228,8 +232,13 @@ function cornersTotalLineOf(key: string): number | null {
 }
 
 /** Ligne des totals « cartons » (« cd_3_5_over ») et « tirs cadrés » (« sot_8_5_over »). */
-function prefixedTotalLineOf(key: string, prefix: "cd" | "sot" | "st" | "fl"): number | null {
-  const m = new RegExp(`^${prefix}_(\\d+)(?:_(\\d+))?_(?:over|under)$`).exec(key);
+function prefixedTotalLineOf(
+  key: string,
+  prefix: "cd" | "sot" | "st" | "fl",
+): number | null {
+  const m = new RegExp(`^${prefix}_(\\d+)(?:_(\\d+))?_(?:over|under)$`).exec(
+    key,
+  );
   if (!m) return null;
   return m[2] ? Number(`${m[1]}.${m[2]}`) : Number(m[1]);
 }
@@ -237,8 +246,14 @@ function prefixedTotalLineOf(key: string, prefix: "cd" | "sot" | "st" | "fl"): n
 /** Décompose une clé d'issue de statistiques : préfixe, ligne signée, côté. */
 function splitStatKey(
   key: string,
-): { prefix: string; line: number; side: "over" | "under" | "home" | "away" } | null {
-  const m = /^([a-z]+)_(m|p)?(\d+)(?:_(\d+))?_(over|under|home|away)$/.exec(key);
+): {
+  prefix: string;
+  line: number;
+  side: "over" | "under" | "home" | "away";
+} | null {
+  const m = /^([a-z]+)_(m|p)?(\d+)(?:_(\d+))?_(over|under|home|away)$/.exec(
+    key,
+  );
   if (!m) return null;
   const intPart = Number(m[3]);
   const fracPart = m[4] ? Number(`0.${m[4]}`) : 0;
@@ -271,6 +286,17 @@ const MARKET_MAX_ODDS: Record<string, number> = {
   team_goal_band: 60,
   score_group: 80,
   draw_with_goals: 40,
+  goals_in_both_halves: 50,
+  same_result_halves: 50,
+  same_total_halves: 50,
+  btts_both_halves: 50,
+  team_wins_both_halves: 50,
+  team_wins_a_half: 50,
+  halves_total_combo: 50,
+  odd_even_total_combo: 50,
+  total_at_least: 50,
+  btts_and_win: 50,
+  team_scores_at_least: 50,
   dc_total: 50,
   result_odd_even: 50,
   team_total_odd_even: 50,
@@ -338,7 +364,9 @@ function effectiveMargin(
 /** Marché actif selon le catalogue admin (désactivé → exclu des cotes générées). */
 function isMarketActive(key: string): boolean {
   if (RETIRED_MARKETS.includes(key)) return false;
-  const catalog = normalizeMarketsCatalog(getAdminSettingSync("markets_catalog"));
+  const catalog = normalizeMarketsCatalog(
+    getAdminSettingSync("markets_catalog"),
+  );
   return catalog.activeMarkets.includes(key);
 }
 
@@ -423,7 +451,13 @@ const w = {
     const line = Number(`${m[2]}.${m[3]}`);
     const combo = m[1];
     const hit =
-      combo === "v1" ? h > a : combo === "1x" ? h >= a : combo === "v2" ? a > h : a >= h;
+      combo === "v1"
+        ? h > a
+        : combo === "1x"
+          ? h >= a
+          : combo === "v2"
+            ? a > h
+            : a >= h;
     const side = m[4] === "tp" ? h + a > line : h + a < line;
     return m[5] === "oui" ? hit && side : !(hit && side);
   },
@@ -457,7 +491,112 @@ const w = {
     if (!m) return false;
     const goals = m[1] === "h" ? h : a;
     const hit =
-      m[2] === "0_1" ? goals <= 1 : m[2] === "2_3" ? goals >= 2 && goals <= 3 : goals >= 4;
+      m[2] === "0_1"
+        ? goals <= 1
+        : m[2] === "2_3"
+          ? goals >= 2 && goals <= 3
+          : goals >= 4;
+    return m[3] === "oui" ? hit : !hit;
+  },
+  /** Au moins un but dans chaque mi-temps. */
+  goalsInBothHalves: (
+    o: string,
+    h: number,
+    a: number,
+    tl: MatchTimelineStats,
+  ) => {
+    const ht = tl.htHome + tl.htAway;
+    const h2 = h + a - ht;
+    const hit = ht > 0 && h2 > 0;
+    return o.endsWith("_oui") ? hit : !hit;
+  },
+  /** Même résultat (1/N/2) dans les deux mi-temps. */
+  sameResultHalves: (
+    o: string,
+    h: number,
+    a: number,
+    tl: MatchTimelineStats,
+  ) => {
+    const res = (x: number, y: number) => (x > y ? 1 : x === y ? 0 : -1);
+    const hit = res(tl.htHome, tl.htAway) === res(h - tl.htHome, a - tl.htAway);
+    return o.endsWith("_oui") ? hit : !hit;
+  },
+  /** Même nombre de buts dans les deux mi-temps. */
+  sameTotalHalves: (
+    o: string,
+    h: number,
+    a: number,
+    tl: MatchTimelineStats,
+  ) => {
+    const ht = tl.htHome + tl.htAway;
+    const hit = ht === h + a - ht;
+    return o.endsWith("_oui") ? hit : !hit;
+  },
+  /** Les deux équipes marquent dans chacune des deux mi-temps. */
+  bttsBothHalves: (o: string, h: number, a: number, tl: MatchTimelineStats) => {
+    const hit =
+      tl.htHome > 0 && tl.htAway > 0 && h - tl.htHome > 0 && a - tl.htAway > 0;
+    return o.endsWith("_oui") ? hit : !hit;
+  },
+  /** Une équipe gagne les deux mi-temps. */
+  teamWinsBothHalves: (
+    o: string,
+    h: number,
+    a: number,
+    tl: MatchTimelineStats,
+  ) => {
+    const side = o.startsWith("twbh_h") ? "h" : "a";
+    const htWin = side === "h" ? tl.htHome > tl.htAway : tl.htAway > tl.htHome;
+    const h2Win =
+      side === "h"
+        ? h - tl.htHome > a - tl.htAway
+        : a - tl.htAway > h - tl.htHome;
+    const hit = htWin && h2Win;
+    return o.endsWith("_oui") ? hit : !hit;
+  },
+  /** Une équipe gagne au moins une mi-temps. */
+  teamWinsAHalf: (o: string, h: number, a: number, tl: MatchTimelineStats) => {
+    const side = o.startsWith("twah_h") ? "h" : "a";
+    const htWin = side === "h" ? tl.htHome > tl.htAway : tl.htAway > tl.htHome;
+    const h2Win =
+      side === "h"
+        ? h - tl.htHome > a - tl.htAway
+        : a - tl.htAway > h - tl.htHome;
+    const hit = htWin || h2Win;
+    return o.endsWith("_oui") ? hit : !hit;
+  },
+  /** Total pair/impair combiné à Plus/Moins 2,5. */
+  oddEvenTotalCombo: (o: string, h: number, a: number) => {
+    const m = /^oet_(pair|impair)_(tp|tm)$/.exec(o);
+    if (!m) return false;
+    const par = (h + a) % 2 === 0 ? "pair" : "impair";
+    const side = m[2] === "tp" ? h + a > 2.5 : h + a < 2.5;
+    return m[1] === par && side;
+  },
+  /** Au moins N buts dans le match. */
+  totalAtLeast: (o: string, h: number, a: number) => {
+    const m = /^tal_(\d)_plus$/.exec(o);
+    return m ? h + a >= Number(m[1]) : false;
+  },
+  /** Les deux marquent et une équipe donnée gagne. */
+  bttsAndWin: (o: string, h: number, a: number) => {
+    if (!(h > 0 && a > 0)) return false;
+    return o === "bw_home" ? h > a : o === "bw_away" ? a > h : h === a;
+  },
+  /** Nombre de buts de chaque mi-temps (0 · 1 · 2+). */
+  halvesCombo: (o: string, h: number, a: number, tl: MatchTimelineStats) => {
+    const m = /^htc_(\d)_(\d)$/.exec(o);
+    if (!m) return false;
+    const bucket = (n: number) => (n >= 2 ? 2 : n);
+    const ht = tl.htHome + tl.htAway;
+    return bucket(ht) === Number(m[1]) && bucket(h + a - ht) === Number(m[2]);
+  },
+  /** Une équipe marque 2 buts ou plus. */
+  teamScoresAtLeast: (o: string, h: number, a: number) => {
+    const m = /^ts(\d)_([ha])_(oui|non)$/.exec(o);
+    if (!m) return false;
+    const goals = m[2] === "h" ? h : a;
+    const hit = goals >= Number(m[1]);
     return m[3] === "oui" ? hit : !hit;
   },
   /** Double chance + total (au-dessus) sur une ligne. */
@@ -533,7 +672,12 @@ const w = {
     return m[4] === "oui" ? hit : !hit;
   },
   /** Une équipe marque dans les deux mi-temps. */
-  teamScoresBothHalves: (o: string, h: number, a: number, tl: MatchTimelineStats) => {
+  teamScoresBothHalves: (
+    o: string,
+    h: number,
+    a: number,
+    tl: MatchTimelineStats,
+  ) => {
     const hh = o.startsWith("tsbh_h") ? tl.htHome : tl.htAway;
     const second = o.startsWith("tsbh_h") ? h - tl.htHome : a - tl.htAway;
     const hit = hh > 0 && second > 0;
@@ -552,8 +696,7 @@ const w = {
   dcBtts: (o: string, h: number, a: number) => {
     const both = h > 0 && a > 0;
     const dc = o.slice(0, 2);
-    const hit =
-      dc === "1X" ? h >= a : dc === "12" ? h !== a : a >= h;
+    const hit = dc === "1X" ? h >= a : dc === "12" ? h !== a : a >= h;
     return o.endsWith("_yes") ? hit && both : !(hit && both);
   },
   winningMargin: (o: string, h: number, a: number) => {
@@ -901,17 +1044,344 @@ const MARKETS: MarketDef[] = [
     // Les combinaisons ne sont pas exclusives : chaque ligne a son Oui et son Non.
     partition: false,
     outcomes: () => [
-      { key: "1X_yes", label: "1X et les deux marquent : Oui", short: "1X et Oui" },
-      { key: "1X_no", label: "1X et les deux marquent : Non", short: "1X et Non" },
-      { key: "12_yes", label: "12 et les deux marquent : Oui", short: "12 et Oui" },
-      { key: "12_no", label: "12 et les deux marquent : Non", short: "12 et Non" },
-      { key: "X2_yes", label: "X2 et les deux marquent : Oui", short: "X2 et Oui" },
-      { key: "X2_no", label: "X2 et les deux marquent : Non", short: "X2 et Non" },
+      {
+        key: "1X_yes",
+        label: "1X et les deux marquent : Oui",
+        short: "1X et Oui",
+      },
+      {
+        key: "1X_no",
+        label: "1X et les deux marquent : Non",
+        short: "1X et Non",
+      },
+      {
+        key: "12_yes",
+        label: "12 et les deux marquent : Oui",
+        short: "12 et Oui",
+      },
+      {
+        key: "12_no",
+        label: "12 et les deux marquent : Non",
+        short: "12 et Non",
+      },
+      {
+        key: "X2_yes",
+        label: "X2 et les deux marquent : Oui",
+        short: "X2 et Oui",
+      },
+      {
+        key: "X2_no",
+        label: "X2 et les deux marquent : Non",
+        short: "X2 et Non",
+      },
     ],
     win: (o, h, a) => w.dcBtts(o, h, a),
   },
   ...halfPeriodMarkets(),
   ...goalTimingMarkets(),
+  {
+    key: "goals_in_both_halves",
+    label: "Au moins un but dans chaque mi-temps",
+    short: "But dans les 2 MT",
+    category: "halftime",
+    partition: true,
+    outcomes: () => [
+      {
+        key: "gib_oui",
+        label: "Au moins un but dans chaque mi-temps : Oui",
+        short: "Oui",
+      },
+      {
+        key: "gib_non",
+        label: "Au moins un but dans chaque mi-temps : Non",
+        short: "Non",
+      },
+    ],
+    win: (o, h, a, tl) => w.goalsInBothHalves(o, h, a, tl),
+    splitProb: (o, s) => {
+      const hit = (1 - gridNoGoal(s.htGrid)) * (1 - gridNoGoal(s.h2Grid));
+      return o.endsWith("_oui") ? hit : 1 - hit;
+    },
+  },
+  {
+    key: "same_result_halves",
+    label: "Même résultat dans les deux mi-temps",
+    short: "Même résultat 2 MT",
+    category: "halftime",
+    partition: true,
+    outcomes: () => [
+      {
+        key: "srh_oui",
+        label: "Même résultat (1/N/2) dans les deux mi-temps : Oui",
+        short: "Oui",
+      },
+      {
+        key: "srh_non",
+        label: "Même résultat (1/N/2) dans les deux mi-temps : Non",
+        short: "Non",
+      },
+    ],
+    win: (o, h, a, tl) => w.sameResultHalves(o, h, a, tl),
+    splitProb: (o, s) => {
+      const resProb = (grid: number[][], kind: "h" | "d" | "a") =>
+        gridSum(grid, (h, a) =>
+          kind === "h" ? h > a : kind === "d" ? h === a : a > h,
+        );
+      const hit = (["h", "d", "a"] as const).reduce(
+        (acc, k) => acc + resProb(s.htGrid, k) * resProb(s.h2Grid, k),
+        0,
+      );
+      return o.endsWith("_oui") ? hit : 1 - hit;
+    },
+  },
+  {
+    key: "same_total_halves",
+    label: "Même nombre de buts dans les deux mi-temps",
+    short: "Même total 2 MT",
+    category: "halftime",
+    partition: true,
+    outcomes: () => [
+      {
+        key: "sth_oui",
+        label: "Même nombre de buts dans les deux mi-temps : Oui",
+        short: "Oui",
+      },
+      {
+        key: "sth_non",
+        label: "Même nombre de buts dans les deux mi-temps : Non",
+        short: "Non",
+      },
+    ],
+    win: (o, h, a, tl) => w.sameTotalHalves(o, h, a, tl),
+    splitProb: (o, s) => {
+      const maxK = 8;
+      let hit = 0;
+      for (let k = 0; k <= maxK; k++) {
+        hit +=
+          gridSum(s.htGrid, (h, a) => h + a === k) *
+          gridSum(s.h2Grid, (h, a) => h + a === k);
+      }
+      return o.endsWith("_oui") ? hit : 1 - hit;
+    },
+  },
+  {
+    key: "btts_both_halves",
+    label: "Les deux marquent dans les deux mi-temps",
+    short: "2 marquent / 2 MT",
+    category: "halftime",
+    partition: true,
+    outcomes: () => [
+      {
+        key: "bbh_oui",
+        label: "Les deux équipes marquent dans chaque mi-temps : Oui",
+        short: "Oui",
+      },
+      {
+        key: "bbh_non",
+        label: "Les deux équipes marquent dans chaque mi-temps : Non",
+        short: "Non",
+      },
+    ],
+    win: (o, h, a, tl) => w.bttsBothHalves(o, h, a, tl),
+    splitProb: (o, s) => {
+      const hit = gridBtts(s.htGrid) * gridBtts(s.h2Grid);
+      return o.endsWith("_oui") ? hit : 1 - hit;
+    },
+  },
+  {
+    key: "team_wins_both_halves",
+    label: "Une équipe gagne les deux mi-temps",
+    short: "Gagne les 2 MT",
+    category: "halftime",
+    partition: false,
+    outcomes: (home, away) => [
+      {
+        key: "twbh_h_oui",
+        label: `${home} gagne les deux mi-temps : Oui`,
+        short: "V1 Oui",
+      },
+      {
+        key: "twbh_h_non",
+        label: `${home} gagne les deux mi-temps : Non`,
+        short: "V1 Non",
+      },
+      {
+        key: "twbh_a_oui",
+        label: `${away} gagne les deux mi-temps : Oui`,
+        short: "V2 Oui",
+      },
+      {
+        key: "twbh_a_non",
+        label: `${away} gagne les deux mi-temps : Non`,
+        short: "V2 Non",
+      },
+    ],
+    win: (o, h, a, tl) => w.teamWinsBothHalves(o, h, a, tl),
+    splitProb: (o, s) => {
+      const side = o.startsWith("twbh_h") ? "h" : "a";
+      const hit = gridWinProb(s.htGrid, side) * gridWinProb(s.h2Grid, side);
+      return o.endsWith("_oui") ? hit : 1 - hit;
+    },
+  },
+  {
+    key: "team_wins_a_half",
+    label: "Une équipe gagne au moins une mi-temps",
+    short: "Gagne une MT",
+    category: "halftime",
+    partition: false,
+    outcomes: (home, away) => [
+      {
+        key: "twah_h_oui",
+        label: `${home} gagne au moins une mi-temps : Oui`,
+        short: "V1 Oui",
+      },
+      {
+        key: "twah_h_non",
+        label: `${home} gagne au moins une mi-temps : Non`,
+        short: "V1 Non",
+      },
+      {
+        key: "twah_a_oui",
+        label: `${away} gagne au moins une mi-temps : Oui`,
+        short: "V2 Oui",
+      },
+      {
+        key: "twah_a_non",
+        label: `${away} gagne au moins une mi-temps : Non`,
+        short: "V2 Non",
+      },
+    ],
+    win: (o, h, a, tl) => w.teamWinsAHalf(o, h, a, tl),
+    splitProb: (o, s) => {
+      const side = o.startsWith("twah_h") ? "h" : "a";
+      const p1 = gridWinProb(s.htGrid, side);
+      const p2 = gridWinProb(s.h2Grid, side);
+      const hit = 1 - (1 - p1) * (1 - p2);
+      return o.endsWith("_oui") ? hit : 1 - hit;
+    },
+  },
+  {
+    key: "halves_total_combo",
+    label: "Buts par mi-temps (0 · 1 · 2+)",
+    short: "Buts par MT (combo)",
+    category: "halftime",
+    partition: false,
+    outcomes: () => {
+      const lab = (n: number) => (n === 2 ? "2+" : String(n));
+      return [0, 1, 2].flatMap((i) =>
+        [0, 1, 2].map((j) => ({
+          key: `htc_${i}_${j}`,
+          label: `1ère MT ${lab(i)} but(s) et 2ème MT ${lab(j)} but(s)`,
+          short: `${lab(i)} / ${lab(j)}`,
+        })),
+      );
+    },
+    win: (o, h, a, tl) => w.halvesCombo(o, h, a, tl),
+    splitProb: (o, s) => {
+      const m = /^htc_(\d)_(\d)$/.exec(o);
+      if (!m) return 0;
+      const bucket = (grid: number[][], n: number) =>
+        n === 2
+          ? 1 - gridSum(grid, (h, a) => h + a <= 1)
+          : gridSum(grid, (h, a) => h + a === n);
+      return bucket(s.htGrid, Number(m[1])) * bucket(s.h2Grid, Number(m[2]));
+    },
+  },
+  {
+    key: "odd_even_total_combo",
+    label: "Pair/Impair + Total 2,5",
+    short: "Pair/Impair + Total",
+    category: "goals",
+    partition: false,
+    outcomes: () => [
+      {
+        key: "oet_pair_tp",
+        label: "Total pair et plus de 2,5 buts",
+        short: "Pair + TP 2,5",
+      },
+      {
+        key: "oet_pair_tm",
+        label: "Total pair et moins de 2,5 buts",
+        short: "Pair + TM 2,5",
+      },
+      {
+        key: "oet_impair_tp",
+        label: "Total impair et plus de 2,5 buts",
+        short: "Impair + TP 2,5",
+      },
+      {
+        key: "oet_impair_tm",
+        label: "Total impair et moins de 2,5 buts",
+        short: "Impair + TM 2,5",
+      },
+    ],
+    win: (o, h, a) => w.oddEvenTotalCombo(o, h, a),
+  },
+  {
+    key: "total_at_least",
+    label: "Au moins N buts",
+    short: "Au moins N buts",
+    category: "goals",
+    partition: false,
+    outcomes: () =>
+      [1, 2, 3, 4].map((n) => ({
+        key: `tal_${n}_plus`,
+        label: `Au moins ${n} but(s) dans le match`,
+        short: `${n}+ buts`,
+      })),
+    win: (o, h, a) => w.totalAtLeast(o, h, a),
+  },
+  {
+    key: "btts_and_win",
+    label: "Les deux marquent et une équipe gagne",
+    short: "2 marquent + vainqueur",
+    category: "main",
+    partition: false,
+    outcomes: (home, away) => [
+      {
+        key: "bw_home",
+        label: `Les deux marquent et ${home} gagne`,
+        short: `2M + ${home}`,
+      },
+      {
+        key: "bw_draw",
+        label: "Les deux marquent et match nul",
+        short: "2M + Nul",
+      },
+      {
+        key: "bw_away",
+        label: `Les deux marquent et ${away} gagne`,
+        short: `2M + ${away}`,
+      },
+    ],
+    win: (o, h, a) => w.bttsAndWin(o, h, a),
+  },
+  {
+    key: "team_scores_at_least",
+    label: "Une équipe marque N buts ou plus",
+    short: "Équipe N+ buts",
+    category: "teams",
+    partition: false,
+    outcomes: (home, away) =>
+      [2, 3].flatMap((n) =>
+        (["h", "a"] as const).flatMap((side) => {
+          const team = side === "h" ? home : away;
+          return [
+            {
+              key: `ts${n}_${side}_oui`,
+              label: `${team} marque ${n} buts ou plus : Oui`,
+              short: `${side === "h" ? "V1" : "V2"} ${n}+ Oui`,
+            },
+            {
+              key: `ts${n}_${side}_non`,
+              label: `${team} marque ${n} buts ou plus : Non`,
+              short: `${side === "h" ? "V1" : "V2"} ${n}+ Non`,
+            },
+          ];
+        }),
+      ),
+    win: (o, h, a) => w.teamScoresAtLeast(o, h, a),
+  },
   {
     key: "dc_total",
     label: "Double chance + Total",
@@ -934,7 +1404,10 @@ const MARKETS: MarketDef[] = [
     rows: () =>
       [1.5, 2.5].map((line) => {
         const tok = lineToken(line);
-        return { label: String(line), keys: [`dct_${tok}_1x`, `dct_${tok}_12`, `dct_${tok}_x2`] };
+        return {
+          label: String(line),
+          keys: [`dct_${tok}_1x`, `dct_${tok}_12`, `dct_${tok}_x2`],
+        };
       }),
     win: (o, h, a) => w.dcTotal(o, h, a),
   },
@@ -950,8 +1423,16 @@ const MARKETS: MarketDef[] = [
         ["draw", "Match nul"],
         ["away", away],
       ].flatMap(([k, lab]) => [
-        { key: `roe_${k}_pair`, label: `${lab} et total pair`, short: `${lab} + Pair` },
-        { key: `roe_${k}_impair`, label: `${lab} et total impair`, short: `${lab} + Impair` },
+        {
+          key: `roe_${k}_pair`,
+          label: `${lab} et total pair`,
+          short: `${lab} + Pair`,
+        },
+        {
+          key: `roe_${k}_impair`,
+          label: `${lab} et total impair`,
+          short: `${lab} + Impair`,
+        },
       ]),
     win: (o, h, a) => w.resultOddEven(o, h, a),
   },
@@ -962,10 +1443,26 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: false,
     outcomes: (home, away) => [
-      { key: "ttoe_h_pair", label: `${home} : nombre de buts pair`, short: "V1 Pair" },
-      { key: "ttoe_h_impair", label: `${home} : nombre de buts impair`, short: "V1 Impair" },
-      { key: "ttoe_a_pair", label: `${away} : nombre de buts pair`, short: "V2 Pair" },
-      { key: "ttoe_a_impair", label: `${away} : nombre de buts impair`, short: "V2 Impair" },
+      {
+        key: "ttoe_h_pair",
+        label: `${home} : nombre de buts pair`,
+        short: "V1 Pair",
+      },
+      {
+        key: "ttoe_h_impair",
+        label: `${home} : nombre de buts impair`,
+        short: "V1 Impair",
+      },
+      {
+        key: "ttoe_a_pair",
+        label: `${away} : nombre de buts pair`,
+        short: "V2 Pair",
+      },
+      {
+        key: "ttoe_a_impair",
+        label: `${away} : nombre de buts impair`,
+        short: "V2 Impair",
+      },
     ],
     win: (o, h, a) => w.teamOddEven(o, h, a),
   },
@@ -1003,10 +1500,18 @@ const MARKETS: MarketDef[] = [
       { key: "gd_0", label: "Écart de buts : match nul (0)", short: "0" },
       { key: "gd_p1", label: "Écart de buts : Équipe 1 par 1", short: "V1 +1" },
       { key: "gd_p2", label: "Écart de buts : Équipe 1 par 2", short: "V1 +2" },
-      { key: "gd_p3p", label: "Écart de buts : Équipe 1 par 3 ou plus", short: "V1 +3" },
+      {
+        key: "gd_p3p",
+        label: "Écart de buts : Équipe 1 par 3 ou plus",
+        short: "V1 +3",
+      },
       { key: "gd_m1", label: "Écart de buts : Équipe 2 par 1", short: "V2 +1" },
       { key: "gd_m2", label: "Écart de buts : Équipe 2 par 2", short: "V2 +2" },
-      { key: "gd_m3p", label: "Écart de buts : Équipe 2 par 3 ou plus", short: "V2 +3" },
+      {
+        key: "gd_m3p",
+        label: "Écart de buts : Équipe 2 par 3 ou plus",
+        short: "V2 +3",
+      },
     ],
     win: (o, h, a) => w.goalDiff(o, h, a),
   },
@@ -1019,9 +1524,17 @@ const MARKETS: MarketDef[] = [
     outcomes: (home, away) => [
       { key: "wm_draw", label: "Marge de victoire : match nul", short: "Nul" },
       { key: "wm_h1", label: `${home} gagne par 1 but`, short: "V1 par 1" },
-      { key: "wm_h2p", label: `${home} gagne par 2 buts ou plus`, short: "V1 par 2+" },
+      {
+        key: "wm_h2p",
+        label: `${home} gagne par 2 buts ou plus`,
+        short: "V1 par 2+",
+      },
       { key: "wm_a1", label: `${away} gagne par 1 but`, short: "V2 par 1" },
-      { key: "wm_a2p", label: `${away} gagne par 2 buts ou plus`, short: "V2 par 2+" },
+      {
+        key: "wm_a2p",
+        label: `${away} gagne par 2 buts ou plus`,
+        short: "V2 par 2+",
+      },
     ],
     win: (o, h, a) => w.winMargin(o, h, a),
   },
@@ -1059,10 +1572,26 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: false,
     outcomes: (home, away) => [
-      { key: "tsbh_h_oui", label: `${home} marque dans les deux mi-temps : Oui`, short: "V1 Oui" },
-      { key: "tsbh_h_non", label: `${home} marque dans les deux mi-temps : Non`, short: "V1 Non" },
-      { key: "tsbh_a_oui", label: `${away} marque dans les deux mi-temps : Oui`, short: "V2 Oui" },
-      { key: "tsbh_a_non", label: `${away} marque dans les deux mi-temps : Non`, short: "V2 Non" },
+      {
+        key: "tsbh_h_oui",
+        label: `${home} marque dans les deux mi-temps : Oui`,
+        short: "V1 Oui",
+      },
+      {
+        key: "tsbh_h_non",
+        label: `${home} marque dans les deux mi-temps : Non`,
+        short: "V1 Non",
+      },
+      {
+        key: "tsbh_a_oui",
+        label: `${away} marque dans les deux mi-temps : Oui`,
+        short: "V2 Oui",
+      },
+      {
+        key: "tsbh_a_non",
+        label: `${away} marque dans les deux mi-temps : Non`,
+        short: "V2 Non",
+      },
     ],
     win: (o, h, a, tl) => w.teamScoresBothHalves(o, h, a, tl),
     // Les deux périodes sont indépendantes dans le modèle de demi : P(but MT) × P(but 2e MT).
@@ -1071,7 +1600,8 @@ const MARKETS: MarketDef[] = [
       const atLeastOne = (grid: number[][]) => {
         let pZero = 0;
         for (let i = 0; i < grid.length; i++)
-          for (let j = 0; j < grid[i].length; j++) if ((side === 0 ? i : j) === 0) pZero += grid[i][j];
+          for (let j = 0; j < grid[i].length; j++)
+            if ((side === 0 ? i : j) === 0) pZero += grid[i][j];
         return Math.max(0, 1 - pZero);
       };
       const hit = atLeastOne(split.htGrid) * atLeastOne(split.h2Grid);
@@ -1086,9 +1616,21 @@ const MARKETS: MarketDef[] = [
     partition: false,
     outcomes: () =>
       [1, 2, 3, 4].flatMap((line) => [
-        { key: `t3_${line}_p`, label: `Total : Plus de ${line}`, short: `TP ${line}` },
-        { key: `t3_${line}_e`, label: `Total : Exactement ${line}`, short: `= ${line}` },
-        { key: `t3_${line}_m`, label: `Total : Moins de ${line}`, short: `TM ${line}` },
+        {
+          key: `t3_${line}_p`,
+          label: `Total : Plus de ${line}`,
+          short: `TP ${line}`,
+        },
+        {
+          key: `t3_${line}_e`,
+          label: `Total : Exactement ${line}`,
+          short: `= ${line}`,
+        },
+        {
+          key: `t3_${line}_m`,
+          label: `Total : Moins de ${line}`,
+          short: `TM ${line}`,
+        },
       ]),
     win: (o, h, a) => w.totalThreeWay(o, h, a),
   },
@@ -1150,12 +1692,28 @@ const MARKETS: MarketDef[] = [
       ];
       return [
         ...bands.flatMap(([key, label]) => [
-          { key: `tgb_h_${key}_oui`, label: `Total 1 ${h} — ${label} : Oui`, short: `V1 ${label} Oui` },
-          { key: `tgb_h_${key}_non`, label: `Total 1 ${h} — ${label} : Non`, short: `V1 ${label} Non` },
+          {
+            key: `tgb_h_${key}_oui`,
+            label: `Total 1 ${h} — ${label} : Oui`,
+            short: `V1 ${label} Oui`,
+          },
+          {
+            key: `tgb_h_${key}_non`,
+            label: `Total 1 ${h} — ${label} : Non`,
+            short: `V1 ${label} Non`,
+          },
         ]),
         ...bands.flatMap(([key, label]) => [
-          { key: `tgb_a_${key}_oui`, label: `Total 2 ${a} — ${label} : Oui`, short: `V2 ${label} Oui` },
-          { key: `tgb_a_${key}_non`, label: `Total 2 ${a} — ${label} : Non`, short: `V2 ${label} Non` },
+          {
+            key: `tgb_a_${key}_oui`,
+            label: `Total 2 ${a} — ${label} : Oui`,
+            short: `V2 ${label} Oui`,
+          },
+          {
+            key: `tgb_a_${key}_non`,
+            label: `Total 2 ${a} — ${label} : Non`,
+            short: `V2 ${label} Non`,
+          },
         ]),
       ];
     },
@@ -1168,15 +1726,51 @@ const MARKETS: MarketDef[] = [
     category: "scores",
     partition: false,
     outcomes: () => [
-      { key: "sg_a", label: "Score : 0-0 ou 1-0 ou 0-1", short: "0-0 · 1-0 · 0-1" },
-      { key: "sg_b", label: "Score : 0-1 ou 0-2 ou 0-3", short: "0-1 · 0-2 · 0-3" },
-      { key: "sg_c", label: "Score : 0-4 ou 0-5 ou 0-6", short: "0-4 · 0-5 · 0-6" },
-      { key: "sg_d", label: "Score : 1-0 ou 2-0 ou 3-0", short: "1-0 · 2-0 · 3-0" },
-      { key: "sg_e", label: "Score : 1-2 ou 1-3 ou 1-4", short: "1-2 · 1-3 · 1-4" },
-      { key: "sg_f", label: "Score : 2-1 ou 3-1 ou 4-1", short: "2-1 · 3-1 · 4-1" },
-      { key: "sg_g", label: "Score : 2-3 ou 2-4 ou 3-4", short: "2-3 · 2-4 · 3-4" },
-      { key: "sg_h", label: "Score : 3-2 ou 4-2 ou 4-3", short: "3-2 · 4-2 · 4-3" },
-      { key: "sg_i", label: "Score : 4-0 ou 5-0 ou 6-0", short: "4-0 · 5-0 · 6-0" },
+      {
+        key: "sg_a",
+        label: "Score : 0-0 ou 1-0 ou 0-1",
+        short: "0-0 · 1-0 · 0-1",
+      },
+      {
+        key: "sg_b",
+        label: "Score : 0-1 ou 0-2 ou 0-3",
+        short: "0-1 · 0-2 · 0-3",
+      },
+      {
+        key: "sg_c",
+        label: "Score : 0-4 ou 0-5 ou 0-6",
+        short: "0-4 · 0-5 · 0-6",
+      },
+      {
+        key: "sg_d",
+        label: "Score : 1-0 ou 2-0 ou 3-0",
+        short: "1-0 · 2-0 · 3-0",
+      },
+      {
+        key: "sg_e",
+        label: "Score : 1-2 ou 1-3 ou 1-4",
+        short: "1-2 · 1-3 · 1-4",
+      },
+      {
+        key: "sg_f",
+        label: "Score : 2-1 ou 3-1 ou 4-1",
+        short: "2-1 · 3-1 · 4-1",
+      },
+      {
+        key: "sg_g",
+        label: "Score : 2-3 ou 2-4 ou 3-4",
+        short: "2-3 · 2-4 · 3-4",
+      },
+      {
+        key: "sg_h",
+        label: "Score : 3-2 ou 4-2 ou 4-3",
+        short: "3-2 · 4-2 · 4-3",
+      },
+      {
+        key: "sg_i",
+        label: "Score : 4-0 ou 5-0 ou 6-0",
+        short: "4-0 · 5-0 · 6-0",
+      },
     ],
     win: (o, h, a) => w.scoreGroup(o, h, a),
   },
@@ -1620,7 +2214,10 @@ const MARKETS: MarketDef[] = [
     rows: () =>
       H2_TOTAL_LINES.map((line) => {
         const token = lineToken(line);
-        return { label: String(line), keys: [`h2_ou_${token}_over`, `h2_ou_${token}_under`] };
+        return {
+          label: String(line),
+          keys: [`h2_ou_${token}_over`, `h2_ou_${token}_under`],
+        };
       }),
     win: () => false,
     isVoid: () => true,
@@ -1650,7 +2247,10 @@ const MARKETS: MarketDef[] = [
     rows: () =>
       CORNERS_TOTAL_LINES.map((line) => {
         const token = lineToken(line);
-        return { label: String(line), keys: [`co_${token}_over`, `co_${token}_under`] };
+        return {
+          label: String(line),
+          keys: [`co_${token}_over`, `co_${token}_under`],
+        };
       }),
     win: () => false,
     isVoid: () => true,
@@ -1692,14 +2292,25 @@ const MARKETS: MarketDef[] = [
       CARDS_TOTAL_LINES.flatMap((line) => {
         const token = lineToken(line);
         return [
-          { key: `cd_${token}_over`, label: `Cartons jaunes : Plus de ${line}`, short: `TP ${line}` },
-          { key: `cd_${token}_under`, label: `Cartons jaunes : Moins de ${line}`, short: `TM ${line}` },
+          {
+            key: `cd_${token}_over`,
+            label: `Cartons jaunes : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `cd_${token}_under`,
+            label: `Cartons jaunes : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
         ];
       }),
     rows: () =>
       CARDS_TOTAL_LINES.map((line) => {
         const token = lineToken(line);
-        return { label: String(line), keys: [`cd_${token}_over`, `cd_${token}_under`] };
+        return {
+          label: String(line),
+          keys: [`cd_${token}_over`, `cd_${token}_under`],
+        };
       }),
     win: () => false,
     isVoid: () => true,
@@ -1714,14 +2325,25 @@ const MARKETS: MarketDef[] = [
       SHOTS_ON_TARGET_LINES.flatMap((line) => {
         const token = lineToken(line);
         return [
-          { key: `sot_${token}_over`, label: `Tirs cadrés : Plus de ${line}`, short: `TP ${line}` },
-          { key: `sot_${token}_under`, label: `Tirs cadrés : Moins de ${line}`, short: `TM ${line}` },
+          {
+            key: `sot_${token}_over`,
+            label: `Tirs cadrés : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `sot_${token}_under`,
+            label: `Tirs cadrés : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
         ];
       }),
     rows: () =>
       SHOTS_ON_TARGET_LINES.map((line) => {
         const token = lineToken(line);
-        return { label: String(line), keys: [`sot_${token}_over`, `sot_${token}_under`] };
+        return {
+          label: String(line),
+          keys: [`sot_${token}_over`, `sot_${token}_under`],
+        };
       }),
     win: () => false,
     isVoid: () => true,
@@ -1736,14 +2358,25 @@ const MARKETS: MarketDef[] = [
       FOULS_TOTAL_LINES.flatMap((line) => {
         const token = lineToken(line);
         return [
-          { key: `fl_${token}_over`, label: `Fautes : Plus de ${line}`, short: `TP ${line}` },
-          { key: `fl_${token}_under`, label: `Fautes : Moins de ${line}`, short: `TM ${line}` },
+          {
+            key: `fl_${token}_over`,
+            label: `Fautes : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `fl_${token}_under`,
+            label: `Fautes : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
         ];
       }),
     rows: () =>
       FOULS_TOTAL_LINES.map((line) => {
         const token = lineToken(line);
-        return { label: String(line), keys: [`fl_${token}_over`, `fl_${token}_under`] };
+        return {
+          label: String(line),
+          keys: [`fl_${token}_over`, `fl_${token}_under`],
+        };
       }),
     win: () => false,
     isVoid: () => true,
@@ -1758,14 +2391,25 @@ const MARKETS: MarketDef[] = [
       SHOTS_TOTAL_LINES.flatMap((line) => {
         const token = lineToken(line);
         return [
-          { key: `st_${token}_over`, label: `Tirs : Plus de ${line}`, short: `TP ${line}` },
-          { key: `st_${token}_under`, label: `Tirs : Moins de ${line}`, short: `TM ${line}` },
+          {
+            key: `st_${token}_over`,
+            label: `Tirs : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `st_${token}_under`,
+            label: `Tirs : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
         ];
       }),
     rows: () =>
       SHOTS_TOTAL_LINES.map((line) => {
         const token = lineToken(line);
-        return { label: String(line), keys: [`st_${token}_over`, `st_${token}_under`] };
+        return {
+          label: String(line),
+          keys: [`st_${token}_over`, `st_${token}_under`],
+        };
       }),
     win: () => false,
     isVoid: () => true,
@@ -1782,8 +2426,16 @@ const MARKETS: MarketDef[] = [
         const homeSign = line > 0 ? `+${line}` : String(line);
         const awaySign = line > 0 ? `-${line}` : `+${Math.abs(line)}`;
         return [
-          { key: `${token}_home`, label: `Handicap 2ème mi-temps ${homeSign} : V1`, short: `V1 ${homeSign}` },
-          { key: `${token}_away`, label: `Handicap 2ème mi-temps ${awaySign} : V2`, short: `V2 ${awaySign}` },
+          {
+            key: `${token}_home`,
+            label: `Handicap 2ème mi-temps ${homeSign} : V1`,
+            short: `V1 ${homeSign}`,
+          },
+          {
+            key: `${token}_away`,
+            label: `Handicap 2ème mi-temps ${awaySign} : V2`,
+            short: `V2 ${awaySign}`,
+          },
         ];
       }),
     win: () => false,
@@ -1796,7 +2448,9 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: false,
     outcomes: () =>
-      CARDS_HANDICAP_LINES.flatMap((line) => handicapPair(line, "cdh", "Handicap cartons jaunes")),
+      CARDS_HANDICAP_LINES.flatMap((line) =>
+        handicapPair(line, "cdh", "Handicap cartons jaunes"),
+      ),
     win: () => false,
     isVoid: () => true,
   },
@@ -1820,7 +2474,9 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: false,
     outcomes: () =>
-      SHOTS_TOTAL_HANDICAP_LINES.flatMap((line) => handicapPair(line, "sth", "Handicap tirs")),
+      SHOTS_TOTAL_HANDICAP_LINES.flatMap((line) =>
+        handicapPair(line, "sth", "Handicap tirs"),
+      ),
     win: () => false,
     isVoid: () => true,
   },
@@ -1831,7 +2487,9 @@ const MARKETS: MarketDef[] = [
     category: "teams",
     partition: false,
     outcomes: () =>
-      FOULS_HANDICAP_LINES.flatMap((line) => handicapPair(line, "flh", "Handicap fautes")),
+      FOULS_HANDICAP_LINES.flatMap((line) =>
+        handicapPair(line, "flh", "Handicap fautes"),
+      ),
     win: () => false,
     isVoid: () => true,
   },
@@ -1845,14 +2503,25 @@ const MARKETS: MarketDef[] = [
       OFFSIDES_TOTAL_LINES.flatMap((line) => {
         const token = lineToken(line);
         return [
-          { key: `of_${token}_over`, label: `Hors-jeu : Plus de ${line}`, short: `TP ${line}` },
-          { key: `of_${token}_under`, label: `Hors-jeu : Moins de ${line}`, short: `TM ${line}` },
+          {
+            key: `of_${token}_over`,
+            label: `Hors-jeu : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `of_${token}_under`,
+            label: `Hors-jeu : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
         ];
       }),
     rows: () =>
       OFFSIDES_TOTAL_LINES.map((line) => {
         const token = lineToken(line);
-        return { label: String(line), keys: [`of_${token}_over`, `of_${token}_under`] };
+        return {
+          label: String(line),
+          keys: [`of_${token}_over`, `of_${token}_under`],
+        };
       }),
     win: () => false,
     isVoid: () => true,
@@ -1882,8 +2551,16 @@ function handicapPair(
   const awaySign = line > 0 ? `-${line}` : `+${Math.abs(line)}`;
   const token = asianToken(line);
   return [
-    { key: `${prefix}_${token}_home`, label: `${label} ${homeSign} : V1`, short: `V1 ${homeSign}` },
-    { key: `${prefix}_${token}_away`, label: `${label} ${awaySign} : V2`, short: `V2 ${awaySign}` },
+    {
+      key: `${prefix}_${token}_home`,
+      label: `${label} ${homeSign} : V1`,
+      short: `V1 ${homeSign}`,
+    },
+    {
+      key: `${prefix}_${token}_away`,
+      label: `${label} ${awaySign} : V2`,
+      short: `V2 ${awaySign}`,
+    },
   ];
 }
 
@@ -1917,7 +2594,9 @@ export const STAT_BOOK_MARKETS = new Set([
  * Tous les autres marchés (1x2, totaux, BTTS, combinés, mi-temps, score exact…) sont cotés
  * par le modèle house **et** écrasés par les cotes du book quand elles existent.
  */
-export const BOOK_ONLY_MARKETS: ReadonlySet<string> = new Set([...STAT_BOOK_MARKETS]);
+export const BOOK_ONLY_MARKETS: ReadonlySet<string> = new Set([
+  ...STAT_BOOK_MARKETS,
+]);
 
 const MARKET_BY_KEY = new Map(MARKETS.map((m) => [m.key, m]));
 
@@ -2107,7 +2786,6 @@ export function marketOutcomeSettled(
   return true;
 }
 
-
 /**
  * Fabrique des marchés Mi-Temps / 2ème mi-temps : la probabilité est lue directement dans la
  * grille jointe de la période (`htGrid` / `h2Grid`) du modèle de demi, déjà cohérente avec
@@ -2127,6 +2805,42 @@ interface HalfSpec {
   outcomes: (home: string, away: string) => OutcomeSpec[];
   pred: (outcome: string, halfHome: number, halfAway: number) => boolean;
   push?: (outcome: string, halfHome: number, halfAway: number) => boolean;
+}
+
+/** Somme d'une grille jointe sur un prédicat (score domicile / extérieur). */
+function gridSum(
+  grid: number[][],
+  pred: (h: number, a: number) => boolean,
+): number {
+  let p = 0;
+  for (let i = 0; i < grid.length; i++) {
+    const row = grid[i];
+    for (let j = 0; j < row.length; j++) {
+      const cell = row[j];
+      if (cell > 0 && pred(i, j)) p += cell;
+    }
+  }
+  return p;
+}
+
+function gridNoGoal(grid: number[][]): number {
+  return gridSum(grid, (h, a) => h + a === 0);
+}
+
+function gridHomeWin(grid: number[][]): number {
+  return gridSum(grid, (h, a) => h > a);
+}
+
+function gridAwayWin(grid: number[][]): number {
+  return gridSum(grid, (h, a) => a > h);
+}
+
+function gridWinProb(grid: number[][], side: "h" | "a"): number {
+  return side === "h" ? gridHomeWin(grid) : gridAwayWin(grid);
+}
+
+function gridBtts(grid: number[][]): number {
+  return gridSum(grid, (h, a) => h > 0 && a > 0);
 }
 
 function halfMarketDef(spec: HalfSpec): MarketDef {
@@ -2190,11 +2904,12 @@ function halfPeriodMarkets(): MarketDef[] {
         short: `DC. ${p === "ht" ? "1ère" : "2ème"} MT`,
         side,
         partition: true,
-        outcomes: () => dcKeys.map(([k, lab]) => ({
-          key: `${p}_dc_${k}`,
-          label: `Double chance. ${word} : ${lab}`,
-          short: lab,
-        })),
+        outcomes: () =>
+          dcKeys.map(([k, lab]) => ({
+            key: `${p}_dc_${k}`,
+            label: `Double chance. ${word} : ${lab}`,
+            short: lab,
+          })),
         pred: (o, h, a) =>
           o.endsWith("_1x") ? h >= a : o.endsWith("_12") ? h !== a : a >= h,
       }),
@@ -2209,10 +2924,19 @@ function halfPeriodMarkets(): MarketDef[] {
         side,
         partition: true,
         outcomes: () => [
-          { key: `${p}_btts_oui`, label: `Les deux équipes vont marquer. ${word} : Oui`, short: "Oui" },
-          { key: `${p}_btts_non`, label: `Les deux équipes vont marquer. ${word} : Non`, short: "Non" },
+          {
+            key: `${p}_btts_oui`,
+            label: `Les deux équipes vont marquer. ${word} : Oui`,
+            short: "Oui",
+          },
+          {
+            key: `${p}_btts_non`,
+            label: `Les deux équipes vont marquer. ${word} : Non`,
+            short: "Non",
+          },
         ],
-        pred: (o, h, a) => (o.endsWith("_oui") ? h > 0 && a > 0 : !(h > 0 && a > 0)),
+        pred: (o, h, a) =>
+          o.endsWith("_oui") ? h > 0 && a > 0 : !(h > 0 && a > 0),
       }),
     );
 
@@ -2246,10 +2970,19 @@ function halfPeriodMarkets(): MarketDef[] {
         side,
         partition: true,
         outcomes: () => [
-          { key: `${p}_oe_pair`, label: `Pair / Impair. ${word} : Pair`, short: "Pair" },
-          { key: `${p}_oe_impair`, label: `Pair / Impair. ${word} : Impair`, short: "Impair" },
+          {
+            key: `${p}_oe_pair`,
+            label: `Pair / Impair. ${word} : Pair`,
+            short: "Pair",
+          },
+          {
+            key: `${p}_oe_impair`,
+            label: `Pair / Impair. ${word} : Impair`,
+            short: "Impair",
+          },
         ],
-        pred: (o, h, a) => (o.endsWith("_pair") ? (h + a) % 2 === 0 : (h + a) % 2 === 1),
+        pred: (o, h, a) =>
+          o.endsWith("_pair") ? (h + a) % 2 === 0 : (h + a) % 2 === 1,
       }),
     );
 
@@ -2261,44 +2994,44 @@ function halfPeriodMarkets(): MarketDef[] {
       ["p1", 1],
     ];
     if (side === "ht")
-    out.push(
-      halfMarketDef({
-        key: `${p}_handicap`,
-        label: `Handicap. ${word}`,
-        short: `Handicap. ${p === "ht" ? "1ère" : "2ème"} MT`,
-        side,
-        category: "handicap",
-        outcomes: () =>
-          hcpLines.flatMap(([tok, line]) => [
-            {
-              key: `${p}_hcp_${tok}_home`,
-              label: `Handicap (${line > 0 ? "+" : ""}${line}). ${word} : Équipe 1`,
-              short: `1 (${line > 0 ? "+" : ""}${line})`,
-            },
-            {
-              key: `${p}_hcp_${tok}_away`,
-              label: `Handicap (${line > 0 ? "+" : ""}${line}). ${word} : Équipe 2`,
-              short: `2 (${line > 0 ? "+" : ""}${line})`,
-            },
-          ]),
-        rows: () =>
-          hcpLines.map(([tok, line]) => ({
-            label: `${line > 0 ? "+" : ""}${line}`,
-            keys: rowId([`${p}_hcp_${tok}_home`, `${p}_hcp_${tok}_away`]),
-          })),
-        pred: (o, h, a) => {
-          const tok = /^[a-z0-9]+_hcp_([a-z0-9]+)_/.exec(o)?.[1];
-          const line = hcpLines.find(([t]) => t === tok)?.[1] ?? 0;
-          const diff = h + line - a;
-          return o.endsWith("_home") ? diff > 0 : diff < 0;
-        },
-        push: (o, h, a) => {
-          const tok = /^[a-z0-9]+_hcp_([a-z0-9]+)_/.exec(o)?.[1];
-          const line = hcpLines.find(([t]) => t === tok)?.[1] ?? 0;
-          return h + line - a === 0;
-        },
-      }),
-    );
+      out.push(
+        halfMarketDef({
+          key: `${p}_handicap`,
+          label: `Handicap. ${word}`,
+          short: `Handicap. ${p === "ht" ? "1ère" : "2ème"} MT`,
+          side,
+          category: "handicap",
+          outcomes: () =>
+            hcpLines.flatMap(([tok, line]) => [
+              {
+                key: `${p}_hcp_${tok}_home`,
+                label: `Handicap (${line > 0 ? "+" : ""}${line}). ${word} : Équipe 1`,
+                short: `1 (${line > 0 ? "+" : ""}${line})`,
+              },
+              {
+                key: `${p}_hcp_${tok}_away`,
+                label: `Handicap (${line > 0 ? "+" : ""}${line}). ${word} : Équipe 2`,
+                short: `2 (${line > 0 ? "+" : ""}${line})`,
+              },
+            ]),
+          rows: () =>
+            hcpLines.map(([tok, line]) => ({
+              label: `${line > 0 ? "+" : ""}${line}`,
+              keys: rowId([`${p}_hcp_${tok}_home`, `${p}_hcp_${tok}_away`]),
+            })),
+          pred: (o, h, a) => {
+            const tok = /^[a-z0-9]+_hcp_([a-z0-9]+)_/.exec(o)?.[1];
+            const line = hcpLines.find(([t]) => t === tok)?.[1] ?? 0;
+            const diff = h + line - a;
+            return o.endsWith("_home") ? diff > 0 : diff < 0;
+          },
+          push: (o, h, a) => {
+            const tok = /^[a-z0-9]+_hcp_([a-z0-9]+)_/.exec(o)?.[1];
+            const line = hcpLines.find(([t]) => t === tok)?.[1] ?? 0;
+            return h + line - a === 0;
+          },
+        }),
+      );
 
     // 6) Total par équipe (0.5 / 1.5)
     const ttLines = [0.5, 1.5];
@@ -2336,7 +3069,9 @@ function halfPeriodMarkets(): MarketDef[] {
             ];
           }),
         pred: (o, h, a) => {
-          const m2 = new RegExp(`^${p}_tt_([ha])_(\\d+)_(\\d+)_(over|under)$`).exec(o);
+          const m2 = new RegExp(
+            `^${p}_tt_([ha])_(\\d+)_(\\d+)_(over|under)$`,
+          ).exec(o);
           if (!m2) return false;
           const line = Number(`${m2[2]}.${m2[3]}`);
           const goals = m2[1] === "h" ? h : a;
@@ -2372,14 +3107,20 @@ function halfPeriodMarkets(): MarketDef[] {
             label: `Score exact. ${word} : ${hh}-${aa}`,
             short: `${hh}-${aa}`,
           })),
-          { key: `${p}_sc_other`, label: `Score exact. ${word} : autre`, short: "Autre" },
+          {
+            key: `${p}_sc_other`,
+            label: `Score exact. ${word} : autre`,
+            short: "Autre",
+          },
         ],
         pred: (o, h, a) =>
           o.endsWith("_other")
             ? !scoreKeys.some(([hh, aa]) => hh === h && aa === a)
             : (() => {
                 const m2 = new RegExp(`^${p}_sc_(\\d+)_(\\d+)$`).exec(o);
-                return Boolean(m2) && h === Number(m2![1]) && a === Number(m2![2]);
+                return (
+                  Boolean(m2) && h === Number(m2![1]) && a === Number(m2![2])
+                );
               })(),
       }),
     );
@@ -2404,7 +3145,9 @@ function halfPeriodMarkets(): MarketDef[] {
             })),
           ),
         pred: (o, h, a) => {
-          const m2 = new RegExp(`^${p}_rt_(home|draw|away)_(over|under)$`).exec(o);
+          const m2 = new RegExp(`^${p}_rt_(home|draw|away)_(over|under)$`).exec(
+            o,
+          );
           if (!m2) return false;
           const res = h > a ? "home" : h === a ? "draw" : "away";
           const side2 = m2[2] === "over" ? h + a > 1.5 : h + a < 1.5;
@@ -2431,17 +3174,16 @@ function halfPeriodMarkets(): MarketDef[] {
         pred: (o, h, a) => {
           const m2 = new RegExp(`^${p}_dct_(1x|12|x2)_(over|under)$`).exec(o);
           if (!m2) return false;
-          const dcHit = m2[1] === "1x" ? h >= a : m2[1] === "12" ? h !== a : a >= h;
+          const dcHit =
+            m2[1] === "1x" ? h >= a : m2[1] === "12" ? h !== a : a >= h;
           const side2 = m2[2] === "over" ? h + a > 1.5 : h + a < 1.5;
           return dcHit && side2;
         },
       }),
     );
-
   }
   return out;
 }
-
 
 /* ---------------------------------------------------------------------------------------------
  * Temps des buts — processus de Poisson non homogène calibré sur la CDF officielle du temps des
@@ -2523,7 +3265,9 @@ function goalTimingWin(
     const side = m[1] === "h" ? "home" : "away";
     const lo = Number(m[2]);
     const hi = Number(m[3]);
-    const hit = seq.some((g) => g.side === side && g.minute > lo && g.minute <= hi);
+    const hit = seq.some(
+      (g) => g.side === side && g.minute > lo && g.minute <= hi,
+    );
     return m[4] === "oui" ? hit : !hit;
   }
   if (market === "nth_goal_team") {
@@ -2579,8 +3323,15 @@ function goalTimingMarket(opts: {
 }
 
 function goalTimingMarkets(): MarketDef[] {
-  const intervalOutcomes = (prefix: string, noneLabel: string): OutcomeSpec[] => [
-    { key: `${prefix}_none`, label: `${noneLabel} : aucun but`, short: "Aucun" },
+  const intervalOutcomes = (
+    prefix: string,
+    noneLabel: string,
+  ): OutcomeSpec[] => [
+    {
+      key: `${prefix}_none`,
+      label: `${noneLabel} : aucun but`,
+      short: "Aucun",
+    },
     ...GOAL_INTERVALS.map(([tok]) => {
       const [lo, hi] = tok.split("_");
       return {
@@ -2680,7 +3431,11 @@ function goalTimingMarkets(): MarketDef[] {
         const bounds = intervalBounds(`${m[2]}_${m[3]}`);
         if (!bounds) return 0;
         const lamSide = m[1] === "h" ? s.lamH : s.lamA;
-        const hit = 1 - Math.exp(-lamSide * (goalTimeCDF(bounds[1]) - goalTimeCDF(bounds[0])));
+        const hit =
+          1 -
+          Math.exp(
+            -lamSide * (goalTimeCDF(bounds[1]) - goalTimeCDF(bounds[0])),
+          );
         return m[4] === "oui" ? hit : 1 - hit;
       },
     }),
@@ -2691,9 +3446,21 @@ function goalTimingMarkets(): MarketDef[] {
       category: "teams",
       outcomes: () =>
         [1, 2, 3, 4, 5].flatMap((n) => [
-          { key: `ng${n}_home`, label: `${n}e but : Équipe 1`, short: `${n}e : Éq. 1` },
-          { key: `ng${n}_away`, label: `${n}e but : Équipe 2`, short: `${n}e : Éq. 2` },
-          { key: `ng${n}_none`, label: `${n}e but : aucun (moins de ${n} but)`, short: `${n}e : aucun` },
+          {
+            key: `ng${n}_home`,
+            label: `${n}e but : Équipe 1`,
+            short: `${n}e : Éq. 1`,
+          },
+          {
+            key: `ng${n}_away`,
+            label: `${n}e but : Équipe 2`,
+            short: `${n}e : Éq. 2`,
+          },
+          {
+            key: `ng${n}_none`,
+            label: `${n}e but : aucun (moins de ${n} but)`,
+            short: `${n}e : aucun`,
+          },
         ]),
       prob: (o, s) => {
         const p = goalProcess(s);
@@ -2711,7 +3478,11 @@ function goalTimingMarkets(): MarketDef[] {
       category: "scores",
       outcomes: () =>
         [2, 3, 4].flatMap((k) => [
-          { key: `sa${k}_less`, label: `Score après ${k} buts : moins de ${k} but(s)`, short: `<${k} buts` },
+          {
+            key: `sa${k}_less`,
+            label: `Score après ${k} buts : moins de ${k} but(s)`,
+            short: `<${k} buts`,
+          },
           ...Array.from({ length: k + 1 }, (_, goalsHome) => {
             const goalsAway = k - goalsHome;
             return {
@@ -2855,7 +3626,9 @@ function buildMarketGroup(
 
   // Une issue de probabilité nulle (combinaison impossible, ex. « les 2 marquent et moins
   // de 1,5 but ») n'est jamais proposée : ce serait un pari perdu d'avance affiché à 60.00.
-  const open = entries.filter((e) => !e.settled && (m.partition || e.prob > 1e-9));
+  const open = entries.filter(
+    (e) => !e.settled && (m.partition || e.prob > 1e-9),
+  );
   if (open.length === 0) return null;
 
   const skipMl = Boolean(opts?.skipMlCalibrator);
@@ -3277,6 +4050,13 @@ export const HT_DEPENDENT_MARKETS = new Set([
   "first_team_to_score",
   ...halfPeriodMarkets().map((d) => d.key),
   "team_scores_both_halves",
+  "goals_in_both_halves",
+  "same_result_halves",
+  "same_total_halves",
+  "btts_both_halves",
+  "team_wins_both_halves",
+  "team_wins_a_half",
+  "halves_total_combo",
 ]);
 
 /** Fail closed when a half/first-goal market requires facts the feed has not verified. */
@@ -3560,9 +4340,14 @@ function applyProviderExactScore(
   // Catalogue complet (famille 136 + « autre score ») prioritaire sur le flux « Goals ».
   const rich = getGameLines(quote.gameId);
   const game = getGameMarkets(quote.gameId);
-  const lines = rich && rich.exactScore.length > 0 ? rich.exactScore : game?.exactScore ?? [];
+  const lines =
+    rich && rich.exactScore.length > 0
+      ? rich.exactScore
+      : (game?.exactScore ?? []);
   const other =
-    rich && rich.exactScore.length > 0 ? rich.otherScoreOdds : game?.otherScoreOdds ?? null;
+    rich && rich.exactScore.length > 0
+      ? rich.otherScoreOdds
+      : (game?.otherScoreOdds ?? null);
   if (lines.length === 0 && other == null) return;
   const byKey = new Map(lines.map((l) => [`${l.home}_${l.away}`, l.odds]));
   if (other != null) byKey.set("other", other);
@@ -3774,9 +4559,24 @@ export function buildBookOnlyMarkets(
           short: "1x2. 1ère MT",
           category: "halftime",
           outcomes: [
-            { key: "home", label: `1x2. 1ère mi-temps : V1 ${home}`, short: "V1", odds: round2(r.home) },
-            { key: "draw", label: "1x2. 1ère mi-temps : X", short: "X", odds: round2(r.draw) },
-            { key: "away", label: `1x2. 1ère mi-temps : V2 ${away}`, short: "V2", odds: round2(r.away) },
+            {
+              key: "home",
+              label: `1x2. 1ère mi-temps : V1 ${home}`,
+              short: "V1",
+              odds: round2(r.home),
+            },
+            {
+              key: "draw",
+              label: "1x2. 1ère mi-temps : X",
+              short: "X",
+              odds: round2(r.draw),
+            },
+            {
+              key: "away",
+              label: `1x2. 1ère mi-temps : V2 ${away}`,
+              short: "V2",
+              odds: round2(r.away),
+            },
           ],
         });
       }
@@ -3827,9 +4627,24 @@ export function buildBookOnlyMarkets(
           short: headline,
           category: "halftime",
           outcomes: [
-            { key: "home", label: `${headline} : V1 ${home}`, short: "V1", odds: round2(r.home) },
-            { key: "draw", label: `${headline} : X`, short: "X", odds: round2(r.draw) },
-            { key: "away", label: `${headline} : V2 ${away}`, short: "V2", odds: round2(r.away) },
+            {
+              key: "home",
+              label: `${headline} : V1 ${home}`,
+              short: "V1",
+              odds: round2(r.home),
+            },
+            {
+              key: "draw",
+              label: `${headline} : X`,
+              short: "X",
+              odds: round2(r.draw),
+            },
+            {
+              key: "away",
+              label: `${headline} : V2 ${away}`,
+              short: "V2",
+              odds: round2(r.away),
+            },
           ],
         });
       }
@@ -3870,7 +4685,8 @@ export function buildBookOnlyMarkets(
       );
       const hRows: MarketRow[] = [];
       for (const h of sg.handicaps) {
-        if (!H2_HANDICAP_LINES.some((l) => Math.abs(l - h.line) < 1e-6)) continue;
+        if (!H2_HANDICAP_LINES.some((l) => Math.abs(l - h.line) < 1e-6))
+          continue;
         const homeSign = h.line > 0 ? `+${h.line}` : String(h.line);
         const awaySign = h.line > 0 ? `-${h.line}` : `+${Math.abs(h.line)}`;
         hRows.push({
@@ -3946,10 +4762,12 @@ export function buildBookOnlyMarkets(
         : null,
     );
 
-    if (!family.handicapKey || !family.handicapPrefix || !family.handicapLines) continue;
+    if (!family.handicapKey || !family.handicapPrefix || !family.handicapLines)
+      continue;
     const hRows: MarketRow[] = [];
     for (const h of sg.handicaps) {
-      if (!family.handicapLines.some((l) => Math.abs(l - h.line) < 1e-6)) continue;
+      if (!family.handicapLines.some((l) => Math.abs(l - h.line) < 1e-6))
+        continue;
       const homeSign = h.line > 0 ? `+${h.line}` : String(h.line);
       const awaySign = h.line > 0 ? `-${h.line}` : `+${Math.abs(h.line)}`;
       hRows.push({
@@ -4004,9 +4822,14 @@ function applyProviderPrices(
   // Échelles du book : celles du catalogue complet quand il est chaud (toutes les lignes),
   // sinon celles des flux de liste (ligne principale de chaque famille).
   const rich = getGameLines(quote.gameId);
-  const totals = rich && rich.totals.length >= quote.totals.length ? rich.totals : quote.totals;
+  const totals =
+    rich && rich.totals.length >= quote.totals.length
+      ? rich.totals
+      : quote.totals;
   const handicaps =
-    rich && rich.handicaps.length >= quote.handicaps.length ? rich.handicaps : quote.handicaps;
+    rich && rich.handicaps.length >= quote.handicaps.length
+      ? rich.handicaps
+      : quote.handicaps;
   const teamHome =
     rich && rich.teamTotals.home.length >= quote.teamTotals.home.length
       ? rich.teamTotals.home
@@ -4086,7 +4909,10 @@ function applyProviderPrices(
       const priced = dc
         ? g.outcomes
             .filter((o) => o.key === "1X" || o.key === "12" || o.key === "X2")
-            .map((o) => ({ ...o, odds: round2(dc[o.key as "1X" | "12" | "X2"]) }))
+            .map((o) => ({
+              ...o,
+              odds: round2(dc[o.key as "1X" | "12" | "X2"]),
+            }))
         : [];
       if (priced.length === 0) {
         groups.splice(i, 1);
@@ -4244,25 +5070,26 @@ export function buildRealMatchMarkets(
   }
 
   const hasFeedTimeline = Boolean(m.externalId && (m.autoSync ?? true));
-  const splitModel = hasFeedTimeline
-    ? realMatchHalfSplitModel({
-        oddsHome: m.oddsHome,
-        oddsDraw: m.oddsDraw,
-        oddsAway: m.oddsAway,
-        homeScore,
-        awayScore,
-        minute,
-        minuteLabel: effMinuteLabel,
-        isLive,
-        redHome: m.redHome ?? 0,
-        redAway: m.redAway ?? 0,
-        htHomeScore: m.htHomeScore ?? null,
-        htAwayScore: m.htAwayScore ?? null,
-        events: m.events ?? null,
-        realStats: m.realStats ?? null,
-        ftModel: model,
-      })
-    : NEUTRAL_SPLIT_MODEL;
+  // Le modèle de demi est construit **dans tous les cas** : sans flux, il se réduit à une
+  // prévision pure (aucun score de mi-temps ni chronologie), ce qui reste infiniment plus
+  // juste que la grille neutre 50/50 utilisée auparavant pour les matchs sans `externalId`.
+  const splitModel = realMatchHalfSplitModel({
+    oddsHome: m.oddsHome,
+    oddsDraw: m.oddsDraw,
+    oddsAway: m.oddsAway,
+    homeScore,
+    awayScore,
+    minute,
+    minuteLabel: effMinuteLabel,
+    isLive,
+    redHome: m.redHome ?? 0,
+    redAway: m.redAway ?? 0,
+    htHomeScore: m.htHomeScore ?? null,
+    htAwayScore: m.htAwayScore ?? null,
+    events: m.events ?? null,
+    realStats: m.realStats ?? null,
+    ftModel: model,
+  });
 
   for (const def of MARKETS) {
     if (def.key === "result") continue;
@@ -4271,7 +5098,8 @@ export function buildRealMatchMarkets(
     if (!isMarketActive(def.key)) continue;
     // En avant-match le modèle de demi est une prévision pure : seuls les matchs live
     // sans chronologie vérifiée restent bloqués (fail-closed).
-    if (isLive && !hasFeedTimeline && HT_DEPENDENT_MARKETS.has(def.key)) continue;
+    if (isLive && !hasFeedTimeline && HT_DEPENDENT_MARKETS.has(def.key))
+      continue;
     if (!hasReliableRealMarketHistory(m, def.key, effMinuteLabel)) continue;
     // Sur un match réel : on conserve la fermeture 1ère MT à 41', mais pas la coupure virtuelle à 75'
     const safeDef: MarketDef = {
@@ -4308,7 +5136,9 @@ export function buildRealMatchMarkets(
   // grilles stockées (import/seed), qui portent sinon d'anciennes cotes et écrasent le book.
   const providerKeys = new Set<string>();
   if (quote) {
-    const coverage = applyProviderPrices(generated, quote, { hasLiveEvolution });
+    const coverage = applyProviderPrices(generated, quote, {
+      hasLiveEvolution,
+    });
     applyProviderExactScore(generated, quote);
     if ((getGameLines(quote.gameId)?.exactScore.length ?? 0) > 0) {
       providerKeys.add("score_exact");
@@ -4330,7 +5160,11 @@ export function buildRealMatchMarkets(
     // Ne doit jamais faire échouer la fiche match : si la citation du book est d'une forme
     // inattendue (cache d'une version précédente, sous-jeux absents), on continue sans elle.
     try {
-      const bookOnly = buildBookOnlyMarkets(getGameLines(quote.gameId), m.homeTeam, m.awayTeam);
+      const bookOnly = buildBookOnlyMarkets(
+        getGameLines(quote.gameId),
+        m.homeTeam,
+        m.awayTeam,
+      );
       // Le book a toujours le dernier mot : son groupe remplace celui du modèle sur la même
       // famille (jamais deux fois le même marché), et les autres familles gardent la cote
       // du modèle house.
@@ -4685,17 +5519,28 @@ function settleBookOnly(
     }
     if (market === "ht_result") {
       const won =
-        outcome === "home" ? htH > htA : outcome === "away" ? htA > htH : htH === htA;
+        outcome === "home"
+          ? htH > htA
+          : outcome === "away"
+            ? htA > htH
+            : htH === htA;
       return { won, voided: false };
     }
     const line = totalLineOf(outcome);
     if (line == null) return voided;
     const tot = htH + htA;
     if (isExactLine(tot, line)) return voided;
-    return { won: outcome.endsWith("_over") ? tot > line : tot < line, voided: false };
+    return {
+      won: outcome.endsWith("_over") ? tot > line : tot < line,
+      voided: false,
+    };
   }
 
-  if (market === "h2_result" || market === "h2_total_ou" || market === "h2_handicap") {
+  if (
+    market === "h2_result" ||
+    market === "h2_total_ou" ||
+    market === "h2_handicap"
+  ) {
     const { htHomeScore: htH, htAwayScore: htA } = ctx;
     if (
       htH == null ||
@@ -4713,36 +5558,63 @@ function settleBookOnly(
     const h2Away = awayScore - htA;
     if (market === "h2_result") {
       const won =
-        outcome === "home" ? h2Home > h2Away : outcome === "away" ? h2Away > h2Home : h2Home === h2Away;
+        outcome === "home"
+          ? h2Home > h2Away
+          : outcome === "away"
+            ? h2Away > h2Home
+            : h2Home === h2Away;
       return { won, voided: false };
     }
     if (market === "h2_handicap") {
-      const line = /^h2h_/.test(outcome) ? asianLineOf(outcome.replace(/^h2h_/, "ha_")) : null;
+      const line = /^h2h_/.test(outcome)
+        ? asianLineOf(outcome.replace(/^h2h_/, "ha_"))
+        : null;
       if (line == null) return voided;
       const diff = h2Home + line - h2Away;
       if (diff === 0) return voided;
-      return { won: outcome.endsWith("_home") ? diff > 0 : diff < 0, voided: false };
+      return {
+        won: outcome.endsWith("_home") ? diff > 0 : diff < 0,
+        voided: false,
+      };
     }
     const line = h2TotalLineOf(outcome);
     if (line == null) return voided;
     const tot = h2Home + h2Away;
     if (isExactLine(tot, line)) return voided;
-    return { won: outcome.endsWith("_over") ? tot > line : tot < line, voided: false };
+    return {
+      won: outcome.endsWith("_over") ? tot > line : tot < line,
+      voided: false,
+    };
   }
 
   // Toutes les familles de statistiques (corners, cartons, tirs, fautes, hors-jeu) :
   // total = somme des deux équipes, handicap = écart vu de l'équipe 1.
-  const corners = { home: ctx.stats?.cornersHome, away: ctx.stats?.cornersAway };
-  const cards = { home: ctx.stats?.yellowCardsHome, away: ctx.stats?.yellowCardsAway };
+  const corners = {
+    home: ctx.stats?.cornersHome,
+    away: ctx.stats?.cornersAway,
+  };
+  const cards = {
+    home: ctx.stats?.yellowCardsHome,
+    away: ctx.stats?.yellowCardsAway,
+  };
   const shotsOnTarget = {
     home: ctx.stats?.shotsOnTargetHome,
     away: ctx.stats?.shotsOnTargetAway,
   };
-  const shotsTotal = { home: ctx.stats?.shotsTotalHome, away: ctx.stats?.shotsTotalAway };
+  const shotsTotal = {
+    home: ctx.stats?.shotsTotalHome,
+    away: ctx.stats?.shotsTotalAway,
+  };
   const fouls = { home: ctx.stats?.foulsHome, away: ctx.stats?.foulsAway };
-  const offsides = { home: ctx.stats?.offsidesHome, away: ctx.stats?.offsidesAway };
+  const offsides = {
+    home: ctx.stats?.offsidesHome,
+    away: ctx.stats?.offsidesAway,
+  };
   // Totaux (`xx_`) et handicaps (`xxh_`) d'une même statistique partagent la même source.
-  const statFamily: Record<string, { home?: number | null; away?: number | null } | undefined> = {
+  const statFamily: Record<
+    string,
+    { home?: number | null; away?: number | null } | undefined
+  > = {
     co: corners,
     cha: corners,
     cd: cards,
@@ -4766,7 +5638,10 @@ function settleBookOnly(
   if (parts.side === "over" || parts.side === "under") {
     const tot = left + right;
     if (isExactLine(tot, parts.line)) return voided;
-    return { won: parts.side === "over" ? tot > parts.line : tot < parts.line, voided: false };
+    return {
+      won: parts.side === "over" ? tot > parts.line : tot < parts.line,
+      voided: false,
+    };
   }
   const diff = left + parts.line - right;
   if (diff === 0) return voided;
