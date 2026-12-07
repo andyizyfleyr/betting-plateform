@@ -148,6 +148,17 @@ export const DEFAULT_MARKET_MARGINS: MarketMarginSettings = {
     team_goal_band: 0.1,
     score_group: 0.11,
     draw_with_goals: 0.1,
+    goals_in_both_halves: 0.098,
+    same_result_halves: 0.098,
+    same_total_halves: 0.098,
+    btts_both_halves: 0.098,
+    team_wins_both_halves: 0.098,
+    team_wins_a_half: 0.098,
+    halves_total_combo: 0.098,
+    odd_even_total_combo: 0.098,
+    total_at_least: 0.098,
+    btts_and_win: 0.098,
+    team_scores_at_least: 0.098,
     dc_total: 0.098,
     result_odd_even: 0.098,
     team_total_odd_even: 0.098,
@@ -432,7 +443,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 13;
+export const MARKETS_CATALOG_VERSION = 14;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -472,6 +483,8 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   { version: 7, markets: ["dc_btts"] },
   // Résultat + Total multi-lignes (1.5 → 5.5), comme le book.
   { version: 8, markets: ["result_total_lines"] },
+  // Mi-temps comparées, parités combinées, seuils de buts, vainqueur + les 2 marquent.
+  { version: 14, markets: ["goals_in_both_halves", "same_result_halves", "same_total_halves", "btts_both_halves", "team_wins_both_halves", "team_wins_a_half", "halves_total_combo", "odd_even_total_combo", "total_at_least", "btts_and_win", "team_scores_at_least"] },
   // Combinés résultatif × total × parité, lignes par équipe, résultat+total par période.
   { version: 13, markets: ["dc_total", "result_odd_even", "team_total_odd_even", "both_teams_over_line", "ht_result_total", "h2_result_total", "ht_dc_total", "h2_dc_total"] },
   // Écart de buts, marge de victoire, ligne par équipe, marque dans les 2 mi-temps.
@@ -527,6 +540,17 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "result_btts", "dc_btts", "result_total_lines", "total_three_way",
     "team_total_exact", "btts_total_lines", "team_goal_band", "score_group",
     "draw_with_goals", "home_to_nil", "away_to_nil",
+    "goals_in_both_halves",
+    "same_result_halves",
+    "same_total_halves",
+    "btts_both_halves",
+    "team_wins_both_halves",
+    "team_wins_a_half",
+    "halves_total_combo",
+    "odd_even_total_combo",
+    "total_at_least",
+    "btts_and_win",
+    "team_scores_at_least",
     "dc_total",
     "result_odd_even",
     "team_total_odd_even",
