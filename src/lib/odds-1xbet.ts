@@ -865,6 +865,9 @@ const GAME_CACHE_MAX = 200;
 
 export type ExactScoreLine = { home: number; away: number; odds: number };
 
+/** Paire d'issues exclusives cotées par le book (« … – Oui » / « … – Non »). */
+export type TwoWayOdds = { yes: number; no: number };
+
 export type GameMarketQuote = {
   gameId: number;
   at: number;
@@ -942,6 +945,18 @@ export type GameLinesQuote = {
   subGames: SubGameLines[];
   /** « Les deux équipes vont marquer » (groupe 19 : type 180 = Oui, 181 = Non). */
   btts: { yes: number; no: number } | null;
+  /** « 1X2 + Chaque équipe va marquer » (groupe 11212), une paire Oui/Non par issue. */
+  resultBtts: {
+    home: TwoWayOdds | null;
+    draw: TwoWayOdds | null;
+    away: TwoWayOdds | null;
+  };
+  /** « Double chance + Les deux équipes vont marquer » (groupe 11412). */
+  dcBtts: {
+    "1X": TwoWayOdds | null;
+    "12": TwoWayOdds | null;
+    "X2": TwoWayOdds | null;
+  };
 };
 
 type GameLinesEntry = {
@@ -1189,6 +1204,30 @@ export function parseGameLines(
   const bttsNo = oddOfType(bttsEvents, 181);
   const btts = bttsYes != null && bttsNo != null ? { yes: bttsYes, no: bttsNo } : null;
 
+  // Combinés « … et les deux équipes vont marquer » : le book cote chaque combinaison en
+  // deux issues exclusives (Oui = la combinaison se réalise, Non = sa négation), ce que les
+  // cotes confirment (1/y + 1/n ≈ 1,05–1,10). Types relevés dans le dictionnaire officiel :
+  // groupe 11212 (1X2 + BTTS) → V1 15770/15773, X 15772/15775, V2 15771/15774 ;
+  // groupe 11412 (double chance + BTTS) → 12 16258/16261, 1X 16259/16262, 2X 16260/16263.
+  // Les variantes paramétrées « () ou plus » (15776–15778, 16264–16269) ne sont pas reprises :
+  // leur ligne par défaut (2 buts par équipe) n'est pas publiée dans le flux.
+  const twoWay = (groupId: number, yesType: number, noType: number): TwoWayOdds | null => {
+    const events = eventsOf(groupId);
+    const yes = oddOfType(events, yesType);
+    const no = oddOfType(events, noType);
+    return yes != null && no != null ? { yes, no } : null;
+  };
+  const resultBtts = {
+    home: twoWay(11212, 15770, 15773),
+    draw: twoWay(11212, 15772, 15775),
+    away: twoWay(11212, 15771, 15774),
+  };
+  const dcBtts = {
+    "1X": twoWay(11412, 16259, 16262),
+    "12": twoWay(11412, 16258, 16261),
+    "X2": twoWay(11412, 16260, 16263),
+  };
+
   const exactScore: ExactScoreLine[] = [];
   let otherScoreOdds: number | null = null;
   for (const e of eventsOf(136)) {
@@ -1223,6 +1262,8 @@ export function parseGameLines(
     otherScoreOdds,
     subGames,
     btts,
+    resultBtts,
+    dcBtts,
   };
 }
 

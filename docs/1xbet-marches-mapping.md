@@ -150,6 +150,8 @@ dont la cote vient du bookmaker, et retire les autres familles que le modèle sa
 | `home_total` / `away_total` | groupes 15 / 62 — lignes cotées uniquement |
 | `score_exact` (+ « autre score ») | groupe 136 (type 731, 3786) |
 | `btts` | groupe 19 (type 180 = Oui, 181 = Non) |
+| `result_btts` | groupe 11212 (V1 15770/15773, X 15772/15775, V2 15771/15774) |
+| `dc_btts` | groupe 11412 (12 16258/16261, 1X 16259/16262, 2X 16260/16263) |
 | `ht_result`, `ht_total_ou` | sous-jeu `1ère mi-temps` (groupes 1 et 17) |
 | `h2_*`, corners, cartons, tirs, fautes, hors-jeu | sous-jeux correspondants |
 
@@ -158,7 +160,7 @@ Conséquences assumées :
 - si le book ne cote pas une famille, elle **n'est pas affichée** (et un pari existant sur une
   sélection disparue est remboursé) ;
 - si le match n'est pas du tout dans les flux du book, seule la cote 1x2 reste ;
-- les familles que le modèle savait calculer (`result_total`, `result_btts`, `total_exact`,
+- les familles que le modèle savait calculer (`result_total`, `total_exact`,
   `goal_range`, `odd_even`, `ht_ft`, `first_team_to_score`, `highest_scoring_half`,
   `home_to_nil`, `away_to_nil`, `*_clean_sheet`, `winning_margin`) ne sont **plus publiées**
   tant que leur groupe n'est pas identifié : le payload `gameEvents` ne porte que des
@@ -167,11 +169,26 @@ Conséquences assumées :
 - les grilles saisies à la main par l'admin et les matchs à cotes verrouillées restent servis.
 
 Groupes encore non identifiés (à lever avant de réintroduire une famille) : 20, 104, 8863,
-11212, 11412, 11491, 11492, 11514, 11515, 11581.
+11491, 11492, 11514, 11515, 11581.
+
+### Combinés « … et les deux équipes vont marquer » (groupes 11212 / 11412)
+
+Le book cote chaque combinaison en **deux issues exclusives** (« … – Oui » / « … – Non ») :
+`1/y + 1/n ≈ 1,05–1,10` sur le payload de contrôle, ce qui prouve que le « Non » est la
+**négation** de la combinaison et non « l'équipe gagne sans encaisser ». Règlement retenu
+(score final uniquement, aucun remboursement possible) :
+
+- `result_btts` : `home_yes` = V1 gagne **et** les deux marquent ; `home_no` = le contraire ;
+- `dc_btts` : `1X_yes` = (V1 ou X) **et** les deux marquent ; `12_yes` = pas de nul **et** les
+  deux marquent ; `X2_yes` = (X ou V2) **et** les deux marquent ; les `_no` sont les négations.
+
+Les variantes paramétrées « () ou plus » (15776–15778, 16264–16269) ne sont pas publiées :
+la ligne par défaut (2 buts par équipe) n'apparaît pas explicitement dans le flux.
 
 ### Conséquence sur les marchés serveur
 
-15 marchés « book uniquement » (`MARKETS_CATALOG_VERSION = 6`) : `h2_result`,
+17 marchés « book uniquement » (`MARKETS_CATALOG_VERSION = 7`, `btts`, `ht_result`,
+`ht_total_ou`, `result_btts`, `dc_btts` inclus) : `h2_result`,
 `h2_total_ou`, `h2_handicap`, `corners_total_ou`, `corners_handicap`, `cards_total_ou`,
 `cards_handicap`, `shots_on_target_total_ou`, `shots_on_target_handicap`, `shots_total_ou`,
 `shots_total_handicap`, `fouls_total_ou`, `fouls_handicap`, `offsides_total_ou`,
