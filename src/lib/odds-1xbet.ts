@@ -729,16 +729,31 @@ export function oddsProviderStats() {
       let withTotals = 0;
       let withHandicaps = 0;
       let withTeamTotals = 0;
+      let withSubGames = 0;
+      // Familles de sous-jeux réellement cotées (diagnostic : corners, cartons, fautes…).
+      const families: Record<string, number> = {};
       for (const entry of lines.values()) {
         const q = entry.quote;
         if (!q) continue;
         if (q.totals.length > 0) withTotals++;
         if (q.handicaps.length > 0) withHandicaps++;
         if (q.teamTotals.home.length > 0 || q.teamTotals.away.length > 0) withTeamTotals++;
+        if ((q.subGames?.length ?? 0) > 0) withSubGames++;
+        for (const sg of q.subGames ?? []) {
+          families[sg.kind] = (families[sg.kind] ?? 0) + 1;
+        }
       }
       const lastError =
         [...lines.values()].reverse().find((e) => e.lastError)?.lastError ?? null;
-      return { tracked: lines.size, withTotals, withHandicaps, withTeamTotals, lastError };
+      return {
+        tracked: lines.size,
+        withTotals,
+        withHandicaps,
+        withTeamTotals,
+        withSubGames,
+        families,
+        lastError,
+      };
     })(),
     enabled: isOddsProviderEnabled(),
     live: {
