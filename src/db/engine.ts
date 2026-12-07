@@ -83,7 +83,7 @@ const INTER_MATCH_GAP_MS = 3_000;
 /**
  * Rythme des matchs :
  * - Matchs virtuels automatiques (`source = "virtual"`) : modèle dédié de 5 minutes
- *   réelles, deux matchs par créneau de 1 h 36 (30 par 24 h), chrono mm:ss sans
+ *   réelles, un match par créneau de 48 min (30 par 24 h), chrono mm:ss sans
  *   temps additionnel (voir `src/lib/virtual-match.ts`).
  * - Matchs manuels créés par l'admin (`source = "manual"`) : rythme réel confortable (40 s / min)
  *   pour laisser le pilotage complet à l'administrateur.
@@ -94,7 +94,7 @@ export const VIRTUAL_STEP_MIN_MS = 6_240;
 export const VIRTUAL_STEP_MAX_MS = 6_400;
 const TOTAL_CLOCK_STEPS = 95;
 
-/** Directs simultanés : les deux matchs du lot du créneau. */
+/** Directs simultanés : le match unique du créneau. */
 export function concurrentLiveVirtual(): number {
   return Math.max(1, VIRTUAL_BATCH_SIZE);
 }
@@ -642,8 +642,8 @@ async function executeTick(now: number): Promise<void> {
     }
   }
 
-  // 4. Coup d'envoi : les deux matchs du créneau partent dans le même tick, et
-  //    uniquement lorsque leur heure (multiple de 1 h 36) est atteinte.
+  // 4. Coup d'envoi : le match du créneau part dans ce tick, et
+  //    uniquement lorsque leur heure (multiple de 48 min) est atteinte.
   let slotsToStart = concurrentLiveVirtual() - activeLives.length;
   const claimedRetry = new Set<number>();
   while (slotsToStart > 0) {
@@ -709,8 +709,8 @@ async function executeTick(now: number): Promise<void> {
  * Grille des matchs virtuels.
  *
  * Le modèle virtuel est **indépendant du modèle réel** : un match dure 5 minutes et
- * deux matchs partent ensemble à chaque créneau de 1 h 36, aligné sur l'UTC. Comme
- * 1 h 36 × 15 = 24 h, chaque journée compte **exactement 30 matchs** (15 × 2), ni
+ * un match part à chaque créneau de 48 min, aligné sur l'UTC. Comme
+ * 48 min × 30 = 24 h, chaque journée compte **exactement 30 matchs** (30 × 1), ni
  * plus ni moins, sans compteur d'état à maintenir.
  */
 const VIRTUAL_GRID_AHEAD_SLOTS = 3;
@@ -925,7 +925,7 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
         sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`,
       );
       // Deux instances peuvent viser le même créneau : on recompte sous verrou pour
-      // ne jamais dépasser 2 matchs par créneau (donc 30 par 24 h).
+      // ne jamais dépasser 1 match par créneau (donc 30 par 24 h).
       const slotStarts = [
         ...new Set(insertRows.map((r) => (r.startsAt as Date).getTime())),
       ];

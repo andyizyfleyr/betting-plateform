@@ -11,16 +11,16 @@ import {
 
 /** Nombre de matchs virtuels en direct simultanés (imposé par le modèle 5 min). */
 export const VIRTUAL_MAX_LIVE = VIRTUAL_BATCH_SIZE;
-/** Intervalle entre deux coups d'envoi : un créneau de 1 h 36 (30 matchs / 24 h). */
+/** Intervalle entre deux coups d'envoi : un créneau de 48 min (30 matchs / 24 h). */
 export const VIRTUAL_KICKOFF_GAP_MS = VIRTUAL_SLOT_MS;
 export const VIRTUAL_REMATCH_GAP_MS = 7 * 24 * 60 * 60_000;
 
-/** Plafond de directs simultanés : toujours le lot du créneau (2 matchs). */
+/** Plafond de directs simultanés : toujours le lot du créneau (1 match). */
 export function virtualMaxLive(): number {
   const s = getAdminSettingSync(
     "virtual_simulator",
   ) as unknown as VirtualSimulatorSettings;
-  // Le modèle 5 minutes impose 2 directs par créneau : le réglage admin ne peut que
+  // Le modèle 5 minutes impose un direct par créneau : le réglage admin ne peut que
   // couper le simulateur, jamais changer le lot.
   return s.enabled ? VIRTUAL_MAX_LIVE : 0;
 }
@@ -36,7 +36,7 @@ export { VIRTUAL_MATCH_DURATION_MS };
  * pour que le nombre de matchs simultanés demandé soit réellement atteint.
  */
 export function virtualKickoffGapMs(): number {
-  // Grille fixe : 1 h 36 entre deux créneaux, 15 créneaux × 2 matchs = 30 par jour.
+  // Grille fixe : 48 min entre deux créneaux, 30 créneaux × 1 match = 30 par jour.
   // Le réglage admin ne peut plus la raccourcir (il casserait le quota quotidien).
   return VIRTUAL_KICKOFF_GAP_MS;
 }

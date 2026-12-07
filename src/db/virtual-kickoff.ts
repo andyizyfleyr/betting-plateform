@@ -43,8 +43,7 @@ export async function claimVirtualKickoff(
     // Le départ est toujours horodaté à `now` (jamais antidaté). Un match peut
     // toutefois être avancé de quelques minutes pour remplir un canal libre.
     if (!options?.allowEarly && current.startsAt.getTime() > now) return null;
-    // Plus de garde « un seul départ par intervalle » : les deux matchs du créneau
-    // partent dans le même tick. Le plafond de directs simultanés ci-dessous suffit.
+    // Un seul match par créneau : le plafond de directs simultanés ci-dessous suffit.
     const homeAliases = virtualTeamAliases(current.homeTeam).map((t) =>
       t.toLowerCase().trim(),
     );

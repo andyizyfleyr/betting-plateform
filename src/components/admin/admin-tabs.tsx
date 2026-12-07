@@ -436,7 +436,7 @@ export function MatchesTab({
         <div className="flex items-center justify-between gap-2 rounded-xl border border-edge bg-elev/70 px-3 py-2 text-[10.5px] text-mist">
           <span>
             <strong className="font-display font-medium text-ink">Simulateur 5 min:</strong> 2
-            matchs en direct par créneau (1 h 36), soit 30 matchs par 24 h, 100 % séparés
+            match en direct par créneau (48 min), soit 30 matchs par 24 h, 100 % séparés
             des matchs réels.
           </span>
           <button
