@@ -148,6 +148,14 @@ export const DEFAULT_MARKET_MARGINS: MarketMarginSettings = {
     team_goal_band: 0.1,
     score_group: 0.11,
     draw_with_goals: 0.1,
+    dc_total: 0.098,
+    result_odd_even: 0.098,
+    team_total_odd_even: 0.098,
+    both_teams_over_line: 0.098,
+    ht_result_total: 0.098,
+    h2_result_total: 0.098,
+    ht_dc_total: 0.098,
+    h2_dc_total: 0.098,
     goal_diff: 0.1,
     win_margin: 0.096,
     team_over_line: 0.096,
@@ -424,7 +432,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 12;
+export const MARKETS_CATALOG_VERSION = 13;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -464,6 +472,8 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   { version: 7, markets: ["dc_btts"] },
   // Résultat + Total multi-lignes (1.5 → 5.5), comme le book.
   { version: 8, markets: ["result_total_lines"] },
+  // Combinés résultatif × total × parité, lignes par équipe, résultat+total par période.
+  { version: 13, markets: ["dc_total", "result_odd_even", "team_total_odd_even", "both_teams_over_line", "ht_result_total", "h2_result_total", "ht_dc_total", "h2_dc_total"] },
   // Écart de buts, marge de victoire, ligne par équipe, marque dans les 2 mi-temps.
   { version: 12, markets: ["goal_diff", "win_margin", "team_over_line", "team_scores_both_halves"] },
   // Temps des buts : tranche du 1er / dernier but, but par tranche, n-ième but, score après N buts.
@@ -517,6 +527,14 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "result_btts", "dc_btts", "result_total_lines", "total_three_way",
     "team_total_exact", "btts_total_lines", "team_goal_band", "score_group",
     "draw_with_goals", "home_to_nil", "away_to_nil",
+    "dc_total",
+    "result_odd_even",
+    "team_total_odd_even",
+    "both_teams_over_line",
+    "ht_result_total",
+    "h2_result_total",
+    "ht_dc_total",
+    "h2_dc_total",
     "goal_diff",
     "win_margin",
     "team_over_line",
