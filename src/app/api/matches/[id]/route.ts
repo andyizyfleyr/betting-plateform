@@ -52,8 +52,9 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> }
 ) {
   enterDbEgressRoute("GET /api/matches/[id]");
-  // Cotes live réelles : rafraîchies au plus toutes les 12 s, jamais bloquantes.
-  await refreshOddsProvider();
+  // Cotes live réelles : rafraîchies au plus toutes les 12 s, **sans bloquer la réponse**
+  // (la fiche doit peindre les marchés tout de suite, les cotes arrivent au tick suivant).
+  void refreshOddsProvider().catch(() => undefined);
   try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {
       return rejectUnexpectedQueryParams();
@@ -73,8 +74,10 @@ export async function GET(
       manualRefresh ? `api:match:${matchId}:refresh` : `api:match:${matchId}`,
       async () => {
         await ensureSeeded();
-        await ensureMlLoaded();
-        await syncLiveMatchesThrottled(false, { manualRefresh });
+        // Moteur et modèles ML : chauffés en tâche de fond, jamais dans le chemin de la
+        // réponse. Une fiche match doit répondre en millisecondes, pas attendre un tick.
+        void ensureMlLoaded().catch(() => undefined);
+        void syncLiveMatchesThrottled(false, { manualRefresh }).catch(() => undefined);
 
         const now = Date.now();
         let row = getCachedMatchById(matchId);
@@ -102,7 +105,9 @@ export async function GET(
         // Fiche match : on garantit les lignes complètes du book (échelle des totaux,
         // handicaps, totaux par équipe) avant de sérialiser, pour que la première vue soit
         // déjà alignée sur le bookmaker. Budget court, jamais bloquant au-delà.
-        await ensureGameLinesForMatch(row.homeTeam, row.awayTeam).catch(() => undefined);
+        void ensureGameLinesForMatch(row.homeTeam, row.awayTeam).catch(
+          () => undefined,
+        );
 
         return {
           match: serializePublicMatch(row, now),
