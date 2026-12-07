@@ -331,7 +331,7 @@ export function MatchGroupsSheet({
         onClick={onClose}
         className="absolute inset-0 bg-black/35"
       />
-      <div className="relative flex max-h-[82vh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[22px] bg-white pb-[max(8px,env(safe-area-inset-bottom,0px))]">
+      <div className="relative flex max-h-[58vh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[22px] bg-white pb-[max(8px,env(safe-area-inset-bottom,0px))]">
         <div className="flex justify-center pt-2">
           <span className="h-1 w-10 rounded-full bg-[#d7dbe0]" />
         </div>
@@ -363,7 +363,7 @@ export function MatchGroupsSheet({
                     onClose();
                   }}
                   className={cn(
-                    "flex w-full items-center justify-between border-b border-[#eceef2] px-4 py-[17px] text-left text-[16.5px] last:border-b-0 active:bg-black/4",
+                    "flex w-full items-center justify-between border-b border-[#eceef2] px-4 py-[14px] text-left text-[16px] last:border-b-0 active:bg-black/4",
                     active ? "font-semibold text-[#d73338]" : "text-[#111]",
                   )}
                 >
