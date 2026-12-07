@@ -867,9 +867,34 @@ function mainSubGame(payload: unknown, gameId: number): Rec | null {
     (sg) => asNum(sg.id) === gameId || asNum(sg.mainGameId) === gameId,
   );
   if (exact) return exact;
-  // Aucun `id` exploitable : on n'accepte que s'il n'y a qu'un seul sous-jeu (aucun risque
-  // de prendre une mi-temps pour le temps réglementaire).
-  return candidates.length === 1 ? candidates[0] : null;
+  if (candidates.length === 1) return candidates[0];
+  // Repli : le sous-jeu du temps réglementaire est le plus riche en familles de marchés
+  // (les périodes n'en publient qu'une poignée). On refuse l'ambiguïté si le plus riche
+  // n'est pas nettement au-dessus des autres.
+  const sizes = candidates
+    .map((sg) => (Array.isArray(sg.eventGroups) ? (sg.eventGroups as unknown[]).length : 0))
+    .sort((a, b) => b - a);
+  if (sizes.length >= 2 && sizes[0] >= Math.max(6, sizes[1] * 2)) {
+    const richest = candidates.find(
+      (sg) => (Array.isArray(sg.eventGroups) ? (sg.eventGroups as unknown[]).length : 0) === sizes[0],
+    );
+    return richest ?? null;
+  }
+  return null;
+}
+
+/** Diagnostic compact quand le catalogue ne peut pas être identifié (voyant health). */
+function describeGamePayload(payload: unknown, gameId: number): string {
+  const rec = gamePayloadRecord(payload);
+  const subs = Array.isArray(rec?.subGamesForMainGame)
+    ? (rec!.subGamesForMainGame as unknown[])
+    : null;
+  const keys = rec ? Object.keys(rec).slice(0, 8).join(",") : "no-record";
+  const ids = subs
+    ? subs.map((sg) => String(asNum(asRec(sg)?.id) ?? "?")).join("|")
+    : "none";
+  const shape = Array.isArray(payload) ? `array(${payload.length})` : typeof payload;
+  return `sous-jeu introuvable (gameId=${gameId}; shape=${shape}; keys=${keys}; subs=${subs?.length ?? 0}; ids=${ids})`;
 }
 
 /** Transforme le catalogue complet d'un match en lignes exploitables (familles 17, 2, 15, 62, 136). */
@@ -985,14 +1010,10 @@ async function loadGameLines(
       const url =
         `${GAME_LINES_URL}?cfView=3&countEvents=250&fcountry=25&gameId=${gameId}` +
         `&gr=285&grMode=4&lng=fr&marketType=1&ref=1&supportedSpecialType=1`;
-      const quote = parseGameLines(
-        await fetchFeed(url, GAME_LINES_TIMEOUT_MS),
-        gameId,
-        Date.now(),
-        preMatch,
-      );
+      const payload = await fetchFeed(url, GAME_LINES_TIMEOUT_MS);
+      const quote = parseGameLines(payload, gameId, Date.now(), preMatch);
       if (quote) entry!.quote = quote;
-      entry!.lastError = quote ? null : "sous-jeu principal introuvable";
+      entry!.lastError = quote ? null : describeGamePayload(payload, gameId);
     } catch (err) {
       entry!.lastError = err instanceof Error ? err.message : String(err);
     } finally {
