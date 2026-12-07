@@ -7,12 +7,14 @@
  *
  * Différences assumées : le virtuel n'a ni mi-temps ni temps additionnel, donc les marchés
  * qui dépendent d'une première période réelle (`ht_result`, `ht_total_ou`, `ht_ft`,
- * `highest_scoring_half`, `first_team_to_score`) ne sont pas exposés.
+ * `highest_scoring_half`, `first_team_to_score`) ne sont pas exposés — et les marchés
+ * « book uniquement » (`BOOK_ONLY_MARKETS`) non plus : sans bookmaker, il n'existe aucune
+ * cote à reprendre, et le modèle ne sait pas priser corners/cartons/tirs/fautes/hors-jeu.
  */
 
 import { teamStrength } from "@/db/fixtures";
 import type { LiveScoreModel } from "@/db/fixtures";
-import { buildScoreModelMarkets, type MarketGroup } from "./markets";
+import { BOOK_ONLY_MARKETS, buildScoreModelMarkets, type MarketGroup } from "./markets";
 import { VIRTUAL_MATCH_SECONDS } from "./virtual-match";
 
 /** Buts attendus sur un match virtuel complet (moyenne football réaliste). */
@@ -167,7 +169,7 @@ export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
     isLive,
     model,
     splitModel: null,
-    excludeMarkets: VIRTUAL_EXCLUDED_MARKETS,
+    excludeMarkets: [...VIRTUAL_EXCLUDED_MARKETS, ...BOOK_ONLY_MARKETS],
   });
 }
 

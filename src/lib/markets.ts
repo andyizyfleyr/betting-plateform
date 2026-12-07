@@ -1337,7 +1337,12 @@ function handicapPair(
 }
 
 /** Clés des marchés servis uniquement quand le book les cote. */
-const BOOK_ONLY_MARKETS = new Set([
+/**
+ * Marchés servis **uniquement** quand le bookmaker les cote (`buildBookOnlyMarkets`).
+ * Jamais cotés par nos modèles : sur un match virtuel, aucune source de cote n'existe,
+ * donc ils sont exclus (sinon cotes inventées au plancher de probabilité).
+ */
+export const BOOK_ONLY_MARKETS = new Set([
   "h2_result",
   "h2_total_ou",
   "h2_handicap",
@@ -1752,6 +1757,7 @@ export function buildMarkets(
   const out: MarketGroup[] = [];
   for (const m of MARKETS) {
     if (!isMarketActive(m.key)) continue;
+    if (BOOK_ONLY_MARKETS.has(m.key)) continue; // book uniquement : jamais de cote modèle
     const grp = buildMarketGroup(
       m,
       home,
@@ -1792,6 +1798,7 @@ export function buildLiveMarkets(
   const out: MarketGroup[] = [];
   for (const m of MARKETS) {
     if (!isMarketActive(m.key)) continue;
+    if (BOOK_ONLY_MARKETS.has(m.key)) continue; // book uniquement : jamais de cote modèle
     const grp = buildMarketGroup(
       m,
       home,
