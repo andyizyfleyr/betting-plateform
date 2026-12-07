@@ -625,7 +625,11 @@ async function refresh(
 ): Promise<void> {
   if (!isOddsProviderEnabled()) return;
   const c = cacheFor(cacheKey);
-  if (!force && Date.now() - c.at < ttl) return;
+  // Cache vide (échec réseau, démarrage à froid, nouvelle instance) : on retente tout de suite
+  // plutôt que d'attendre le TTL complet — sinon la fiche match reste sans cotes du book pendant
+  // plusieurs minutes. Le délai court évite de marteler le flux.
+  const wait = c.quotes.length > 0 ? ttl : EMPTY_CACHE_RETRY_MS;
+  if (!force && Date.now() - c.at < wait) return;
   if (c.inFlight) return c.inFlight;
   c.inFlight = (async () => {
     try {
@@ -894,6 +898,8 @@ const GAME_LINES_TIMEOUT_MS = 9_000;
 const GAME_LINES_LIVE_MAX = 2;
 const GAME_LINES_PREMATCH_MAX = 2;
 const GAME_LINES_CACHE_MAX = 60;
+/** Délai minimal entre deux tentatives quand le flux n'a encore rien renvoyé. */
+const EMPTY_CACHE_RETRY_MS = 3_000;
 
 /** Familles publiées par le book pour un sous-jeu (mi-temps, corners, cartons, tirs…). */
 export type SubGameKind =
