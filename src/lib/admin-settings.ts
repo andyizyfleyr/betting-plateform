@@ -679,9 +679,9 @@ export interface VirtualSimulatorSettings {
 
 export const DEFAULT_VIRTUAL_SIMULATOR: VirtualSimulatorSettings = {
   enabled: true,
-  // Deux matchs partent ensemble toutes les 1 h 36 → 30 matchs par 24 h.
-  maxLive: 2,
-  kickoffGapMs: 96 * 60_000,
+  // Un match part toutes les 48 min → 30 matchs par 24 h, un direct à la fois.
+  maxLive: 1,
+  kickoffGapMs: 48 * 60_000,
 };
 
 export interface BrandingSettings {

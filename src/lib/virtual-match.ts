@@ -5,8 +5,8 @@
  * - un match dure **exactement 5 minutes réelles** (`VIRTUAL_MATCH_SECONDS`) ;
  * - le chrono affiché est une **horloge réelle mm:ss** de `0:00` à `5:00`, sans
  *   découpage en « pas » et sans temps additionnel ;
- * - deux matchs partent ensemble toutes les **1 h 36** (`VIRTUAL_SLOT_MS`), soit
- *   **15 créneaux et 30 matchs par jour**, ni plus ni moins (1 h 36 × 15 = 24 h).
+ * - un match part toutes les **48 min** (`VIRTUAL_SLOT_MS`), soit
+ *   **30 créneaux et 30 matchs par jour**, ni plus ni moins (48 min × 30 = 24 h).
  *
  * Module pur (aucune dépendance serveur) : partagé par le moteur, l'API et les
  * applications web + mobile.
@@ -18,16 +18,16 @@ export const VIRTUAL_MATCH_SECONDS = 300;
 /** Durée réelle d'un match virtuel (millisecondes). */
 export const VIRTUAL_MATCH_DURATION_MS = VIRTUAL_MATCH_SECONDS * 1_000;
 
-/** Nombre de matchs lancés ensemble à chaque créneau. */
-export const VIRTUAL_BATCH_SIZE = 2;
+/** Nombre de matchs lancés ensemble à chaque créneau : un seul direct à la fois. */
+export const VIRTUAL_BATCH_SIZE = 1;
 
-/** Intervalle entre deux créneaux : 1 h 36 (divise exactement 24 h). */
-export const VIRTUAL_SLOT_MS = 96 * 60_000;
+/** Intervalle entre deux créneaux : 48 min (divise exactement 24 h). */
+export const VIRTUAL_SLOT_MS = 48 * 60_000;
 
-/** Créneaux par jour (24 h / 1 h 36). */
-export const VIRTUAL_SLOTS_PER_DAY = 15;
+/** Créneaux par jour (24 h / 48 min). */
+export const VIRTUAL_SLOTS_PER_DAY = 30;
 
-/** Matchs par jour : 15 créneaux × 2 matchs. */
+/** Matchs par jour : 30 créneaux × 1 match. */
 export const VIRTUAL_MATCHES_PER_DAY =
   VIRTUAL_SLOTS_PER_DAY * VIRTUAL_BATCH_SIZE;
 
@@ -97,7 +97,7 @@ export function virtualClock(
   };
 }
 
-/** Index du créneau de 1 h 36 contenant `ms` (grille alignée sur l'époque UTC). */
+/** Index du créneau de 48 min contenant `ms` (grille alignée sur l'époque UTC). */
 export function virtualSlotIndex(ms: number): number {
   return Math.floor(ms / VIRTUAL_SLOT_MS);
 }
@@ -118,7 +118,7 @@ export function isVirtualSlotStart(ms: number): boolean {
 }
 
 /**
- * Fenêtre pendant laquelle les deux matchs d'un même créneau peuvent être lancés.
+ * Fenêtre pendant laquelle le match d'un créneau peut être lancé.
  * Sert à autoriser le second coup d'envoi du lot tout en interdisant un départ isolé.
  */
 export const VIRTUAL_BATCH_WINDOW_MS = 2 * 60_000;
