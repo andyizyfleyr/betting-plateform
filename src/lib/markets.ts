@@ -2794,6 +2794,33 @@ function applyProviderPrices(
     return null;
   };
   // Couverture effective (jamais de mutation du cache du book).
+  // Le book publie ses propres lignes de handicap (7 à 18 selon l'affiche) alors que la grille
+  // interne n'en propose que quelques-unes : on reconstruit le marché avec exactement ses lignes
+  // et son ordre, sinon des marchés réellement cotés disparaissent faute d'issue correspondante.
+  const handicapGroup = groups.find((g) => g.key === "handicap_asian");
+  if (handicapGroup && handicaps.length > 0) {
+    handicapGroup.outcomes = handicaps.flatMap((h) => {
+      const token = asianToken(h.line);
+      const homeSign = h.line > 0 ? `+${h.line}` : String(h.line);
+      const awaySign = h.line > 0 ? `-${h.line}` : `+${Math.abs(h.line)}`;
+      return [
+        {
+          key: `ha_${token}_home`,
+          label: `Handicap ${homeSign} : V1 ${quote.homeName}`,
+          short: `V1 ${homeSign}`,
+          odds: 0,
+        },
+        {
+          key: `ha_${token}_away`,
+          label: `Handicap ${awaySign} : V2 ${quote.awayName}`,
+          short: `V2 ${awaySign}`,
+          odds: 0,
+        },
+      ];
+    });
+    handicapGroup.rows = undefined;
+  }
+
   const withPrice = <T extends MarketOutcome>(groupKey: string, o: T): T => {
     const price = priceFor(groupKey, o.key);
     return price == null ? o : { ...o, odds: round2(price) };
