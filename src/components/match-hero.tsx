@@ -217,33 +217,32 @@ export function MatchFilterPanel({
   onShowAll: () => void;
 }) {
   return (
-    <div className="bg-white pb-1.5">
-      <div className="flex items-center gap-2 px-2 pt-1.5">
+    // Valeurs reprises une à une du `styles` de l'app mobile (panel/panelRow/chip).
+    <div className="-mt-4 overflow-hidden rounded-t-[22px] bg-[#eceef1] pb-[10px] pt-2 shadow-[0_-4px_7px_rgba(0,0,0,0.12)]">
+      <div className="flex h-[33px] items-center gap-2 overflow-hidden pl-2 pr-[7px]">
         <button
           type="button"
           onClick={onToggleSearch}
           aria-label="Filtrer les marchés"
           aria-pressed={searchOpen}
           className={cn(
-            "grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border transition-colors",
-            searchOpen
-              ? "border-[#d73338] bg-[#fdeced]"
-              : "border-[#e5e7eb] bg-white",
+            "grid h-[33px] w-[33px] shrink-0 place-items-center rounded-[17px] transition active:scale-95 active:opacity-[0.82]",
+            searchOpen ? "bg-[#f7dedf]" : "bg-white",
           )}
         >
-          <Pencil className="h-3.5 w-3.5 text-[#d73338]" strokeWidth={2.4} />
+          <Pencil size={16} className="text-[#d73338]" strokeWidth={2.4} />
         </button>
 
         <button
           type="button"
           onClick={onShowAll}
           aria-label="Tous les marchés"
-          className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-[#e5e7eb] bg-white transition-colors"
+          className="grid h-[33px] w-[33px] shrink-0 place-items-center rounded-[17px] bg-white transition active:scale-95 active:opacity-[0.82]"
         >
-          <List className="h-3.5 w-3.5 text-[#d73338]" strokeWidth={2.4} />
+          <List size={17} className="text-[#d73338]" strokeWidth={2.4} />
         </button>
 
-        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((item) => {
             const active = item.key === activeKey;
             return (
@@ -252,10 +251,10 @@ export function MatchFilterPanel({
                 type="button"
                 onClick={() => onSelect(item.key)}
                 className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] leading-none transition-colors",
+                  "flex h-[33px] shrink-0 items-center justify-center whitespace-nowrap rounded-[17px] px-[18px] text-[14px] leading-none transition-colors active:opacity-90",
                   active
-                    ? "bg-[#d73338] font-medium text-white"
-                    : "bg-[#f1f3f5] text-[#4b5563]",
+                    ? "bg-[#d73338] font-semibold text-white"
+                    : "bg-white font-medium text-[#111111]",
                 )}
               >
                 {item.label}
@@ -266,17 +265,14 @@ export function MatchFilterPanel({
       </div>
 
       {searchOpen ? (
-        <div className="mx-2 mt-1.5 flex items-center gap-1.5 rounded-xl bg-[#f1f3f5] px-2.5 py-1.5">
-          <Search
-            className="h-3.5 w-3.5 shrink-0 text-[#9aa1ab]"
-            strokeWidth={2.2}
-          />
+        <div className="mx-2 mt-2 flex h-[33px] items-center gap-[7px] rounded-[17px] bg-white px-3">
+          <Search size={14} className="shrink-0 text-[#9aa1ab]" strokeWidth={2.2} />
           <input
             value={search}
             onChange={(e) => onChangeSearch(e.target.value)}
             placeholder="Rechercher un marché"
             autoFocus
-            className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#111] outline-none placeholder:text-[#9aa1ab]"
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-[#111111] outline-none placeholder:text-[#9aa1ab]"
           />
           {search.length > 0 ? (
             <button
@@ -284,7 +280,7 @@ export function MatchFilterPanel({
               aria-label="Effacer la recherche"
               onClick={() => onChangeSearch("")}
             >
-              <X className="h-3.5 w-3.5 text-[#9aa1ab]" strokeWidth={2.4} />
+              <X size={14} className="text-[#9aa1ab]" strokeWidth={2.4} />
             </button>
           ) : null}
         </div>
