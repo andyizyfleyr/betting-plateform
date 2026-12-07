@@ -760,6 +760,10 @@ export interface RealMatchLiveStatsInput {
   shotsOnTargetAway?: number | null;
   cornersHome?: number | null;
   cornersAway?: number | null;
+  foulsHome?: number | null;
+  foulsAway?: number | null;
+  offsidesHome?: number | null;
+  offsidesAway?: number | null;
   savesHome?: number | null;
   savesAway?: number | null;
   yellowCardsHome?: number | null;
