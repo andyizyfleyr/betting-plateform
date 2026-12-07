@@ -358,6 +358,12 @@ export function AccordionItem({
                   <Text style={styles.tableHeadCol}>X</Text>
                   <Text style={styles.tableHeadCol}>V2</Text>
                 </View>
+              ) : group.key === "handicap_asian" ? (
+                <View style={styles.tableHeadRow}>
+                  <Text style={styles.tableHeadLabelCol}>HANDICAP</Text>
+                  <Text style={styles.tableHeadCol}>V1</Text>
+                  <Text style={styles.tableHeadCol}>V2</Text>
+                </View>
               ) : (
                 <View style={styles.tableHeadRow}>
                   <Text style={styles.tableHeadLabelCol}>TOTAL</Text>
