@@ -150,6 +150,32 @@ Soit **25 → ~70 marchés** sans nouvelle identification. Au-delà, il faut de 
    modèle résiduelle, puis `npx tsc --noEmit` + `npx eslint`.
 5. Livrer en **une** PR, merger, mesurer la fiche en production.
 
+## 6 ter. Contrôle sur un payload frais (match 774161632, 2026-12-07)
+
+Payload réel récupéré par l'utilisateur (`recup_cotes_1xbet.py`, ligue 105) : **1 247 issues**,
+14 sous-jeux, 174 groupes. Confronté au dictionnaire : **174 groupes nommés, 0 inconnu**
+(126 via le dictionnaire + 48 via la constante `BASE`). La couverture de nommage est donc
+complète sur des données fraîches, pas seulement sur le payload de référence.
+
+Répartition officielle donnée par le book (`marketEventsCount`) : Tous les marchés 1 247 ·
+Populaires 316 · Goals 237 · **Résultat + Total 166** · Total 108 · Intervalles 92 · Marchés
+asiatiques 48 · OptionBet 20 · Handicap 18 · Joueurs 2 · Autre 9. `marketType` permet donc de
+demander une famille seule (payload plus petit, chargement plus fiable).
+
+Groupes à exposer au lot A, vérifiés sur ce payload : `1` 1x2 (3) · `8` DC (3) · `19` BTTS (4) ·
+`11212` 1x2 + BTTS (9) · `11412` DC + BTTS (12) · `11581` 1x2 2UP (3) · `20` Prochain but (15) ·
+`104` Comment le but sera marqué (6) · `136` Score exact (122) · `8863` Score exact 17 (17) ·
+`2663`/`2665` Résultat + Total (20 / 22) · `87` Total 3 issues (9) · `88`/`89` Total individuel
+3 issues (3 / 3) · `9939` Nombre exact (15) · `154` Équipe marquant le dernier but (3) ·
+`27` Handicap européen (6) · `99`/`2854` asiatiques (8 / 8) · `2667` Nul + total (8) ·
+`852`/`2866`/`2867` Gagne sans encaisser (2 / 2 / 2) · `10103` Expulsion (1 à 2, réglable avec
+nos cartons rouges) · `3309`/`3311` Total 1/2 nombre exact (4 / 4) · `2987`/`2989` V1 + Total 1
+(4 / 4) · `10106`/`9429` 1X + Total 1 (4 / 4) · `9322` BTTS + résultat double (4).
+
+**À exclure** : `11491`, `11492`, `11514`, `11515` (OptionBet : le joueur choisit sa ligne),
+`50` pénalty accordé (nous ne suivons pas les pénaltys), `14` pair/impair (sens des types 182/183
+non prouvé), tout `marketType=5` (joueurs).
+
 ## 7. Récupérer le dictionnaire complet (fichiers 2 à 150)
 
 `recup_cotes_1xbet.py` et `convertir_cotes.py` ne peuvent pas tourner depuis cet environnement :
