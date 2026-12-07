@@ -28,7 +28,14 @@ import { formatGoalSummary, LiveStatusBadge } from "./match-card";
 import { cn, formatOdds } from "@/lib/format";
 
 export type SheetCategory =
-  "all" | "main" | "halftime" | "goals" | "teams" | "scores";
+  | "all"
+  | "main"
+  | "halftime"
+  | "goals"
+  | "teams"
+  | "scores"
+  // Filtres dynamiques : `fam:<famille bookmaker>` (voir `marketFamilyLabel`).
+  | (string & {});
 
 export const CATEGORY_TABS: Array<{ key: SheetCategory; label: string }> = [
   { key: "all", label: "Tous" },
@@ -73,6 +80,53 @@ export function formatMatchDateTime(iso: string | Date): string {
     minute: "2-digit",
   }).format(date);
   return `${day} · ${time}`;
+}
+
+/**
+ * Famille bookmaker d'un marché : « Corners. 1ère mi-temps » → « Corners »,
+ * « Cartons jaunes. 2ème mi-temps » → « Cartons jaunes ». C'est le regroupement
+ * utilisé par les books (888starz, 1xbet) pour filtrer les marchés d'un match.
+ */
+export function marketFamilyLabel(label: string): string {
+  return label
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/\.?\s*(?:1ère|2ème|1re|2e)\s*mi-temps\s*$/i, "")
+    .replace(/\s*[–—]\s*.*$/, "")
+    .trim();
+}
+
+/** Clé de filtre d'une famille. */
+export function familyCategoryKey(label: string): string {
+  return `fam:${marketFamilyLabel(label)}`;
+}
+
+/** Un marché appartient-il à la catégorie/famille sélectionnée ? */
+export function matchesCategory(g: MarketGroup, category: string): boolean {
+  if (category === "all") return true;
+  if (category.startsWith("fam:")) {
+    return marketFamilyLabel(g.label) === category.slice(4);
+  }
+  return inferCategory(g) === category;
+}
+
+/**
+ * Pastilles de filtres : uniquement les familles réellement présentes sur ce match,
+ * les plus fournies d'abord (« si disponibles »).
+ */
+export function familyFilterItems(
+  groups: MarketGroup[],
+): Array<{ key: string; label: string }> {
+  const counts = new Map<string, { label: string; count: number; order: number }>();
+  groups.forEach((g, index) => {
+    const label = marketFamilyLabel(g.label);
+    if (!label) return;
+    const hit = counts.get(label);
+    if (hit) hit.count += 1;
+    else counts.set(label, { label, count: 1, order: index });
+  });
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count || a.order - b.order)
+    .map((entry) => ({ key: `fam:${entry.label}`, label: entry.label }));
 }
 
 export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {

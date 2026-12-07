@@ -14,8 +14,8 @@ import {
 } from "@/lib/party-realtime";
 import { LiveMatchTracker } from "@/components/live-match-tracker";
 import {
-  CATEGORY_TABS,
-  inferCategory,
+  matchesCategory,
+  familyFilterItems,
   sanitizeMatchMarkets,
   type SheetCategory,
 } from "@/components/market-sheet";
@@ -273,7 +273,7 @@ export default function MatchDetailPage() {
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
     return groups.filter((g) => {
-      if (category !== "all" && inferCategory(g) !== category) return false;
+      if (!matchesCategory(g, category)) return false;
       if (q && !g.label.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -342,10 +342,12 @@ export default function MatchDetailPage() {
     }
   };
 
-  const categoryItems = CATEGORY_TABS.filter((t) => {
-    if (t.key === "all") return groups.length > 0;
-    return groups.some((g) => inferCategory(g) === t.key);
-  }).map((t) => ({ key: t.key, label: t.label }));
+  // Pastilles = familles de marchés réellement présentes (regroupement bookmaker),
+  // comme sur 888starz / 1xbet : « Corners », « Cartons jaunes », « Hors-jeu »…
+  const categoryItems = [
+    { key: "all", label: "Tous" },
+    ...familyFilterItems(groups),
+  ];
 
   const comboKeys = new Set(
     comboLegs
