@@ -881,7 +881,16 @@ const GAME_LINES_PREMATCH_MAX = 2;
 const GAME_LINES_CACHE_MAX = 60;
 
 /** Familles publiées par le book pour un sous-jeu (mi-temps, corners, cartons, tirs…). */
-export type SubGameKind = "h1" | "h2" | "corners" | "cards" | "shots" | "exact_score" | "other";
+export type SubGameKind =
+  | "h1"
+  | "h2"
+  | "corners"
+  | "cards"
+  | "shots"
+  | "shots_total"
+  | "fouls"
+  | "exact_score"
+  | "other";
 
 export type SubGameLines = {
   /** Nom exact publié par le bookmaker, en français (« 2ème mi-temps », « Corners »…). */
@@ -981,7 +990,9 @@ function classifySubGame(name: string): SubGameKind {
   const n = name.toLowerCase();
   if (n.includes("corner")) return "corners";
   if (n.includes("carton") || n.includes("card")) return "cards";
-  if (n.includes("tir") || n.includes("shot")) return "shots";
+  if (n.includes("cadr") || n.includes("on target")) return "shots";
+  if (n.includes("tir") || n.includes("shot")) return "shots_total";
+  if (n.includes("faute") || n.includes("foul")) return "fouls";
   if (n.includes("score") || n.includes("compte")) return "exact_score";
   if (n.includes("2ème") || n.includes("2eme") || n.includes("2e mi") || n.includes("deuxième"))
     return "h2";
@@ -995,11 +1006,12 @@ function classifySubGame(name: string): SubGameKind {
  * même sous-jeu, match 773342392). Sert uniquement de repli quand le nom n'est pas publié :
  * on ne devine jamais une famille, on réutilise la paire constatée.
  */
-const SUB_GAME_TYPE_IDS: Record<number, Exclude<SubGameKind, "h1" | "h2">> = {
-  2: "corners",
-  8: "cards",
-  10: "cards",
-};
+const SUB_GAME_TYPE_IDS: Record<number, Exclude<SubGameKind, "h1" | "h2" | "exact_score" | "other">> =
+  {
+    2: "corners",
+    8: "cards",
+    10: "cards",
+  };
 
 /** Nom français d'un sous-jeu (le book le publie dans un des champs suivants). */
 function subGameNameOf(sg: Rec): string {
@@ -1067,6 +1079,8 @@ export function parseGameLines(
         corners: "Corners",
         cards: "Cartons jaunes",
         shots: "Tirs cadrés",
+        shots_total: "Tirs",
+        fouls: "Fautes",
       };
       const displayName = name || FALLBACK_NAMES[kind] || "";
       const subGroups = Array.isArray(sg.eventGroups) ? (sg.eventGroups as unknown[]) : [];

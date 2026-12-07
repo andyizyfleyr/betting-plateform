@@ -136,6 +136,8 @@ const HT_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5];
 const ASIAN_LINES = [-1.5, -1, 1, 1.5];
 /** Totaux de la 2ème mi-temps (buts de la seconde période uniquement). */
 const H2_TOTAL_LINES = [0.5, 1.5, 2.5];
+/** Handicaps de la 2ème mi-temps. */
+const H2_HANDICAP_LINES = [-1.5, -0.5, 0.5, 1.5];
 /** Corners : échelle servie par le book, filtrée ensuite sur ses lignes réellement cotées. */
 const CORNERS_TOTAL_LINES = [8.5, 9.5, 10.5, 11.5];
 const CORNERS_HANDICAP_LINES = [-1.5, -0.5, 0.5, 1.5];
@@ -143,6 +145,10 @@ const CORNERS_HANDICAP_LINES = [-1.5, -0.5, 0.5, 1.5];
 const CARDS_TOTAL_LINES = [2.5, 3.5, 4.5, 5.5];
 /** Tirs cadrés (total des deux équipes). */
 const SHOTS_ON_TARGET_LINES = [7.5, 8.5, 9.5, 10.5];
+/** Tirs (total des deux équipes, cadrés ou non). */
+const SHOTS_TOTAL_LINES = [17.5, 20.5, 23.5, 26.5, 29.5];
+/** Fautes (total des deux équipes). */
+const FOULS_TOTAL_LINES = [18.5, 19.5, 20.5, 21.5, 22.5, 23.5, 24.5, 25.5];
 
 /** 1.5 → « 1_5 », 1 → « 1 » : jeton utilisé dans les clés d'issues. */
 function lineToken(line: number): string {
@@ -183,7 +189,7 @@ function cornersTotalLineOf(key: string): number | null {
 }
 
 /** Ligne des totals « cartons » (« cd_3_5_over ») et « tirs cadrés » (« sot_8_5_over »). */
-function prefixedTotalLineOf(key: string, prefix: "cd" | "sot"): number | null {
+function prefixedTotalLineOf(key: string, prefix: "cd" | "sot" | "st" | "fl"): number | null {
   const m = new RegExp(`^${prefix}_(\\d+)(?:_(\\d+))?_(?:over|under)$`).exec(key);
   if (!m) return null;
   return m[2] ? Number(`${m[1]}.${m[2]}`) : Number(m[1]);
@@ -1160,16 +1166,82 @@ const MARKETS: MarketDef[] = [
     win: () => false,
     isVoid: () => true,
   },
+  {
+    key: "fouls_total_ou",
+    label: "Total fautes",
+    short: "Fautes",
+    category: "teams",
+    partition: false,
+    outcomes: () =>
+      FOULS_TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          { key: `fl_${token}_over`, label: `Fautes : Plus de ${line}`, short: `TP ${line}` },
+          { key: `fl_${token}_under`, label: `Fautes : Moins de ${line}`, short: `TM ${line}` },
+        ];
+      }),
+    rows: () =>
+      FOULS_TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return { label: String(line), keys: [`fl_${token}_over`, `fl_${token}_under`] };
+      }),
+    win: () => false,
+    isVoid: () => true,
+  },
+  {
+    key: "shots_total_ou",
+    label: "Total tirs",
+    short: "Tirs",
+    category: "teams",
+    partition: false,
+    outcomes: () =>
+      SHOTS_TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          { key: `st_${token}_over`, label: `Tirs : Plus de ${line}`, short: `TP ${line}` },
+          { key: `st_${token}_under`, label: `Tirs : Moins de ${line}`, short: `TM ${line}` },
+        ];
+      }),
+    rows: () =>
+      SHOTS_TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return { label: String(line), keys: [`st_${token}_over`, `st_${token}_under`] };
+      }),
+    win: () => false,
+    isVoid: () => true,
+  },
+  {
+    key: "h2_handicap",
+    label: "Handicap 2ème mi-temps",
+    short: "Handicap 2ème MT",
+    category: "halftime",
+    partition: false,
+    outcomes: () =>
+      H2_HANDICAP_LINES.flatMap((line) => {
+        const token = asianToken(line).replace(/^/, "h2h_");
+        const homeSign = line > 0 ? `+${line}` : String(line);
+        const awaySign = line > 0 ? `-${line}` : `+${Math.abs(line)}`;
+        return [
+          { key: `${token}_home`, label: `Handicap 2ème mi-temps ${homeSign} : V1`, short: `V1 ${homeSign}` },
+          { key: `${token}_away`, label: `Handicap 2ème mi-temps ${awaySign} : V2`, short: `V2 ${awaySign}` },
+        ];
+      }),
+    win: () => false,
+    isVoid: () => true,
+  },
 ];
 
 /** Clés des marchés servis uniquement quand le book les cote. */
 const BOOK_ONLY_MARKETS = new Set([
   "h2_result",
   "h2_total_ou",
+  "h2_handicap",
   "corners_total_ou",
   "corners_handicap",
   "cards_total_ou",
   "shots_on_target_total_ou",
+  "shots_total_ou",
+  "fouls_total_ou",
 ]);
 
 const MARKET_BY_KEY = new Map(MARKETS.map((m) => [m.key, m]));
@@ -2238,6 +2310,39 @@ function buildBookOnlyMarkets(
           ],
         });
       }
+      // Handicap de la 2ème mi-temps (même groupe 2 que le temps réglementaire, signe miroir).
+      const h2HRows: MarketRow[] = [];
+      for (const h of sg.handicaps) {
+        if (!H2_HANDICAP_LINES.some((l) => Math.abs(l - h.line) < 1e-6)) continue;
+        const homeSign = h.line > 0 ? `+${h.line}` : String(h.line);
+        const awaySign = h.line > 0 ? `-${h.line}` : `+${Math.abs(h.line)}`;
+        h2HRows.push({
+          label: String(h.line),
+          outcomes: [
+            {
+              key: `h2h_${asianToken(h.line)}_home`,
+              label: `Handicap ${sgName} ${homeSign} : V1`,
+              short: `V1 ${homeSign}`,
+              odds: round2(h.home),
+            },
+            {
+              key: `h2h_${asianToken(h.line)}_away`,
+              label: `Handicap ${sgName} ${awaySign} : V2`,
+              short: `V2 ${awaySign}`,
+              odds: round2(h.away),
+            },
+          ],
+        });
+      }
+      push("h2_handicap", h2HRows.length ? {
+        key: "h2_handicap",
+        label: `Handicap ${sgName}`,
+        short: `Handicap ${sgName}`,
+        category: "halftime",
+        outcomes: h2HRows.flatMap((r) => r.outcomes),
+        rows: h2HRows,
+      } : null);
+
       push("h2_total_ou", rows.length ? {
         key: "h2_total_ou",
         label: `Total ${sgName}`,
@@ -2319,11 +2424,21 @@ function buildBookOnlyMarkets(
       continue;
     }
 
-    if (sg.kind === "cards" || sg.kind === "shots") {
-      const isCards = sg.kind === "cards";
-      const marketKey = isCards ? "cards_total_ou" : "shots_on_target_total_ou";
-      const prefix = isCards ? "cd" : "sot";
-      const allowed = isCards ? CARDS_TOTAL_LINES : SHOTS_ON_TARGET_LINES;
+    if (
+      sg.kind === "cards" ||
+      sg.kind === "shots" ||
+      sg.kind === "shots_total" ||
+      sg.kind === "fouls"
+    ) {
+      const family = {
+        cards: { marketKey: "cards_total_ou", prefix: "cd", lines: CARDS_TOTAL_LINES },
+        shots: { marketKey: "shots_on_target_total_ou", prefix: "sot", lines: SHOTS_ON_TARGET_LINES },
+        shots_total: { marketKey: "shots_total_ou", prefix: "st", lines: SHOTS_TOTAL_LINES },
+        fouls: { marketKey: "fouls_total_ou", prefix: "fl", lines: FOULS_TOTAL_LINES },
+      }[sg.kind];
+      const marketKey = family.marketKey;
+      const prefix = family.prefix;
+      const allowed = family.lines;
       const rows: MarketRow[] = [];
       for (const t of sg.totals) {
         if (!allowed.some((l) => Math.abs(l - t.line) < 1e-6)) continue;
@@ -2923,7 +3038,7 @@ function settleBookOnly(
 ): { won: boolean; voided: boolean } {
   const voided = { won: false, voided: true } as const;
 
-  if (market === "h2_result" || market === "h2_total_ou") {
+  if (market === "h2_result" || market === "h2_total_ou" || market === "h2_handicap") {
     const { htHomeScore: htH, htAwayScore: htA } = ctx;
     if (
       htH == null ||
@@ -2943,6 +3058,13 @@ function settleBookOnly(
       const won =
         outcome === "home" ? h2Home > h2Away : outcome === "away" ? h2Away > h2Home : h2Home === h2Away;
       return { won, voided: false };
+    }
+    if (market === "h2_handicap") {
+      const line = /^h2h_/.test(outcome) ? asianLineOf(outcome.replace(/^h2h_/, "ha_")) : null;
+      if (line == null) return voided;
+      const diff = h2Home + line - h2Away;
+      if (diff === 0) return voided;
+      return { won: outcome.endsWith("_home") ? diff > 0 : diff < 0, voided: false };
     }
     const line = h2TotalLineOf(outcome);
     if (line == null) return voided;
@@ -2969,12 +3091,26 @@ function settleBookOnly(
     return { won: outcome.endsWith("_home") ? diff > 0 : diff < 0, voided: false };
   }
 
-  if (market === "cards_total_ou" || market === "shots_on_target_total_ou") {
-    const isCards = market === "cards_total_ou";
-    const left = isCards ? ctx.stats?.yellowCardsHome : ctx.stats?.shotsOnTargetHome;
-    const right = isCards ? ctx.stats?.yellowCardsAway : ctx.stats?.shotsOnTargetAway;
+  if (
+    market === "cards_total_ou" ||
+    market === "shots_on_target_total_ou" ||
+    market === "shots_total_ou" ||
+    market === "fouls_total_ou"
+  ) {
+    const family = {
+      cards_total_ou: { prefix: "cd", home: ctx.stats?.yellowCardsHome, away: ctx.stats?.yellowCardsAway },
+      shots_on_target_total_ou: {
+        prefix: "sot",
+        home: ctx.stats?.shotsOnTargetHome,
+        away: ctx.stats?.shotsOnTargetAway,
+      },
+      shots_total_ou: { prefix: "st", home: ctx.stats?.shotsTotalHome, away: ctx.stats?.shotsTotalAway },
+      fouls_total_ou: { prefix: "fl", home: ctx.stats?.foulsHome, away: ctx.stats?.foulsAway },
+    }[market] as { prefix: "cd" | "sot" | "st" | "fl"; home?: number | null; away?: number | null };
+    const left = family.home;
+    const right = family.away;
     if (left == null || right == null) return voided;
-    const line = prefixedTotalLineOf(outcome, isCards ? "cd" : "sot");
+    const line = prefixedTotalLineOf(outcome, family.prefix);
     if (line == null) return voided;
     const tot = left + right;
     if (isExactLine(tot, line)) return voided;
