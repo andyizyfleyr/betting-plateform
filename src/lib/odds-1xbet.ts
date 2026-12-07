@@ -41,11 +41,11 @@ type FeedKind = keyof typeof FEED_BASE;
 const MIN_COUNT = 50;
 const MAX_COUNT = 500;
 /**
- * Page demandée par défaut. `count` n'est pas une pagination mais un élargissement de la
- * sélection : à 50 le flux ne couvrait que 9 des 112 matchs réels de la base, ce qui laissait
- * la plupart des fiches sans cotes du book (elles n'affichent plus de cotes modèle).
+ * Page demandée par défaut. Mesuré en prod : `count=200` est refusé par le flux
+ * (`1xbet feed 400`) — la valeur est plafonnée côté bookmaker, ce n'est pas une pagination.
+ * Élargir la couverture demande donc de changer les filtres (pays/championnat), pas la taille.
  */
-const DEFAULT_COUNT = 200;
+const DEFAULT_COUNT = MIN_COUNT;
 
 function feedCount(): number {
   const raw = Number.parseInt(process.env.ODDS_1XBET_COUNT ?? "", 10);
