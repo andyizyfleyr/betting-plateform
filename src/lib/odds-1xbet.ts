@@ -332,6 +332,69 @@ function parseSideTotals(
   return monotonicLines(out);
 }
 
+/** Événements d'un groupe donné, quelle que soit la liste (sous-jeu ou jeu principal). */
+function eventsInGroups(groups: unknown[], groupId: number): RawEvent[] {
+  for (const raw of groups) {
+    const g = asRec(raw);
+    if (!g || asNum(g.groupId) !== groupId) continue;
+    const events = Array.isArray(g.events) ? (g.events as unknown[]) : [];
+    return events.flatMap((pair) =>
+      Array.isArray(pair) ? pair.map((e) => (asRec(e) ?? {}) as RawEvent) : [],
+    );
+  }
+  return [];
+}
+
+/** Échelle « Plus de / Moins de » (types 9 / 10) d'un jeu de groupes. */
+function totalsFromEvents(events: RawEvent[]): TotalLine[] {
+  const overs = new Map<number, number>();
+  const unders = new Map<number, number>();
+  for (const e of events) {
+    if (e.blocked === true) continue;
+    const line = asNum(e.parameter);
+    const cf = asNum(e.cf);
+    if (line == null || cf == null || cf <= 1.01) continue;
+    const type = asNum(e.type);
+    if (type === 9) overs.set(line, cf);
+    else if (type === 10) unders.set(line, cf);
+  }
+  const out: TotalLine[] = [];
+  for (const [line, over] of overs) {
+    const under = unders.get(line);
+    if (under != null) out.push({ line, over, under });
+  }
+  return out.sort((a, b) => a.line - b.line);
+}
+
+/** Handicaps signés (types 7 / 8, paramètre vu de l'équipe 1, équipe 2 au signe miroir). */
+function handicapsFromEvents(events: RawEvent[]): HandicapLine[] {
+  const homeByLine = new Map<number, number>();
+  const awayByLine = new Map<number, number>();
+  for (const e of events) {
+    if (e.blocked === true) continue;
+    const cf = asNum(e.cf);
+    if (cf == null || cf <= 1.01) continue;
+    const line = asNum(e.parameter) ?? 0;
+    const type = asNum(e.type);
+    if (type === 7) homeByLine.set(line, cf);
+    else if (type === 8) awayByLine.set(line, cf);
+  }
+  const out: HandicapLine[] = [];
+  for (const [line, home] of homeByLine) {
+    const away = awayByLine.get(-line);
+    if (away != null) out.push({ line, home, away });
+  }
+  return out.sort((a, b) => a.line - b.line);
+}
+
+/** 1x2 (types 1 / 2 / 3) d'un jeu de groupes. */
+function resultFromEvents(events: RawEvent[]): { home: number; draw: number; away: number } | null {
+  const home = oddOf(events, 1);
+  const draw = oddOf(events, 2);
+  const away = oddOf(events, 3);
+  return home != null && draw != null && away != null ? { home, draw, away } : null;
+}
+
 /**
  * Handicaps signés (famille 2 : type 7 = équipe 1, type 8 = équipe 2, `parameter` = ligne vue
  * depuis l'équipe 1). Le bookmaker cote parfois la même ligne des deux côtés avec des signes
@@ -817,6 +880,19 @@ const GAME_LINES_LIVE_MAX = 2;
 const GAME_LINES_PREMATCH_MAX = 2;
 const GAME_LINES_CACHE_MAX = 60;
 
+/** Familles publiées par le book pour un sous-jeu (mi-temps, corners, cartons, tirs…). */
+export type SubGameKind = "h1" | "h2" | "corners" | "cards" | "shots" | "exact_score" | "other";
+
+export type SubGameLines = {
+  /** Nom exact publié par le bookmaker, en français (« 2ème mi-temps », « Corners »…). */
+  name: string;
+  kind: SubGameKind;
+  /** 1x2 du sous-jeu (type 1 / 2 / 3). */
+  result: { home: number; draw: number; away: number } | null;
+  totals: TotalLine[];
+  handicaps: HandicapLine[];
+};
+
 export type GameLinesQuote = {
   gameId: number;
   at: number;
@@ -826,6 +902,8 @@ export type GameLinesQuote = {
   teamTotals: { home: TotalLine[]; away: TotalLine[] };
   exactScore: ExactScoreLine[];
   otherScoreOdds: number | null;
+  /** Sous-jeux (périodes et familles annexes), nommés par le book. */
+  subGames: SubGameLines[];
 };
 
 type GameLinesEntry = {
@@ -898,6 +976,28 @@ function describeGamePayload(payload: unknown, gameId: number): string {
   return `groupes introuvables (gameId=${gameId}; shape=${shape}; keys=${keys}; top=${top}; subs=${subs?.length ?? 0}; ids=${ids})`;
 }
 
+/** Classification d'un sous-jeu à partir du nom publié par le book (jamais d'identifiant deviné). */
+function classifySubGame(name: string): SubGameKind {
+  const n = name.toLowerCase();
+  if (n.includes("corner")) return "corners";
+  if (n.includes("carton") || n.includes("card")) return "cards";
+  if (n.includes("tir") || n.includes("shot")) return "shots";
+  if (n.includes("score") || n.includes("compte")) return "exact_score";
+  if (n.includes("2ème") || n.includes("2eme") || n.includes("2e mi") || n.includes("deuxième"))
+    return "h2";
+  if (n.includes("1ère") || n.includes("1ere") || n.includes("1re") || n.includes("première"))
+    return "h1";
+  return "other";
+}
+
+/** Nom français d'un sous-jeu (le book le publie dans un des champs suivants). */
+function subGameNameOf(sg: Rec): string {
+  for (const candidate of [sg.subGameName, sg.name, sg.gameTypeName, sg.periodName]) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+  }
+  return "";
+}
+
 /** Groupes du temps réglementaire : ceux du jeu principal, sinon ceux du sous-jeu identifié. */
 function mainGameGroups(payload: unknown, gameId: number): unknown[] | null {
   const rec = gamePayloadRecord(payload);
@@ -928,6 +1028,26 @@ export function parseGameLines(
   const groupsFound = mainGameGroups(payload, gameId);
   if (!groupsFound) return null;
   const groups = groupsFound;
+  const subGames: SubGameLines[] = [];
+  {
+    const rec = gamePayloadRecord(payload);
+    const subs = Array.isArray(rec?.subGamesForMainGame)
+      ? (rec!.subGamesForMainGame as unknown[])
+      : [];
+    for (const rawSub of subs) {
+      const sg = asRec(rawSub);
+      if (!sg) continue;
+      const name = subGameNameOf(sg);
+      if (!name) continue;
+      const subGroups = Array.isArray(sg.eventGroups) ? (sg.eventGroups as unknown[]) : [];
+      if (subGroups.length === 0) continue;
+      const totals = totalsFromEvents(eventsInGroups(subGroups, 17));
+      const handicaps = handicapsFromEvents(eventsInGroups(subGroups, 2));
+      const result = resultFromEvents(eventsInGroups(subGroups, 1));
+      if (totals.length === 0 && handicaps.length === 0 && !result) continue;
+      subGames.push({ name, kind: classifySubGame(name), result, totals, handicaps });
+    }
+  }
   const eventsOf = (groupId: number): RawEvent[] => {
     for (const raw of groups) {
       const g = asRec(raw);
@@ -940,43 +1060,8 @@ export function parseGameLines(
     return [];
   };
 
-  const totals: TotalLine[] = [];
-  {
-    const overs = new Map<number, number>();
-    const unders = new Map<number, number>();
-    for (const e of eventsOf(17)) {
-      if (e.blocked === true) continue;
-      const line = asNum(e.parameter);
-      const cf = asNum(e.cf);
-      if (line == null || cf == null || cf <= 1.01) continue;
-      const type = asNum(e.type);
-      if (type === 9) overs.set(line, cf);
-      else if (type === 10) unders.set(line, cf);
-    }
-    for (const [line, over] of overs) {
-      const under = unders.get(line);
-      if (under != null) totals.push({ line, over, under });
-    }
-  }
-
-  const handicaps: HandicapLine[] = [];
-  {
-    const homeByLine = new Map<number, number>();
-    const awayByLine = new Map<number, number>();
-    for (const e of eventsOf(2)) {
-      if (e.blocked === true) continue;
-      const cf = asNum(e.cf);
-      if (cf == null || cf <= 1.01) continue;
-      const line = asNum(e.parameter) ?? 0;
-      const type = asNum(e.type);
-      if (type === 7) homeByLine.set(line, cf);
-      else if (type === 8) awayByLine.set(line, cf);
-    }
-    for (const [line, home] of homeByLine) {
-      const away = awayByLine.get(-line);
-      if (away != null) handicaps.push({ line, home, away });
-    }
-  }
+  const totals = totalsFromEvents(eventsOf(17));
+  const handicaps = handicapsFromEvents(eventsOf(2));
 
   const exactScore: ExactScoreLine[] = [];
   let otherScoreOdds: number | null = null;
@@ -1002,14 +1087,15 @@ export function parseGameLines(
     gameId,
     at: now,
     preMatch,
-    totals: totals.sort((a, b) => a.line - b.line),
-    handicaps: handicaps.sort((a, b) => a.line - b.line),
+    totals,
+    handicaps,
     teamTotals: {
       home: parseSideTotals(eventsOf(15), 11, 12),
       away: parseSideTotals(eventsOf(62), 13, 14),
     },
     exactScore,
     otherScoreOdds,
+    subGames,
   };
 }
 

@@ -55,7 +55,8 @@ function resolveBet(
       cleanEvents,
       match.id,
       match.htHomeScore ?? null,
-      match.htAwayScore ?? null
+      match.htAwayScore ?? null,
+      match.realStats ?? null
     );
   }
   return marketSettle(bet.market, bet.selection, home, away, cleanEvents, match.id);

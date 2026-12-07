@@ -19,6 +19,7 @@ import { getCachedMarketCalibratorMultiplier } from "./ml-weights";
 import {
   getGameLines,
   getGameMarkets,
+  type GameLinesQuote,
   getLiveQuote,
   getPreMatchQuote,
   getProviderLiveProbs,
@@ -133,6 +134,11 @@ const TEAM_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5];
 const HT_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5];
 /** Handicaps asiatiques (la ligne 0 est déjà couverte par « Handicap 0 »). */
 const ASIAN_LINES = [-1.5, -1, 1, 1.5];
+/** Totaux de la 2ème mi-temps (buts de la seconde période uniquement). */
+const H2_TOTAL_LINES = [0.5, 1.5, 2.5];
+/** Corners : échelle servie par le book, filtrée ensuite sur ses lignes réellement cotées. */
+const CORNERS_TOTAL_LINES = [8.5, 9.5, 10.5, 11.5];
+const CORNERS_HANDICAP_LINES = [-1.5, -0.5, 0.5, 1.5];
 
 /** 1.5 → « 1_5 », 1 → « 1 » : jeton utilisé dans les clés d'issues. */
 function lineToken(line: number): string {
@@ -156,6 +162,20 @@ function asianLineOf(key: string): number | null {
 /** Ligne entière déjà atteinte : le bookmaker rembourse (push) le pari. */
 function isExactLine(total: number, line: number | null): boolean {
   return line != null && Number.isInteger(line) && total === line;
+}
+
+/** Ligne d'un total de 2ème mi-temps (« h2_ou_1_5_over »). */
+function h2TotalLineOf(key: string): number | null {
+  const m = /^h2_ou_(\d+)(?:_(\d+))?_(?:over|under)$/.exec(key);
+  if (!m) return null;
+  return m[2] ? Number(`${m[1]}.${m[2]}`) : Number(m[1]);
+}
+
+/** Ligne d'un total de corners (« co_9_5_over »). */
+function cornersTotalLineOf(key: string): number | null {
+  const m = /^co_(\d+)(?:_(\d+))?_(?:over|under)$/.exec(key);
+  if (!m) return null;
+  return m[2] ? Number(`${m[1]}.${m[2]}`) : Number(m[1]);
 }
 
 /** Ligne d'un total lue depuis sa clé d'issue. */
@@ -978,7 +998,122 @@ const MARKETS: MarketDef[] = [
     ],
     win: (o, h, a) => w.scoreExact(o, h, a),
   },
+  /* ------------------------------------------------------------------ *
+   * Familles « book uniquement » : elles ne sont proposées que si le    *
+   * bookmaker les cote (aucune cote inventée). Le règlement se fait     *
+   * dans `realMatchSettle` (statistiques réelles / mi-temps), et tout   *
+   * autre chemin de règlement rembourse (isVoid) au lieu de trancher.   *
+   * ------------------------------------------------------------------ */
+  {
+    key: "h2_result",
+    label: "2ème mi-temps",
+    short: "2ème MT",
+    category: "halftime",
+    partition: true,
+    outcomes: (h, a) => [
+      { key: "home", label: `2ème mi-temps : V1 ${h}`, short: "V1" },
+      { key: "draw", label: "2ème mi-temps : X", short: "X" },
+      { key: "away", label: `2ème mi-temps : V2 ${a}`, short: "V2" },
+    ],
+    win: () => false,
+    isVoid: () => true,
+  },
+  {
+    key: "h2_total_ou",
+    label: "Total 2ème mi-temps",
+    short: "Total 2ème MT",
+    category: "halftime",
+    partition: false,
+    outcomes: () =>
+      H2_TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          {
+            key: `h2_ou_${token}_over`,
+            label: `Total 2ème mi-temps : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `h2_ou_${token}_under`,
+            label: `Total 2ème mi-temps : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
+        ];
+      }),
+    rows: () =>
+      H2_TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return { label: String(line), keys: [`h2_ou_${token}_over`, `h2_ou_${token}_under`] };
+      }),
+    win: () => false,
+    isVoid: () => true,
+  },
+  {
+    key: "corners_total_ou",
+    label: "Total corners",
+    short: "Total corners",
+    category: "teams",
+    partition: false,
+    outcomes: () =>
+      CORNERS_TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          {
+            key: `co_${token}_over`,
+            label: `Total corners : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `co_${token}_under`,
+            label: `Total corners : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
+        ];
+      }),
+    rows: () =>
+      CORNERS_TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return { label: String(line), keys: [`co_${token}_over`, `co_${token}_under`] };
+      }),
+    win: () => false,
+    isVoid: () => true,
+  },
+  {
+    key: "corners_handicap",
+    label: "Handicap corners",
+    short: "Handicap corners",
+    category: "teams",
+    partition: false,
+    outcomes: () =>
+      CORNERS_HANDICAP_LINES.flatMap((line) => {
+        const token = asianToken(line);
+        const homeSign = line > 0 ? `+${line}` : String(line);
+        const awaySign = line > 0 ? `-${line}` : `+${Math.abs(line)}`;
+        return [
+          {
+            key: `cha_${token}_home`,
+            label: `Handicap corners ${homeSign} : V1`,
+            short: `V1 ${homeSign}`,
+          },
+          {
+            key: `cha_${token}_away`,
+            label: `Handicap corners ${awaySign} : V2`,
+            short: `V2 ${awaySign}`,
+          },
+        ];
+      }),
+    win: () => false,
+    isVoid: () => true,
+  },
 ];
+
+/** Clés des marchés servis uniquement quand le book les cote. */
+const BOOK_ONLY_MARKETS = new Set([
+  "h2_result",
+  "h2_total_ou",
+  "corners_total_ou",
+  "corners_handicap",
+]);
 
 const MARKET_BY_KEY = new Map(MARKETS.map((m) => [m.key, m]));
 
@@ -1985,6 +2120,150 @@ function applyProviderExactScore(
   }
 }
 
+/**
+ * Marchés « servis par le book uniquement » : construits à partir des sous-jeux réellement
+ * cotés (2ème mi-temps, corners). Aucune ligne sans cote du book n'est exposée, donc aucune
+ * cote inventée — et rien à afficher si le match n'a pas de catalogue.
+ */
+function buildBookOnlyMarkets(
+  lines: GameLinesQuote | null,
+  home: string,
+  away: string,
+): MarketGroup[] {
+  if (!lines) return [];
+  const out: MarketGroup[] = [];
+  const price = (v?: number | null) => (v != null && v > 1.01 ? round2(v) : null);
+
+  const push = (key: string, group: MarketGroup | null) => {
+    if (!group) return;
+    if (!isMarketActive(key)) return;
+    out.push(group);
+  };
+
+  for (const sg of lines.subGames) {
+    // Le libellé reprend mot pour mot le nom publié par le bookmaker pour ce sous-jeu.
+    const sgName = sg.name;
+    if (sg.kind === "h2") {
+      const r = sg.result;
+      if (r) {
+        const outcomes: MarketOutcome[] = [
+          { key: "home", label: `${sgName} : V1 ${home}`, short: "V1", odds: round2(r.home) },
+          { key: "draw", label: `${sgName} : X`, short: "X", odds: round2(r.draw) },
+          { key: "away", label: `${sgName} : V2 ${away}`, short: "V2", odds: round2(r.away) },
+        ];
+        push("h2_result", {
+          key: "h2_result",
+          label: sgName,
+          short: sgName,
+          category: "halftime",
+          outcomes,
+        });
+      }
+      const rows: MarketRow[] = [];
+      for (const t of sg.totals) {
+        if (!H2_TOTAL_LINES.some((l) => Math.abs(l - t.line) < 1e-6)) continue;
+        const token = lineToken(t.line);
+        rows.push({
+          label: String(t.line),
+          outcomes: [
+            {
+              key: `h2_ou_${token}_over`,
+              label: `Total ${sgName} : Plus de ${t.line}`,
+              short: `TP ${t.line}`,
+              odds: round2(t.over),
+            },
+            {
+              key: `h2_ou_${token}_under`,
+              label: `Total ${sgName} : Moins de ${t.line}`,
+              short: `TM ${t.line}`,
+              odds: round2(t.under),
+            },
+          ],
+        });
+      }
+      push("h2_total_ou", rows.length ? {
+        key: "h2_total_ou",
+        label: `Total ${sgName}`,
+        short: `Total ${sgName}`,
+        category: "halftime",
+        outcomes: rows.flatMap((r) => r.outcomes),
+        rows,
+      } : null);
+      continue;
+    }
+
+    if (sg.kind === "corners") {
+      const rows: MarketRow[] = [];
+      for (const t of sg.totals) {
+        if (!CORNERS_TOTAL_LINES.some((l) => Math.abs(l - t.line) < 1e-6)) continue;
+        const token = lineToken(t.line);
+        rows.push({
+          label: String(t.line),
+          outcomes: [
+            {
+              key: `co_${token}_over`,
+              label: `Total ${sgName} : Plus de ${t.line}`,
+              short: `TP ${t.line}`,
+              odds: round2(t.over),
+            },
+            {
+              key: `co_${token}_under`,
+              label: `Total ${sgName} : Moins de ${t.line}`,
+              short: `TM ${t.line}`,
+              odds: round2(t.under),
+            },
+          ],
+        });
+      }
+      push("corners_total_ou", rows.length ? {
+        key: "corners_total_ou",
+        label: `Total ${sgName}`,
+        short: `Total ${sgName}`,
+        category: "teams",
+        outcomes: rows.flatMap((r) => r.outcomes),
+        rows,
+      } : null);
+
+      const hRows: MarketRow[] = [];
+      for (const h of sg.handicaps) {
+        if (!CORNERS_HANDICAP_LINES.some((l) => Math.abs(l - h.line) < 1e-6)) continue;
+        const token = asianToken(h.line);
+        const homeSign = h.line > 0 ? `+${h.line}` : String(h.line);
+        const awaySign = h.line > 0 ? `-${h.line}` : `+${Math.abs(h.line)}`;
+        const homeOdds = price(h.home);
+        const awayOdds = price(h.away);
+        if (homeOdds == null || awayOdds == null) continue;
+        hRows.push({
+          label: String(h.line),
+          outcomes: [
+            {
+              key: `cha_${token}_home`,
+              label: `Handicap ${sgName} ${homeSign} : V1`,
+              short: `V1 ${homeSign}`,
+              odds: homeOdds,
+            },
+            {
+              key: `cha_${token}_away`,
+              label: `Handicap ${sgName} ${awaySign} : V2`,
+              short: `V2 ${awaySign}`,
+              odds: awayOdds,
+            },
+          ],
+        });
+      }
+      push("corners_handicap", hRows.length ? {
+        key: "corners_handicap",
+        label: `Handicap ${sgName}`,
+        short: `Handicap ${sgName}`,
+        category: "teams",
+        outcomes: hRows.flatMap((r) => r.outcomes),
+        rows: hRows,
+      } : null);
+    }
+  }
+  return out;
+}
+
 /** Couverture effective du book après fusion flux de liste / catalogue complet. */
 type ProviderCoverage = {
   totals: number;
@@ -2265,6 +2544,16 @@ export function buildRealMatchMarkets(
     if (coverage.handicaps > 0) providerKeys.add("handicap_asian");
   }
 
+  // Familles servies par le book uniquement (2ème mi-temps, corners) : ajoutées telles quelles,
+  // déjà valorisées aux cotes du book, et protégées du mélange avec les grilles stockées.
+  if (!adminLockedOdds && quote) {
+    const bookOnly = buildBookOnlyMarkets(getGameLines(quote.gameId), m.homeTeam, m.awayTeam);
+    for (const g of bookOnly) {
+      generated.push(g);
+      providerKeys.add(g.key);
+    }
+  }
+
   // Fusionne proprement les marchés personnalisés saisis par l'admin (sans jamais écraser les autres)
   if (m.markets && m.markets.length > 0) {
     const byKey = new Map(generated.map((g) => [g.key, g]));
@@ -2520,6 +2809,69 @@ export function realMatchLiveProbability(
  *   (ou l'admin) fournit le score mi-temps (`htHomeScore`/`htAwayScore`) ou la chronologie complète ;
  * - si la mi-temps réelle n'est pas connue, le pari mi-temps est remboursé (`voided: true`) sans tirage aléatoire.
  */
+/** Règlement des marchés servis par le book (2ème mi-temps, corners). */
+function settleBookOnly(
+  market: string,
+  outcome: string,
+  homeScore: number,
+  awayScore: number,
+  ctx: {
+    htHomeScore: number | null;
+    htAwayScore: number | null;
+    stats: RealMatchLiveStatsInput | null;
+  },
+): { won: boolean; voided: boolean } {
+  const voided = { won: false, voided: true } as const;
+
+  if (market === "h2_result" || market === "h2_total_ou") {
+    const { htHomeScore: htH, htAwayScore: htA } = ctx;
+    if (
+      htH == null ||
+      htA == null ||
+      !Number.isFinite(htH) ||
+      !Number.isFinite(htA) ||
+      htH < 0 ||
+      htA < 0 ||
+      htH > homeScore ||
+      htA > awayScore
+    ) {
+      return voided;
+    }
+    const h2Home = homeScore - htH;
+    const h2Away = awayScore - htA;
+    if (market === "h2_result") {
+      const won =
+        outcome === "home" ? h2Home > h2Away : outcome === "away" ? h2Away > h2Home : h2Home === h2Away;
+      return { won, voided: false };
+    }
+    const line = h2TotalLineOf(outcome);
+    if (line == null) return voided;
+    const tot = h2Home + h2Away;
+    if (isExactLine(tot, line)) return voided;
+    return { won: outcome.endsWith("_over") ? tot > line : tot < line, voided: false };
+  }
+
+  if (market === "corners_total_ou" || market === "corners_handicap") {
+    const cornersHome = ctx.stats?.cornersHome;
+    const cornersAway = ctx.stats?.cornersAway;
+    if (cornersHome == null || cornersAway == null) return voided;
+    if (market === "corners_total_ou") {
+      const line = cornersTotalLineOf(outcome);
+      if (line == null) return voided;
+      const tot = cornersHome + cornersAway;
+      if (isExactLine(tot, line)) return voided;
+      return { won: outcome.endsWith("_over") ? tot > line : tot < line, voided: false };
+    }
+    const line = /^cha_/.test(outcome) ? asianLineOf(outcome.replace(/^cha_/, "ha_")) : null;
+    if (line == null) return voided;
+    const diff = cornersHome + line - cornersAway;
+    if (diff === 0) return voided;
+    return { won: outcome.endsWith("_home") ? diff > 0 : diff < 0, voided: false };
+  }
+
+  return voided;
+}
+
 export function realMatchSettle(
   market: string,
   outcome: string,
@@ -2529,7 +2881,18 @@ export function realMatchSettle(
   matchId = 0,
   htHomeScore?: number | null,
   htAwayScore?: number | null,
+  realStats?: RealMatchLiveStatsInput | null,
 ): { won: boolean; voided: boolean } {
+  // Familles « book uniquement » : règlement déterministe sur la seconde période (score de
+  // mi-temps) ou sur les statistiques officielles. Sans donnée → remboursement, jamais un
+  // pari tranché au hasard.
+  if (BOOK_ONLY_MARKETS.has(market)) {
+    return settleBookOnly(market, outcome, homeScore, awayScore, {
+      htHomeScore: htHomeScore ?? null,
+      htAwayScore: htAwayScore ?? null,
+      stats: realStats ?? null,
+    });
+  }
   const def = MARKET_BY_KEY.get(market);
   if (!def) return { won: false, voided: true };
 
