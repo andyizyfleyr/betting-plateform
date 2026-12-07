@@ -148,6 +148,20 @@ export const DEFAULT_MARKET_MARGINS: MarketMarginSettings = {
     team_goal_band: 0.1,
     score_group: 0.11,
     draw_with_goals: 0.1,
+    ht_double_chance: 0.096,
+    ht_btts: 0.096,
+    ht_exact_goals: 0.096,
+    ht_odd_even: 0.096,
+    ht_handicap: 0.096,
+    ht_team_total: 0.096,
+    ht_score_exact: 0.096,
+    h2_double_chance: 0.096,
+    h2_btts: 0.096,
+    h2_exact_goals: 0.096,
+    h2_odd_even: 0.096,
+    h2_handicap: 0.096,
+    h2_team_total: 0.096,
+    h2_score_exact: 0.096,
     winning_margin: 0.125,
     home_to_nil: 0.13,
     away_to_nil: 0.13,
@@ -400,7 +414,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 9;
+export const MARKETS_CATALOG_VERSION = 10;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -440,6 +454,9 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   { version: 7, markets: ["dc_btts"] },
   // Résultat + Total multi-lignes (1.5 → 5.5), comme le book.
   { version: 8, markets: ["result_total_lines"] },
+  // Sept familles de période (1ère et 2ème mi-temps) : double chance, les 2 marquent, buts
+  // exacts, pair/impair, handicap, total par équipe, score exact.
+  { version: 10, markets: ["ht_double_chance", "ht_btts", "ht_exact_goals", "ht_odd_even", "ht_handicap", "ht_team_total", "ht_score_exact", "h2_double_chance", "h2_btts", "h2_exact_goals", "h2_odd_even", "h2_handicap", "h2_team_total", "h2_score_exact"] },
   // Familles dérivées du score (Total 3 issues, buts exacts par équipe, bandes, groupes de scores).
   {
     version: 9,
@@ -486,6 +503,20 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "result_btts", "dc_btts", "result_total_lines", "total_three_way",
     "team_total_exact", "btts_total_lines", "team_goal_band", "score_group",
     "draw_with_goals", "home_to_nil", "away_to_nil",
+    "ht_double_chance",
+    "ht_btts",
+    "ht_exact_goals",
+    "ht_odd_even",
+    "ht_handicap",
+    "ht_team_total",
+    "ht_score_exact",
+    "h2_double_chance",
+    "h2_btts",
+    "h2_exact_goals",
+    "h2_odd_even",
+    "h2_handicap",
+    "h2_team_total",
+    "h2_score_exact",
     "home_clean_sheet", "away_clean_sheet", "total_exact", "ht_ft", "score_exact",
     "handicap_asian",
     "h2_result",

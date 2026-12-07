@@ -1951,6 +1951,12 @@ export function realMatchHalfSplitModel(params: {
   }
 
   const sumHtRes = htHomeP + htDrawP + htAwayP || 1;
+  const normalize = (g: number[][]) => {
+    let sum = 0;
+    for (const row of g) for (const cell of row) sum += cell;
+    if (!(sum > 0)) return g;
+    return g.map((row) => row.map((cell) => cell / sum));
+  };
   return {
     htResult: {
       home: htHomeP / sumHtRes,
@@ -1965,6 +1971,8 @@ export function realMatchHalfSplitModel(params: {
       return clamp(s / sumHtRes, 0, 1);
     },
     htFt,
+    htGrid: normalize(htGrid),
+    h2Grid: normalize(h2Grid),
     highestHalf: {
       h1: h1More / sumHalf,
       equal: hEqual / sumHalf,
@@ -2104,6 +2112,10 @@ export interface LiveHalfSplitModel {
   htFt: Record<"1_1" | "X_1" | "2_1" | "1_X" | "X_X" | "2_X" | "1_2" | "X_2" | "2_2", number>;
   highestHalf: { h1: number; equal: number; h2: number };
   firstScorer: { home: number; none: number; away: number };
+  /** Grille jointe normalisée du score à la mi-temps (buts de la 1ère période). */
+  htGrid: number[][];
+  /** Grille jointe normalisée des buts de la 2ème période. */
+  h2Grid: number[][];
 }
 
 /**
@@ -2297,6 +2309,12 @@ export function liveHalfSplitModel(
   }
 
   const sumHtRes = htHomeP + htDrawP + htAwayP || 1;
+  const normalize = (g: number[][]) => {
+    let sum = 0;
+    for (const row of g) for (const cell of row) sum += cell;
+    if (!(sum > 0)) return g;
+    return g.map((row) => row.map((cell) => cell / sum));
+  };
   return {
     htResult: {
       home: htHomeP / sumHtRes,
@@ -2311,6 +2329,8 @@ export function liveHalfSplitModel(
       return clamp(s / sumHtRes, 0, 1);
     },
     htFt,
+    htGrid: normalize(htGrid),
+    h2Grid: normalize(h2Grid),
     highestHalf: {
       h1: h1More / sumHalf,
       equal: hEqual / sumHalf,
