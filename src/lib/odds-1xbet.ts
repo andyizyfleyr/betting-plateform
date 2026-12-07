@@ -894,7 +894,28 @@ function describeGamePayload(payload: unknown, gameId: number): string {
     ? subs.map((sg) => String(asNum(asRec(sg)?.id) ?? "?")).join("|")
     : "none";
   const shape = Array.isArray(payload) ? `array(${payload.length})` : typeof payload;
-  return `sous-jeu introuvable (gameId=${gameId}; shape=${shape}; keys=${keys}; subs=${subs?.length ?? 0}; ids=${ids})`;
+  const top = Array.isArray(rec?.eventGroups) ? (rec!.eventGroups as unknown[]).length : 0;
+  return `groupes introuvables (gameId=${gameId}; shape=${shape}; keys=${keys}; top=${top}; subs=${subs?.length ?? 0}; ids=${ids})`;
+}
+
+/** Groupes du temps réglementaire : ceux du jeu principal, sinon ceux du sous-jeu identifié. */
+function mainGameGroups(payload: unknown, gameId: number): unknown[] | null {
+  const rec = gamePayloadRecord(payload);
+  if (!rec) return null;
+  const topLevel = Array.isArray(rec.eventGroups) ? (rec.eventGroups as unknown[]) : [];
+  const hasFamilies = (groups: unknown[]) =>
+    groups.some((raw) => {
+      const g = asRec(raw);
+      const id = asNum(g?.groupId);
+      return id === 17 || id === 136;
+    });
+  // Réponse de `marketType=1` : le jeu principal expose ses groupes à la racine, et
+  // `subGamesForMainGame` liste les périodes (mi-temps, corners, joueurs…) avec des `id` distincts.
+  if (topLevel.length > 0 && hasFamilies(topLevel)) return topLevel;
+  const sub = mainSubGame(rec, gameId);
+  const subGroups = Array.isArray(sub?.eventGroups) ? (sub!.eventGroups as unknown[]) : [];
+  if (subGroups.length > 0) return subGroups;
+  return topLevel.length > 0 ? topLevel : null;
 }
 
 /** Transforme le catalogue complet d'un match en lignes exploitables (familles 17, 2, 15, 62, 136). */
@@ -904,11 +925,9 @@ export function parseGameLines(
   now = Date.now(),
   preMatch = false,
 ): GameLinesQuote | null {
-  const sub = mainSubGame(payload, gameId);
-  if (!sub) return null;
-  const groups = Array.isArray(sub.eventGroups)
-    ? (sub.eventGroups as unknown[])
-    : [];
+  const groupsFound = mainGameGroups(payload, gameId);
+  if (!groupsFound) return null;
+  const groups = groupsFound;
   const eventsOf = (groupId: number): RawEvent[] => {
     for (const raw of groups) {
       const g = asRec(raw);
