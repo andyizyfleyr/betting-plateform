@@ -115,7 +115,8 @@ export function resolveComboLegStatus(
             m.events ?? null,
             m.id,
             m.htHomeScore ?? null,
-            m.htAwayScore ?? null
+            m.htAwayScore ?? null,
+            m.realStats ?? null
           )
         : marketSettle(
             leg.market,

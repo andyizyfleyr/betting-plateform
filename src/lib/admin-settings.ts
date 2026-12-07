@@ -393,7 +393,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 2;
+export const MARKETS_CATALOG_VERSION = 3;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -402,6 +402,18 @@ export const MARKETS_CATALOG_VERSION = 2;
  */
 const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly string[] }> = [
   { version: 2, markets: ["handicap_asian"] },
+  // Familles servies uniquement quand le book les cote (2ème mi-temps, corners).
+  {
+    version: 3,
+    markets: [
+      "h2_result",
+      "h2_total_ou",
+      "corners_total_ou",
+      "corners_handicap",
+      "cards_total_ou",
+      "shots_on_target_total_ou",
+    ],
+  },
 ];
 
 /** Applique les activations de version sur des réglages lus en base (ou leurs defaults). */
@@ -436,6 +448,12 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "result_btts", "home_to_nil", "away_to_nil",
     "home_clean_sheet", "away_clean_sheet", "total_exact", "ht_ft", "score_exact",
     "handicap_asian",
+    "h2_result",
+    "h2_total_ou",
+    "corners_total_ou",
+    "corners_handicap",
+    "cards_total_ou",
+    "shots_on_target_total_ou",
   ],
   activeLeagues: [],
   version: MARKETS_CATALOG_VERSION,
