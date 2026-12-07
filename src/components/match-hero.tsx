@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Search,
   Share2,
-  Star,
   X,
   Zap,
 } from "lucide-react";
@@ -70,7 +69,7 @@ function teamNameStyle(name: string): { fontSize: number } {
   return { fontSize: 15 };
 }
 
-/** Écusson 34 × 40 avec l'étoile « favori » en bas à droite. */
+/** Écusson 34 × 40 (sans étoile). */
 function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
   const [broken, setBroken] = useState(false);
   const initials = name
@@ -94,7 +93,6 @@ function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
           {initials}
         </span>
       )}
-      <Star className="absolute -bottom-1 -right-1 h-[11px] w-[11px] text-white/70" />
     </span>
   );
 }
