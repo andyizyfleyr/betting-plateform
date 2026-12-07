@@ -271,6 +271,14 @@ const MARKET_MAX_ODDS: Record<string, number> = {
   team_goal_band: 60,
   score_group: 80,
   draw_with_goals: 40,
+  dc_total: 50,
+  result_odd_even: 50,
+  team_total_odd_even: 50,
+  both_teams_over_line: 50,
+  ht_result_total: 50,
+  h2_result_total: 50,
+  ht_dc_total: 50,
+  h2_dc_total: 50,
   goal_diff: 60,
   win_margin: 40,
   team_over_line: 40,
@@ -450,6 +458,38 @@ const w = {
     const goals = m[1] === "h" ? h : a;
     const hit =
       m[2] === "0_1" ? goals <= 1 : m[2] === "2_3" ? goals >= 2 && goals <= 3 : goals >= 4;
+    return m[3] === "oui" ? hit : !hit;
+  },
+  /** Double chance + total (au-dessus) sur une ligne. */
+  dcTotal: (o: string, h: number, a: number) => {
+    const m = /^dct_(\d+)_(\d+)_(1x|12|x2)$/.exec(o);
+    if (!m) return false;
+    const line = Number(`${m[1]}.${m[2]}`);
+    const dc = m[3];
+    const dcHit = dc === "1x" ? h >= a : dc === "12" ? h !== a : a >= h;
+    return dcHit && h + a > line;
+  },
+  /** Résultat (1/N/2) + parité du total de buts. */
+  resultOddEven: (o: string, h: number, a: number) => {
+    const m = /^roe_(home|draw|away)_(pair|impair)$/.exec(o);
+    if (!m) return false;
+    const res = h > a ? "home" : h === a ? "draw" : "away";
+    const par = (h + a) % 2 === 0 ? "pair" : "impair";
+    return m[1] === res && m[2] === par;
+  },
+  /** Parité du total de buts d'une équipe. */
+  teamOddEven: (o: string, h: number, a: number) => {
+    const m = /^ttoe_([ha])_(pair|impair)$/.exec(o);
+    if (!m) return false;
+    const goals = m[1] === "h" ? h : a;
+    return m[2] === "pair" ? goals % 2 === 0 : goals % 2 === 1;
+  },
+  /** Les deux équipes dépassent la même ligne de buts. */
+  bothTeamsOver: (o: string, h: number, a: number) => {
+    const m = /^btol_(\d+)_(\d+)_(oui|non)$/.exec(o);
+    if (!m) return false;
+    const line = Number(`${m[1]}.${m[2]}`);
+    const hit = h > line && a > line;
     return m[3] === "oui" ? hit : !hit;
   },
   /** Écart de buts exact (0 · ±1 · ±2 · ±3 et plus). */
@@ -872,6 +912,87 @@ const MARKETS: MarketDef[] = [
   },
   ...halfPeriodMarkets(),
   ...goalTimingMarkets(),
+  {
+    key: "dc_total",
+    label: "Double chance + Total",
+    short: "DC + Total",
+    category: "main",
+    partition: false,
+    outcomes: () =>
+      [1.5, 2.5].flatMap((line) => {
+        const tok = lineToken(line);
+        return [
+          ["1x", "1X"],
+          ["12", "12"],
+          ["x2", "X2"],
+        ].map(([k, lab]) => ({
+          key: `dct_${tok}_${k}`,
+          label: `${lab} et plus de ${line} buts`,
+          short: `${lab} + TP ${line}`,
+        }));
+      }),
+    rows: () =>
+      [1.5, 2.5].map((line) => {
+        const tok = lineToken(line);
+        return { label: String(line), keys: [`dct_${tok}_1x`, `dct_${tok}_12`, `dct_${tok}_x2`] };
+      }),
+    win: (o, h, a) => w.dcTotal(o, h, a),
+  },
+  {
+    key: "result_odd_even",
+    label: "Résultat + Pair/Impair",
+    short: "Résultat + Pair/Impair",
+    category: "main",
+    partition: true,
+    outcomes: (home, away) =>
+      [
+        ["home", home],
+        ["draw", "Match nul"],
+        ["away", away],
+      ].flatMap(([k, lab]) => [
+        { key: `roe_${k}_pair`, label: `${lab} et total pair`, short: `${lab} + Pair` },
+        { key: `roe_${k}_impair`, label: `${lab} et total impair`, short: `${lab} + Impair` },
+      ]),
+    win: (o, h, a) => w.resultOddEven(o, h, a),
+  },
+  {
+    key: "team_total_odd_even",
+    label: "Pair / Impair par équipe",
+    short: "Pair/Impair équipe",
+    category: "teams",
+    partition: false,
+    outcomes: (home, away) => [
+      { key: "ttoe_h_pair", label: `${home} : nombre de buts pair`, short: "V1 Pair" },
+      { key: "ttoe_h_impair", label: `${home} : nombre de buts impair`, short: "V1 Impair" },
+      { key: "ttoe_a_pair", label: `${away} : nombre de buts pair`, short: "V2 Pair" },
+      { key: "ttoe_a_impair", label: `${away} : nombre de buts impair`, short: "V2 Impair" },
+    ],
+    win: (o, h, a) => w.teamOddEven(o, h, a),
+  },
+  {
+    key: "both_teams_over_line",
+    label: "Les deux équipes dépassent la ligne",
+    short: "2 équipes TP ligne",
+    category: "teams",
+    partition: false,
+    outcomes: () =>
+      [0.5, 1.5].flatMap((line) => {
+        const tok = lineToken(line);
+        return [
+          {
+            key: `btol_${tok}_oui`,
+            label: `Les deux équipes marquent plus de ${line} but(s) : Oui`,
+            short: `2 équipes TP ${line} Oui`,
+          },
+          {
+            key: `btol_${tok}_non`,
+            label: `Les deux équipes marquent plus de ${line} but(s) : Non`,
+            short: `2 équipes TP ${line} Non`,
+          },
+        ];
+      }),
+    win: (o, h, a) => w.bothTeamsOver(o, h, a),
+  },
   {
     key: "goal_diff",
     label: "Écart de buts",
@@ -2262,6 +2383,61 @@ function halfPeriodMarkets(): MarketDef[] {
               })(),
       }),
     );
+
+    // 8) Résultat de la période + total (ligne 1.5)
+    out.push(
+      halfMarketDef({
+        key: `${p}_result_total`,
+        label: `Résultat + Total. ${word}`,
+        short: `Résultat+Total. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        outcomes: (home, away) =>
+          [
+            ["home", `V1 ${home}`],
+            ["draw", "Nul"],
+            ["away", `V2 ${away}`],
+          ].flatMap(([k, lab]) =>
+            (["over", "under"] as const).map((dir) => ({
+              key: `${p}_rt_${k}_${dir}`,
+              label: `${lab} et ${dir === "over" ? "plus" : "moins"} de 1.5 but(s). ${word}`,
+              short: `${lab} + ${dir === "over" ? "TP" : "TM"} 1.5`,
+            })),
+          ),
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_rt_(home|draw|away)_(over|under)$`).exec(o);
+          if (!m2) return false;
+          const res = h > a ? "home" : h === a ? "draw" : "away";
+          const side2 = m2[2] === "over" ? h + a > 1.5 : h + a < 1.5;
+          return m2[1] === res && side2;
+        },
+      }),
+    );
+
+    // 9) Double chance de la période + total (ligne 1.5)
+    out.push(
+      halfMarketDef({
+        key: `${p}_dc_total`,
+        label: `Double chance + Total. ${word}`,
+        short: `DC+Total. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        outcomes: () =>
+          dcKeys.flatMap(([k, lab]) =>
+            (["over", "under"] as const).map((dir) => ({
+              key: `${p}_dct_${k}_${dir}`,
+              label: `${lab} et ${dir === "over" ? "plus" : "moins"} de 1.5 but(s). ${word}`,
+              short: `${lab} + ${dir === "over" ? "TP" : "TM"} 1.5`,
+            })),
+          ),
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_dct_(1x|12|x2)_(over|under)$`).exec(o);
+          if (!m2) return false;
+          const dcHit = m2[1] === "1x" ? h >= a : m2[1] === "12" ? h !== a : a >= h;
+          const side2 = m2[2] === "over" ? h + a > 1.5 : h + a < 1.5;
+          return dcHit && side2;
+        },
+      }),
+    );
+
   }
   return out;
 }
