@@ -37,22 +37,23 @@ export function LiveStatusBadge({
     clockLabel === "Mi-temps" || clockLabel === "MT" || clockLabel === "HT";
 
   if (suspended) {
-    // Marché suspendu : uniquement le cadenas, aucun texte.
+    // Marché suspendu : le cadenas **et** un mot, pour que la carte grisée s'explique toute seule.
     return (
       <span
         role="img"
         aria-label="Marché suspendu"
         title="Marché suspendu"
-        className="inline-flex items-center justify-center rounded-full bg-amber-500/15 px-1.5 py-1 text-amber-700"
+        className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-[2.5px] font-display text-[9.5px] font-medium text-amber-700"
       >
-        <Lock className="h-2.5 w-2.5" strokeWidth={2.5} />
+        <Lock className="h-2.5 w-2.5" strokeWidth={2.4} />
+        Suspendu
       </span>
     );
   }
 
   if (isHalfTime) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-display text-[10px] font-medium text-amber-700">
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-[2.5px] font-display text-[9.5px] font-medium text-amber-700">
         Mi-temps
       </span>
     );
@@ -125,7 +126,7 @@ function MatchCardInner({
           />
           <span className="truncate font-medium">{match.league}</span>
           {match.source === "virtual" && (
-            <span className="shrink-0 rounded bg-emerald-600/10 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700">
+            <span className="shrink-0 rounded bg-emerald-600/10 px-[5px] py-0.5 text-[9px] font-medium text-win">
               FIFA
             </span>
           )}
@@ -172,28 +173,28 @@ function MatchCardInner({
               />
             </>
           ) : isFinished ? (
-            <span className="inline-flex items-center gap-0.5 rounded-md bg-elev px-2 py-0.5 font-display text-[9.5px] font-medium text-dim">
+            <span className="inline-flex items-center gap-0.5 rounded-md bg-elev px-2 py-[2.5px] font-display text-[9.5px] font-medium text-dim">
               Terminé
               <ChevronRight className="h-3 w-3" strokeWidth={2.3} />
             </span>
           ) : isReal && match.postponed ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 font-display text-[9.5px] font-medium text-rose-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-[2.5px] font-display text-[9.5px] font-medium text-amber-700">
               <Lock className="h-2.5 w-2.5" strokeWidth={2.4} />
               Reporté
             </span>
           ) : isReal && match.kickoffReached ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-display text-[9.5px] font-medium text-amber-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-[2.5px] font-display text-[9.5px] font-medium text-amber-700">
               <Lock className="h-2.5 w-2.5" strokeWidth={2.4} />
               Coup d&apos;envoi atteint
             </span>
           ) : isReal ? (
-            <span className="rounded-full bg-elev px-2 py-0.5 font-display text-[9.5px] font-medium text-ink">
+            <span className="rounded-full bg-elev px-2 py-[2.5px] font-display text-[9.5px] font-medium text-ink">
               {formatKickoff(match.startsAt)}
             </span>
           ) : (
             <>
               {nextUp && (
-                <span className="rounded-full bg-ink/8 px-2 py-0.5 font-display text-[9.5px] font-medium text-ink">
+                <span className="rounded-full bg-ink/8 px-2 py-[2.5px] font-display text-[9.5px] font-medium text-ink">
                   Suivant
                 </span>
               )}
@@ -204,7 +205,7 @@ function MatchCardInner({
       </div>
 
       {/* Équipes & scores aérés */}
-      <div className="pointer-events-none relative z-[1] mt-2.5 flex flex-col gap-1.5 lg:mt-2.5 lg:gap-1.5">
+      <div className="pointer-events-none relative z-[1] mt-[9px] flex flex-col gap-1.5 lg:mt-2.5">
         <TeamRow
           name={match.homeTeam}
           logo={match.homeLogo}
@@ -247,7 +248,7 @@ function MatchCardInner({
 
       {/* Cotes 1x2 (V1 / X / V2) + accès aux marchés sur desktop */}
       {!isFinished && (
-        <div className="pointer-events-none relative z-[1] mt-auto pt-2.5 lg:pt-3">
+        <div className="pointer-events-none relative z-[1] mt-auto pt-[9px] lg:pt-3">
           <ResultOdds match={match} />
           {marketCount > 1 && (
             <div className="mt-2 hidden items-center justify-between gap-2 border-t border-edge/60 pt-1.5 text-[10px] lg:flex">
@@ -351,11 +352,11 @@ const TeamRow = memo(function TeamRow({
 }) {
   const isFinished = score != null && !isLive;
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-2">
       <TeamAvatar name={name} logo={logo} size="sm" className="lg:h-7 lg:w-7" />
       <span
         className={cn(
-          "truncate font-display text-[12px] font-medium leading-snug lg:text-[11.5px]",
+          "truncate font-display text-[11.5px] font-medium leading-4",
           isFinished && !winner ? "text-mist" : "text-ink",
         )}
       >
@@ -379,7 +380,7 @@ const TeamRow = memo(function TeamRow({
       {score != null && (
         <span
           className={cn(
-            "ml-auto min-w-[24px] rounded-md px-1.5 py-0.5 text-center font-display text-[12px] font-medium leading-none tabular-nums",
+            "ml-auto min-w-[22px] rounded-md px-[5px] py-[1.5px] text-center font-display text-[11.5px] font-medium leading-[14px] tabular-nums",
             isLive
               ? "bg-betclic-red/10 text-betclic-red"
               : isFinished && winner
@@ -444,7 +445,7 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
   return (
     <div
       className={cn(
-        "pointer-events-auto relative z-10 grid gap-1.5",
+        "pointer-events-auto relative z-10 grid gap-[5px]",
         cells.length === 3 ? "grid-cols-3" : "grid-cols-2",
       )}
     >
@@ -548,12 +549,12 @@ function OddsCell({
       style={style}
       aria-disabled={suspended}
       className={cn(
-        "relative flex h-9 items-center justify-between rounded-[10px] border px-2.5 transition-colors lg:h-10.5 lg:rounded-xl lg:px-3",
+        "relative flex h-[35px] items-center justify-between rounded-[10px] border px-[9px] transition-colors lg:h-10.5 lg:rounded-xl lg:px-3",
         selected
           ? "border-betclic-red bg-betclic-red text-white shadow-xs"
           : inCombo
             ? "border-ink bg-ink text-white shadow-xs ring-2 ring-betclic-red/35"
-            : "border-edge bg-elev/75 hover:border-ink/20 active:border-betclic-red/50 active:bg-betclic-red/8",
+            : "border-edge bg-edge-soft/75 hover:border-ink/20 active:border-betclic-red/50 active:bg-betclic-red/8",
         pressing && !suspended && "ring-2 ring-betclic-red/50",
         suspended && "cursor-not-allowed opacity-50",
       )}
