@@ -102,6 +102,9 @@ function TeamLogo({ name, logo }: { name: string; logo?: string | null }) {
  * Bloc collant du haut de la fiche match : il reste fixé en haut de l'écran,
  * se replie au défilement (variable CSS `--p`) puis laisse passer la liste.
  */
+/** Course de repli du bloc collant, alignée sur l'app mobile. */
+const COLLAPSE_RANGE = 122;
+
 const emptySubscribe = () => () => undefined;
 
 export function MatchStickyHeader({
@@ -132,10 +135,8 @@ export function MatchStickyHeader({
     if (!stick || !spacer) return;
 
     const upd = () => {
-      const p = Math.min(
-        1,
-        Math.max(0, (window.scrollY || 0) / rangeRef.current),
-      );
+      // Même course de repli que l'app mobile (`inputRange: [0, 122]`).
+      const p = Math.min(1, Math.max(0, (window.scrollY || 0) / COLLAPSE_RANGE));
       stick.style.setProperty("--p", p.toFixed(4));
     };
 
