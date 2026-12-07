@@ -147,22 +147,9 @@ export function sanitizeMatchMarkets(
   raw: MarketGroup[] | undefined,
 ): MarketGroup[] {
   if (!raw) return [];
-  return raw
-    .map((g) =>
-      g.key === "score_exact" ||
-      g.key === "correct_score" ||
-      g.key === "exact_score"
-        ? {
-            ...g,
-            outcomes: g.outcomes.filter(
-              (o) =>
-                o.key !== "other" &&
-                !o.label.toLowerCase().includes("autre score"),
-            ),
-          }
-        : g,
-    )
-    .filter((g) => (g.rows ? g.rows.length > 0 : g.outcomes.length > 0));
+  // Parité stricte avec le web et avec le bookmaker : « autre score » reste affiché
+  // (le book le cote, il fait donc partie de la grille de score exact).
+  return raw.filter((g) => (g.rows ? g.rows.length > 0 : g.outcomes.length > 0));
 }
 
 function OutcomeCell({

@@ -23,6 +23,7 @@ import {
   DEFAULT_PAYMENTS,
   DEFAULT_CURRENCY_RATES,
   DEFAULT_MARKETS_CATALOG,
+  normalizeMarketsCatalog,
   RETIRED_MARKETS,
   DEFAULT_VIRTUAL_SIMULATOR,
   DEFAULT_BRANDING,
@@ -205,15 +206,9 @@ export async function getCurrencyRatesSettings(): Promise<import("@/lib/admin-se
 
 export async function getMarketsCatalogSettings(): Promise<import("@/lib/admin-settings").MarketsCatalogSettings> {
   const raw = await getAdminSetting("markets_catalog");
-  const merged = { ...DEFAULT_MARKETS_CATALOG, ...(raw as Partial<import("@/lib/admin-settings").MarketsCatalogSettings>) };
-  // Les marchés retirés ne doivent jamais revenir, même si la valeur a été
-  // enregistrée en base avant leur retrait.
-  return {
-    ...merged,
-    activeMarkets: (merged.activeMarkets ?? []).filter(
-      (key) => !RETIRED_MARKETS.includes(key)
-    ),
-  };
+  // Normalisation commune (serveur + hot path des cotes) : nouveaux marchés livrés
+  // depuis l'enregistrement ajoutés automatiquement, marchés retirés jamais réactivés.
+  return normalizeMarketsCatalog(raw);
 }
 
 export async function getVirtualSimulatorSettings(): Promise<import("@/lib/admin-settings").VirtualSimulatorSettings> {

@@ -17,6 +17,7 @@ import {
 } from "@/db/fixtures";
 import { getCachedMarketCalibratorMultiplier } from "./ml-weights";
 import {
+  getGameLines,
   getGameMarkets,
   getLiveQuote,
   getPreMatchQuote,
@@ -27,9 +28,9 @@ import { normalizeRealLiveMinuteLabel } from "./live-clock";
 import { marginOverround, type BetLike } from "./risk";
 import {
   getAdminSettingSync,
+  normalizeMarketsCatalog,
   RETIRED_MARKETS,
   type MarketMarginSettings,
-  type MarketsCatalogSettings,
 } from "@/lib/admin-settings";
 
 export type MarketCategory = "main" | "halftime" | "goals" | "teams" | "scores";
@@ -111,21 +112,58 @@ interface MarketDef {
   splitProb?: (outcome: string, split: LiveHalfSplitModel) => number;
 }
 
-const SCORE_EXACT_LISTED = new Set([
-  "1_0",
-  "2_0",
-  "2_1",
-  "0_0",
-  "1_1",
-  "2_2",
-  "0_1",
-  "0_2",
-  "1_2",
-  "3_0",
-  "3_1",
-  "0_3",
-  "1_3",
-]);
+/** Grille complète des scores publiés par le bookmaker (0..5 dans chaque camp + « autre »). */
+const SCORE_EXACT_KEYS: Array<[number, number]> = (() => {
+  const grid: Array<[number, number]> = [];
+  for (let h = 0; h <= 5; h++) for (let a = 0; a <= 5; a++) grid.push([h, a]);
+  // Ordre de lecture du bookmaker : total de buts croissant, puis équipe 1 décroissante.
+  grid.sort((x, y) => x[0] + x[1] - (y[0] + y[1]) || y[0] - x[0]);
+  return grid;
+})();
+
+const SCORE_EXACT_LISTED = new Set(
+  SCORE_EXACT_KEYS.map(([h, a]) => `${h}_${a}`),
+);
+
+/** Échelle des totaux de buts (identique au bookmaker : 0.5 → 5.5). */
+const TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4.5, 5.5];
+/** Totaux par équipe (0.5 → 2.5, comme 1xBet). */
+const TEAM_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5];
+/** Totaux de la 1re mi-temps. */
+const HT_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5];
+/** Handicaps asiatiques (la ligne 0 est déjà couverte par « Handicap 0 »). */
+const ASIAN_LINES = [-1.5, -1, 1, 1.5];
+
+/** 1.5 → « 1_5 », 1 → « 1 » : jeton utilisé dans les clés d'issues. */
+function lineToken(line: number): string {
+  return String(line).replace(".", "_");
+}
+
+/** -1.5 → « m1_5 », 1 → « p1 ». */
+function asianToken(line: number): string {
+  const prefix = line < 0 ? "m" : "p";
+  return `${prefix}${lineToken(Math.abs(line))}`;
+}
+
+/** Ligne d'un handicap asiatique lue depuis sa clé d'issue. */
+function asianLineOf(key: string): number | null {
+  const m = /^ha_([mp])(\d+)(?:_(\d+))?_(?:home|away)$/.exec(key);
+  if (!m) return null;
+  const abs = m[3] ? Number(`${m[2]}.${m[3]}`) : Number(m[2]);
+  return m[1] === "m" ? -abs : abs;
+}
+
+/** Ligne entière déjà atteinte : le bookmaker rembourse (push) le pari. */
+function isExactLine(total: number, line: number | null): boolean {
+  return line != null && Number.isInteger(line) && total === line;
+}
+
+/** Ligne d'un total lue depuis sa clé d'issue. */
+function totalLineOf(key: string): number | null {
+  const m = /^(?:ht_)?(?:ou|h|a)_(\d+)(?:_(\d+))?_(?:over|under)$/.exec(key);
+  if (!m) return null;
+  return m[2] ? Number(`${m[1]}.${m[2]}`) : Number(m[1]);
+}
 
 const MARKET_MAX_ODDS: Record<string, number> = {
   result: 34,
@@ -169,10 +207,8 @@ function effectiveMargin(
 /** Marché actif selon le catalogue admin (désactivé → exclu des cotes générées). */
 function isMarketActive(key: string): boolean {
   if (RETIRED_MARKETS.includes(key)) return false;
-  const catalog = getAdminSettingSync(
-    "markets_catalog",
-  ) as unknown as MarketsCatalogSettings;
-  return catalog.activeMarkets.includes(key) && !RETIRED_MARKETS.includes(key);
+  const catalog = normalizeMarketsCatalog(getAdminSettingSync("markets_catalog"));
+  return catalog.activeMarkets.includes(key);
 }
 
 /**
@@ -217,10 +253,18 @@ const w = {
     return adjDiff < 0;
   },
   totalOU: (o: string, h: number, a: number) => {
-    const m = /^ou_(\d+)_(\d+)_(over|under)$/.exec(o);
-    if (!m) return false;
-    const line = Number(`${m[1]}.${m[2]}`);
-    return m[3] === "over" ? h + a > line : h + a <= line;
+    const line = totalLineOf(o);
+    if (line == null) return false;
+    // Ligne entière (1, 2, 3…) : remboursement sur le total exact (isVoid du marché).
+    return o.endsWith("_over") ? h + a > line : h + a < line;
+  },
+  /** Handicap asiatique : la ligne est appliquée à l'équipe 1 (issue `home`) ou 2 (`away`). */
+  asianHandicap: (o: string, h: number, a: number) => {
+    const line = asianLineOf(o);
+    if (line == null) return false;
+    const diff = h + line - a;
+    if (diff === 0) return false; // remboursé : aucune issue gagnante
+    return o.endsWith("_home") ? diff > 0 : diff < 0;
   },
   btts: (o: string, h: number, a: number) => (h > 0 && a > 0) === (o === "oui"),
   resultBtts: (o: string, h: number, a: number) => {
@@ -278,11 +322,10 @@ const w = {
         ? tl.htAway > tl.htHome
         : tl.htHome === tl.htAway,
   htTotalOU: (o: string, _h: number, _a: number, tl: MatchTimelineStats) => {
-    const m = /^ht_ou_(\d+)_(\d+)_(over|under)$/.exec(o);
-    if (!m) return false;
-    const line = Number(`${m[1]}.${m[2]}`);
+    const line = totalLineOf(o);
+    if (line == null) return false;
     const tot = tl.htHome + tl.htAway;
-    return m[3] === "over" ? tot > line : tot <= line;
+    return o.endsWith("_over") ? tot > line : tot < line;
   },
   htFt: (o: string, h: number, a: number, tl: MatchTimelineStats) => {
     const expected = `${htSymbol(tl.htHome, tl.htAway)}_${htSymbol(h, a)}`;
@@ -311,11 +354,11 @@ const w = {
     return won === (o === "oui");
   },
   teamTotal: (side: "h" | "a") => (o: string, h: number, a: number) => {
-    const m = /^(h|a)_(\d+)_(\d+)_(over|under)$/.exec(o);
-    if (!m || m[1] !== side) return false;
-    const line = Number(`${m[2]}.${m[3]}`);
+    if (!o.startsWith(`${side}_`)) return false;
+    const line = totalLineOf(o);
+    if (line == null) return false;
     const goals = side === "h" ? h : a;
-    return m[4] === "over" ? goals > line : goals <= line;
+    return o.endsWith("_over") ? goals > line : goals < line;
   },
   cleanSheet: (side: "home" | "away") => (o: string, h: number, a: number) => {
     const cs = side === "home" ? a === 0 : h === 0;
@@ -433,28 +476,74 @@ const MARKETS: MarketDef[] = [
     win: (o, h, a) => w.handicapEuro(o, h, a),
   },
   {
+    key: "handicap_asian",
+    label: "Handicap",
+    short: "Handicap",
+    category: "main",
+    partition: false,
+    outcomes: (h, a) =>
+      ASIAN_LINES.flatMap((line) => {
+        const token = asianToken(line);
+        const shown = line > 0 ? `+${line}` : String(line);
+        return [
+          {
+            key: `ha_${token}_home`,
+            label: `Handicap ${shown} : V1 ${h}`,
+            short: `V1 ${shown}`,
+          },
+          {
+            key: `ha_${token}_away`,
+            label: `Handicap ${shown} : V2 ${a}`,
+            short: `V2 ${shown}`,
+          },
+        ];
+      }),
+    rows: () =>
+      ASIAN_LINES.map((line) => {
+        const token = asianToken(line);
+        return {
+          label: line > 0 ? `+${line}` : String(line),
+          keys: [`ha_${token}_home`, `ha_${token}_away`],
+        };
+      }),
+    win: (o, h, a) => w.asianHandicap(o, h, a),
+    isVoid: (o, h, a) => {
+      const line = asianLineOf(o);
+      return line != null && h + line - a === 0;
+    },
+  },
+  {
     key: "total_ou",
     label: "Total",
     short: "Total",
     category: "main",
     partition: false,
-    outcomes: () => [
-      { key: "ou_1_5_over", label: "Total : Plus de 1.5", short: "TP 1.5" },
-      { key: "ou_1_5_under", label: "Total : Moins de 1.5", short: "TM 1.5" },
-      { key: "ou_2_5_over", label: "Total : Plus de 2.5", short: "TP 2.5" },
-      { key: "ou_2_5_under", label: "Total : Moins de 2.5", short: "TM 2.5" },
-      { key: "ou_3_5_over", label: "Total : Plus de 3.5", short: "TP 3.5" },
-      { key: "ou_3_5_under", label: "Total : Moins de 3.5", short: "TM 3.5" },
-      { key: "ou_4_5_over", label: "Total : Plus de 4.5", short: "TP 4.5" },
-      { key: "ou_4_5_under", label: "Total : Moins de 4.5", short: "TM 4.5" },
-    ],
-    rows: () => [
-      { label: "1.5", keys: ["ou_1_5_over", "ou_1_5_under"] },
-      { label: "2.5", keys: ["ou_2_5_over", "ou_2_5_under"] },
-      { label: "3.5", keys: ["ou_3_5_over", "ou_3_5_under"] },
-      { label: "4.5", keys: ["ou_4_5_over", "ou_4_5_under"] },
-    ],
+    outcomes: () =>
+      TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          {
+            key: `ou_${token}_over` as const,
+            label: `Total : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `ou_${token}_under` as const,
+            label: `Total : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
+        ];
+      }),
+    rows: () =>
+      TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return {
+          label: String(line),
+          keys: [`ou_${token}_over`, `ou_${token}_under`],
+        };
+      }),
     win: (o, h, a) => w.totalOU(o, h, a),
+    isVoid: (o, h, a) => isExactLine(h + a, totalLineOf(o)),
   },
   {
     key: "btts",
@@ -557,39 +646,38 @@ const MARKETS: MarketDef[] = [
     category: "halftime",
     partition: false,
     liveCloseMinute: 41,
-    outcomes: () => [
-      {
-        key: "ht_ou_0_5_over",
-        label: "Total. 1ère mi-temps : Plus de 0.5",
-        short: "TP 0.5",
-      },
-      {
-        key: "ht_ou_0_5_under",
-        label: "Total. 1ère mi-temps : Moins de 0.5",
-        short: "TM 0.5",
-      },
-      {
-        key: "ht_ou_1_5_over",
-        label: "Total. 1ère mi-temps : Plus de 1.5",
-        short: "TP 1.5",
-      },
-      {
-        key: "ht_ou_1_5_under",
-        label: "Total. 1ère mi-temps : Moins de 1.5",
-        short: "TM 1.5",
-      },
-    ],
-    rows: () => [
-      { label: "0.5", keys: ["ht_ou_0_5_over", "ht_ou_0_5_under"] },
-      { label: "1.5", keys: ["ht_ou_1_5_over", "ht_ou_1_5_under"] },
-    ],
+    outcomes: () =>
+      HT_TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          {
+            key: `ht_ou_${token}_over`,
+            label: `Total. 1ère mi-temps : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `ht_ou_${token}_under`,
+            label: `Total. 1ère mi-temps : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
+        ];
+      }),
+    rows: () =>
+      HT_TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return {
+          label: String(line),
+          keys: [`ht_ou_${token}_over`, `ht_ou_${token}_under`],
+        };
+      }),
     win: w.htTotalOU,
+    isVoid: (o, _h, _a, tl) =>
+      isExactLine(tl.htHome + tl.htAway, totalLineOf(o)),
     splitProb: (o, s) => {
-      const m = /^ht_ou_(\d+)_(\d+)_(over|under)$/.exec(o);
-      if (!m) return 0;
-      const line = Number(`${m[1]}.${m[2]}`);
+      const line = totalLineOf(o);
+      if (line == null) return 0;
       const pOver = s.htOver(line);
-      return m[3] === "over" ? pOver : Math.max(0, 1 - pOver);
+      return o.endsWith("_over") ? pOver : Math.max(0, 1 - pOver);
     },
   },
   {
@@ -690,33 +778,32 @@ const MARKETS: MarketDef[] = [
     short: "Total 1",
     category: "teams",
     partition: false,
-    outcomes: (h) => [
-      {
-        key: "h_0_5_over",
-        label: `Total 1 ${h} : Plus de 0.5`,
-        short: "TP 0.5",
-      },
-      {
-        key: "h_0_5_under",
-        label: `Total 1 ${h} : Moins de 0.5`,
-        short: "TM 0.5",
-      },
-      {
-        key: "h_1_5_over",
-        label: `Total 1 ${h} : Plus de 1.5`,
-        short: "TP 1.5",
-      },
-      {
-        key: "h_1_5_under",
-        label: `Total 1 ${h} : Moins de 1.5`,
-        short: "TM 1.5",
-      },
-    ],
-    rows: () => [
-      { label: "0.5", keys: ["h_0_5_over", "h_0_5_under"] },
-      { label: "1.5", keys: ["h_1_5_over", "h_1_5_under"] },
-    ],
+    outcomes: (h) =>
+      TEAM_TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          {
+            key: `h_${token}_over`,
+            label: `Total 1 ${h} : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `h_${token}_under`,
+            label: `Total 1 ${h} : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
+        ];
+      }),
+    rows: () =>
+      TEAM_TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return {
+          label: String(line),
+          keys: [`h_${token}_over`, `h_${token}_under`],
+        };
+      }),
     win: (o, h, a) => w.teamTotal("h")(o, h, a),
+    isVoid: (o, h) => isExactLine(h, totalLineOf(o)),
   },
   {
     key: "away_total",
@@ -724,33 +811,32 @@ const MARKETS: MarketDef[] = [
     short: "Total 2",
     category: "teams",
     partition: false,
-    outcomes: (_, a) => [
-      {
-        key: "a_0_5_over",
-        label: `Total 2 ${a} : Plus de 0.5`,
-        short: "TP 0.5",
-      },
-      {
-        key: "a_0_5_under",
-        label: `Total 2 ${a} : Moins de 0.5`,
-        short: "TM 0.5",
-      },
-      {
-        key: "a_1_5_over",
-        label: `Total 2 ${a} : Plus de 1.5`,
-        short: "TP 1.5",
-      },
-      {
-        key: "a_1_5_under",
-        label: `Total 2 ${a} : Moins de 1.5`,
-        short: "TM 1.5",
-      },
-    ],
-    rows: () => [
-      { label: "0.5", keys: ["a_0_5_over", "a_0_5_under"] },
-      { label: "1.5", keys: ["a_1_5_over", "a_1_5_under"] },
-    ],
+    outcomes: (_h, a) =>
+      TEAM_TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          {
+            key: `a_${token}_over`,
+            label: `Total 2 ${a} : Plus de ${line}`,
+            short: `TP ${line}`,
+          },
+          {
+            key: `a_${token}_under`,
+            label: `Total 2 ${a} : Moins de ${line}`,
+            short: `TM ${line}`,
+          },
+        ];
+      }),
+    rows: () =>
+      TEAM_TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return {
+          label: String(line),
+          keys: [`a_${token}_over`, `a_${token}_under`],
+        };
+      }),
     win: (o, h, a) => w.teamTotal("a")(o, h, a),
+    isVoid: (o, _h, a) => isExactLine(a, totalLineOf(o)),
   },
   {
     key: "home_to_nil",
@@ -869,19 +955,12 @@ const MARKETS: MarketDef[] = [
     category: "scores",
     partition: false,
     outcomes: () => [
-      { key: "1_0", label: "Score exact : 1-0", short: "1-0" },
-      { key: "0_0", label: "Score exact : 0-0", short: "0-0" },
-      { key: "0_1", label: "Score exact : 0-1", short: "0-1" },
-      { key: "2_0", label: "Score exact : 2-0", short: "2-0" },
-      { key: "1_1", label: "Score exact : 1-1", short: "1-1" },
-      { key: "0_2", label: "Score exact : 0-2", short: "0-2" },
-      { key: "2_1", label: "Score exact : 2-1", short: "2-1" },
-      { key: "2_2", label: "Score exact : 2-2", short: "2-2" },
-      { key: "1_2", label: "Score exact : 1-2", short: "1-2" },
-      { key: "3_0", label: "Score exact : 3-0", short: "3-0" },
-      { key: "3_1", label: "Score exact : 3-1", short: "3-1" },
-      { key: "0_3", label: "Score exact : 0-3", short: "0-3" },
-      { key: "1_3", label: "Score exact : 1-3", short: "1-3" },
+      ...SCORE_EXACT_KEYS.map(([home, away]) => ({
+        key: `${home}_${away}`,
+        label: `Score exact : ${home}-${away}`,
+        short: `${home}-${away}`,
+      })),
+      { key: "other", label: "Score exact : autre", short: "Autre" },
     ],
     win: (o, h, a) => w.scoreExact(o, h, a),
   },
@@ -1874,11 +1953,15 @@ function applyProviderExactScore(
   groups: MarketGroup[],
   quote: ProviderQuote,
 ): void {
+  // Catalogue complet (famille 136 + « autre score ») prioritaire sur le flux « Goals ».
+  const rich = getGameLines(quote.gameId);
   const game = getGameMarkets(quote.gameId);
-  if (!game || game.exactScore.length === 0) return;
-  const byKey = new Map(
-    game.exactScore.map((l) => [`${l.home}_${l.away}`, l.odds]),
-  );
+  const lines = rich && rich.exactScore.length > 0 ? rich.exactScore : game?.exactScore ?? [];
+  const other =
+    rich && rich.exactScore.length > 0 ? rich.otherScoreOdds : game?.otherScoreOdds ?? null;
+  if (lines.length === 0 && other == null) return;
+  const byKey = new Map(lines.map((l) => [`${l.home}_${l.away}`, l.odds]));
+  if (other != null) byKey.set("other", other);
   for (const g of groups) {
     if (g.key !== "score_exact") continue;
     g.outcomes = g.outcomes.map((o) => {
@@ -1888,12 +1971,64 @@ function applyProviderExactScore(
   }
 }
 
+/** Couverture effective du book après fusion flux de liste / catalogue complet. */
+type ProviderCoverage = {
+  totals: number;
+  teamTotals: number;
+  handicaps: number;
+  doubleChance: boolean;
+};
+
 function applyProviderPrices(
   groups: MarketGroup[],
   quote: ProviderQuote,
   opts: { hasLiveEvolution: boolean },
-): void {
+): ProviderCoverage {
   const lineKey = (line: number) => String(line).replace(".", "_");
+  // Échelles du book : celles du catalogue complet quand il est chaud (toutes les lignes),
+  // sinon celles des flux de liste (ligne principale de chaque famille).
+  const rich = getGameLines(quote.gameId);
+  const totals = rich && rich.totals.length >= quote.totals.length ? rich.totals : quote.totals;
+  const handicaps =
+    rich && rich.handicaps.length >= quote.handicaps.length ? rich.handicaps : quote.handicaps;
+  const teamHome =
+    rich && rich.teamTotals.home.length >= quote.teamTotals.home.length
+      ? rich.teamTotals.home
+      : quote.teamTotals.home;
+  const teamAway =
+    rich && rich.teamTotals.away.length >= quote.teamTotals.away.length
+      ? rich.teamTotals.away
+      : quote.teamTotals.away;
+  const priceFor = (groupKey: string, outcomeKey: string): number | null => {
+    if (groupKey === "total_ou") {
+      const parsed = /^ou_(.+)_(over|under)$/.exec(outcomeKey);
+      if (!parsed) return null;
+      const t = totals.find((x) => lineKey(x.line) === parsed[1]);
+      if (!t) return null;
+      return parsed[2] === "over" ? t.over : t.under;
+    }
+    if (groupKey === "home_total" || groupKey === "away_total") {
+      const parsed = /^(?:h|a)_(\d+(?:_\d+)?)_(over|under)$/.exec(outcomeKey);
+      if (!parsed) return null;
+      const side = groupKey === "home_total" ? teamHome : teamAway;
+      const t = side.find((x) => lineKey(x.line) === parsed[1]);
+      if (!t) return null;
+      return parsed[2] === "over" ? t.over : t.under;
+    }
+    if (groupKey === "handicap_asian") {
+      const line = asianLineOf(outcomeKey);
+      if (line == null) return null;
+      const h = handicaps.find((x) => Math.abs(x.line - line) < 1e-6);
+      if (!h) return null;
+      return outcomeKey.endsWith("_home") ? h.home : h.away;
+    }
+    return null;
+  };
+  // Couverture effective (jamais de mutation du cache du book).
+  const withPrice = <T extends MarketOutcome>(groupKey: string, o: T): T => {
+    const price = priceFor(groupKey, o.key);
+    return price == null ? o : { ...o, odds: round2(price) };
+  };
   for (const g of groups) {
     if (g.key === "result") {
       g.outcomes = g.outcomes.map((o) => {
@@ -1909,30 +2044,27 @@ function applyProviderPrices(
           ? { ...o, odds: round2(dc[o.key]) }
           : o,
       );
-    } else if (g.key === "total_ou" && quote.totals.length > 0) {
-      const byLine = new Map(quote.totals.map((t) => [lineKey(t.line), t]));
-      g.outcomes = g.outcomes.map((o) => {
-        const parsed = /^ou_(.+)_(over|under)$/.exec(o.key);
-        if (!parsed) return o;
-        const t = byLine.get(parsed[1]);
-        if (!t) return o;
-        return { ...o, odds: round2(parsed[2] === "over" ? t.over : t.under) };
-      });
+    } else if (
+      g.key === "total_ou" ||
+      g.key === "home_total" ||
+      g.key === "away_total" ||
+      g.key === "handicap_asian"
+    ) {
+      g.outcomes = g.outcomes.map((o) => withPrice(g.key, o));
       if (g.rows) {
-        g.rows = g.rows.map((row) => {
-          const t = byLine.get(lineKey(Number(row.label)));
-          if (!t) return row;
-          return {
-            ...row,
-            outcomes: row.outcomes.map((o) => ({
-              ...o,
-              odds: round2(o.key.endsWith("_over") ? t.over : t.under),
-            })),
-          };
-        });
+        g.rows = g.rows.map((row) => ({
+          ...row,
+          outcomes: row.outcomes.map((o) => withPrice(g.key, o)),
+        }));
       }
     }
   }
+  return {
+    totals: totals.length,
+    teamTotals: teamHome.length + teamAway.length,
+    handicaps: handicaps.length,
+    doubleChance: Boolean(quote.doubleChance),
+  };
 }
 
 /**
@@ -2107,11 +2239,16 @@ export function buildRealMatchMarkets(
   // grilles stockées (import/seed), qui portent sinon d'anciennes cotes et écrasent le book.
   const providerKeys = new Set<string>();
   if (quote) {
-    applyProviderPrices(generated, quote, { hasLiveEvolution });
+    const coverage = applyProviderPrices(generated, quote, { hasLiveEvolution });
     applyProviderExactScore(generated, quote);
     providerKeys.add("result");
-    if (quote.doubleChance) providerKeys.add("double_chance");
-    if (quote.totals.length > 0) providerKeys.add("total_ou");
+    if (coverage.doubleChance) providerKeys.add("double_chance");
+    if (coverage.totals > 0) providerKeys.add("total_ou");
+    if (coverage.teamTotals > 0) {
+      providerKeys.add("home_total");
+      providerKeys.add("away_total");
+    }
+    if (coverage.handicaps > 0) providerKeys.add("handicap_asian");
   }
 
   // Fusionne proprement les marchés personnalisés saisis par l'admin (sans jamais écraser les autres)
