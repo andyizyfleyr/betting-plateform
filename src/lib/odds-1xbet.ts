@@ -22,6 +22,8 @@
  * le modèle interne reprend la main sans que l'utilisateur voie d'erreur.
  */
 
+import { waitUntil } from "@vercel/functions";
+
 const FEED_BASE = {
   live: "https://1xbet.com/service-api/main-live-feed/v3/games1x2",
   line: "https://1xbet.com/service-api/main-line-feed/v3/games1x2",
@@ -671,7 +673,9 @@ export function oddsProviderStats() {
         if (q.handicaps.length > 0) withHandicaps++;
         if (q.teamTotals.home.length > 0 || q.teamTotals.away.length > 0) withTeamTotals++;
       }
-      return { tracked: lines.size, withTotals, withHandicaps, withTeamTotals };
+      const lastError =
+        [...lines.values()].reverse().find((e) => e.lastError)?.lastError ?? null;
+      return { tracked: lines.size, withTotals, withHandicaps, withTeamTotals, lastError };
     })(),
     enabled: isOddsProviderEnabled(),
     live: {
@@ -842,9 +846,18 @@ function gameLinesCache(): Map<number, GameLinesEntry> {
   return g[GAME_LINES_CACHE_KEY]!;
 }
 
+/**
+ * Le flux `gameEvents` répond selon la famille : objet simple pour `marketType=6`, tableau
+ * d'un seul élément pour `marketType=1`. On normalise avant lecture.
+ */
+function gamePayloadRecord(payload: unknown): Rec | null {
+  if (Array.isArray(payload)) return asRec(payload[0]);
+  return asRec(payload);
+}
+
 /** Sélectionne le sous-jeu du match principal (jamais une mi-temps, jamais une période). */
 function mainSubGame(payload: unknown, gameId: number): Rec | null {
-  const rec = asRec(payload);
+  const rec = gamePayloadRecord(payload);
   const subs = Array.isArray(rec?.subGamesForMainGame)
     ? (rec!.subGamesForMainGame as unknown[])
     : [];
@@ -1044,9 +1057,17 @@ export function warmGameLines(quotes: ProviderQuote[], force = false): void {
     .sort((a, b) => (a.startTs as number) - (b.startTs as number));
   const pre = pick(soon, GAME_LINES_PREMATCH_MAX, GAME_LINES_PREMATCH_TTL_MS, true);
 
-  for (const target of [...live, ...pre]) {
-    // Intentionnellement non attendu : le pricage ne doit jamais dépendre de ce flux.
-    void loadGameLines(cache, target.id, target.preMatch);
+  const targets = [...live, ...pre];
+  if (targets.length === 0) return;
+  const task = Promise.all(
+    targets.map((t) => loadGameLines(cache, t.id, t.preMatch)),
+  ).then(() => undefined);
+  // Traité après la réponse via `waitUntil` (Vercel) : le pricage ne dépend jamais de ce flux,
+  // mais le rafraîchissement survit bien à la fin de la requête.
+  try {
+    waitUntil(task);
+  } catch {
+    void task;
   }
 }
 
@@ -1078,7 +1099,7 @@ export function parseGameEvents(
   now = Date.now(),
   preMatch = false,
 ): GameMarketQuote {
-  const rec = asRec(payload);
+  const rec = gamePayloadRecord(payload);
   const groups = Array.isArray(rec?.eventGroups)
     ? (rec!.eventGroups as unknown[])
     : [];
