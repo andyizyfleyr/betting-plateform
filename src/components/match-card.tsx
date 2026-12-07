@@ -252,7 +252,7 @@ function MatchCardInner({
           {marketCount > 1 && (
             <div className="mt-2 hidden items-center justify-between gap-2 border-t border-edge/60 pt-1.5 text-[10px] lg:flex">
               <span className="truncate text-dim">
-                Total, Double chance, Score exact, MT-Fin…
+                {marketCount} marchés · cotes du book
               </span>
               <span className="inline-flex shrink-0 items-center gap-0.5 font-display font-medium text-ink">
                 <ChevronRight

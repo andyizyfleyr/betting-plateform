@@ -40,7 +40,12 @@ type FeedKind = keyof typeof FEED_BASE;
  */
 const MIN_COUNT = 50;
 const MAX_COUNT = 500;
-const DEFAULT_COUNT = MIN_COUNT;
+/**
+ * Page demandée par défaut. `count` n'est pas une pagination mais un élargissement de la
+ * sélection : à 50 le flux ne couvrait que 9 des 112 matchs réels de la base, ce qui laissait
+ * la plupart des fiches sans cotes du book (elles n'affichent plus de cotes modèle).
+ */
+const DEFAULT_COUNT = 200;
 
 function feedCount(): number {
   const raw = Number.parseInt(process.env.ODDS_1XBET_COUNT ?? "", 10);
