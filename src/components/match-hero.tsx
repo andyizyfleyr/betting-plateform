@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
+  Check,
   List,
   MoreVertical,
   Pencil,
@@ -205,7 +206,7 @@ export function MatchFilterPanel({
   searchOpen,
   onToggleSearch,
   onChangeSearch,
-  onShowAll,
+  onOpenGroups,
 }: {
   items: Array<{ key: string; label: string }>;
   activeKey: string;
@@ -214,7 +215,8 @@ export function MatchFilterPanel({
   searchOpen: boolean;
   onToggleSearch: () => void;
   onChangeSearch: (value: string) => void;
-  onShowAll: () => void;
+  /** Ouvre la feuille des groupes de marches (icone liste). */
+  onOpenGroups: () => void;
 }) {
   return (
     // Valeurs reprises une à une du `styles` de l'app mobile (panel/panelRow/chip).
@@ -235,8 +237,8 @@ export function MatchFilterPanel({
 
         <button
           type="button"
-          onClick={onShowAll}
-          aria-label="Tous les marchés"
+          onClick={onOpenGroups}
+          aria-label="Tous les groupes de marchés"
           className="grid h-[33px] w-[33px] shrink-0 place-items-center rounded-[17px] bg-white transition active:scale-95 active:opacity-[0.82]"
         >
           <List size={17} className="text-[#d73338]" strokeWidth={2.4} />
@@ -285,6 +287,94 @@ export function MatchFilterPanel({
           ) : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+
+/** Feuille (bottom sheet) des groupes de marches : poignee, recherche, liste. */
+export function MatchGroupsSheet({
+  open,
+  items,
+  activeKey,
+  onSelect,
+  onClose,
+}: {
+  open: boolean;
+  items: Array<{ key: string; label: string }>;
+  activeKey: string;
+  onSelect: (key: string) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  const q = query.trim().toLowerCase();
+  const rows = items.filter(
+    (i) => i.key !== "all" && (!q || i.label.toLowerCase().includes(q)),
+  );
+  return (
+    <div className="fixed inset-0 z-[95] flex items-end justify-center">
+      <button
+        type="button"
+        aria-label="Fermer"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/35"
+      />
+      <div className="relative flex max-h-[82vh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[22px] bg-white pb-[max(8px,env(safe-area-inset-bottom,0px))]">
+        <div className="flex justify-center pt-2">
+          <span className="h-1 w-10 rounded-full bg-[#d7dbe0]" />
+        </div>
+        <div className="px-3 pb-3 pt-2">
+          <div className="flex h-[44px] items-center gap-2 rounded-full bg-[#f1f3f5] px-4">
+            <Search size={18} className="shrink-0 text-[#8b93a1]" strokeWidth={2.2} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Rechercher des sous-jeux"
+              className="min-w-0 flex-1 bg-transparent text-[15px] text-[#111] outline-none placeholder:text-[#8b93a1]"
+            />
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto border-t border-[#eceef2]">
+          {rows.length === 0 ? (
+            <p className="px-4 py-6 text-center text-[14px] text-[#6b7280]">
+              Aucun groupe ne correspond.
+            </p>
+          ) : (
+            rows.map((item) => {
+              const active = item.key === activeKey;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    onSelect(item.key);
+                    onClose();
+                  }}
+                  className={cn(
+                    "flex w-full items-center justify-between border-b border-[#eceef2] px-4 py-[17px] text-left text-[16.5px] last:border-b-0 active:bg-black/4",
+                    active ? "font-semibold text-[#d73338]" : "text-[#111]",
+                  )}
+                >
+                  <span className="truncate">{item.label}</span>
+                  {active ? <Check className="h-4 w-4 shrink-0" strokeWidth={2.6} /> : null}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </div>
     </div>
   );
 }

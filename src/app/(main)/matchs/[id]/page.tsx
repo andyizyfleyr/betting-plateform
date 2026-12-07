@@ -21,6 +21,7 @@ import {
 } from "@/components/market-sheet";
 import {
   MatchFilterPanel,
+  MatchGroupsSheet,
   MatchHero,
   MatchStickyHeader,
   type MatchHeroTab,
@@ -120,6 +121,7 @@ export default function MatchDetailPage() {
   const [category, setCategory] = useState<SheetCategory>("all");
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [groupsSheetOpen, setGroupsSheetOpen] = useState(false);
   const [pinnedMarkets, setPinnedMarkets] = useState<string[]>([]);
   const [initializedMatchId, setInitializedMatchId] = useState<number | null>(
     () => {
@@ -480,13 +482,17 @@ export default function MatchDetailPage() {
                 searchOpen={searchOpen}
                 onToggleSearch={() => setSearchOpen((v) => !v)}
                 onChangeSearch={setSearch}
-                onShowAll={() => {
-                  setCategory("all");
-                  setSearch("");
-                }}
+                onOpenGroups={() => setGroupsSheetOpen(true)}
               />
             )}
           </MatchStickyHeader>
+          <MatchGroupsSheet
+            open={groupsSheetOpen}
+            items={categoryItems}
+            activeKey={category}
+            onSelect={(key) => setCategory(key as SheetCategory)}
+            onClose={() => setGroupsSheetOpen(false)}
+          />
 
           {/* Exactement la hauteur du bottom-nav mobile (overlay fixe, masqué en lg) :
               la liste finit net sur le dernier marché, sans le vide résiduel d'avant. */}
