@@ -286,6 +286,24 @@ const MARKET_MAX_ODDS: Record<string, number> = {
   team_goal_band: 60,
   score_group: 80,
   draw_with_goals: 40,
+  ht_total_at_least: 40,
+  h2_total_at_least: 40,
+  ht_home_total: 60,
+  ht_away_total: 60,
+  ht_team_odd_even: 60,
+  ht_both_teams_over: 60,
+  ht_score_group: 60,
+  h2_home_total: 60,
+  h2_away_total: 60,
+  h2_team_odd_even: 60,
+  h2_both_teams_over: 60,
+  h2_score_group: 60,
+  home_first_goal_interval: 60,
+  away_first_goal_interval: 60,
+  home_last_goal_interval: 60,
+  away_last_goal_interval: 60,
+  nth_goal_interval: 60,
+  goals_by_interval_exact: 60,
   result_total_exact: 60,
   btts_total_exact: 60,
   handicap_total: 60,
@@ -3380,6 +3398,130 @@ function halfPeriodMarkets(): MarketDef[] {
       }),
     );
 
+
+    // 14) Total d'une équipe dans la période (0,5 · 1,5)
+    out.push(
+      ...(["h", "a"] as const).map((sd) =>
+        halfMarketDef({
+          key: `${p}_${sd === "h" ? "home" : "away"}_total`,
+          label: `Total ${sd === "h" ? "1" : "2"}. ${word}`,
+          short: `Total ${sd === "h" ? "1" : "2"}. ${p === "ht" ? "1ère" : "2ème"} MT`,
+          side,
+          category: "teams",
+          outcomes: (home, away) => {
+            const team = sd === "h" ? home : away;
+            return [0.5, 1.5].flatMap((line) => {
+              const tok = lineToken(line);
+              return [
+                {
+                  key: `${p}_${sd}t_${tok}_over`,
+                  label: `${team} : plus de ${line} but(s) — ${word}`,
+                  short: `TP ${line}`,
+                },
+                {
+                  key: `${p}_${sd}t_${tok}_under`,
+                  label: `${team} : moins de ${line} but(s) — ${word}`,
+                  short: `TM ${line}`,
+                },
+              ];
+            });
+          },
+          pred: (o, h, a) => {
+            const m2 = new RegExp(`^${p}_([ha])t_(\\d+)_(\\d+)_(over|under)$`).exec(o);
+            if (!m2) return false;
+            const goals = m2[1] === "h" ? h : a;
+            const line = Number(`${m2[2]}.${m2[3]}`);
+            return m2[4] === "over" ? goals > line : goals < line;
+          },
+        }),
+      ),
+    );
+
+    // 15) Parité du total de buts d'une équipe dans la période
+    out.push(
+      halfMarketDef({
+        key: `${p}_team_odd_even`,
+        label: `Pair / Impair par équipe. ${word}`,
+        short: `Pair/Impair équipe. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        category: "teams",
+        outcomes: (home, away) => [
+          { key: `${p}_toe_h_pair`, label: `${home} : buts pairs — ${word}`, short: "V1 Pair" },
+          { key: `${p}_toe_h_impair`, label: `${home} : buts impairs — ${word}`, short: "V1 Impair" },
+          { key: `${p}_toe_a_pair`, label: `${away} : buts pairs — ${word}`, short: "V2 Pair" },
+          { key: `${p}_toe_a_impair`, label: `${away} : buts impairs — ${word}`, short: "V2 Impair" },
+        ],
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_toe_([ha])_(pair|impair)$`).exec(o);
+          if (!m2) return false;
+          const goals = m2[1] === "h" ? h : a;
+          return m2[2] === "pair" ? goals % 2 === 0 : goals % 2 === 1;
+        },
+      }),
+    );
+
+    // 16) Les deux équipes marquent dans la période (0,5 but)
+    out.push(
+      halfMarketDef({
+        key: `${p}_both_teams_over`,
+        label: `Les deux équipes marquent dans la période`,
+        short: `2 équipes marquent. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        outcomes: () => [
+          { key: `${p}_bto_oui`, label: `Les deux équipes marquent — ${word} : Oui`, short: "Oui" },
+          { key: `${p}_bto_non`, label: `Les deux équipes marquent — ${word} : Non`, short: "Non" },
+        ],
+        pred: (o, h, a) => {
+          const hit = h > 0 && a > 0;
+          return o.endsWith("_oui") ? hit : !hit;
+        },
+      }),
+    );
+
+    // 17) Groupes de scores exacts de la période
+    out.push(
+      halfMarketDef({
+        key: `${p}_score_group`,
+        label: `Score exact (groupes). ${word}`,
+        short: `Groupes scores. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        category: "scores",
+        outcomes: () => [
+          { key: `${p}_sg_a`, label: `0-0, 1-0 ou 0-1 — ${word}`, short: "0-0 · 1-0 · 0-1" },
+          { key: `${p}_sg_b`, label: `1-1, 2-0 ou 0-2 — ${word}`, short: "1-1 · 2-0 · 0-2" },
+          { key: `${p}_sg_c`, label: `2-1, 1-2 ou 2-2 — ${word}`, short: "2-1 · 1-2 · 2-2" },
+          { key: `${p}_sg_d`, label: `3 buts ou plus pour une équipe — ${word}`, short: "3+" },
+        ],
+        pred: (o, h, a) => {
+          if (o.endsWith("_sg_a")) return h + a <= 1;
+          if (o.endsWith("_sg_b")) return h + a === 2;
+          if (o.endsWith("_sg_c")) return h + a === 3 || (h + a === 4 && h === 2 && a === 2);
+          return h >= 3 || a >= 3;
+        },
+      }),
+    );
+
+
+    // 18) Au moins N buts dans la période
+    out.push(
+      halfMarketDef({
+        key: `${p}_total_at_least`,
+        label: `Au moins N buts. ${word}`,
+        short: `Au moins N. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        outcomes: () =>
+          [1, 2].map((n) => ({
+            key: `${p}_tal_${n}_plus`,
+            label: `Au moins ${n} but(s) — ${word}`,
+            short: `${n}+`,
+          })),
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_tal_(\\d)_plus$`).exec(o);
+          return m2 ? h + a >= Number(m2[1]) : false;
+        },
+      }),
+    );
+
   }
   return out;
 }
@@ -3469,6 +3611,31 @@ function goalTimingWin(
     );
     return m[4] === "oui" ? hit : !hit;
   }
+  if (market.endsWith("_first_goal_interval") || market.endsWith("_last_goal_interval")) {
+    const m = /^(tfgi|tlgi)_([ha])_(.+)$/.exec(outcome);
+    if (!m) return false;
+    const side = m[2] === "h" ? "home" : "away";
+    const mine = seq.filter((g) => g.side === side);
+    if (m[3] === "none") return mine.length === 0;
+    const isFirst = market.endsWith("_first_goal_interval");
+    const target = isFirst ? mine[0] : mine[mine.length - 1];
+    return target != null && intervalTokenOf(target.minute) === m[3];
+  }
+  if (market === "nth_goal_interval") {
+    const m = /^ngi(\d)_(.+)$/.exec(outcome);
+    if (!m) return false;
+    const n = Number(m[1]);
+    if (m[2] === "none") return seq.length < n;
+    return seq.length >= n && intervalTokenOf(seq[n - 1].minute) === m[2];
+  }
+  if (market === "goals_by_interval_exact") {
+    const m = /^gie_(\d+)_(\d+)_(\d)$/.exec(outcome);
+    if (!m) return false;
+    const lo = Number(m[1]);
+    const hi = Number(m[2]);
+    const n = seq.filter((g) => g.minute > lo && g.minute <= hi).length;
+    return m[3] === "2" ? n >= 2 : n === Number(m[3]);
+  }
   if (market === "nth_goal_team") {
     const m = /^ng(\d+)_(home|away|none)$/.exec(outcome);
     if (!m) return false;
@@ -3489,6 +3656,12 @@ function goalTimingWin(
 }
 
 const GOAL_TIMING_MARKETS = new Set([
+  "home_first_goal_interval",
+  "away_first_goal_interval",
+  "home_last_goal_interval",
+  "away_last_goal_interval",
+  "nth_goal_interval",
+  "goals_by_interval_exact",
   "first_goal_interval",
   "last_goal_interval",
   "goal_in_interval",
@@ -3668,6 +3841,119 @@ function goalTimingMarkets(): MarketDef[] {
         const n = Number(m[1]);
         if (m[2] === "none") return poissonCdf(p.lam, n - 1);
         return p.pAtLeast(n) * (m[2] === "home" ? p.q : 1 - p.q);
+      },
+    }),
+    ...(["h", "a"] as const).flatMap((side) => [
+      goalTimingMarket({
+        key: side === "h" ? "home_first_goal_interval" : "away_first_goal_interval",
+        label: "Intervalle du 1er but d'une équipe",
+        short: side === "h" ? "1er but V1" : "1er but V2",
+        category: "teams",
+        outcomes: (home, away) => {
+          const team = side === "h" ? home : away;
+          return [
+            { key: `${side === "h" ? "tfgi_h" : "tfgi_a"}_none`, label: `${team} ne marque pas`, short: "Aucun" },
+            ...GOAL_INTERVALS.map(([tok]) => {
+              const [lo, hi] = tok.split("_");
+              return {
+                key: `${side === "h" ? "tfgi_h" : "tfgi_a"}_${tok}`,
+                label: `${team} marque son 1er but entre ${lo}' et ${hi}'`,
+                short: `${side === "h" ? "V1" : "V2"} ${lo}-${hi}`,
+              };
+            }),
+          ];
+        },
+        prob: (o, s2) => {
+          if (o.endsWith("_none")) return Math.exp(-(side === "h" ? s2.lamH : s2.lamA));
+          const bounds = intervalBounds(o.replace(/^tfgi_[ha]_/, ""));
+          if (!bounds) return 0;
+          const lamSide = side === "h" ? s2.lamH : s2.lamA;
+          return (
+            Math.exp(-lamSide * goalTimeCDF(bounds[0])) *
+            (1 - Math.exp(-lamSide * (goalTimeCDF(bounds[1]) - goalTimeCDF(bounds[0]))))
+          );
+        },
+      }),
+      goalTimingMarket({
+        key: side === "h" ? "home_last_goal_interval" : "away_last_goal_interval",
+        label: "Intervalle du dernier but d'une équipe",
+        short: side === "h" ? "Dernier but V1" : "Dernier but V2",
+        category: "teams",
+        outcomes: (home, away) => {
+          const team = side === "h" ? home : away;
+          return [
+            { key: `${side === "h" ? "tlgi_h" : "tlgi_a"}_none`, label: `${team} ne marque pas`, short: "Aucun" },
+            ...GOAL_INTERVALS.map(([tok]) => {
+              const [lo, hi] = tok.split("_");
+              return {
+                key: `${side === "h" ? "tlgi_h" : "tlgi_a"}_${tok}`,
+                label: `${team} marque son dernier but entre ${lo}' et ${hi}'`,
+                short: `${side === "h" ? "V1" : "V2"} ${lo}-${hi}`,
+              };
+            }),
+          ];
+        },
+        prob: (o, s2) => {
+          const lamSide = side === "h" ? s2.lamH : s2.lamA;
+          if (o.endsWith("_none")) return Math.exp(-lamSide);
+          const bounds = intervalBounds(o.replace(/^tlgi_[ha]_/, ""));
+          if (!bounds) return 0;
+          return (
+            (1 - Math.exp(-lamSide * (goalTimeCDF(bounds[1]) - goalTimeCDF(bounds[0])))) *
+            Math.exp(-(lamSide - lamSide * goalTimeCDF(bounds[1])))
+          );
+        },
+      }),
+    ]),
+    goalTimingMarket({
+      key: "nth_goal_interval",
+      label: "Tranche du n-ième but",
+      short: "n-ième but (tranche)",
+      outcomes: () =>
+        [1, 2, 3].flatMap((n) => [
+          { key: `ngi${n}_none`, label: `${n}e but : moins de ${n} but(s)`, short: `${n}e : aucun` },
+          ...GOAL_INTERVALS.map(([tok]) => {
+            const [lo, hi] = tok.split("_");
+            return {
+              key: `ngi${n}_${tok}`,
+              label: `${n}e but entre ${lo}' et ${hi}'`,
+              short: `${n}e ${lo}-${hi}`,
+            };
+          }),
+        ]),
+      prob: (o, s2) => {
+        const p = goalProcess(s2);
+        const m = /^ngi(\d)_(.+)$/.exec(o);
+        if (!m) return 0;
+        const n = Number(m[1]);
+        if (m[2] === "none") return poissonCdf(p.lam, n - 1);
+        const bounds = intervalBounds(m[2]);
+        if (!bounds) return 0;
+        // P(n-1 buts avant la borne basse) × P(un but dans la tranche)
+        const before = poissonCdf(p.lam * goalTimeCDF(bounds[0]), n - 1);
+        return before * p.pIn(bounds[0], bounds[1]);
+      },
+    }),
+    goalTimingMarket({
+      key: "goals_by_interval_exact",
+      label: "Nombre exact de buts par tranche",
+      short: "Buts exacts/tranche",
+      outcomes: () =>
+        GOAL_INTERVALS.flatMap(([tok, lo, hi]) => [
+          { key: `gie_${lo}_${hi}_0`, label: `Aucun but entre ${lo}' et ${hi}'`, short: `${lo}-${hi} : 0` },
+          { key: `gie_${lo}_${hi}_1`, label: `1 but entre ${lo}' et ${hi}'`, short: `${lo}-${hi} : 1` },
+          { key: `gie_${lo}_${hi}_2`, label: `2 buts ou plus entre ${lo}' et ${hi}'`, short: `${lo}-${hi} : 2+` },
+        ]),
+      prob: (o, s2) => {
+        const m = /^gie_(\d+)_(\d+)_(\d)$/.exec(o);
+        if (!m) return 0;
+        const p = goalProcess(s2);
+        const lo = Number(m[1]);
+        const hi = Number(m[2]);
+        const mu = p.lam * (goalTimeCDF(hi) - goalTimeCDF(lo));
+        const p0 = Math.exp(-mu);
+        const p1 = mu * p0;
+        return m[3] === "0" ? p0 : m[3] === "1" ? p1 : Math.max(0, 1 - p0 - p1);
       },
     }),
     goalTimingMarket({
@@ -4264,6 +4550,18 @@ export const HT_DEPENDENT_MARKETS = new Set([
   "h2_clean_sheet",
   "h2_btts_total",
   "h2_team_win_to_nil",
+  "ht_total_at_least",
+  "h2_total_at_least",
+  "ht_home_total",
+  "ht_away_total",
+  "ht_team_odd_even",
+  "ht_both_teams_over",
+  "ht_score_group",
+  "h2_home_total",
+  "h2_away_total",
+  "h2_team_odd_even",
+  "h2_both_teams_over",
+  "h2_score_group",
 ]);
 
 /** Fail closed when a half/first-goal market requires facts the feed has not verified. */

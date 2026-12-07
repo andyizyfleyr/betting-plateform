@@ -148,6 +148,24 @@ export const DEFAULT_MARKET_MARGINS: MarketMarginSettings = {
     team_goal_band: 0.1,
     score_group: 0.11,
     draw_with_goals: 0.1,
+    ht_total_at_least: 0.09,
+    h2_total_at_least: 0.09,
+    ht_home_total: 0.098,
+    ht_away_total: 0.098,
+    ht_team_odd_even: 0.098,
+    ht_both_teams_over: 0.098,
+    ht_score_group: 0.098,
+    h2_home_total: 0.098,
+    h2_away_total: 0.098,
+    h2_team_odd_even: 0.098,
+    h2_both_teams_over: 0.098,
+    h2_score_group: 0.098,
+    home_first_goal_interval: 0.1,
+    away_first_goal_interval: 0.1,
+    home_last_goal_interval: 0.1,
+    away_last_goal_interval: 0.1,
+    nth_goal_interval: 0.1,
+    goals_by_interval_exact: 0.1,
     result_total_exact: 0.098,
     btts_total_exact: 0.098,
     handicap_total: 0.098,
@@ -454,7 +472,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 15;
+export const MARKETS_CATALOG_VERSION = 18;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -494,6 +512,12 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   { version: 7, markets: ["dc_btts"] },
   // Résultat + Total multi-lignes (1.5 → 5.5), comme le book.
   { version: 8, markets: ["result_total_lines"] },
+  // Seuils de buts par période.
+  { version: 18, markets: ["ht_total_at_least", "h2_total_at_least"] },
+  // Totaux par équipe, parités, les 2 marquent et groupes de scores par période.
+  { version: 17, markets: ["ht_home_total", "ht_away_total", "ht_team_odd_even", "ht_both_teams_over", "ht_score_group", "h2_home_total", "h2_away_total", "h2_team_odd_even", "h2_both_teams_over", "h2_score_group"] },
+  // Temps des buts par équipe (1er / dernier but, n-ième but, buts exacts par tranche).
+  { version: 16, markets: ["home_first_goal_interval", "away_first_goal_interval", "home_last_goal_interval", "away_last_goal_interval", "nth_goal_interval", "goals_by_interval_exact"] },
   // Total exact combiné, buts par équipe et cage inviolée par période.
   { version: 15, markets: ["result_total_exact", "btts_total_exact", "handicap_total", "ht_team_exact_goals", "ht_clean_sheet", "ht_btts_total", "ht_team_win_to_nil", "h2_team_exact_goals", "h2_clean_sheet", "h2_btts_total", "h2_team_win_to_nil"] },
   // Mi-temps comparées, parités combinées, seuils de buts, vainqueur + les 2 marquent.
@@ -553,6 +577,24 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "result_btts", "dc_btts", "result_total_lines", "total_three_way",
     "team_total_exact", "btts_total_lines", "team_goal_band", "score_group",
     "draw_with_goals", "home_to_nil", "away_to_nil",
+    "ht_total_at_least",
+    "h2_total_at_least",
+    "ht_home_total",
+    "ht_away_total",
+    "ht_team_odd_even",
+    "ht_both_teams_over",
+    "ht_score_group",
+    "h2_home_total",
+    "h2_away_total",
+    "h2_team_odd_even",
+    "h2_both_teams_over",
+    "h2_score_group",
+    "home_first_goal_interval",
+    "away_first_goal_interval",
+    "home_last_goal_interval",
+    "away_last_goal_interval",
+    "nth_goal_interval",
+    "goals_by_interval_exact",
     "result_total_exact",
     "btts_total_exact",
     "handicap_total",
