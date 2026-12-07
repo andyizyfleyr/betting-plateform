@@ -1111,6 +1111,47 @@ export function warmGameLines(quotes: ProviderQuote[], force = false): void {
   }
 }
 
+/** Cotation en cache pour une affiche (live d'abord, puis avant-match). */
+function quoteForTeams(homeTeam: string, awayTeam: string): ProviderQuote | null {
+  const home = teamKey(homeTeam);
+  const away = teamKey(awayTeam);
+  const pools = [
+    cacheFor(liveKey).quotes,
+    cacheFor(lineKey).quotes,
+    cacheFor(lineExtraKey).quotes,
+  ];
+  for (const pool of pools) {
+    const hit = pool.find((q) => q.homeKey === home && q.awayKey === away && q.gameId != null);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * Garantit les lignes complètes du book pour **une** affiche (fiche match) : une requête au
+ * plus toutes les 20 s, budget court, jamais d'échec remonté. Appelée avant la sérialisation
+ * de la fiche pour que la première vue soit déjà alignée sur le bookmaker.
+ */
+export async function ensureGameLinesForMatch(
+  homeTeam: string,
+  awayTeam: string,
+  budgetMs = 2_500,
+): Promise<void> {
+  if (!isOddsProviderEnabled()) return;
+  const quote = quoteForTeams(homeTeam, awayTeam);
+  if (!quote) return;
+  const gameId = quote.gameId;
+  if (gameId == null) return;
+  if (getGameLines(gameId)) return;
+  const cache = gameLinesCache();
+  const entry = cache.get(gameId);
+  if (entry && Date.now() - entry.at < 20_000) return;
+  await Promise.race([
+    loadGameLines(cache, gameId, !quote.isLive),
+    new Promise<void>((resolve) => setTimeout(resolve, budgetMs)),
+  ]);
+}
+
 /** Lignes du book pour un match (lecture synchrone, cache en mémoire). */
 export function getGameLines(gameId: number | null | undefined): GameLinesQuote | null {
   if (gameId == null) return null;
