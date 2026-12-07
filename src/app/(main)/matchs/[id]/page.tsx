@@ -452,10 +452,7 @@ export default function MatchDetailPage() {
 
   return (
     <PullToRefresh onRefresh={fetchMatch}>
-      <div
-        className="min-h-dvh w-full bg-[#f2f4f7]"
-        style={{ fontFamily: 'Roboto, "Segoe UI", Arial, sans-serif' }}
-      >
+      <div className="min-h-dvh w-full bg-[#f2f4f7]">
         <div className="relative mx-auto w-full max-w-[430px]">
           <MatchStickyHeader
             remeasureKey={`${topTab}-${category}-${groups.length}-${searchOpen ? 1 : 0}`}
