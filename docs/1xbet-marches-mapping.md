@@ -136,6 +136,39 @@ book ne produit jamais d'option (aucune cote inventée). **Toutes les lignes ent
 cotées par le book sont conservées** (le règlement les traite en *push* : total atteint
 exactement = remboursé), sinon 8 des 17 lignes de corners du payload étaient perdues.
 
+### Règle de cotation des matchs réels (produit)
+
+Sur un match réel, **seul le book cote** : `buildRealMatchMarkets` ne publie que les marchés
+dont la cote vient du bookmaker, et retire les autres familles que le modèle savait priser.
+
+| Marché publié | Source book |
+| --- | --- |
+| `result` | 1x2 synchronisé sur le flux de liste (groupe 1) |
+| `double_chance` | groupe 8 (types 4 / 5 / 6) |
+| `handicap_asian` | groupe 2 — **seules les lignes cotées** |
+| `total_ou` | groupe 17 — **seules les lignes cotées** |
+| `home_total` / `away_total` | groupes 15 / 62 — lignes cotées uniquement |
+| `score_exact` (+ « autre score ») | groupe 136 (type 731, 3786) |
+| `btts` | groupe 19 (type 180 = Oui, 181 = Non) |
+| `ht_result`, `ht_total_ou` | sous-jeu `1ère mi-temps` (groupes 1 et 17) |
+| `h2_*`, corners, cartons, tirs, fautes, hors-jeu | sous-jeux correspondants |
+
+Conséquences assumées :
+
+- si le book ne cote pas une famille, elle **n'est pas affichée** (et un pari existant sur une
+  sélection disparue est remboursé) ;
+- si le match n'est pas du tout dans les flux du book, seule la cote 1x2 reste ;
+- les familles que le modèle savait calculer (`result_total`, `result_btts`, `total_exact`,
+  `goal_range`, `odd_even`, `ht_ft`, `first_team_to_score`, `highest_scoring_half`,
+  `home_to_nil`, `away_to_nil`, `*_clean_sheet`, `winning_margin`) ne sont **plus publiées**
+  tant que leur groupe n'est pas identifié : le payload `gameEvents` ne porte que des
+  `groupId`/`type` numériques, sans libellé ;
+- les matchs virtuels gardent leur modèle (aucun book) ;
+- les grilles saisies à la main par l'admin et les matchs à cotes verrouillées restent servis.
+
+Groupes encore non identifiés (à lever avant de réintroduire une famille) : 20, 104, 8863,
+11212, 11412, 11491, 11492, 11514, 11515, 11581.
+
 ### Conséquence sur les marchés serveur
 
 15 marchés « book uniquement » (`MARKETS_CATALOG_VERSION = 6`) : `h2_result`,
