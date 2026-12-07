@@ -929,6 +929,8 @@ export type GameLinesQuote = {
   otherScoreOdds: number | null;
   /** Sous-jeux (périodes et familles annexes), nommés par le book. */
   subGames: SubGameLines[];
+  /** « Les deux équipes vont marquer » (groupe 19 : type 180 = Oui, 181 = Non). */
+  btts: { yes: number; no: number } | null;
 };
 
 type GameLinesEntry = {
@@ -1160,6 +1162,22 @@ export function parseGameLines(
   const totals = totalsFromEvents(eventsOf(17));
   const handicaps = handicapsFromEvents(eventsOf(2));
 
+  // Groupe 19 : « Les deux équipes vont marquer » (180 = Oui, 181 = Non). Les types
+  // 11273 / 11274 du même groupe portent une autre question (paramétrée) : ignorés.
+  const oddOfType = (events: RawEvent[], type: number): number | null => {
+    for (const e of events) {
+      if (e.blocked === true) continue;
+      if (asNum(e.type) !== type) continue;
+      const cf = asNum(e.cf);
+      return cf != null && cf > 1.01 ? cf : null;
+    }
+    return null;
+  };
+  const bttsEvents = eventsOf(19);
+  const bttsYes = oddOfType(bttsEvents, 180);
+  const bttsNo = oddOfType(bttsEvents, 181);
+  const btts = bttsYes != null && bttsNo != null ? { yes: bttsYes, no: bttsNo } : null;
+
   const exactScore: ExactScoreLine[] = [];
   let otherScoreOdds: number | null = null;
   for (const e of eventsOf(136)) {
@@ -1193,6 +1211,7 @@ export function parseGameLines(
     exactScore,
     otherScoreOdds,
     subGames,
+    btts,
   };
 }
 

@@ -14,7 +14,7 @@
 
 import { teamStrength } from "@/db/fixtures";
 import type { LiveScoreModel } from "@/db/fixtures";
-import { BOOK_ONLY_MARKETS, buildScoreModelMarkets, type MarketGroup } from "./markets";
+import { STAT_BOOK_MARKETS, buildScoreModelMarkets, type MarketGroup } from "./markets";
 import { VIRTUAL_MATCH_SECONDS } from "./virtual-match";
 
 /** Buts attendus sur un match virtuel complet (moyenne football réaliste). */
@@ -169,7 +169,9 @@ export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
     isLive,
     model,
     splitModel: null,
-    excludeMarkets: [...VIRTUAL_EXCLUDED_MARKETS, ...BOOK_ONLY_MARKETS],
+    // Seules les familles statistiques sont retirées : les autres marchés « servis par le
+    // book » sur un match réel (les deux équipes marquent…) ont un modèle valable en virtuel.
+    excludeMarkets: [...VIRTUAL_EXCLUDED_MARKETS, ...STAT_BOOK_MARKETS],
   });
 }
 

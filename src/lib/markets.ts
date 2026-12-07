@@ -132,7 +132,7 @@ const TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4.5, 5.5];
 /** Totaux par équipe (0.5 → 2.5, comme 1xBet). */
 const TEAM_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5];
 /** Totaux de la 1re mi-temps. */
-const HT_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5];
+const HT_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5];
 /** Handicaps asiatiques (la ligne 0 est déjà couverte par « Handicap 0 »). */
 const ASIAN_LINES = [-1.5, -1, 1, 1.5];
 /**
@@ -1362,7 +1362,7 @@ function handicapPair(
  * Jamais cotés par nos modèles : sur un match virtuel, aucune source de cote n'existe,
  * donc ils sont exclus (sinon cotes inventées au plancher de probabilité).
  */
-export const BOOK_ONLY_MARKETS = new Set([
+export const STAT_BOOK_MARKETS = new Set([
   "h2_result",
   "h2_total_ou",
   "h2_handicap",
@@ -1378,6 +1378,18 @@ export const BOOK_ONLY_MARKETS = new Set([
   "offsides_total_ou",
   "offsides_handicap",
   "shots_total_handicap",
+]);
+
+/**
+ * Marchés servis par le book sur un match réel : les statistiques ci-dessus (le modèle ne sait
+ * pas les priser) **et** les familles que le book cote et que nous ne calculons plus nous-mêmes
+ * (les deux équipes marquent, 1ère mi-temps). Sans cote du book, le marché n'est pas publié.
+ */
+export const BOOK_ONLY_MARKETS: ReadonlySet<string> = new Set([
+  ...STAT_BOOK_MARKETS,
+  "btts",
+  "ht_result",
+  "ht_total_ou",
 ]);
 
 const MARKET_BY_KEY = new Map(MARKETS.map((m) => [m.key, m]));
@@ -2476,10 +2488,88 @@ export function buildBookOnlyMarkets(
     out.push(group);
   };
 
+  // « Les deux équipes vont marquer » : cote du book (groupe 19), jamais recalculée.
+  if (lines.btts) {
+    push("btts", {
+      key: "btts",
+      label: "Les deux équipes vont marquer",
+      short: "Les 2 marquent",
+      category: "main",
+      outcomes: [
+        {
+          key: "oui",
+          label: "Les deux équipes vont marquer : Oui",
+          short: "Oui",
+          odds: round2(lines.btts.yes),
+        },
+        {
+          key: "non",
+          label: "Les deux équipes vont marquer : Non",
+          short: "Non",
+          odds: round2(lines.btts.no),
+        },
+      ],
+    });
+  }
+
   for (const sg of lines.subGames ?? []) {
     // Le libellé reprend mot pour mot le nom publié par le bookmaker pour ce sous-jeu.
     const sgName = sg.name;
     const headline = sgName.charAt(0).toUpperCase() + sgName.slice(1);
+
+    if (sg.kind === "h1") {
+      // 1ère mi-temps : 1x2 et totaux repris tels quels chez le book (plus de cotation modèle).
+      const r = sg.result;
+      if (r) {
+        push("ht_result", {
+          key: "ht_result",
+          label: "1x2. 1ère mi-temps",
+          short: "1x2. 1ère MT",
+          category: "halftime",
+          outcomes: [
+            { key: "home", label: `1x2. 1ère mi-temps : V1 ${home}`, short: "V1", odds: round2(r.home) },
+            { key: "draw", label: "1x2. 1ère mi-temps : X", short: "X", odds: round2(r.draw) },
+            { key: "away", label: `1x2. 1ère mi-temps : V2 ${away}`, short: "V2", odds: round2(r.away) },
+          ],
+        });
+      }
+      const htRows: MarketRow[] = [];
+      for (const t of sg.totals) {
+        if (!HT_TOTAL_LINES.some((l) => Math.abs(l - t.line) < 1e-6)) continue;
+        const token = lineToken(t.line);
+        htRows.push({
+          label: String(t.line),
+          outcomes: [
+            {
+              key: `ht_ou_${token}_over`,
+              label: `Total. 1ère mi-temps : Plus de ${t.line}`,
+              short: `TP ${t.line}`,
+              odds: round2(t.over),
+            },
+            {
+              key: `ht_ou_${token}_under`,
+              label: `Total. 1ère mi-temps : Moins de ${t.line}`,
+              short: `TM ${t.line}`,
+              odds: round2(t.under),
+            },
+          ],
+        });
+      }
+      push(
+        "ht_total_ou",
+        htRows.length
+          ? {
+              key: "ht_total_ou",
+              label: "Total. 1ère mi-temps",
+              short: "Total. 1ère MT",
+              category: "halftime",
+              outcomes: htRows.flatMap((r2) => r2.outcomes),
+              rows: htRows,
+            }
+          : null,
+      );
+      continue;
+    }
 
     if (sg.kind === "h2") {
       const r = sg.result;
@@ -2708,7 +2798,8 @@ function applyProviderPrices(
     const price = priceFor(groupKey, o.key);
     return price == null ? o : { ...o, odds: round2(price) };
   };
-  for (const g of groups) {
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const g = groups[i];
     if (g.key === "result") {
       g.outcomes = g.outcomes.map((o) => {
         if (o.key === "home") return { ...o, odds: round2(quote.oddsHome) };
@@ -2716,25 +2807,46 @@ function applyProviderPrices(
         if (o.key === "away") return { ...o, odds: round2(quote.oddsAway) };
         return o;
       });
-    } else if (g.key === "double_chance" && quote.doubleChance) {
+    } else if (g.key === "double_chance") {
       const dc = quote.doubleChance;
-      g.outcomes = g.outcomes.map((o) =>
-        o.key === "1X" || o.key === "12" || o.key === "X2"
-          ? { ...o, odds: round2(dc[o.key]) }
-          : o,
-      );
+      const priced = dc
+        ? g.outcomes
+            .filter((o) => o.key === "1X" || o.key === "12" || o.key === "X2")
+            .map((o) => ({ ...o, odds: round2(dc[o.key as "1X" | "12" | "X2"]) }))
+        : [];
+      if (priced.length === 0) {
+        groups.splice(i, 1);
+        continue;
+      }
+      g.outcomes = priced;
     } else if (
       g.key === "total_ou" ||
       g.key === "home_total" ||
       g.key === "away_total" ||
       g.key === "handicap_asian"
     ) {
-      g.outcomes = g.outcomes.map((o) => withPrice(g.key, o));
+      // Seules les issues réellement cotées par le book sont conservées : une ligne absente de
+      // sa grille ne doit jamais être affichée avec une cote calculée par nos modèles.
+      const pricedOutcomes = g.outcomes
+        .map((o) => {
+          const price = priceFor(g.key, o.key);
+          return price == null ? null : { ...o, odds: round2(price) };
+        })
+        .filter((o): o is MarketOutcome => o != null);
+      if (pricedOutcomes.length === 0) {
+        groups.splice(i, 1);
+        continue;
+      }
+      g.outcomes = pricedOutcomes;
       if (g.rows) {
-        g.rows = g.rows.map((row) => ({
-          ...row,
-          outcomes: row.outcomes.map((o) => withPrice(g.key, o)),
-        }));
+        g.rows = g.rows
+          .map((row) => ({
+            ...row,
+            outcomes: row.outcomes.filter((o) =>
+              pricedOutcomes.some((p) => p.key === o.key),
+            ),
+          }))
+          .filter((row) => row.outcomes.length > 0);
       }
     }
   }
@@ -2922,7 +3034,11 @@ export function buildRealMatchMarkets(
   if (quote) {
     const coverage = applyProviderPrices(generated, quote, { hasLiveEvolution });
     applyProviderExactScore(generated, quote);
+    if ((getGameLines(quote.gameId)?.exactScore.length ?? 0) > 0) {
+      providerKeys.add("score_exact");
+    }
     providerKeys.add("result");
+    if (getGameLines(quote.gameId)?.btts) providerKeys.add("btts");
     if (coverage.doubleChance) providerKeys.add("double_chance");
     if (coverage.totals > 0) providerKeys.add("total_ou");
     if (coverage.teamTotals > 0) {
@@ -2947,6 +3063,19 @@ export function buildRealMatchMarkets(
       // ignoré volontairement : la fiche reste complète avec les marchés du modèle + book 1x2
     }
   }
+
+  /**
+   * Règle produit : sur un match réel, **seuls les marchés réellement cotés par le book** sont
+   * publiés — aucune cote issue de nos modèles. Les grilles saisies à la main par l'admin et les
+   * matchs dont l'admin a verrouillé les cotes restent servis tels quels.
+   */
+  const adminKeys = new Set<string>();
+  const keepBookServed = (groups: MarketGroup[]): MarketGroup[] => {
+    if (adminLockedOdds) return groups;
+    const served = new Set<string>(providerKeys);
+    served.add("result"); // 1x2 : cote synchronisée sur le bookmaker
+    return groups.filter((g) => served.has(g.key) || adminKeys.has(g.key));
+  };
 
   // Fusionne proprement les marchés personnalisés saisis par l'admin (sans jamais écraser les autres)
   if (m.markets && m.markets.length > 0) {
@@ -2976,6 +3105,7 @@ export function buildRealMatchMarkets(
         continue;
       }
       const existing = byKey.get(cg.key);
+      adminKeys.add(cg.key);
       byKey.set(cg.key, {
         key: cg.key,
         label: cg.label || existing?.label || cg.key,
@@ -2985,10 +3115,10 @@ export function buildRealMatchMarkets(
         ...(cg.rows ? { rows: cg.rows } : {}),
       });
     }
-    return [...byKey.values()];
+    return keepBookServed([...byKey.values()]);
   }
 
-  return generated;
+  return keepBookServed(generated);
 }
 
 export interface ScoreModelMarketsParams {
@@ -3216,6 +3346,39 @@ function settleBookOnly(
   },
 ): { won: boolean; voided: boolean } {
   const voided = { won: false, voided: true } as const;
+
+  // « Les deux équipes vont marquer » : tranché sur le score final, jamais remboursé.
+  if (market === "btts") {
+    const both = homeScore > 0 && awayScore > 0;
+    return { won: outcome === "oui" ? both : !both, voided: false };
+  }
+
+  // 1ère mi-temps : 1x2 et total réglés sur le score à la pause (remboursé s'il manque).
+  if (market === "ht_result" || market === "ht_total_ou") {
+    const { htHomeScore: htH, htAwayScore: htA } = ctx;
+    if (
+      htH == null ||
+      htA == null ||
+      !Number.isFinite(htH) ||
+      !Number.isFinite(htA) ||
+      htH < 0 ||
+      htA < 0 ||
+      htH > homeScore ||
+      htA > awayScore
+    ) {
+      return voided;
+    }
+    if (market === "ht_result") {
+      const won =
+        outcome === "home" ? htH > htA : outcome === "away" ? htA > htH : htH === htA;
+      return { won, voided: false };
+    }
+    const line = totalLineOf(outcome);
+    if (line == null) return voided;
+    const tot = htH + htA;
+    if (isExactLine(tot, line)) return voided;
+    return { won: outcome.endsWith("_over") ? tot > line : tot < line, voided: false };
+  }
 
   if (market === "h2_result" || market === "h2_total_ou" || market === "h2_handicap") {
     const { htHomeScore: htH, htAwayScore: htA } = ctx;
