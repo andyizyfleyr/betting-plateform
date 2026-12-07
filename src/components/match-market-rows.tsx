@@ -136,7 +136,7 @@ function OddsCell({
         onLongPick();
       }}
       className={cn(
-        "flex h-9 items-center justify-between gap-1.5 rounded-[12px] border px-2.5 text-[13px] transition-transform",
+        "flex h-9 items-center justify-between gap-1 rounded-[12px] border px-2.5 text-[13px] transition-transform",
         isLocked
           ? "border-[#e6e8ec] bg-[#f4f5f7] text-[#a4abb8]"
           : active
@@ -349,7 +349,7 @@ function MarketRow({
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") onToggle();
         }}
-        className="flex cursor-pointer items-center gap-2 py-[5px] pl-[10px] pr-[12px] text-[14px] hover:bg-black/4 active:bg-black/4"
+        className="flex min-h-[45px] cursor-pointer items-center gap-2 py-1.5 pl-[10px] pr-[12px] text-[14px] hover:bg-black/4 active:bg-black/4"
         style={{ minHeight: 45 }}
       >
         <span className="flex-1 leading-[1.25]">
@@ -371,7 +371,7 @@ function MarketRow({
       </div>
 
       <div
-        className="grid gap-[6px] px-2"
+        className="grid gap-[6px] px-2 pb-[10px]"
         style={{
           gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
           maxHeight: open ? 900 : 0,
