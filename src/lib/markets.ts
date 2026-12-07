@@ -132,6 +132,16 @@ const SCORE_EXACT_LISTED = new Set(
 const TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4.5, 5.5];
 /** Totaux par équipe (0.5 → 2.5, comme 1xBet). */
 const TEAM_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5];
+/** Lignes « Résultat + Total » publiées par le book (1.5 → 5.5, comme les groupes 2663/2665). */
+const RESULT_TOTAL_LINES = [1.5, 2.5, 3.5, 4.5, 5.5];
+/** Combinaisons résultat utilisées par le book pour ce marché (groupes 1 et 2). */
+const RESULT_TOTAL_COMBOS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: "v1", label: "V1" },
+  { key: "1x", label: "1X" },
+  { key: "v2", label: "V2" },
+  { key: "2x", label: "2X" },
+];
+
 /** Totaux de la 1re mi-temps. */
 const HT_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5];
 /** Handicaps asiatiques (la ligne 0 est déjà couverte par « Handicap 0 »). */
@@ -239,6 +249,7 @@ const MARKET_MAX_ODDS: Record<string, number> = {
   handicap_euro: 90,
   result_total: 100,
   result_btts: 100,
+  result_total_lines: 60,
   winning_margin: 95,
   goal_range: 65,
   ht_result: 70,
@@ -347,6 +358,21 @@ const w = {
         ? a > h
         : h === a;
     return o.endsWith("_yes") ? hit && both : !(hit && both);
+  },
+  /**
+   * « Résultat + Total » multi-lignes, tel que le book le cote : chaque combinaison
+   * (V1 · 1X · V2 · 2X) × ligne × sens (Plus/Moins) est une issue binaire Oui/Non, le Non
+   * étant la négation exacte de l'Oui. Aucune ligne entière : jamais de remboursement.
+   */
+  resultTotalLine: (o: string, h: number, a: number) => {
+    const m = /^rt_(v1|1x|v2|2x)_(\d+)_(\d+)_(tp|tm)_(oui|non)$/.exec(o);
+    if (!m) return false;
+    const line = Number(`${m[2]}.${m[3]}`);
+    const combo = m[1];
+    const hit =
+      combo === "v1" ? h > a : combo === "1x" ? h >= a : combo === "v2" ? a > h : a >= h;
+    const side = m[4] === "tp" ? h + a > line : h + a < line;
+    return m[5] === "oui" ? hit && side : !(hit && side);
   },
   /** Double chance + les deux équipes marquent (même convention Oui = négation de Non). */
   dcBtts: (o: string, h: number, a: number) => {
@@ -709,6 +735,33 @@ const MARKETS: MarketDef[] = [
       { key: "X2_no", label: "X2 et les deux marquent : Non", short: "X2 et Non" },
     ],
     win: (o, h, a) => w.dcBtts(o, h, a),
+  },
+  {
+    key: "result_total_lines",
+    label: "Résultat + Total",
+    short: "1x2 + Total",
+    category: "main",
+    // Paires Oui/Non exclusives : les issues ne forment pas une partition simple.
+    partition: false,
+    outcomes: () => {
+      const out: OutcomeSpec[] = [];
+      for (const combo of RESULT_TOTAL_COMBOS) {
+        for (const line of RESULT_TOTAL_LINES) {
+          const token = lineToken(line);
+          for (const dir of ["tp", "tm"] as const) {
+            for (const yes of ["oui", "non"] as const) {
+              out.push({
+                key: `rt_${combo.key}_${token}_${dir}_${yes}`,
+                label: `${combo.label} et ${dir === "tp" ? "plus" : "moins"} de ${line} : ${yes === "oui" ? "Oui" : "Non"}`,
+                short: `${combo.label} et ${dir === "tp" ? "TP" : "TM"} ${line} ${yes === "oui" ? "Oui" : "Non"}`,
+              });
+            }
+          }
+        }
+      }
+      return out;
+    },
+    win: (o, h, a) => w.resultTotalLine(o, h, a),
   },
   {
     key: "ht_result",
@@ -1403,20 +1456,12 @@ export const STAT_BOOK_MARKETS = new Set([
 ]);
 
 /**
- * Marchés servis par le book sur un match réel : les statistiques ci-dessus (le modèle ne sait
- * pas les priser) **et** les familles que le book cote et que nous ne calculons plus nous-mêmes
- * (les deux équipes marquent, 1ère mi-temps). Sans cote du book, le marché n'est pas publié.
+ * Marchés qui restent strictement dépendants du book : les statistiques (corners, cartons,
+ * tirs, fautes, hors-jeu, 2ème mi-temps), que notre modèle house ne sait pas encore priser.
+ * Tous les autres marchés (1x2, totaux, BTTS, combinés, mi-temps, score exact…) sont cotés
+ * par le modèle house **et** écrasés par les cotes du book quand elles existent.
  */
-export const BOOK_ONLY_MARKETS: ReadonlySet<string> = new Set([
-  ...STAT_BOOK_MARKETS,
-  "btts",
-  "ht_result",
-  "ht_total_ou",
-  // Combinés « résultat + les deux équipes marquent » : le book les cote en deux issues
-  // exclusives, le modèle ne sait pas reproduire cette convention (pas de cote inventée).
-  "result_btts",
-  "dc_btts",
-]);
+export const BOOK_ONLY_MARKETS: ReadonlySet<string> = new Set([...STAT_BOOK_MARKETS]);
 
 const MARKET_BY_KEY = new Map(MARKETS.map((m) => [m.key, m]));
 
@@ -3179,6 +3224,15 @@ export function buildRealMatchMarkets(
     // inattendue (cache d'une version précédente, sous-jeux absents), on continue sans elle.
     try {
       const bookOnly = buildBookOnlyMarkets(getGameLines(quote.gameId), m.homeTeam, m.awayTeam);
+      // Le book a toujours le dernier mot : son groupe remplace celui du modèle sur la même
+      // famille (jamais deux fois le même marché), et les autres familles gardent la cote
+      // du modèle house.
+      const bookKeys = new Set(bookOnly.map((g) => g.key));
+      if (bookKeys.size > 0) {
+        for (let i = generated.length - 1; i >= 0; i--) {
+          if (bookKeys.has(generated[i].key)) generated.splice(i, 1);
+        }
+      }
       for (const g of bookOnly) {
         generated.push(g);
         providerKeys.add(g.key);
@@ -3189,16 +3243,22 @@ export function buildRealMatchMarkets(
   }
 
   /**
-   * Règle produit : sur un match réel, **seuls les marchés réellement cotés par le book** sont
-   * publiés — aucune cote issue de nos modèles. Les grilles saisies à la main par l'admin et les
-   * matchs dont l'admin a verrouillé les cotes restent servis tels quels.
+   * Règle produit : chaque famille est publiée sur **tous les matchs**. La cote du bookmaker
+   * est utilisée dès qu'elle existe (priorité absolue, y compris sur le modèle) ; sinon c'est
+   * la cote du modèle house (score/Poisson calibré sur les cotes 1x2 du match) qui est servie.
+   * Aucune cote n'est tirée au hasard : une famille que le modèle ne sait pas priser n'est
+   * publiée que si le book la cote (les statistiques : corners, cartons, tirs, fautes…).
    */
   const adminKeys = new Set<string>();
-  const keepBookServed = (groups: MarketGroup[]): MarketGroup[] => {
-    if (adminLockedOdds) return groups;
-    const served = new Set<string>(providerKeys);
-    served.add("result"); // 1x2 : cote synchronisée sur le bookmaker
-    return groups.filter((g) => served.has(g.key) || adminKeys.has(g.key));
+  const finalizeGroups = (groups: MarketGroup[]): MarketGroup[] => {
+    // Écarte les familles vides ou non valorisables (aucune cote > 1).
+    return groups.filter((g) => {
+      if (adminKeys.has(g.key)) return true;
+      const priced = g.rows
+        ? g.rows.some((r) => r.outcomes.some((o) => (o.odds ?? 0) > 1.001))
+        : g.outcomes.some((o) => (o.odds ?? 0) > 1.001);
+      return priced;
+    });
   };
 
   // Fusionne proprement les marchés personnalisés saisis par l'admin (sans jamais écraser les autres)
@@ -3239,10 +3299,10 @@ export function buildRealMatchMarkets(
         ...(cg.rows ? { rows: cg.rows } : {}),
       });
     }
-    return keepBookServed([...byKey.values()]);
+    return finalizeGroups([...byKey.values()]);
   }
 
-  return keepBookServed(generated);
+  return finalizeGroups(generated);
 }
 
 export interface ScoreModelMarketsParams {

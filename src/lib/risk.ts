@@ -37,6 +37,7 @@ export const MARKET_MARGIN: Record<string, number> = {
   goal_range: 0.088,
   result_total: 0.092,
   result_btts: 0.098,
+  result_total_lines: 0.094,
   // Marchés à forte variance / écart / MT-FM / score exact → marge haute.
   winning_margin: 0.125,
   home_to_nil: 0.13,

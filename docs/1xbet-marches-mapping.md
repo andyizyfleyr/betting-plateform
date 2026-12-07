@@ -155,6 +155,21 @@ dont la cote vient du bookmaker, et retire les autres familles que le modèle sa
 | `ht_result`, `ht_total_ou` | sous-jeu `1ère mi-temps` (groupes 1 et 17) |
 | `h2_*`, corners, cartons, tirs, fautes, hors-jeu | sous-jeux correspondants |
 
+### Repli sur le modèle house (règle produit actuelle, catalogue v8)
+
+Chaque famille est désormais publiée **sur tous les matchs** :
+
+1. si le book cote la famille, **sa cote gagne** (elle remplace celle du modèle, jamais de doublon) ;
+2. sinon, la famille est cotée par le **modèle house** : distribution jointe des scores
+   (Poisson/Dixon-Coles calibrée sur les cotes 1x2 + stats réelles), puis, pour les marchés
+   dérivés, modèle de mi-temps (`LiveHalfSplitModel`). Aucun tirage aléatoire : chaque cote
+   est la probabilité sommée sur la grille de scores des issues gagnantes, avec marge par marché ;
+3. seules les familles que le modèle ne sait **pas** priser restent strictement book
+   (corners, cartons, tirs, fautes, hors-jeu, 2ème mi-temps, joueurs).
+
+Nouveauté v8 : `result_total_lines` (Résultat + Total, lignes 1.5 → 5.5, combinaisons
+V1 · 1X · V2 · 2X, issues Oui/Non exclusives, 80 issues) — réglé sur le score final.
+
 Conséquences assumées :
 
 - si le book ne cote pas une famille, elle **n'est pas affichée** (et un pari existant sur une
