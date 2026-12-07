@@ -140,18 +140,27 @@ const ASIAN_LINES = [-1.5, -1, 1, 1.5];
  * Elles sont volontairement larges : seules les lignes effectivement cotées sont publiées,
  * les autres sont filtrées à la génération.
  */
-const H2_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5, 3.5, 4.5];
+const H2_TOTAL_LINES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4.5];
 const H2_HANDICAP_LINES = [-1.5, -1, 1, 1.5];
-const CORNERS_TOTAL_LINES = [5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5];
+const CORNERS_TOTAL_LINES = [
+  5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5,
+];
 const CORNERS_HANDICAP_LINES = [-2.5, -2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2, 2.5];
-const CARDS_TOTAL_LINES = [1.5, 2.5, 3.5, 4.5, 5.5];
+const CARDS_TOTAL_LINES = [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5];
 const CARDS_HANDICAP_LINES = [-1.5, -0.5, 0.5, 1.5];
-const SHOTS_ON_TARGET_LINES = [5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5, 14.5];
+const SHOTS_ON_TARGET_LINES = [
+  5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5,
+];
 const SHOTS_ON_TARGET_HANDICAP_LINES = [-5.5, -4.5, -3.5, -2.5, -1.5, 1.5, 2.5];
-const SHOTS_TOTAL_LINES = [25.5, 26.5, 27.5, 28.5, 29.5, 30.5, 31.5];
-const FOULS_TOTAL_LINES = [16.5, 17.5, 18.5, 19.5, 20.5, 21.5, 22.5, 23.5, 24.5];
+const SHOTS_TOTAL_LINES = [
+  25.5, 26, 26.5, 27, 27.5, 28, 28.5, 29, 29.5, 30, 30.5, 31, 31.5,
+];
+const SHOTS_TOTAL_HANDICAP_LINES = [-8.5, -7.5, -6.5, -5.5, -4.5, -3.5, -2.5, -1.5, 1.5, 2.5];
+const FOULS_TOTAL_LINES = [
+  16.5, 17, 17.5, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5, 22, 22.5, 23, 23.5, 24, 24.5,
+];
 const FOULS_HANDICAP_LINES = [-3.5, -2.5, -1.5, 1.5, 2.5, 3.5];
-const OFFSIDES_TOTAL_LINES = [1.5, 2.5, 3.5, 4.5, 5.5];
+const OFFSIDES_TOTAL_LINES = [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5];
 const OFFSIDES_HANDICAP_LINES = [-2.5, -1.5, 1.5, 2.5];
 
 /** 1.5 → « 1_5 », 1 → « 1 » : jeton utilisé dans les clés d'issues. */
@@ -1274,6 +1283,17 @@ const MARKETS: MarketDef[] = [
     isVoid: () => true,
   },
   {
+    key: "shots_total_handicap",
+    label: "Handicap tirs",
+    short: "Handicap tirs",
+    category: "teams",
+    partition: false,
+    outcomes: () =>
+      SHOTS_TOTAL_HANDICAP_LINES.flatMap((line) => handicapPair(line, "sth", "Handicap tirs")),
+    win: () => false,
+    isVoid: () => true,
+  },
+  {
     key: "fouls_handicap",
     label: "Handicap fautes",
     short: "Handicap fautes",
@@ -1357,6 +1377,7 @@ export const BOOK_ONLY_MARKETS = new Set([
   "fouls_handicap",
   "offsides_total_ou",
   "offsides_handicap",
+  "shots_total_handicap",
 ]);
 
 const MARKET_BY_KEY = new Map(MARKETS.map((m) => [m.key, m]));
@@ -2414,11 +2435,17 @@ const BOOK_STAT_FAMILIES: Partial<Record<SubGameKind, BookStatFamily>> = {
     totalKey: "shots_total_ou",
     totalPrefix: "st",
     totalLines: SHOTS_TOTAL_LINES,
+    handicapKey: "shots_total_handicap",
+    handicapPrefix: "sth",
+    handicapLines: SHOTS_TOTAL_HANDICAP_LINES,
   },
   fouls: {
     totalKey: "fouls_total_ou",
     totalPrefix: "fl",
     totalLines: FOULS_TOTAL_LINES,
+    handicapKey: "fouls_handicap",
+    handicapPrefix: "flh",
+    handicapLines: FOULS_HANDICAP_LINES,
   },
   offsides: {
     totalKey: "offsides_total_ou",
@@ -3245,6 +3272,7 @@ function settleBookOnly(
     sot: shotsOnTarget,
     soth: shotsOnTarget,
     st: shotsTotal,
+    sth: shotsTotal,
     fl: fouls,
     flh: fouls,
     of: offsides,

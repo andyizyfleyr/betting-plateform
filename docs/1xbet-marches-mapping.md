@@ -122,36 +122,44 @@ dans `subGamesForMainGame[].subGameName`, avec `gameTypeId`, `period` et des
 
 | Famille | Totaux | Handicaps |
 | --- | --- | --- |
-| Corners | 5.5 → 13.5 (pas de 1) | −2.5, −2, −1.5, −1 + miroir 1 → 2.5 |
-| Cartons jaunes | 1.5 → 5.5 | ±1.5 |
+| Corners | 5.5 → 13.5, pas de 0,5 (**lignes entières incluses** : 6, 7, …) | −2.5, −2, −1.5, −1 (+ ligne 0 = DNB, non exposée) |
+| Cartons jaunes | 1.5 → 5.5, lignes entières incluses | ±1.5 (+ ligne 0 non exposée) |
 | Tirs Cadrés | 5.5 → 14.5 | −5.5 → −1.5 + 1.5 / 2.5 |
 | Tirs vers le but | 27.5 → 30.5 | −8.5 → −1.5 + 1.5 / 2.5 |
 | Fautes | 17.5 → 23.5 | ±1.5 / ±2.5 / ±3.5 |
 | Hors-jeu | 1.5 → 5.5 | ±1.5 / ±2.5 |
-| 2ème mi-temps | 0.5 → 4.5 | ±1 / ±1.5 |
+| 2ème mi-temps | 0.5 → 3.5 (4.5 absente sur ce match) | ±1 / ±1.5 |
 | Corners 1ère MT | 3.5 / 4.5 / 5.5 | aucun |
 
 Ces échelles bornent les listes `*_LINES` de `src/lib/markets.ts` : une ligne absente du
-book ne produit jamais d'option (aucune cote inventée).
+book ne produit jamais d'option (aucune cote inventée). **Toutes les lignes entières
+cotées par le book sont conservées** (le règlement les traite en *push* : total atteint
+exactement = remboursé), sinon 8 des 17 lignes de corners du payload étaient perdues.
 
 ### Conséquence sur les marchés serveur
 
-14 marchés « book uniquement » (`MARKETS_CATALOG_VERSION = 5`) : `h2_result`,
+15 marchés « book uniquement » (`MARKETS_CATALOG_VERSION = 6`) : `h2_result`,
 `h2_total_ou`, `h2_handicap`, `corners_total_ou`, `corners_handicap`, `cards_total_ou`,
 `cards_handicap`, `shots_on_target_total_ou`, `shots_on_target_handicap`, `shots_total_ou`,
-`fouls_total_ou`, `fouls_handicap`, `offsides_total_ou`, `offsides_handicap`.
+`shots_total_handicap`, `fouls_total_ou`, `fouls_handicap`, `offsides_total_ou`,
+`offsides_handicap`.
 
 Préfixes d'issues : `co_` / `cha_` (corners), `cd_` / `cdh_` (jaunes), `sot_` / `soth_`
-(tirs cadrés), `st_` (tirs), `fl_` / `flh_` (fautes), `of_` / `ofh_` (hors-jeu), `h2_` /
-`h2h_` (2ème MT). `splitStatKey()` dérive la statistique du préfixe : **toute nouvelle
-famille doit y être déclarée**, sinon le pari est remboursé.
+(tirs cadrés), `st_` / `sth_` (tirs vers le but), `fl_` / `flh_` (fautes), `of_` / `ofh_`
+(hors-jeu), `h2_` / `h2h_` (2ème MT). `splitStatKey()` dérive la statistique du préfixe :
+**toute nouvelle famille doit y être déclarée** (totaux *et* handicaps), sinon le pari est
+remboursé — c'est l'erreur qui a rendu `fouls_handicap` invisible. La cote affichée de ces
+marchés est celle du book, **sans recalibrage** (`clampMarketOdds` les laisse intactes).
 
 Contrôle hors ligne de bout en bout (payload → prix → règlement) :
 
 ```ts
 const q = parseGameLines(payload, 773342392)!;
-const groups = buildBookOnlyMarkets(q, "Venezia", "Sassuolo"); // 13 marchés / 135 options
+const groups = buildBookOnlyMarkets(q, "Venezia", "Sassuolo"); // 15 marchés / 191 options
 ```
+
+Contrôle de complétude à rejouer : **aucune famille ne doit manquer** alors que le book la
+cote (`manquants = []`), et aucune ligne cotée ne doit être filtrée par les échelles.
 
 Règles de règlement : totaux `>` / `<` stricts, ligne entière atteinte = remboursé ;
 handicaps sur le différentiel signé (le côté « extérieur » porte la ligne miroir) ;

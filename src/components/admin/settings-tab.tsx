@@ -154,6 +154,22 @@ const MARKET_LABELS: Record<string, string> = {
   total_exact: "Total exact",
   ht_ft: "Score 1er temps / Dernier temps",
   score_exact: "Score exact",
+  // Marchés servis uniquement quand le bookmaker les cote (aucune cote modèle).
+  h2_result: "2ème mi-temps (résultat)",
+  h2_total_ou: "2ème mi-temps (total)",
+  h2_handicap: "2ème mi-temps (handicap)",
+  corners_total_ou: "Total corners",
+  corners_handicap: "Handicap corners",
+  cards_total_ou: "Total cartons jaunes",
+  cards_handicap: "Handicap cartons jaunes",
+  shots_on_target_total_ou: "Total tirs cadrés",
+  shots_on_target_handicap: "Handicap tirs cadrés",
+  shots_total_ou: "Total tirs vers le but",
+  shots_total_handicap: "Handicap tirs vers le but",
+  fouls_total_ou: "Total fautes",
+  fouls_handicap: "Handicap fautes",
+  offsides_total_ou: "Total hors-jeu",
+  offsides_handicap: "Handicap hors-jeu",
 };
 
 const PAYMENT_LABELS: Record<string, string> = {

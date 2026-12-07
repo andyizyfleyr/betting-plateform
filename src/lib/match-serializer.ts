@@ -9,6 +9,7 @@ import {
   buildLiveMarkets,
   buildMarkets,
   buildRealMatchMarkets,
+  BOOK_ONLY_MARKETS,
   computeRealLiveHeadline1x2Odds,
   isRealMatchKickoffReached,
   isRealMatchPostIncidentSuspended,
@@ -166,7 +167,11 @@ function halfTimeScoreFromEvents(
  * Le calcul de pricing n'est pas touché, seulement la valeur affichée.
  */
 function clampMarketOdds(groups: MarketGroup[]): MarketGroup[] {
-  return groups.map((g) => ({
+  return groups.map((g) => {
+    // Familles « book uniquement » : la cote affichée doit être exactement celle du bookmaker,
+    // sans recalibrage (sinon on afficherait une cote qui n'existe pas chez le book).
+    if (BOOK_ONLY_MARKETS.has(g.key)) return g;
+    return {
     ...g,
     outcomes: g.outcomes.map((o) => ({
       ...o,
@@ -183,7 +188,8 @@ function clampMarketOdds(groups: MarketGroup[]): MarketGroup[] {
           })),
         }
       : {}),
-  }));
+    };
+  });
 }
 
 export function serializePublicMatch(
