@@ -377,6 +377,8 @@ export const DEFAULT_CURRENCY_RATES: CurrencyRatesSettings = {
 export interface MarketsCatalogSettings {
   activeMarkets: string[];
   activeLeagues: string[];
+  /** Version du catalogue au moment de l'enregistrement (migration des nouveaux marchés). */
+  version?: number;
 }
 
 /**
@@ -390,6 +392,41 @@ export const RETIRED_MARKETS: readonly string[] = [
   "winning_margin",
 ];
 
+/** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
+export const MARKETS_CATALOG_VERSION = 2;
+
+/**
+ * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
+ * automatiquement aux réglages enregistrés avant leur livraison, sans réactiver un
+ * marché que l'admin a volontairement décoché après coup (la version est alors à jour).
+ */
+const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly string[] }> = [
+  { version: 2, markets: ["handicap_asian"] },
+];
+
+/** Applique les activations de version sur des réglages lus en base (ou leurs defaults). */
+export function normalizeMarketsCatalog(raw: unknown): MarketsCatalogSettings {
+  const stored = (raw ?? {}) as Partial<MarketsCatalogSettings>;
+  const active = new Set<string>(
+    Array.isArray(stored.activeMarkets)
+      ? stored.activeMarkets.filter((key): key is string => typeof key === "string")
+      : DEFAULT_MARKETS_CATALOG.activeMarkets,
+  );
+  const version = typeof stored.version === "number" ? stored.version : 0;
+  for (const entry of MARKET_ACTIVATIONS) {
+    if (version >= entry.version) continue;
+    for (const key of entry.markets) active.add(key);
+  }
+  for (const key of RETIRED_MARKETS) active.delete(key);
+  return {
+    activeMarkets: [...active],
+    activeLeagues: Array.isArray(stored.activeLeagues)
+      ? stored.activeLeagues.filter((key): key is string => typeof key === "string")
+      : DEFAULT_MARKETS_CATALOG.activeLeagues,
+    version: Math.max(version, MARKETS_CATALOG_VERSION),
+  };
+}
+
 export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
   activeMarkets: [
     "result", "double_chance", "btts",
@@ -398,8 +435,10 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "highest_scoring_half", "goal_range", "result_total",
     "result_btts", "home_to_nil", "away_to_nil",
     "home_clean_sheet", "away_clean_sheet", "total_exact", "ht_ft", "score_exact",
+    "handicap_asian",
   ],
   activeLeagues: [],
+  version: MARKETS_CATALOG_VERSION,
 };
 
 export interface VirtualSimulatorSettings {

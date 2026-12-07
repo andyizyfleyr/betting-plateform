@@ -133,6 +133,7 @@ const MARKET_LABELS: Record<string, string> = {
   dnb: "Double chance",
   double_chance: "Double chance",
   handicap_euro: "Handicap européen",
+  handicap_asian: "Handicap (lignes 1 / 1.5)",
   btts: "Plus/Moins de buts",
   odd_even: "Pair/Impair",
   total_ou: "Total buts",

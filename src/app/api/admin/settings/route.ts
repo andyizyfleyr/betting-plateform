@@ -10,6 +10,7 @@ import {
   saveAdminSetting,
   invalidateAdminSettingsCache,
   ADMIN_SETTINGS_CATALOG,
+  MARKETS_CATALOG_VERSION,
   RETIRED_MARKETS,
   type AdminSettingKey,
 } from "@/lib/admin-settings-server";
@@ -91,6 +92,9 @@ export async function PUT(req: NextRequest) {
       (value as { activeMarkets: string[] }).activeMarkets = (
         (value as { activeMarkets: string[] }).activeMarkets
       ).filter((m) => !RETIRED_MARKETS.includes(m));
+      // Le catalogue enregistré est à jour : les futures activations automatiques
+      // ne concernent plus que les marchés livrés après cette version.
+      (value as { version?: number }).version = MARKETS_CATALOG_VERSION;
     }
     await saveAdminSetting(key as AdminSettingKey, value);
     invalidateAdminSettingsCache();

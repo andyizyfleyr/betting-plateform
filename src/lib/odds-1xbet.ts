@@ -69,6 +69,9 @@ const START_TS_TOLERANCE_SEC = 45 * 60;
 
 export type TotalLine = { line: number; over: number; under: number };
 
+/** Handicap signé appliqué à l'équipe 1 (négatif = handicap contre l'équipe 1). */
+export type HandicapLine = { line: number; home: number; away: number };
+
 export type ProviderQuote = {
   isLive: boolean;
   /** Identifiant du match chez le bookmaker : clé du catalogue complet (`gameEvents`). */
@@ -87,6 +90,10 @@ export type ProviderQuote = {
   oddsAway: number;
   doubleChance: { "1X": number; "12": number; X2: number } | null;
   totals: TotalLine[];
+  /** Totaux de buts par équipe (familles 15 et 62 du bookmaker). */
+  teamTotals: { home: TotalLine[]; away: TotalLine[] };
+  /** Échelle des handicaps signés (famille 2 du bookmaker). */
+  handicaps: HandicapLine[];
   blocked: boolean;
   fetchedAt: number;
 };
@@ -209,6 +216,7 @@ type RawEvent = {
   cf?: number;
   parameter?: number;
   blocked?: boolean;
+  eventParams?: { params?: unknown[] };
 };
 
 function asRec(v: unknown): Rec | null {
@@ -277,6 +285,84 @@ function parseTotals(game: Rec): TotalLine[] {
 }
 
 /**
+ * Garde-fou sémantique : sur une échelle de totaux valide, la cote « plus de » monte
+ * avec la ligne et la cote « moins de » descend. Une échelle qui ne respecte pas cette
+ * forme n'est pas un total de buts (utile pour valider les familles 15 / 62 du book).
+ */
+function monotonicLines(lines: TotalLine[]): TotalLine[] {
+  const sorted = [...lines].sort((a, b) => a.line - b.line);
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].over < sorted[i - 1].over - 1e-6) return [];
+    if (sorted[i].under > sorted[i - 1].under + 1e-6) return [];
+  }
+  return sorted;
+}
+
+/** Source d'événements d'un groupe : bloc central (lignes principales) puis groupes classiques. */
+function groupEventsAny(game: Rec, groupId: number): RawEvent[] {
+  const central = groupEvents(game, "centralBlockEventGroups", groupId);
+  return central.length ? central : groupEvents(game, "eventGroups", groupId);
+}
+
+/** Totaux d'une équipe : types `overType` / `underType` de la famille concernée. */
+function parseSideTotals(
+  events: RawEvent[],
+  overType: number,
+  underType: number,
+): TotalLine[] {
+  const overs = new Map<number, number>();
+  const unders = new Map<number, number>();
+  for (const e of events) {
+    if (e.blocked === true) continue;
+    const line = asNum(e.parameter);
+    const cf = asNum(e.cf);
+    if (line == null || cf == null || cf <= 1.01) continue;
+    const type = asNum(e.type);
+    if (type === overType) overs.set(line, cf);
+    else if (type === underType) unders.set(line, cf);
+  }
+  const out: TotalLine[] = [];
+  for (const [line, over] of overs) {
+    const under = unders.get(line);
+    if (under == null) continue;
+    out.push({ line, over, under });
+  }
+  return monotonicLines(out);
+}
+
+/**
+ * Handicaps signés (famille 2 : type 7 = équipe 1, type 8 = équipe 2, `parameter` = ligne vue
+ * depuis l'équipe 1). Le bookmaker cote parfois la même ligne des deux côtés avec des signes
+ * opposés : on accepte la ligne jumelle pour retrouver la cote manquante.
+ */
+function parseHandicaps(game: Rec, flat: GroupEvent[] | null): HandicapLine[] {
+  const events = flat
+    ? flat.filter((ge) => ge.groupId === 2).map((ge) => ge.event)
+    : groupEventsAny(game, 2);
+  const homeByLine = new Map<number, number>();
+  const awayByLine = new Map<number, number>();
+  for (const e of events) {
+    if (e.blocked === true) continue;
+    const cf = asNum(e.cf);
+    if (cf == null || cf <= 1.01) continue;
+    const line = asNum(e.parameter) ?? 0;
+    const type = asNum(e.type);
+    if (type === 7) homeByLine.set(line, cf);
+    else if (type === 8) awayByLine.set(line, cf);
+  }
+  const out: HandicapLine[] = [];
+  for (const [line, home] of homeByLine) {
+    const away = awayByLine.get(-line) ?? awayByLine.get(line);
+    if (away == null) continue;
+    out.push({ line, home, away });
+  }
+  return out.sort((a, b) => a.line - b.line);
+}
+
+/** Issue à plat : le `groupId` de sa famille accompagné de l'événement brut. */
+type GroupEvent = { groupId: number; event: RawEvent };
+
+/**
  * Parseur du flux « à plat » (`topGamesByStat`) : chaque issue porte son `groupId` et son `type`,
  * au lieu d'être regroupée. On ne lit que les familles certaines : 1 (1x2), 8 (double chance),
  * 17 (total de buts, `parameter` = ligne), 2 (handicap signé).
@@ -338,6 +424,15 @@ export function parseFlatFeed(payload: unknown): ProviderQuote[] {
     const dc12 = pickOdds(8, 5);
     const dcX2 = pickOdds(8, 6);
 
+    const flatEvents: GroupEvent[] = flat.flatMap((rawEvent) => {
+      const e = asRec(rawEvent);
+      const groupId = asNum(e?.groupId);
+      if (!e || groupId == null) return [];
+      return [{ groupId, event: e as RawEvent }];
+    });
+    const eventsOf = (groupId: number) =>
+      flatEvents.filter((ge) => ge.groupId === groupId).map((ge) => ge.event);
+
     out.push({
       isLive: false,
       gameId: asNum(game.id),
@@ -358,6 +453,11 @@ export function parseFlatFeed(payload: unknown): ProviderQuote[] {
           ? { "1X": dc1X, "12": dc12, X2: dcX2 }
           : null,
       totals: totalLines,
+      teamTotals: {
+        home: parseSideTotals(eventsOf(15), 11, 12),
+        away: parseSideTotals(eventsOf(62), 13, 14),
+      },
+      handicaps: parseHandicaps(game, flatEvents),
       blocked: false,
       fetchedAt: Date.now(),
     });
@@ -420,6 +520,11 @@ export function parseFeed(
           ? { "1X": dc1X, "12": dc12, X2: dcX2 }
           : null,
       totals: parseTotals(game),
+      teamTotals: {
+        home: parseSideTotals(groupEventsAny(game, 15), 11, 12),
+        away: parseSideTotals(groupEventsAny(game, 62), 13, 14),
+      },
+      handicaps: parseHandicaps(game, null),
       blocked: x1.some((e) => e.blocked === true),
       fetchedAt: now,
     });
@@ -524,6 +629,12 @@ export async function refreshOddsProvider(force = false): Promise<void> {
   // Catalogue complet des matchs live ouverts : quelques appels seulement, jamais bloquants
   // pour le pricage (en cas d'échec le modèle interne reprend la main).
   await refreshGameMarkets(cacheFor(liveKey).quotes, force);
+  // Lignes complètes du book (échelle des totaux, handicaps, totaux par équipe) : préchauffage
+  // en arrière-plan uniquement, jamais attendu par la requête en cours.
+  warmGameLines(
+    [...cacheFor(liveKey).quotes, ...cacheFor(lineKey).quotes, ...cacheFor(lineExtraKey).quotes],
+    force,
+  );
 }
 
 export function oddsProviderStats() {
@@ -548,6 +659,20 @@ export function oddsProviderStats() {
       fresh: gamesFresh,
       exactScoreGames,
     },
+    gameLines: (() => {
+      const lines = gameLinesCache();
+      let withTotals = 0;
+      let withHandicaps = 0;
+      let withTeamTotals = 0;
+      for (const entry of lines.values()) {
+        const q = entry.quote;
+        if (!q) continue;
+        if (q.totals.length > 0) withTotals++;
+        if (q.handicaps.length > 0) withHandicaps++;
+        if (q.teamTotals.home.length > 0 || q.teamTotals.away.length > 0) withTeamTotals++;
+      }
+      return { tracked: lines.size, withTotals, withHandicaps, withTeamTotals };
+    })(),
     enabled: isOddsProviderEnabled(),
     live: {
       quotes: live.quotes.length,
@@ -558,6 +683,18 @@ export function oddsProviderStats() {
     },
     line: {
       quotes: line.quotes.length + cacheFor(lineExtraKey).quotes.length,
+      // Couverture des familles ajoutées aux marchés réels (totaux par équipe, handicap).
+      families: (() => {
+        const all = line.quotes.concat(cacheFor(lineExtraKey).quotes);
+        return {
+          quotes: all.length,
+          withTotals: all.filter((q) => q.totals.length > 0).length,
+          withTeamTotals: all.filter(
+            (q) => q.teamTotals.home.length > 0 || q.teamTotals.away.length > 0,
+          ).length,
+          withHandicaps: all.filter((q) => q.handicaps.length > 0).length,
+        };
+      })(),
       count: line.count,
       countError: line.countError,
       ageMs: line.at ? Date.now() - line.at : null,
@@ -643,6 +780,8 @@ export type GameMarketQuote = {
   /** `true` pour un match à venir (cotes stables, cache long). */
   preMatch: boolean;
   exactScore: ExactScoreLine[];
+  /** Cote « score exact : autre score » (type 3786 du groupe 136), si publiée. */
+  otherScoreOdds: number | null;
 };
 
 type GameCacheEntry = {
@@ -653,6 +792,275 @@ type GameCacheEntry = {
 };
 
 const GAME_CACHE_KEY = "__pulse1xbetGameMarkets";
+
+/* ---------------------------------------------------------------------------------------- *
+ * Catalogue complet des lignes d'un match (`marketType=1`)
+ *
+ * `marketType=6` ne porte que la famille « Goals ». Le reste des lignes cotées par le book
+ * (échelle des totaux 0.5 → 5.5, handicaps signés −1.5 → +1.5, totaux par équipe) vit dans la
+ * famille principale. Le sous-jeu principal (`subGamesForMainGame` dont l'`id` est le gameId)
+ * est le seul retenu : les sous-jeux mi-temps réutilisent les mêmes `groupId` avec un autre sens.
+ *
+ * Le flux est volumineux : rafraîchissement en arrière-plan, TTL longs, peu de matchs par cycle,
+ * et repli silencieux sur les flux de liste quand il n'est pas encore chaud.
+ * ---------------------------------------------------------------------------------------- */
+
+const GAME_LINES_URL = "https://1xbet.com/service-api/main-line-feed/v3/gameEvents";
+const GAME_LINES_LIVE_TTL_MS = 60_000;
+const GAME_LINES_PREMATCH_TTL_MS = 300_000;
+const GAME_LINES_TIMEOUT_MS = 9_000;
+const GAME_LINES_LIVE_MAX = 2;
+const GAME_LINES_PREMATCH_MAX = 2;
+const GAME_LINES_CACHE_MAX = 60;
+
+export type GameLinesQuote = {
+  gameId: number;
+  at: number;
+  preMatch: boolean;
+  totals: TotalLine[];
+  handicaps: HandicapLine[];
+  teamTotals: { home: TotalLine[]; away: TotalLine[] };
+  exactScore: ExactScoreLine[];
+  otherScoreOdds: number | null;
+};
+
+type GameLinesEntry = {
+  at: number;
+  quote: GameLinesQuote | null;
+  inFlight: Promise<void> | null;
+  lastError: string | null;
+};
+
+const GAME_LINES_CACHE_KEY = "__pulse1xbetGameLines";
+
+function gameLinesCache(): Map<number, GameLinesEntry> {
+  const g = globalThis as unknown as Record<
+    string,
+    Map<number, GameLinesEntry> | undefined
+  >;
+  if (!g[GAME_LINES_CACHE_KEY]) g[GAME_LINES_CACHE_KEY] = new Map();
+  return g[GAME_LINES_CACHE_KEY]!;
+}
+
+/** Sélectionne le sous-jeu du match principal (jamais une mi-temps, jamais une période). */
+function mainSubGame(payload: unknown, gameId: number): Rec | null {
+  const rec = asRec(payload);
+  const subs = Array.isArray(rec?.subGamesForMainGame)
+    ? (rec!.subGamesForMainGame as unknown[])
+    : [];
+  const candidates = subs.map(asRec).filter((x): x is Rec => x != null);
+  if (candidates.length === 0) return null;
+  const exact = candidates.find(
+    (sg) => asNum(sg.id) === gameId || asNum(sg.mainGameId) === gameId,
+  );
+  if (exact) return exact;
+  // Aucun `id` exploitable : on n'accepte que s'il n'y a qu'un seul sous-jeu (aucun risque
+  // de prendre une mi-temps pour le temps réglementaire).
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+/** Transforme le catalogue complet d'un match en lignes exploitables (familles 17, 2, 15, 62, 136). */
+export function parseGameLines(
+  payload: unknown,
+  gameId: number,
+  now = Date.now(),
+  preMatch = false,
+): GameLinesQuote | null {
+  const sub = mainSubGame(payload, gameId);
+  if (!sub) return null;
+  const groups = Array.isArray(sub.eventGroups)
+    ? (sub.eventGroups as unknown[])
+    : [];
+  const eventsOf = (groupId: number): RawEvent[] => {
+    for (const raw of groups) {
+      const g = asRec(raw);
+      if (!g || asNum(g.groupId) !== groupId) continue;
+      const events = Array.isArray(g.events) ? (g.events as unknown[]) : [];
+      return events.flatMap((pair) =>
+        Array.isArray(pair) ? pair.map((e) => (asRec(e) ?? {}) as RawEvent) : [],
+      );
+    }
+    return [];
+  };
+
+  const totals: TotalLine[] = [];
+  {
+    const overs = new Map<number, number>();
+    const unders = new Map<number, number>();
+    for (const e of eventsOf(17)) {
+      if (e.blocked === true) continue;
+      const line = asNum(e.parameter);
+      const cf = asNum(e.cf);
+      if (line == null || cf == null || cf <= 1.01) continue;
+      const type = asNum(e.type);
+      if (type === 9) overs.set(line, cf);
+      else if (type === 10) unders.set(line, cf);
+    }
+    for (const [line, over] of overs) {
+      const under = unders.get(line);
+      if (under != null) totals.push({ line, over, under });
+    }
+  }
+
+  const handicaps: HandicapLine[] = [];
+  {
+    const homeByLine = new Map<number, number>();
+    const awayByLine = new Map<number, number>();
+    for (const e of eventsOf(2)) {
+      if (e.blocked === true) continue;
+      const cf = asNum(e.cf);
+      if (cf == null || cf <= 1.01) continue;
+      const line = asNum(e.parameter) ?? 0;
+      const type = asNum(e.type);
+      if (type === 7) homeByLine.set(line, cf);
+      else if (type === 8) awayByLine.set(line, cf);
+    }
+    for (const [line, home] of homeByLine) {
+      const away = awayByLine.get(-line);
+      if (away != null) handicaps.push({ line, home, away });
+    }
+  }
+
+  const exactScore: ExactScoreLine[] = [];
+  let otherScoreOdds: number | null = null;
+  for (const e of eventsOf(136)) {
+    if (e.blocked === true) continue;
+    const cf = asNum(e.cf);
+    if (cf == null || cf <= 1.01) continue;
+    const type = asNum(e.type);
+    if (type === 3786) {
+      otherScoreOdds = cf;
+      continue;
+    }
+    if (type !== 731) continue;
+    const params = asRec(e.eventParams)?.params;
+    if (!Array.isArray(params) || params.length < 2) continue;
+    const home = asNum(params[0]);
+    const away = asNum(params[1]);
+    if (home == null || away == null) continue;
+    exactScore.push({ home, away, odds: cf });
+  }
+
+  return {
+    gameId,
+    at: now,
+    preMatch,
+    totals: totals.sort((a, b) => a.line - b.line),
+    handicaps: handicaps.sort((a, b) => a.line - b.line),
+    teamTotals: {
+      home: parseSideTotals(eventsOf(15), 11, 12),
+      away: parseSideTotals(eventsOf(62), 13, 14),
+    },
+    exactScore,
+    otherScoreOdds,
+  };
+}
+
+async function loadGameLines(
+  cache: Map<number, GameLinesEntry>,
+  gameId: number,
+  preMatch: boolean,
+): Promise<void> {
+  let entry = cache.get(gameId);
+  if (!entry) {
+    entry = { at: 0, quote: null, inFlight: null, lastError: null };
+    cache.set(gameId, entry);
+  }
+  if (entry.inFlight) return entry.inFlight;
+  entry.inFlight = (async () => {
+    try {
+      const url =
+        `${GAME_LINES_URL}?cfView=3&countEvents=250&fcountry=25&gameId=${gameId}` +
+        `&gr=285&grMode=4&lng=fr&marketType=1&ref=1&supportedSpecialType=1`;
+      const quote = parseGameLines(
+        await fetchFeed(url, GAME_LINES_TIMEOUT_MS),
+        gameId,
+        Date.now(),
+        preMatch,
+      );
+      if (quote) entry!.quote = quote;
+      entry!.lastError = quote ? null : "sous-jeu principal introuvable";
+    } catch (err) {
+      entry!.lastError = err instanceof Error ? err.message : String(err);
+    } finally {
+      entry!.at = Date.now();
+      entry!.inFlight = null;
+      if (cache.size > GAME_LINES_CACHE_MAX) {
+        const cutoff = Date.now() - 15 * 60_000;
+        for (const [id, e] of cache) {
+          if (!e.inFlight && e.at < cutoff) cache.delete(id);
+        }
+      }
+    }
+  })();
+  return entry.inFlight;
+}
+
+/**
+ * Préchauffe le catalogue complet en **arrière-plan** (jamais attendu par une requête) :
+ * deux matchs live et deux matchs à venir par cycle, TTL longs. Les cotes déjà cotées par le
+ * book sur ces familles remplacent ensuite celles du modèle.
+ */
+export function warmGameLines(quotes: ProviderQuote[], force = false): void {
+  if (!isOddsProviderEnabled()) return;
+  const cache = gameLinesCache();
+  const now = Date.now();
+  const candidates = quotes.filter((q) => q.gameId != null && !q.blocked);
+
+  const pick = (
+    list: ProviderQuote[],
+    max: number,
+    ttl: number,
+    preMatch: boolean,
+  ) => {
+    const seen = new Set<number>();
+    const out: Array<{ id: number; preMatch: boolean }> = [];
+    for (const q of list) {
+      const id = q.gameId as number;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const entry = cache.get(id);
+      if (!force && entry && now - entry.at < ttl) continue;
+      out.push({ id, preMatch });
+      if (out.length >= max) break;
+    }
+    return out;
+  };
+
+  const live = pick(
+    candidates.filter((q) => q.isLive),
+    GAME_LINES_LIVE_MAX,
+    GAME_LINES_LIVE_TTL_MS,
+    false,
+  );
+  const soon = candidates
+    .filter(
+      (q) =>
+        !q.isLive &&
+        q.startTs != null &&
+        q.startTs * 1000 > now &&
+        q.startTs * 1000 - now < GAME_PREMATCH_HORIZON_MS,
+    )
+    .sort((a, b) => (a.startTs as number) - (b.startTs as number));
+  const pre = pick(soon, GAME_LINES_PREMATCH_MAX, GAME_LINES_PREMATCH_TTL_MS, true);
+
+  for (const target of [...live, ...pre]) {
+    // Intentionnellement non attendu : le pricage ne doit jamais dépendre de ce flux.
+    void loadGameLines(cache, target.id, target.preMatch);
+  }
+}
+
+/** Lignes du book pour un match (lecture synchrone, cache en mémoire). */
+export function getGameLines(gameId: number | null | undefined): GameLinesQuote | null {
+  if (gameId == null) return null;
+  const entry = gameLinesCache().get(gameId);
+  if (!entry?.quote) return null;
+  // Au-delà de 10 minutes, les lignes du book ne sont plus représentatives du marché.
+  const ttl = entry.quote.preMatch ? GAME_LINES_PREMATCH_TTL_MS * 2 : GAME_LINES_LIVE_TTL_MS * 5;
+  return Date.now() - entry.quote.at <= ttl ? entry.quote : null;
+}
+
+
 
 function gameCache(): Map<number, GameCacheEntry> {
   const g = globalThis as unknown as Record<
@@ -675,6 +1083,7 @@ export function parseGameEvents(
     ? (rec!.eventGroups as unknown[])
     : [];
   const exactScore: ExactScoreLine[] = [];
+  let otherScoreOdds: number | null = null;
   for (const rawGroup of groups) {
     const group = asRec(rawGroup);
     if (!group || asNum(group.groupId) !== 136) continue;
@@ -683,10 +1092,17 @@ export function parseGameEvents(
       const list = Array.isArray(row) ? row : [row];
       for (const rawEvent of list) {
         const e = asRec(rawEvent);
-        if (!e || asNum(e.type) !== 731 || e.blocked === true) continue;
+        if (!e || e.blocked === true) continue;
+        const type = asNum(e.type);
         const cf = asNum(e.cf);
-        const params = asRec(e.eventParams)?.params;
         if (cf == null || cf <= 1.01) continue;
+        // Type 3786 : « tout autre score » (les scores publiés un par un utilisent le type 731).
+        if (type === 3786) {
+          otherScoreOdds = cf;
+          continue;
+        }
+        if (type !== 731) continue;
+        const params = asRec(e.eventParams)?.params;
         if (!Array.isArray(params) || params.length < 2) continue;
         const home = asNum(params[0]);
         const away = asNum(params[1]);
@@ -695,7 +1111,7 @@ export function parseGameEvents(
       }
     }
   }
-  return { gameId, at: now, preMatch, exactScore };
+  return { gameId, at: now, preMatch, exactScore, otherScoreOdds };
 }
 
 async function loadGameMarkets(
