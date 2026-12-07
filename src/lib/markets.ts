@@ -286,6 +286,17 @@ const MARKET_MAX_ODDS: Record<string, number> = {
   team_goal_band: 60,
   score_group: 80,
   draw_with_goals: 40,
+  result_total_exact: 60,
+  btts_total_exact: 60,
+  handicap_total: 60,
+  ht_team_exact_goals: 60,
+  ht_clean_sheet: 60,
+  ht_btts_total: 60,
+  ht_team_win_to_nil: 60,
+  h2_team_exact_goals: 60,
+  h2_clean_sheet: 60,
+  h2_btts_total: 60,
+  h2_team_win_to_nil: 60,
   goals_in_both_halves: 50,
   same_result_halves: 50,
   same_total_halves: 50,
@@ -1079,6 +1090,89 @@ const MARKETS: MarketDef[] = [
   },
   ...halfPeriodMarkets(),
   ...goalTimingMarkets(),
+  {
+    key: "result_total_exact",
+    label: "Résultat + Nombre exact de buts",
+    short: "Résultat + Total exact",
+    category: "scores",
+    partition: false,
+    outcomes: (home, away) =>
+      [
+        ["home", home],
+        ["draw", "Match nul"],
+        ["away", away],
+      ].flatMap(([k, lab]) =>
+        ["0", "1", "2", "3", "4p"].map((n) => ({
+          key: `rte_${k}_${n}`,
+          label: `${lab} et ${n === "4p" ? "4 buts ou plus" : `${n} but(s)`} dans le match`,
+          short: `${lab} + ${n === "4p" ? "4+" : n}`,
+        })),
+      ),
+    win: (o, h, a) => {
+      const m = /^rte_(home|draw|away)_(\d|4p)$/.exec(o);
+      if (!m) return false;
+      const res = h > a ? "home" : h === a ? "draw" : "away";
+      const tot = h + a;
+      const totalOk = m[2] === "4p" ? tot >= 4 : tot === Number(m[2]);
+      return m[1] === res && totalOk;
+    },
+  },
+  {
+    key: "btts_total_exact",
+    label: "Les deux marquent + Nombre exact de buts",
+    short: "2 marquent + Total exact",
+    category: "main",
+    partition: false,
+    outcomes: () =>
+      ["2", "3", "4", "5", "6p"].map((n) => ({
+        key: `bte_${n}`,
+        label: `Les deux marquent et ${n === "6p" ? "6 buts ou plus" : `${n} buts`}`,
+        short: `2M + ${n === "6p" ? "6+" : n}`,
+      })),
+    win: (o, h, a) => {
+      const m = /^bte_(\d|6p)$/.exec(o);
+      if (!m) return false;
+      if (!(h > 0 && a > 0)) return false;
+      const tot = h + a;
+      return m[1] === "6p" ? tot >= 6 : tot === Number(m[1]);
+    },
+  },
+  {
+    key: "handicap_total",
+    label: "Handicap européen + Total 2,5",
+    short: "Handicap + Total",
+    category: "main",
+    partition: false,
+    outcomes: (home, away) => [
+      {
+        key: "hct_h_m1_tp",
+        label: `${home} (−1) et plus de 2,5 buts`,
+        short: "V1 (−1) + TP 2,5",
+      },
+      {
+        key: "hct_h_m1_tm",
+        label: `${home} (−1) et moins de 2,5 buts`,
+        short: "V1 (−1) + TM 2,5",
+      },
+      {
+        key: "hct_a_m1_tp",
+        label: `${away} (−1) et plus de 2,5 buts`,
+        short: "V2 (−1) + TP 2,5",
+      },
+      {
+        key: "hct_a_m1_tm",
+        label: `${away} (−1) et moins de 2,5 buts`,
+        short: "V2 (−1) + TM 2,5",
+      },
+    ],
+    win: (o, h, a) => {
+      const m = /^hct_([ha])_m1_(tp|tm)$/.exec(o);
+      if (!m) return false;
+      const hit = m[1] === "h" ? h - 1 > a : a - 1 > h;
+      const side = m[2] === "tp" ? h + a > 2.5 : h + a < 2.5;
+      return hit && side;
+    },
+  },
   {
     key: "goals_in_both_halves",
     label: "Au moins un but dans chaque mi-temps",
@@ -3181,6 +3275,111 @@ function halfPeriodMarkets(): MarketDef[] {
         },
       }),
     );
+
+    // 10) Nombre exact de buts par équipe dans la période
+    out.push(
+      halfMarketDef({
+        key: `${p}_team_exact_goals`,
+        label: `Buts exacts par équipe. ${word}`,
+        short: `Buts/équipe. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        category: "teams",
+        outcomes: (home, away) =>
+          (["h", "a"] as const).flatMap((sd) => {
+            const team = sd === "h" ? home : away;
+            return ["0", "1", "2p"].map((n) => ({
+              key: `${p}_teg_${sd}_${n}`,
+              label: `${team} : ${n === "2p" ? "2 buts ou plus" : `${n} but(s)`} — ${word}`,
+              short: `${sd === "h" ? "V1" : "V2"} ${n === "2p" ? "2+" : n}`,
+            }));
+          }),
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_teg_([ha])_(\\d|2p)$`).exec(o);
+          if (!m2) return false;
+          const goals = m2[1] === "h" ? h : a;
+          return m2[2] === "2p" ? goals >= 2 : goals === Number(m2[2]);
+        },
+      }),
+    );
+
+    // 11) Une équipe n'encaisse pas de but dans la période
+    out.push(
+      halfMarketDef({
+        key: `${p}_clean_sheet`,
+        label: `Une équipe n'encaisse pas. ${word}`,
+        short: `Cage inviolée. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        category: "teams",
+        outcomes: (home, away) => [
+          { key: `${p}_cs_h_oui`, label: `${home} n'encaisse pas — ${word} : Oui`, short: "V1 Oui" },
+          { key: `${p}_cs_h_non`, label: `${home} n'encaisse pas — ${word} : Non`, short: "V1 Non" },
+          { key: `${p}_cs_a_oui`, label: `${away} n'encaisse pas — ${word} : Oui`, short: "V2 Oui" },
+          { key: `${p}_cs_a_non`, label: `${away} n'encaisse pas — ${word} : Non`, short: "V2 Non" },
+        ],
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_cs_([ha])_(oui|non)$`).exec(o);
+          if (!m2) return false;
+          const conceded = m2[1] === "h" ? a : h;
+          const hit = conceded === 0;
+          return m2[2] === "oui" ? hit : !hit;
+        },
+      }),
+    );
+
+    // 12) Les deux marquent + total 1,5 dans la période
+    out.push(
+      halfMarketDef({
+        key: `${p}_btts_total`,
+        label: `Les deux marquent + Total. ${word}`,
+        short: `2M + Total. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        outcomes: () =>
+          (["over", "under"] as const).flatMap((dir) => [
+            {
+              key: `${p}_bt_${dir}_oui`,
+              label: `Les deux marquent et ${dir === "over" ? "plus" : "moins"} de 1,5 but — ${word} : Oui`,
+              short: `2M ${dir === "over" ? "TP" : "TM"} 1,5 Oui`,
+            },
+            {
+              key: `${p}_bt_${dir}_non`,
+              label: `Les deux marquent et ${dir === "over" ? "plus" : "moins"} de 1,5 but — ${word} : Non`,
+              short: `2M ${dir === "over" ? "TP" : "TM"} 1,5 Non`,
+            },
+          ]),
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_bt_(over|under)_(oui|non)$`).exec(o);
+          if (!m2) return false;
+          const both = h > 0 && a > 0;
+          const side2 = m2[1] === "over" ? h + a > 1.5 : h + a < 1.5;
+          const hit = both && side2;
+          return m2[2] === "oui" ? hit : !hit;
+        },
+      }),
+    );
+
+    // 13) Une équipe gagne la période sans encaisser
+    out.push(
+      halfMarketDef({
+        key: `${p}_team_win_to_nil`,
+        label: `Une équipe gagne sans encaisser. ${word}`,
+        short: `Gagne à 0. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        category: "teams",
+        outcomes: (home, away) => [
+          { key: `${p}_wtn_h_oui`, label: `${home} gagne sans encaisser — ${word} : Oui`, short: "V1 Oui" },
+          { key: `${p}_wtn_h_non`, label: `${home} gagne sans encaisser — ${word} : Non`, short: "V1 Non" },
+          { key: `${p}_wtn_a_oui`, label: `${away} gagne sans encaisser — ${word} : Oui`, short: "V2 Oui" },
+          { key: `${p}_wtn_a_non`, label: `${away} gagne sans encaisser — ${word} : Non`, short: "V2 Non" },
+        ],
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_wtn_([ha])_(oui|non)$`).exec(o);
+          if (!m2) return false;
+          const hit = m2[1] === "h" ? h > 0 && a === 0 : a > 0 && h === 0;
+          return m2[2] === "oui" ? hit : !hit;
+        },
+      }),
+    );
+
   }
   return out;
 }
@@ -4057,6 +4256,14 @@ export const HT_DEPENDENT_MARKETS = new Set([
   "team_wins_both_halves",
   "team_wins_a_half",
   "halves_total_combo",
+  "ht_team_exact_goals",
+  "ht_clean_sheet",
+  "ht_btts_total",
+  "ht_team_win_to_nil",
+  "h2_team_exact_goals",
+  "h2_clean_sheet",
+  "h2_btts_total",
+  "h2_team_win_to_nil",
 ]);
 
 /** Fail closed when a half/first-goal market requires facts the feed has not verified. */

@@ -148,6 +148,17 @@ export const DEFAULT_MARKET_MARGINS: MarketMarginSettings = {
     team_goal_band: 0.1,
     score_group: 0.11,
     draw_with_goals: 0.1,
+    result_total_exact: 0.098,
+    btts_total_exact: 0.098,
+    handicap_total: 0.098,
+    ht_team_exact_goals: 0.098,
+    ht_clean_sheet: 0.098,
+    ht_btts_total: 0.098,
+    ht_team_win_to_nil: 0.098,
+    h2_team_exact_goals: 0.098,
+    h2_clean_sheet: 0.098,
+    h2_btts_total: 0.098,
+    h2_team_win_to_nil: 0.098,
     goals_in_both_halves: 0.098,
     same_result_halves: 0.098,
     same_total_halves: 0.098,
@@ -443,7 +454,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 14;
+export const MARKETS_CATALOG_VERSION = 15;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -483,6 +494,8 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   { version: 7, markets: ["dc_btts"] },
   // Résultat + Total multi-lignes (1.5 → 5.5), comme le book.
   { version: 8, markets: ["result_total_lines"] },
+  // Total exact combiné, buts par équipe et cage inviolée par période.
+  { version: 15, markets: ["result_total_exact", "btts_total_exact", "handicap_total", "ht_team_exact_goals", "ht_clean_sheet", "ht_btts_total", "ht_team_win_to_nil", "h2_team_exact_goals", "h2_clean_sheet", "h2_btts_total", "h2_team_win_to_nil"] },
   // Mi-temps comparées, parités combinées, seuils de buts, vainqueur + les 2 marquent.
   { version: 14, markets: ["goals_in_both_halves", "same_result_halves", "same_total_halves", "btts_both_halves", "team_wins_both_halves", "team_wins_a_half", "halves_total_combo", "odd_even_total_combo", "total_at_least", "btts_and_win", "team_scores_at_least"] },
   // Combinés résultatif × total × parité, lignes par équipe, résultat+total par période.
@@ -540,6 +553,17 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "result_btts", "dc_btts", "result_total_lines", "total_three_way",
     "team_total_exact", "btts_total_lines", "team_goal_band", "score_group",
     "draw_with_goals", "home_to_nil", "away_to_nil",
+    "result_total_exact",
+    "btts_total_exact",
+    "handicap_total",
+    "ht_team_exact_goals",
+    "ht_clean_sheet",
+    "ht_btts_total",
+    "ht_team_win_to_nil",
+    "h2_team_exact_goals",
+    "h2_clean_sheet",
+    "h2_btts_total",
+    "h2_team_win_to_nil",
     "goals_in_both_halves",
     "same_result_halves",
     "same_total_halves",
