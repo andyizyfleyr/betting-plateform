@@ -1,0 +1,42 @@
+{
+  "_source": "https://1xbet.com/genfiles/cms/betstemplates/v2/bets_model_short_fr_1.json (sport 1 = football, relevé du 2026-12-07)",
+  "_note": "Dictionnaire officiel des libellés 1xBet : groupId -> nom du marché, types -> nom de l'issue. Les fichiers 1..150 sont fusionnés par convertir_cotes.py. Ce fichier ne contient que le football du fichier n°1, récupéré malgré le géoblocage (accès CDN). Les groupes 1, 2, 8, 14, 15, 17, 19, 62, 99 et 2854 sont absents de ce dictionnaire (le script les fournit en dur via sa constante BASE).",
+  "football": {
+    "4": { "nom": "Résultat première mi-temps", "types": { "77": "12", "78": "X", "79": "V1", "80": "2X", "81": "V2", "82": "1X" } },
+    "5": { "nom": "1 va marquer", "types": { "184": "Oui", "185": "Non", "186": "Oui (2 va marquer)", "187": "Non (2 va marquer)" } },
+    "6": { "nom": "Total première mi-temps", "types": { "83": "() Plus de", "84": "() Moins de" } },
+    "7": { "nom": "Score exact (variante)", "types": { "3537": "():() Ou ():() - Oui", "3538": "():() Ou ():() - Non", "10623": "Tout autre score" } },
+    "9": { "nom": "Nul 0:0", "types": { "178": "Oui", "215": "Non", "2185": "Oui (match nul)", "2186": "Non (match nul)" } },
+    "10": { "nom": "Résultat + Total", "types": { "4395": "V1 Et TP ()", "4396": "V1 Et TM ()", "4397": "V2 Et TP ()", "4398": "V2 Et TM ()", "4401": "X Et TP ()", "4402": "X Et TM ()" } },
+    "11": { "nom": "MT-Fin", "types": { "15": "V1/V1", "16": "V1/X", "17": "V1/V2", "18": "X/V1", "19": "X/X", "20": "X/V2", "21": "V2/V1", "22": "V2/X", "23": "V2/V2", "2858": "V1/2X", "2859": "V2/1X", "3527": "V1/2X - Oui", "3528": "V1/2X - Non", "3529": "V2/1X - Oui", "3530": "V2/1X - Non" } },
+    "12": { "nom": "But dans l'intervalle de temps - Oui", "types": { "68": "0-15 Mins", "70": "16-30 Mins", "72": "31-45 Mins", "74": "46-60 Mins", "76": "61-75 Mins", "350": "Equipe 1: 1-15 Mins", "352": "Equipe 1: 16-30 Mins", "354": "Equipe 1: 31-45 Mins", "356": "Equipe 1: 46-60 Mins", "358": "Equipe 1: 61-75 Mins", "360": "Equipe 1: 76-90 Mins", "362": "Equipe 2: 1-15 Mins", "364": "Equipe 2: 16-30 Mins", "366": "Equipe 2: 31-45 Mins", "368": "Equipe 2: 46-60 Mins", "370": "Equipe 2: 61-75 Mins", "372": "Equipe 2: 76-90 Mins", "630": "But () Entre 0-15 Mins", "631": "But () Entre 16-30 Mins", "632": "But () Entre 31-45 Mins", "633": "But () Entre 46-60 Mins", "634": "But () Entre 61-75 Mins", "635": "But () à la 76ème Min et +", "636": "Pas de But ()", "2951": "Equipe 1 : Minutes ()-()", "2952": "Equipe 2 : Minutes ()-()", "4399": "But () ()-() Min", "4400": "But () ()+ Min" } },
+    "13": { "nom": "But dans l'intervalle de temps - Non", "types": { "67": "But () Entre 0-15 Mins", "69": "But () Entre 16-30 Mins", "71": "But () Entre 31-45 Mins", "73": "But () Entre 46-60 Mins", "75": "But () Entre 61-75 Mins", "351": "Equipe 1: 1-15 Mins", "353": "Equipe 1: 16-30 Mins", "355": "Equipe 1: 31-45 Mins", "357": "Equipe 1: 46-60 Mins", "359": "Equipe 1: 61-75 Mins", "361": "Equipe 1: 76-90 Mins", "363": "Equipe 2: 1-15 Mins", "365": "Equipe 2: 16-30 Mins", "367": "Equipe 2: 31-45 Mins", "369": "Equipe 2: 46-60 Mins", "371": "Equipe 2: 61-75 Mins", "373": "Equipe 2: 76-90 Mins", "2953": "Equipe 1 : Minutes ()-()", "2954": "Equipe 2 : Minutes ()-()" } },
+    "18": { "nom": "Score dans chaque mi-temps", "types": { "188": "1 > 2", "189": "1 = 2", "190": "1 < 2" } },
+    "20": { "nom": "Prochain but", "types": { "388": "Equipe 1 Va Marquer But ()", "389": "Equipe 2 Va Marquer But ()", "390": "Pas de But ()" } },
+    "25": { "nom": "Résultat du match incluant prolongation et tirs au but", "types": { "123": "V1", "124": "V2" } },
+    "27": { "nom": "Handicap Européen", "types": { "424": "() V1", "425": "() X", "426": "() V2" } },
+    "28": { "nom": "Total exact", "types": { "1709": "() Ou Plus - Oui", "1710": "() Ou Plus - Non", "1737": "De () A () - Oui", "1738": "De () A () - Non", "1770": "() - Oui", "1771": "() - Non", "2329": "() Ou Moins - Oui", "2330": "() Ou Moins - Non", "3831": "Pas de Buts" } },
+    "29": { "nom": "Intervalle total 1", "types": { "1711": "() Ou Plus", "1739": "De () A ()", "1772": "()", "3592": "() - Oui", "3593": "() - Non", "3594": "De () A () - Oui", "3595": "De () A () - Non", "4208": "() Ou Moins" } },
+    "30": { "nom": "Intervalle total 2", "types": { "1712": "() Ou Plus", "1740": "De () A ()", "1773": "()", "3596": "() - Oui", "3597": "() - Non", "3598": "De () A () - Oui", "3599": "De () A () - Non", "4209": "() Ou Moins" } },
+    "32": { "nom": "But dans chaque mi-temps", "types": { "478": "Oui", "479": "Non" } },
+    "33": { "nom": "Equipe marquant le premier but / moment du premier but", "types": { "1858": "Equipe 1", "1859": "Equipe 2", "4415": "Pas de Buts", "979": "()-() Min. - Oui", "980": "()-() Min. - Non", "1884": "Minute () ou Après - Oui", "1885": "Minute () ou Après - Non" } },
+    "34": { "nom": "Moment du deuxième but", "types": { "483": "()-() Mins", "484": "()-() Mins", "485": "Pas de Deuxième But" } },
+    "43": { "nom": "Equipe 1 va gagner au moins une mi-temps", "types": { "504": "Oui", "505": "Non" } },
+    "44": { "nom": "Equipe 2 va gagner au moins une mi-temps", "types": { "506": "Oui", "507": "Non" } },
+    "49": { "nom": "Nul dans au moins une mi-temps", "types": { "516": "Oui", "517": "Non" } },
+    "50": { "nom": "Pénalty accordé", "types": { "518": "Oui", "519": "Non", "4110": "() Plus de (total pénalties accordés)", "4111": "() Moins de (idem)", "4112": "() Plus de (total 1ère MT)", "4113": "() Moins de (idem)", "4114": "() Plus de (total 2ème MT)", "4115": "() Moins de (idem)", "4116": "() Plus de (pénalties marqués)", "4117": "() Moins de (idem)", "4118": "() Plus de (pénalties manqués)", "4119": "() Moins de (idem)" } }
+  },
+  "groupes_fournis_en_dur_par_le_script": {
+    "1": "1X2 (V1 / X / V2)",
+    "2": "Handicap (1 (()) / 2 (()))",
+    "8": "Double chance (1X / 12 / 2X)",
+    "14": "Total pair/impair (Pair / Impair)",
+    "15": "Total 1 (Plus de () / Moins de ())",
+    "17": "Total (Plus de () / Moins de ())",
+    "19": "Deux équipes vont marquer (Oui / Non / Chaque équipe va marquer () ou plus - Oui/Non)",
+    "62": "Total 2 (Plus de () / Moins de ())",
+    "99": "Total asiatique (Plus de () / Moins de ())",
+    "2854": "Handicap asiatique (1 (()) / 2 (()))"
+  },
+  "encore_inconnus": [104, 136, 8863, 11212, 11412, 11491, 11492, 11514, 11515, 11581]
+}
