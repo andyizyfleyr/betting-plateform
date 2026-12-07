@@ -1343,7 +1343,7 @@ function quoteForTeams(homeTeam: string, awayTeam: string): ProviderQuote | null
 export async function ensureGameLinesForMatch(
   homeTeam: string,
   awayTeam: string,
-  budgetMs = 2_500,
+  budgetMs = 6_000,
 ): Promise<void> {
   if (!isOddsProviderEnabled()) return;
   const quote = quoteForTeams(homeTeam, awayTeam);
@@ -1354,8 +1354,16 @@ export async function ensureGameLinesForMatch(
   const cache = gameLinesCache();
   const entry = cache.get(gameId);
   if (entry && Date.now() - entry.at < 20_000) return;
+  const task = loadGameLines(cache, gameId, !quote.isLive);
+  // Le téléchargement du catalogue (plusieurs centaines de Ko) survit à la réponse : la fiche
+  // suivante est alors complète même si celle-ci a dépassé son budget.
+  try {
+    waitUntil(task);
+  } catch {
+    void task;
+  }
   await Promise.race([
-    loadGameLines(cache, gameId, !quote.isLive),
+    task,
     new Promise<void>((resolve) => setTimeout(resolve, budgetMs)),
   ]);
 }
