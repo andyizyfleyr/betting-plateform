@@ -432,7 +432,7 @@ export function MatchHero({
                   type="button"
                   onClick={() => onChangeTab(item.key)}
                   className={cn(
-                    "flex-1 rounded-[15px] text-[14px] transition-colors",
+                    "flex-1 rounded-[15px] text-[13px] transition-colors",
                     active
                       ? "bg-white font-medium text-[#111] shadow-[0_1px_4px_rgba(0,0,0,0.35)] [text-shadow:none]"
                       : "text-white",
