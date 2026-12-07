@@ -269,6 +269,20 @@ const MARKET_MAX_ODDS: Record<string, number> = {
   team_goal_band: 60,
   score_group: 80,
   draw_with_goals: 40,
+  ht_double_chance: 60,
+  ht_btts: 60,
+  ht_exact_goals: 60,
+  ht_odd_even: 60,
+  ht_handicap: 60,
+  ht_team_total: 60,
+  ht_score_exact: 60,
+  h2_double_chance: 60,
+  h2_btts: 60,
+  h2_exact_goals: 60,
+  h2_odd_even: 60,
+  h2_handicap: 60,
+  h2_team_total: 60,
+  h2_score_exact: 60,
   winning_margin: 95,
   goal_range: 65,
   ht_result: 70,
@@ -797,6 +811,7 @@ const MARKETS: MarketDef[] = [
     ],
     win: (o, h, a) => w.dcBtts(o, h, a),
   },
+  ...halfPeriodMarkets(),
   {
     key: "total_three_way",
     label: "Total (Plus / Exact / Moins)",
@@ -1826,6 +1841,286 @@ export function marketOutcomeSettled(
   return true;
 }
 
+
+/**
+ * Fabrique des marchés Mi-Temps / 2ème mi-temps : la probabilité est lue directement dans la
+ * grille jointe de la période (`htGrid` / `h2Grid`) du modèle de demi, déjà cohérente avec
+ * `ht_result`, `ht_total_ou` et `ht_ft`. Le règlement s'appuie sur la même grille via le score
+ * du temps réglementaire et la chronologie vérifiée.
+ */
+type HalfSide = "ht" | "h2";
+
+interface HalfSpec {
+  key: string;
+  label: string;
+  short: string;
+  side: HalfSide;
+  category?: string;
+  partition?: boolean;
+  rows?: (home: string, away: string) => MarketRowSpec[];
+  outcomes: (home: string, away: string) => OutcomeSpec[];
+  pred: (outcome: string, halfHome: number, halfAway: number) => boolean;
+  push?: (outcome: string, halfHome: number, halfAway: number) => boolean;
+}
+
+function halfMarketDef(spec: HalfSpec): MarketDef {
+  const goalsOf = (h: number, a: number, tl: MatchTimelineStats) =>
+    spec.side === "ht"
+      ? [tl.htHome, tl.htAway]
+      : [Math.max(0, h - tl.htHome), Math.max(0, a - tl.htAway)];
+  return {
+    key: spec.key,
+    label: spec.label,
+    short: spec.short,
+    category: (spec.category ?? "halftime") as MarketDef["category"],
+    partition: spec.partition ?? false,
+    outcomes: spec.outcomes,
+    rows: spec.rows,
+    win: (o, h, a, tl) => {
+      const [hh, aa] = goalsOf(h, a, tl);
+      return spec.pred(o, hh, aa);
+    },
+    isVoid: spec.push
+      ? (o, h, a, tl) => {
+          const [hh, aa] = goalsOf(h, a, tl);
+          return Boolean(spec.push!(o, hh, aa));
+        }
+      : undefined,
+    splitProb: (o, split) => {
+      const grid = spec.side === "ht" ? split.htGrid : split.h2Grid;
+      let p = 0;
+      for (let i = 0; i < grid.length; i++) {
+        const row = grid[i];
+        for (let j = 0; j < row.length; j++) {
+          const cell = row[j];
+          if (cell > 0 && spec.pred(o, i, j)) p += cell;
+        }
+      }
+      return Math.min(1, Math.max(0, p));
+    },
+  };
+}
+
+/** Les 7 familles de période publiées pour la 1ère **et** la 2ème mi-temps. */
+function halfPeriodMarkets(): MarketDef[] {
+  const out: MarketDef[] = [];
+  const periods: Array<{ side: HalfSide; p: string; word: string }> = [
+    { side: "ht", p: "ht", word: "1ère mi-temps" },
+    { side: "h2", p: "h2", word: "2ème mi-temps" },
+  ];
+  const dcKeys: Array<[string, string]> = [
+    ["1x", "1X"],
+    ["12", "12"],
+    ["x2", "X2"],
+  ];
+  for (const { side, p, word } of periods) {
+    const rowId = (keys: string[]) => keys;
+
+    // 1) Double chance
+    out.push(
+      halfMarketDef({
+        key: `${p}_double_chance`,
+        label: `Double chance. ${word}`,
+        short: `DC. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        partition: true,
+        outcomes: () => dcKeys.map(([k, lab]) => ({
+          key: `${p}_dc_${k}`,
+          label: `Double chance. ${word} : ${lab}`,
+          short: lab,
+        })),
+        pred: (o, h, a) =>
+          o.endsWith("_1x") ? h >= a : o.endsWith("_12") ? h !== a : a >= h,
+      }),
+    );
+
+    // 2) Les deux équipes marquent
+    out.push(
+      halfMarketDef({
+        key: `${p}_btts`,
+        label: `Les deux équipes vont marquer. ${word}`,
+        short: `2 marquent. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        partition: true,
+        outcomes: () => [
+          { key: `${p}_btts_oui`, label: `Les deux équipes vont marquer. ${word} : Oui`, short: "Oui" },
+          { key: `${p}_btts_non`, label: `Les deux équipes vont marquer. ${word} : Non`, short: "Non" },
+        ],
+        pred: (o, h, a) => (o.endsWith("_oui") ? h > 0 && a > 0 : !(h > 0 && a > 0)),
+      }),
+    );
+
+    // 3) Nombre exact de buts dans la période
+    const exactKeys = ["0", "1", "2", "3", "4", "5p"];
+    out.push(
+      halfMarketDef({
+        key: `${p}_exact_goals`,
+        label: `Nombre exact de buts. ${word}`,
+        short: `Buts exacts. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        outcomes: () =>
+          exactKeys.map((k) => ({
+            key: `${p}_eg_${k}`,
+            label: `Nombre exact de buts. ${word} : ${k === "5p" ? "5 ou plus" : k}`,
+            short: k === "5p" ? "5+" : k,
+          })),
+        pred: (o, h, a) => {
+          const k = o.slice(`${p}_eg_`.length);
+          return k === "5p" ? h + a >= 5 : h + a === Number(k);
+        },
+      }),
+    );
+
+    // 4) Pair / Impair
+    out.push(
+      halfMarketDef({
+        key: `${p}_odd_even`,
+        label: `Pair / Impair. ${word}`,
+        short: `Pair/Impair. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        partition: true,
+        outcomes: () => [
+          { key: `${p}_oe_pair`, label: `Pair / Impair. ${word} : Pair`, short: "Pair" },
+          { key: `${p}_oe_impair`, label: `Pair / Impair. ${word} : Impair`, short: "Impair" },
+        ],
+        pred: (o, h, a) => (o.endsWith("_pair") ? (h + a) % 2 === 0 : (h + a) % 2 === 1),
+      }),
+    );
+
+    // 5) Handicap (lignes entières -1 / 0 / +1 : remboursé sur l'écart exact).
+    // La 2ème mi-temps garde la famille historique servie par le book (`h2_handicap`).
+    const hcpLines: Array<[string, number]> = [
+      ["m1", -1],
+      ["0", 0],
+      ["p1", 1],
+    ];
+    if (side === "ht")
+    out.push(
+      halfMarketDef({
+        key: `${p}_handicap`,
+        label: `Handicap. ${word}`,
+        short: `Handicap. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        category: "handicap",
+        outcomes: () =>
+          hcpLines.flatMap(([tok, line]) => [
+            {
+              key: `${p}_hcp_${tok}_home`,
+              label: `Handicap (${line > 0 ? "+" : ""}${line}). ${word} : Équipe 1`,
+              short: `1 (${line > 0 ? "+" : ""}${line})`,
+            },
+            {
+              key: `${p}_hcp_${tok}_away`,
+              label: `Handicap (${line > 0 ? "+" : ""}${line}). ${word} : Équipe 2`,
+              short: `2 (${line > 0 ? "+" : ""}${line})`,
+            },
+          ]),
+        rows: () =>
+          hcpLines.map(([tok, line]) => ({
+            label: `${line > 0 ? "+" : ""}${line}`,
+            keys: rowId([`${p}_hcp_${tok}_home`, `${p}_hcp_${tok}_away`]),
+          })),
+        pred: (o, h, a) => {
+          const tok = /^[a-z0-9]+_hcp_([a-z0-9]+)_/.exec(o)?.[1];
+          const line = hcpLines.find(([t]) => t === tok)?.[1] ?? 0;
+          const diff = h + line - a;
+          return o.endsWith("_home") ? diff > 0 : diff < 0;
+        },
+        push: (o, h, a) => {
+          const tok = /^[a-z0-9]+_hcp_([a-z0-9]+)_/.exec(o)?.[1];
+          const line = hcpLines.find(([t]) => t === tok)?.[1] ?? 0;
+          return h + line - a === 0;
+        },
+      }),
+    );
+
+    // 6) Total par équipe (0.5 / 1.5)
+    const ttLines = [0.5, 1.5];
+    out.push(
+      halfMarketDef({
+        key: `${p}_team_total`,
+        label: `Total par équipe. ${word}`,
+        short: `Total équipe. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        category: "teams",
+        outcomes: (home, away) =>
+          ttLines.flatMap((line) => {
+            const tok = lineToken(line);
+            return [
+              {
+                key: `${p}_tt_h_${tok}_over`,
+                label: `Total 1 ${home}. ${word} : Plus de ${line}`,
+                short: `V1 TP ${line}`,
+              },
+              {
+                key: `${p}_tt_h_${tok}_under`,
+                label: `Total 1 ${home}. ${word} : Moins de ${line}`,
+                short: `V1 TM ${line}`,
+              },
+              {
+                key: `${p}_tt_a_${tok}_over`,
+                label: `Total 2 ${away}. ${word} : Plus de ${line}`,
+                short: `V2 TP ${line}`,
+              },
+              {
+                key: `${p}_tt_a_${tok}_under`,
+                label: `Total 2 ${away}. ${word} : Moins de ${line}`,
+                short: `V2 TM ${line}`,
+              },
+            ];
+          }),
+        pred: (o, h, a) => {
+          const m2 = new RegExp(`^${p}_tt_([ha])_(\\d+)_(\\d+)_(over|under)$`).exec(o);
+          if (!m2) return false;
+          const line = Number(`${m2[2]}.${m2[3]}`);
+          const goals = m2[1] === "h" ? h : a;
+          return m2[4] === "over" ? goals > line : goals < line;
+        },
+      }),
+    );
+
+    // 7) Score exact de la période
+    const scoreKeys: Array<[number, number]> = [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [2, 0],
+      [0, 2],
+      [2, 1],
+      [1, 2],
+      [2, 2],
+      [3, 0],
+      [0, 3],
+    ];
+    out.push(
+      halfMarketDef({
+        key: `${p}_score_exact`,
+        label: `Score exact. ${word}`,
+        short: `Score exact. ${p === "ht" ? "1ère" : "2ème"} MT`,
+        side,
+        category: "scores",
+        outcomes: () => [
+          ...scoreKeys.map(([hh, aa]) => ({
+            key: `${p}_sc_${hh}_${aa}`,
+            label: `Score exact. ${word} : ${hh}-${aa}`,
+            short: `${hh}-${aa}`,
+          })),
+          { key: `${p}_sc_other`, label: `Score exact. ${word} : autre`, short: "Autre" },
+        ],
+        pred: (o, h, a) =>
+          o.endsWith("_other")
+            ? !scoreKeys.some(([hh, aa]) => hh === h && aa === a)
+            : (() => {
+                const m2 = new RegExp(`^${p}_sc_(\\d+)_(\\d+)$`).exec(o);
+                return Boolean(m2) && h === Number(m2![1]) && a === Number(m2![2]);
+              })(),
+      }),
+    );
+  }
+  return out;
+}
+
 /**
  * Construit un marché complet (avant-match ou live) à partir du modèle joint unifié.
  */
@@ -2361,6 +2656,7 @@ export const HT_DEPENDENT_MARKETS = new Set([
   "ht_ft",
   "highest_scoring_half",
   "first_team_to_score",
+  ...halfPeriodMarkets().map((d) => d.key),
 ]);
 
 /** Fail closed when a half/first-goal market requires facts the feed has not verified. */
@@ -2409,6 +2705,16 @@ const NEUTRAL_SPLIT_MODEL: LiveHalfSplitModel = {
   },
   highestHalf: { h1: 0.3, equal: 0.22, h2: 0.48 },
   firstScorer: { home: 0.45, none: 0.1, away: 0.45 },
+  htGrid: [
+    [0.22, 0.14, 0.05],
+    [0.14, 0.18, 0.09],
+    [0.05, 0.09, 0.04],
+  ],
+  h2Grid: [
+    [0.22, 0.14, 0.05],
+    [0.14, 0.18, 0.09],
+    [0.05, 0.09, 0.04],
+  ],
 };
 
 export interface RealMatchInput {
@@ -3341,7 +3647,9 @@ export function buildRealMatchMarkets(
     // Familles servies par le book : jamais cotées par le modèle (sinon cotes inventées).
     if (BOOK_ONLY_MARKETS.has(def.key)) continue;
     if (!isMarketActive(def.key)) continue;
-    if (!hasFeedTimeline && HT_DEPENDENT_MARKETS.has(def.key)) continue;
+    // En avant-match le modèle de demi est une prévision pure : seuls les matchs live
+    // sans chronologie vérifiée restent bloqués (fail-closed).
+    if (isLive && !hasFeedTimeline && HT_DEPENDENT_MARKETS.has(def.key)) continue;
     if (!hasReliableRealMarketHistory(m, def.key, effMinuteLabel)) continue;
     // Sur un match réel : on conserve la fermeture 1ère MT à 41', mais pas la coupure virtuelle à 75'
     const safeDef: MarketDef = {
@@ -3526,7 +3834,7 @@ export function buildScoreModelMarkets(
   for (const def of MARKETS) {
     if (excluded.has(def.key)) continue;
     if (!isMarketActive(def.key)) continue;
-    if (!hasSplit && HT_DEPENDENT_MARKETS.has(def.key)) continue;
+    if (!hasSplit && isLive && HT_DEPENDENT_MARKETS.has(def.key)) continue;
 
     // Pas de coupure « 1re mi-temps » hors mi-temps réelle : on ne garde que la fermeture douce.
     const safeDef: MarketDef = {
