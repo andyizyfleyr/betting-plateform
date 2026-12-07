@@ -218,7 +218,7 @@ export function MatchFilterPanel({
 }) {
   return (
     // Valeurs reprises une à une du `styles` de l'app mobile (panel/panelRow/chip).
-    <div className="-mt-4 overflow-hidden rounded-t-[22px] bg-[#eceef1] pb-[10px] pt-2 shadow-[0_-4px_7px_rgba(0,0,0,0.12)]">
+    <div className="relative z-30 -mt-4 overflow-hidden rounded-t-[22px] bg-[#eceef1] pb-[10px] pt-2 shadow-[0_-4px_7px_rgba(0,0,0,0.12)]">
       <div className="flex h-[33px] items-center gap-2 overflow-hidden pl-2 pr-[7px]">
         <button
           type="button"
