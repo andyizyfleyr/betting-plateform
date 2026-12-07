@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { refreshOddsProvider } from "@/lib/odds-1xbet";
+import { ensureGameLinesForMatch, refreshOddsProvider } from "@/lib/odds-1xbet";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -98,6 +98,11 @@ export async function GET(
         }
 
         if (!row) return null;
+
+        // Fiche match : on garantit les lignes complètes du book (échelle des totaux,
+        // handicaps, totaux par équipe) avant de sérialiser, pour que la première vue soit
+        // déjà alignée sur le bookmaker. Budget court, jamais bloquant au-delà.
+        await ensureGameLinesForMatch(row.homeTeam, row.awayTeam).catch(() => undefined);
 
         return {
           match: serializePublicMatch(row, now),
