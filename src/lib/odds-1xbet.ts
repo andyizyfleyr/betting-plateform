@@ -990,6 +990,17 @@ function classifySubGame(name: string): SubGameKind {
   return "other";
 }
 
+/**
+ * Familles vérifiées sur le flux du book (nom français ↔ `gameTypeId` observés ensemble sur le
+ * même sous-jeu, match 773342392). Sert uniquement de repli quand le nom n'est pas publié :
+ * on ne devine jamais une famille, on réutilise la paire constatée.
+ */
+const SUB_GAME_TYPE_IDS: Record<number, Exclude<SubGameKind, "h1" | "h2">> = {
+  2: "corners",
+  8: "cards",
+  10: "cards",
+};
+
 /** Nom français d'un sous-jeu (le book le publie dans un des champs suivants). */
 function subGameNameOf(sg: Rec): string {
   for (const candidate of [sg.subGameName, sg.name, sg.gameTypeName, sg.periodName]) {
@@ -1038,14 +1049,33 @@ export function parseGameLines(
       const sg = asRec(rawSub);
       if (!sg) continue;
       const name = subGameNameOf(sg);
-      if (!name) continue;
+      // Replis structurels (aucun nom publié) : `gameTypeId` constaté, ou `period: 2` sans
+      // `gameTypeId` — c'est alors la seconde mi-temps du jeu principal, nommée par nous.
+      let kind: SubGameKind | null = name ? classifySubGame(name) : null;
+      if (!kind) {
+        const typeId = asNum(sg.gameTypeId);
+        const period = asNum(sg.period);
+        if (typeId != null && SUB_GAME_TYPE_IDS[typeId]) kind = SUB_GAME_TYPE_IDS[typeId];
+        else if (period === 2 && typeId == null) kind = "h2";
+        else if (period === 1 && typeId == null) kind = "h1";
+      }
+      if (!kind) continue;
+      // Noms français constatés dans le flux du book pour chaque famille.
+      const FALLBACK_NAMES: Record<string, string> = {
+        h1: "1ère mi-temps",
+        h2: "2ème mi-temps",
+        corners: "Corners",
+        cards: "Cartons jaunes",
+        shots: "Tirs cadrés",
+      };
+      const displayName = name || FALLBACK_NAMES[kind] || "";
       const subGroups = Array.isArray(sg.eventGroups) ? (sg.eventGroups as unknown[]) : [];
       if (subGroups.length === 0) continue;
       const totals = totalsFromEvents(eventsInGroups(subGroups, 17));
       const handicaps = handicapsFromEvents(eventsInGroups(subGroups, 2));
       const result = resultFromEvents(eventsInGroups(subGroups, 1));
       if (totals.length === 0 && handicaps.length === 0 && !result) continue;
-      subGames.push({ name, kind: classifySubGame(name), result, totals, handicaps });
+      subGames.push({ name: displayName, kind, result, totals, handicaps });
     }
   }
   const eventsOf = (groupId: number): RawEvent[] => {

@@ -86,3 +86,44 @@ console.log(q.totals, q.handicaps, q.teamTotals, q.exactScore, q.otherScoreOdds)
 Chaque PR = 1 build de prévisualisation + 1 build de production. Plusieurs correctifs
 successifs sur `main` ont épuisé le quota Vercel. Règle : accumuler sur la branche,
 vérifier hors ligne, livrer en **une** PR.
+
+## Sous-jeux : données constatées (match 773342392, 2026-11-26)
+
+`marketType=6` (13 chunks, ~130 Ko) publie les **noms français** des sous-jeux dans
+`subGamesForMainGame[].subGameName`, avec `gameTypeId` et `period` :
+
+| `subGameName` | `gameTypeId` | `period` | `eventGroups` |
+| --- | --- | --- | --- |
+| `1ère mi-temps` | — | 1 | remplis (19, 20, 136) |
+| `2ème mi-temps` | — | 2 | remplis (19, 20, 136) |
+| `Corners` / `Corners. 1ère mi-temps` / `Corners. 2ème mi-temps` | 2 | — / 1 / 2 | **vides** sur ce match |
+| `Cartons jaunes` (+ `. 1ère/. 2ème mi-temps`) | 8 | — / 1 / 2 | **vides** |
+| `Cartons` | 10 | — | vides |
+| `Cartons. Statistiques` | 42 | — | vides |
+| `Duel de joueurs (buts)` | 109 | — / 1 / 2 | vides |
+| `Remplacements. 1ère mi-temps` | 30 | 1 | vides |
+| `Résultats du Combiné` | 41 | — | remplis (2476, 2478) |
+| `Autres Résultats` | 40 | — | vides |
+| (buteurs) | — | — | remplies : `type: 833`, `player.name`, `eventParams.playerNames` |
+
+Enseignements :
+
+- `gameTypeId 2 = corners`, `8 = cartons jaunes`, `10 = cartons`, `41 = combiné`,
+  `42 = cartons (statistiques)`, `109 = duels de joueurs (buts)`. Paires **constatées**,
+  utilisables comme repli quand le nom n'est pas publié.
+- `period` seul + absence de `gameTypeId` = mi-temps du jeu principal (1 = 1ère, 2 = 2ème).
+- `marketType=1` (85–88 chunks) contient les **prix**, mais les sous-jeux y sont énormes et
+  leurs noms arrivent en fin d'objet : vérifier la présence de `subGameName` dans ce flux
+  avant d'en dépendre (repli structurel implémenté : `gameTypeId`, puis `period`).
+- Corners/cartons : `eventGroups` souvent **vides** en pré-match ; ne pas promettre ces
+  marchés sur tous les matchs.
+- Buteurs : cotes par joueur disponibles (`type 833`), mais **aucune source de règlement**
+  joueur par joueur dans l'app → ne pas exposer.
+
+### Conséquence sur les marchés serveur
+
+`subGames` est maintenant parsé et classé (`h1`, `h2`, `corners`, `cards`, `shots`,
+`exact_score`, `other`). Les marchés « book uniquement » (`h2_result`, `h2_total_ou`,
+`corners_total_ou`, `corners_handicap`, `cards_total_ou`, `shots_on_target_total_ou`) ne sont
+créés **que** si le sous-jeu correspondant est coté : aucune cote inventée, et un pari sur un
+match sans données est remboursé (`isVoid` + règlement sur stats réelles).
