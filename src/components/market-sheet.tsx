@@ -96,13 +96,9 @@ export function sanitizeMatchMarkets(
   raw: MarketGroup[] | undefined,
 ): MarketGroup[] {
   if (!raw) return [];
-  return raw
-    .map((g) =>
-      g.key === "score_exact"
-        ? { ...g, outcomes: g.outcomes.filter((o) => o.key !== "other") }
-        : g,
-    )
-    .filter((g) => (g.rows ? g.rows.length > 0 : g.outcomes.length > 0));
+  // Parité stricte avec l'app et avec le bookmaker : « autre score » reste affiché
+  // (le book le cote, il fait donc partie de la grille de score exact).
+  return raw.filter((g) => (g.rows ? g.rows.length > 0 : g.outcomes.length > 0));
 }
 
 export function MarketSheet() {

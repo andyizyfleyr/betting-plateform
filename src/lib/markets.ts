@@ -677,7 +677,18 @@ const MARKETS: MarketDef[] = [
       const line = totalLineOf(o);
       if (line == null) return 0;
       const pOver = s.htOver(line);
-      return o.endsWith("_over") ? pOver : Math.max(0, 1 - pOver);
+      if (!Number.isInteger(line)) {
+        return o.endsWith("_over") ? pOver : Math.max(0, 1 - pOver);
+      }
+      // Ligne entière : remboursement sur le total exact, donc cotation conditionnelle
+      // (même sémantique asiatique que le marché « Total »).
+      const pPush = Math.max(
+        0,
+        Math.min(0.999, s.htOver(line - 0.5) - s.htOver(line + 0.5)),
+      );
+      const denom = Math.max(0.001, 1 - pPush);
+      const raw = o.endsWith("_over") ? pOver : Math.max(0, 1 - pOver - pPush);
+      return raw / denom;
     },
   },
   {
