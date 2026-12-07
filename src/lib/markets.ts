@@ -139,6 +139,10 @@ const H2_TOTAL_LINES = [0.5, 1.5, 2.5];
 /** Corners : échelle servie par le book, filtrée ensuite sur ses lignes réellement cotées. */
 const CORNERS_TOTAL_LINES = [8.5, 9.5, 10.5, 11.5];
 const CORNERS_HANDICAP_LINES = [-1.5, -0.5, 0.5, 1.5];
+/** Cartons jaunes (total des deux équipes). */
+const CARDS_TOTAL_LINES = [2.5, 3.5, 4.5, 5.5];
+/** Tirs cadrés (total des deux équipes). */
+const SHOTS_ON_TARGET_LINES = [7.5, 8.5, 9.5, 10.5];
 
 /** 1.5 → « 1_5 », 1 → « 1 » : jeton utilisé dans les clés d'issues. */
 function lineToken(line: number): string {
@@ -174,6 +178,13 @@ function h2TotalLineOf(key: string): number | null {
 /** Ligne d'un total de corners (« co_9_5_over »). */
 function cornersTotalLineOf(key: string): number | null {
   const m = /^co_(\d+)(?:_(\d+))?_(?:over|under)$/.exec(key);
+  if (!m) return null;
+  return m[2] ? Number(`${m[1]}.${m[2]}`) : Number(m[1]);
+}
+
+/** Ligne des totals « cartons » (« cd_3_5_over ») et « tirs cadrés » (« sot_8_5_over »). */
+function prefixedTotalLineOf(key: string, prefix: "cd" | "sot"): number | null {
+  const m = new RegExp(`^${prefix}_(\\d+)(?:_(\\d+))?_(?:over|under)$`).exec(key);
   if (!m) return null;
   return m[2] ? Number(`${m[1]}.${m[2]}`) : Number(m[1]);
 }
@@ -1105,6 +1116,50 @@ const MARKETS: MarketDef[] = [
     win: () => false,
     isVoid: () => true,
   },
+  {
+    key: "cards_total_ou",
+    label: "Total cartons jaunes",
+    short: "Cartons jaunes",
+    category: "teams",
+    partition: false,
+    outcomes: () =>
+      CARDS_TOTAL_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          { key: `cd_${token}_over`, label: `Cartons jaunes : Plus de ${line}`, short: `TP ${line}` },
+          { key: `cd_${token}_under`, label: `Cartons jaunes : Moins de ${line}`, short: `TM ${line}` },
+        ];
+      }),
+    rows: () =>
+      CARDS_TOTAL_LINES.map((line) => {
+        const token = lineToken(line);
+        return { label: String(line), keys: [`cd_${token}_over`, `cd_${token}_under`] };
+      }),
+    win: () => false,
+    isVoid: () => true,
+  },
+  {
+    key: "shots_on_target_total_ou",
+    label: "Total tirs cadrés",
+    short: "Tirs cadrés",
+    category: "teams",
+    partition: false,
+    outcomes: () =>
+      SHOTS_ON_TARGET_LINES.flatMap((line) => {
+        const token = lineToken(line);
+        return [
+          { key: `sot_${token}_over`, label: `Tirs cadrés : Plus de ${line}`, short: `TP ${line}` },
+          { key: `sot_${token}_under`, label: `Tirs cadrés : Moins de ${line}`, short: `TM ${line}` },
+        ];
+      }),
+    rows: () =>
+      SHOTS_ON_TARGET_LINES.map((line) => {
+        const token = lineToken(line);
+        return { label: String(line), keys: [`sot_${token}_over`, `sot_${token}_under`] };
+      }),
+    win: () => false,
+    isVoid: () => true,
+  },
 ];
 
 /** Clés des marchés servis uniquement quand le book les cote. */
@@ -1113,6 +1168,8 @@ const BOOK_ONLY_MARKETS = new Set([
   "h2_total_ou",
   "corners_total_ou",
   "corners_handicap",
+  "cards_total_ou",
+  "shots_on_target_total_ou",
 ]);
 
 const MARKET_BY_KEY = new Map(MARKETS.map((m) => [m.key, m]));
@@ -2259,6 +2316,49 @@ function buildBookOnlyMarkets(
         outcomes: hRows.flatMap((r) => r.outcomes),
         rows: hRows,
       } : null);
+      continue;
+    }
+
+    if (sg.kind === "cards" || sg.kind === "shots") {
+      const isCards = sg.kind === "cards";
+      const marketKey = isCards ? "cards_total_ou" : "shots_on_target_total_ou";
+      const prefix = isCards ? "cd" : "sot";
+      const allowed = isCards ? CARDS_TOTAL_LINES : SHOTS_ON_TARGET_LINES;
+      const rows: MarketRow[] = [];
+      for (const t of sg.totals) {
+        if (!allowed.some((l) => Math.abs(l - t.line) < 1e-6)) continue;
+        const token = lineToken(t.line);
+        rows.push({
+          label: String(t.line),
+          outcomes: [
+            {
+              key: `${prefix}_${token}_over`,
+              label: `${sgName} : Plus de ${t.line}`,
+              short: `TP ${t.line}`,
+              odds: round2(t.over),
+            },
+            {
+              key: `${prefix}_${token}_under`,
+              label: `${sgName} : Moins de ${t.line}`,
+              short: `TM ${t.line}`,
+              odds: round2(t.under),
+            },
+          ],
+        });
+      }
+      push(
+        marketKey,
+        rows.length
+          ? {
+              key: marketKey,
+              label: `Total ${sgName}`,
+              short: `Total ${sgName}`,
+              category: "teams",
+              outcomes: rows.flatMap((r) => r.outcomes),
+              rows,
+            }
+          : null,
+      );
     }
   }
   return out;
@@ -2867,6 +2967,18 @@ function settleBookOnly(
     const diff = cornersHome + line - cornersAway;
     if (diff === 0) return voided;
     return { won: outcome.endsWith("_home") ? diff > 0 : diff < 0, voided: false };
+  }
+
+  if (market === "cards_total_ou" || market === "shots_on_target_total_ou") {
+    const isCards = market === "cards_total_ou";
+    const left = isCards ? ctx.stats?.yellowCardsHome : ctx.stats?.shotsOnTargetHome;
+    const right = isCards ? ctx.stats?.yellowCardsAway : ctx.stats?.shotsOnTargetAway;
+    if (left == null || right == null) return voided;
+    const line = prefixedTotalLineOf(outcome, isCards ? "cd" : "sot");
+    if (line == null) return voided;
+    const tot = left + right;
+    if (isExactLine(tot, line)) return voided;
+    return { won: outcome.endsWith("_over") ? tot > line : tot < line, voided: false };
   }
 
   return voided;
