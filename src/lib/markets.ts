@@ -124,6 +124,19 @@ const SCORE_EXACT_KEYS: Array<[number, number]> = (() => {
   return grid;
 })();
 
+/** Groupes de scores exacts du book (marché « Score exact - Pari groupe »). */
+const SCORE_GROUPS: Record<string, string[]> = {
+  sg_a: ["0_0", "1_0", "0_1"],
+  sg_b: ["0_1", "0_2", "0_3"],
+  sg_c: ["0_4", "0_5", "0_6"],
+  sg_d: ["1_0", "2_0", "3_0"],
+  sg_e: ["1_2", "1_3", "1_4"],
+  sg_f: ["2_1", "3_1", "4_1"],
+  sg_g: ["2_3", "2_4", "3_4"],
+  sg_h: ["3_2", "4_2", "4_3"],
+  sg_i: ["4_0", "5_0", "6_0"],
+};
+
 const SCORE_EXACT_LISTED = new Set(
   SCORE_EXACT_KEYS.map(([h, a]) => `${h}_${a}`),
 );
@@ -250,6 +263,12 @@ const MARKET_MAX_ODDS: Record<string, number> = {
   result_total: 100,
   result_btts: 100,
   result_total_lines: 60,
+  total_three_way: 40,
+  team_total_exact: 60,
+  btts_total_lines: 60,
+  team_goal_band: 60,
+  score_group: 80,
+  draw_with_goals: 40,
   winning_margin: 95,
   goal_range: 65,
   ht_result: 70,
@@ -374,6 +393,48 @@ const w = {
     const side = m[4] === "tp" ? h + a > line : h + a < line;
     return m[5] === "oui" ? hit && side : !(hit && side);
   },
+  /** Total 3 issues : Plus / Exact / Moins sur une ligne entière (book « Total 3 Issues »). */
+  totalThreeWay: (o: string, h: number, a: number) => {
+    const m = /^t3_(\d+)_(p|e|m)$/.exec(o);
+    if (!m) return false;
+    const line = Number(m[1]);
+    const tot = h + a;
+    return m[2] === "p" ? tot > line : m[2] === "e" ? tot === line : tot < line;
+  },
+  /** Nombre exact de buts d'une équipe (0 · 1 · 2 · 3 · 4+). */
+  teamGoalsExact: (o: string, h: number, a: number) => {
+    const m = /^tt_(h|a)_(\d+|4p)$/.exec(o);
+    if (!m) return false;
+    const goals = m[1] === "h" ? h : a;
+    return m[2] === "4p" ? goals >= 4 : goals === Number(m[2]);
+  },
+  /** Les deux marquent **et** total au-dessus/en-dessous d'une ligne, en Oui/Non exclusifs. */
+  bttsPlusTotal: (o: string, h: number, a: number) => {
+    const m = /^bt_(\d+)_(\d+)_(p|m)_(oui|non)$/.exec(o);
+    if (!m) return false;
+    const line = Number(`${m[1]}.${m[2]}`);
+    const both = h > 0 && a > 0;
+    const side = m[3] === "p" ? h + a > line : h + a < line;
+    return m[4] === "oui" ? both && side : !(both && side);
+  },
+  /** Bande de buts d'une équipe : 0-1 · 2-3 · 4+, en Oui/Non exclusifs. */
+  teamGoalBand: (o: string, h: number, a: number) => {
+    const m = /^tgb_(h|a)_(0_1|2_3|4p)_(oui|non)$/.exec(o);
+    if (!m) return false;
+    const goals = m[1] === "h" ? h : a;
+    const hit =
+      m[2] === "0_1" ? goals <= 1 : m[2] === "2_3" ? goals >= 2 && goals <= 3 : goals >= 4;
+    return m[3] === "oui" ? hit : !hit;
+  },
+  /** Groupes de scores exacts publiés par le book (0-0 ou 1-0 ou 0-1, etc.). */
+  scoreGroup: (o: string, h: number, a: number) => {
+    const set = SCORE_GROUPS[o];
+    if (!set) return false;
+    return set.includes(`${h}_${a}`);
+  },
+  /** Match nul avec buts (1-1, 2-2, 3-3…). */
+  drawWithGoals: (o: string, h: number, a: number) =>
+    o === "oui" ? h === a && h > 0 : !(h === a && h > 0),
   /** Double chance + les deux équipes marquent (même convention Oui = négation de Non). */
   dcBtts: (o: string, h: number, a: number) => {
     const both = h > 0 && a > 0;
@@ -735,6 +796,120 @@ const MARKETS: MarketDef[] = [
       { key: "X2_no", label: "X2 et les deux marquent : Non", short: "X2 et Non" },
     ],
     win: (o, h, a) => w.dcBtts(o, h, a),
+  },
+  {
+    key: "total_three_way",
+    label: "Total (Plus / Exact / Moins)",
+    short: "Total 3 issues",
+    category: "goals",
+    partition: false,
+    outcomes: () =>
+      [1, 2, 3, 4].flatMap((line) => [
+        { key: `t3_${line}_p`, label: `Total : Plus de ${line}`, short: `TP ${line}` },
+        { key: `t3_${line}_e`, label: `Total : Exactement ${line}`, short: `= ${line}` },
+        { key: `t3_${line}_m`, label: `Total : Moins de ${line}`, short: `TM ${line}` },
+      ]),
+    win: (o, h, a) => w.totalThreeWay(o, h, a),
+  },
+  {
+    key: "team_total_exact",
+    label: "Nombre exact de buts par équipe",
+    short: "Buts exacts par équipe",
+    category: "teams",
+    partition: false,
+    outcomes: (h, a) => [
+      ...["0", "1", "2", "3", "4p"].map((v) => ({
+        key: `tt_h_${v}`,
+        label: `Total 1 ${h} : ${v === "4p" ? "4 buts ou plus" : `${v} but(s)`}`,
+        short: `V1 ${v === "4p" ? "4+" : v}`,
+      })),
+      ...["0", "1", "2", "3", "4p"].map((v) => ({
+        key: `tt_a_${v}`,
+        label: `Total 2 ${a} : ${v === "4p" ? "4 buts ou plus" : `${v} but(s)`}`,
+        short: `V2 ${v === "4p" ? "4+" : v}`,
+      })),
+    ],
+    win: (o, h, a) => w.teamGoalsExact(o, h, a),
+  },
+  {
+    key: "btts_total_lines",
+    label: "Les deux équipes marquent + Total",
+    short: "Les 2 marquent + Total",
+    category: "main",
+    partition: false,
+    outcomes: () =>
+      [1.5, 2.5, 3.5, 4.5].flatMap((line) => {
+        const token = lineToken(line);
+        return (["p", "m"] as const).flatMap((dir) => [
+          {
+            key: `bt_${token}_${dir}_oui`,
+            label: `Les deux marquent et ${dir === "p" ? "plus" : "moins"} de ${line} : Oui`,
+            short: `2 marquent + ${dir === "p" ? "TP" : "TM"} ${line} Oui`,
+          },
+          {
+            key: `bt_${token}_${dir}_non`,
+            label: `Les deux marquent et ${dir === "p" ? "plus" : "moins"} de ${line} : Non`,
+            short: `2 marquent + ${dir === "p" ? "TP" : "TM"} ${line} Non`,
+          },
+        ]);
+      }),
+    win: (o, h, a) => w.bttsPlusTotal(o, h, a),
+  },
+  {
+    key: "team_goal_band",
+    label: "Bande de buts par équipe",
+    short: "Bandes de buts",
+    category: "teams",
+    partition: false,
+    outcomes: (h, a) => {
+      const bands: Array<[string, string]> = [
+        ["0_1", "0 ou 1 but"],
+        ["2_3", "2 ou 3 buts"],
+        ["4p", "4 buts ou plus"],
+      ];
+      return [
+        ...bands.flatMap(([key, label]) => [
+          { key: `tgb_h_${key}_oui`, label: `Total 1 ${h} — ${label} : Oui`, short: `V1 ${label} Oui` },
+          { key: `tgb_h_${key}_non`, label: `Total 1 ${h} — ${label} : Non`, short: `V1 ${label} Non` },
+        ]),
+        ...bands.flatMap(([key, label]) => [
+          { key: `tgb_a_${key}_oui`, label: `Total 2 ${a} — ${label} : Oui`, short: `V2 ${label} Oui` },
+          { key: `tgb_a_${key}_non`, label: `Total 2 ${a} — ${label} : Non`, short: `V2 ${label} Non` },
+        ]),
+      ];
+    },
+    win: (o, h, a) => w.teamGoalBand(o, h, a),
+  },
+  {
+    key: "score_group",
+    label: "Score exact — pari groupe",
+    short: "Groupes de scores",
+    category: "scores",
+    partition: false,
+    outcomes: () => [
+      { key: "sg_a", label: "Score : 0-0 ou 1-0 ou 0-1", short: "0-0 · 1-0 · 0-1" },
+      { key: "sg_b", label: "Score : 0-1 ou 0-2 ou 0-3", short: "0-1 · 0-2 · 0-3" },
+      { key: "sg_c", label: "Score : 0-4 ou 0-5 ou 0-6", short: "0-4 · 0-5 · 0-6" },
+      { key: "sg_d", label: "Score : 1-0 ou 2-0 ou 3-0", short: "1-0 · 2-0 · 3-0" },
+      { key: "sg_e", label: "Score : 1-2 ou 1-3 ou 1-4", short: "1-2 · 1-3 · 1-4" },
+      { key: "sg_f", label: "Score : 2-1 ou 3-1 ou 4-1", short: "2-1 · 3-1 · 4-1" },
+      { key: "sg_g", label: "Score : 2-3 ou 2-4 ou 3-4", short: "2-3 · 2-4 · 3-4" },
+      { key: "sg_h", label: "Score : 3-2 ou 4-2 ou 4-3", short: "3-2 · 4-2 · 4-3" },
+      { key: "sg_i", label: "Score : 4-0 ou 5-0 ou 6-0", short: "4-0 · 5-0 · 6-0" },
+    ],
+    win: (o, h, a) => w.scoreGroup(o, h, a),
+  },
+  {
+    key: "draw_with_goals",
+    label: "Match nul avec buts",
+    short: "Nul avec buts",
+    category: "main",
+    partition: true,
+    outcomes: () => [
+      { key: "oui", label: "Match nul avec buts : Oui", short: "Oui" },
+      { key: "non", label: "Match nul avec buts : Non", short: "Non" },
+    ],
+    win: (o, h, a) => w.drawWithGoals(o, h, a),
   },
   {
     key: "result_total_lines",
@@ -1764,7 +1939,9 @@ function buildMarketGroup(
     return null;
   }
 
-  const open = entries.filter((e) => !e.settled);
+  // Une issue de probabilité nulle (combinaison impossible, ex. « les 2 marquent et moins
+  // de 1,5 but ») n'est jamais proposée : ce serait un pari perdu d'avance affiché à 60.00.
+  const open = entries.filter((e) => !e.settled && (m.partition || e.prob > 1e-9));
   if (open.length === 0) return null;
 
   const skipMl = Boolean(opts?.skipMlCalibrator);

@@ -142,6 +142,12 @@ export const DEFAULT_MARKET_MARGINS: MarketMarginSettings = {
     result_total: 0.092,
     result_btts: 0.098,
     result_total_lines: 0.094,
+    total_three_way: 0.086,
+    team_total_exact: 0.1,
+    btts_total_lines: 0.098,
+    team_goal_band: 0.1,
+    score_group: 0.11,
+    draw_with_goals: 0.1,
     winning_margin: 0.125,
     home_to_nil: 0.13,
     away_to_nil: 0.13,
@@ -394,7 +400,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 8;
+export const MARKETS_CATALOG_VERSION = 9;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -434,6 +440,18 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   { version: 7, markets: ["dc_btts"] },
   // Résultat + Total multi-lignes (1.5 → 5.5), comme le book.
   { version: 8, markets: ["result_total_lines"] },
+  // Familles dérivées du score (Total 3 issues, buts exacts par équipe, bandes, groupes de scores).
+  {
+    version: 9,
+    markets: [
+      "total_three_way",
+      "team_total_exact",
+      "btts_total_lines",
+      "team_goal_band",
+      "score_group",
+      "draw_with_goals",
+    ],
+  },
 ];
 
 /** Applique les activations de version sur des réglages lus en base (ou leurs defaults). */
@@ -465,7 +483,9 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "odd_even", "total_ou", "ht_total_ou", "ht_result",
     "home_total", "away_total", "first_team_to_score",
     "highest_scoring_half", "goal_range", "result_total",
-    "result_btts", "dc_btts", "result_total_lines", "home_to_nil", "away_to_nil",
+    "result_btts", "dc_btts", "result_total_lines", "total_three_way",
+    "team_total_exact", "btts_total_lines", "team_goal_band", "score_group",
+    "draw_with_goals", "home_to_nil", "away_to_nil",
     "home_clean_sheet", "away_clean_sheet", "total_exact", "ht_ft", "score_exact",
     "handicap_asian",
     "h2_result",
