@@ -2269,7 +2269,7 @@ function buildBookOnlyMarkets(
     out.push(group);
   };
 
-  for (const sg of lines.subGames) {
+  for (const sg of lines.subGames ?? []) {
     // Le libellé reprend mot pour mot le nom publié par le bookmaker pour ce sous-jeu.
     const sgName = sg.name;
     if (sg.kind === "h2") {
@@ -2709,6 +2709,8 @@ export function buildRealMatchMarkets(
 
   for (const def of MARKETS) {
     if (def.key === "result") continue;
+    // Familles servies par le book : jamais cotées par le modèle (sinon cotes inventées).
+    if (BOOK_ONLY_MARKETS.has(def.key)) continue;
     if (!isMarketActive(def.key)) continue;
     if (!hasFeedTimeline && HT_DEPENDENT_MARKETS.has(def.key)) continue;
     if (!hasReliableRealMarketHistory(m, def.key, effMinuteLabel)) continue;
@@ -2762,10 +2764,16 @@ export function buildRealMatchMarkets(
   // Familles servies par le book uniquement (2ème mi-temps, corners) : ajoutées telles quelles,
   // déjà valorisées aux cotes du book, et protégées du mélange avec les grilles stockées.
   if (!adminLockedOdds && quote) {
-    const bookOnly = buildBookOnlyMarkets(getGameLines(quote.gameId), m.homeTeam, m.awayTeam);
-    for (const g of bookOnly) {
-      generated.push(g);
-      providerKeys.add(g.key);
+    // Ne doit jamais faire échouer la fiche match : si la citation du book est d'une forme
+    // inattendue (cache d'une version précédente, sous-jeux absents), on continue sans elle.
+    try {
+      const bookOnly = buildBookOnlyMarkets(getGameLines(quote.gameId), m.homeTeam, m.awayTeam);
+      for (const g of bookOnly) {
+        generated.push(g);
+        providerKeys.add(g.key);
+      }
+    } catch {
+      // ignoré volontairement : la fiche reste complète avec les marchés du modèle + book 1x2
     }
   }
 
