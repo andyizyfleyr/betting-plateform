@@ -393,7 +393,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 6;
+export const MARKETS_CATALOG_VERSION = 7;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -429,6 +429,8 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   },
   // Handicap des tirs vers le but (book uniquement).
   { version: 6, markets: ["shots_total_handicap"] },
+  // Combiné double chance + les deux équipes vont marquer (book uniquement).
+  { version: 7, markets: ["dc_btts"] },
 ];
 
 /** Applique les activations de version sur des réglages lus en base (ou leurs defaults). */
@@ -460,7 +462,7 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "odd_even", "total_ou", "ht_total_ou", "ht_result",
     "home_total", "away_total", "first_team_to_score",
     "highest_scoring_half", "goal_range", "result_total",
-    "result_btts", "home_to_nil", "away_to_nil",
+    "result_btts", "dc_btts", "home_to_nil", "away_to_nil",
     "home_clean_sheet", "away_clean_sheet", "total_exact", "ht_ft", "score_exact",
     "handicap_asian",
     "h2_result",

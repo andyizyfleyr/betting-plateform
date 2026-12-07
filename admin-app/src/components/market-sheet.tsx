@@ -51,6 +51,7 @@ const TWO_COL_MARKETS = new Set([
   "odd_even",
   "result_total",
   "result_btts",
+  "dc_btts",
   "goal_range",
   "winning_margin",
   "home_to_nil",
@@ -103,6 +104,7 @@ export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
       "btts",
       "result_total",
       "result_btts",
+      "dc_btts",
     ].includes(g.key)
   ) {
     return "main";

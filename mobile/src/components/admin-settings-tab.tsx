@@ -126,6 +126,7 @@ const MARKET_LABELS: Record<string, string> = {
   goal_range: "Plage de buts",
   result_total: "Résultat + Total",
   result_btts: "Résultat + Plus/Moins",
+  dc_btts: "Double chance + Les 2 marquent",
   winning_margin: "Marge de victoire",
   home_to_nil: "Victoire à domicile sans encaisser",
   away_to_nil: "Victoire à l'extérieur sans encaisser",

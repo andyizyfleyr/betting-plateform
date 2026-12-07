@@ -21,6 +21,7 @@ import {
   getGameMarkets,
   type GameLinesQuote,
   type SubGameKind,
+  type TwoWayOdds,
   getLiveQuote,
   getPreMatchQuote,
   getProviderLiveProbs,
@@ -333,24 +334,27 @@ const w = {
     return o.endsWith("_home") ? diff > 0 : diff < 0;
   },
   btts: (o: string, h: number, a: number) => (h > 0 && a > 0) === (o === "oui"),
+  /**
+   * Combinaison « résultat + les deux équipes marquent ». Le book cote chaque combinaison en
+   * deux issues **exclusives** (« … – Oui » et « … – Non ») : `_no` gagne dès que la
+   * combinaison ne se réalise pas, et non seulement quand l'équipe gagne sans encaisser.
+   */
   resultBtts: (o: string, h: number, a: number) => {
     const both = h > 0 && a > 0;
-    switch (o) {
-      case "home_yes":
-        return h > a && both;
-      case "home_no":
-        return h > a && !both;
-      case "draw_yes":
-        return h === a && both;
-      case "draw_no":
-        return h === 0 && a === 0;
-      case "away_yes":
-        return a > h && both;
-      case "away_no":
-        return a > h && !both;
-      default:
-        return false;
-    }
+    const hit = o.startsWith("home")
+      ? h > a
+      : o.startsWith("away")
+        ? a > h
+        : h === a;
+    return o.endsWith("_yes") ? hit && both : !(hit && both);
+  },
+  /** Double chance + les deux équipes marquent (même convention Oui = négation de Non). */
+  dcBtts: (o: string, h: number, a: number) => {
+    const both = h > 0 && a > 0;
+    const dc = o.slice(0, 2);
+    const hit =
+      dc === "1X" ? h >= a : dc === "12" ? h !== a : a >= h;
+    return o.endsWith("_yes") ? hit && both : !(hit && both);
   },
   winningMargin: (o: string, h: number, a: number) => {
     const diff = h - a;
@@ -653,7 +657,8 @@ const MARKETS: MarketDef[] = [
     label: "Résultat et les deux équipes vont marquer",
     short: "1x2 + Les 2 marquent",
     category: "main",
-    partition: true,
+    // Chaque combinaison est cotée « Oui » / « Non » : les six issues ne sont pas exclusives.
+    partition: false,
     outcomes: (h, a) => [
       {
         key: "home_yes",
@@ -687,6 +692,23 @@ const MARKETS: MarketDef[] = [
       },
     ],
     win: (o, h, a) => w.resultBtts(o, h, a),
+  },
+  {
+    key: "dc_btts",
+    label: "Double chance et les deux équipes vont marquer",
+    short: "DC + Les 2 marquent",
+    category: "main",
+    // Les combinaisons ne sont pas exclusives : chaque ligne a son Oui et son Non.
+    partition: false,
+    outcomes: () => [
+      { key: "1X_yes", label: "1X et les deux marquent : Oui", short: "1X et Oui" },
+      { key: "1X_no", label: "1X et les deux marquent : Non", short: "1X et Non" },
+      { key: "12_yes", label: "12 et les deux marquent : Oui", short: "12 et Oui" },
+      { key: "12_no", label: "12 et les deux marquent : Non", short: "12 et Non" },
+      { key: "X2_yes", label: "X2 et les deux marquent : Oui", short: "X2 et Oui" },
+      { key: "X2_no", label: "X2 et les deux marquent : Non", short: "X2 et Non" },
+    ],
+    win: (o, h, a) => w.dcBtts(o, h, a),
   },
   {
     key: "ht_result",
@@ -1390,6 +1412,10 @@ export const BOOK_ONLY_MARKETS: ReadonlySet<string> = new Set([
   "btts",
   "ht_result",
   "ht_total_ou",
+  // Combinés « résultat + les deux équipes marquent » : le book les cote en deux issues
+  // exclusives, le modèle ne sait pas reproduire cette convention (pas de cote inventée).
+  "result_btts",
+  "dc_btts",
 ]);
 
 const MARKET_BY_KEY = new Map(MARKETS.map((m) => [m.key, m]));
@@ -2512,6 +2538,77 @@ export function buildBookOnlyMarkets(
     });
   }
 
+  // « 1X2 + Chaque équipe va marquer » (groupe 11212) : trois combinaisons, chacune cotée
+  // en Oui/Non par le book. Les cotes sont reprises telles quelles, jamais recalculées.
+  {
+    const pairs: Array<[string, string, string, TwoWayOdds | null]> = [
+      ["home", `V1 ${home}`, "V1", lines.resultBtts?.home ?? null],
+      ["draw", "X", "X", lines.resultBtts?.draw ?? null],
+      ["away", `V2 ${away}`, "V2", lines.resultBtts?.away ?? null],
+    ];
+    const outcomes = pairs.flatMap(([key, prefix, shortPrefix, pair]) => {
+      if (!pair) return [];
+      return [
+        {
+          key: `${key}_yes`,
+          label: `${prefix} et les deux marquent : Oui`,
+          short: `${shortPrefix} et Oui`,
+          odds: round2(pair.yes),
+        },
+        {
+          key: `${key}_no`,
+          label: `${prefix} et les deux marquent : Non`,
+          short: `${shortPrefix} et Non`,
+          odds: round2(pair.no),
+        },
+      ];
+    });
+    if (outcomes.length > 0) {
+      push("result_btts", {
+        key: "result_btts",
+        label: "Résultat et les deux équipes vont marquer",
+        short: "1x2 + Les 2 marquent",
+        category: "main",
+        outcomes,
+      });
+    }
+  }
+
+  // « Double chance + Les deux équipes vont marquer » (groupe 11412).
+  {
+    const pairs: Array<[string, TwoWayOdds | null]> = [
+      ["1X", lines.dcBtts?.["1X"] ?? null],
+      ["12", lines.dcBtts?.["12"] ?? null],
+      ["X2", lines.dcBtts?.["X2"] ?? null],
+    ];
+    const outcomes = pairs.flatMap(([key, pair]) => {
+      if (!pair) return [];
+      return [
+        {
+          key: `${key}_yes`,
+          label: `${key} et les deux marquent : Oui`,
+          short: `${key} et Oui`,
+          odds: round2(pair.yes),
+        },
+        {
+          key: `${key}_no`,
+          label: `${key} et les deux marquent : Non`,
+          short: `${key} et Non`,
+          odds: round2(pair.no),
+        },
+      ];
+    });
+    if (outcomes.length > 0) {
+      push("dc_btts", {
+        key: "dc_btts",
+        label: "Double chance et les deux équipes vont marquer",
+        short: "DC + Les 2 marquent",
+        category: "main",
+        outcomes,
+      });
+    }
+  }
+
   for (const sg of lines.subGames ?? []) {
     // Le libellé reprend mot pour mot le nom publié par le bookmaker pour ce sous-jeu.
     const sgName = sg.name;
@@ -3380,6 +3477,30 @@ function settleBookOnly(
     return { won: outcome === "oui" ? both : !both, voided: false };
   }
 
+  // Combinés « résultat / double chance + les deux équipes vont marquer » : chaque combinaison
+  // est cotée en Oui/Non exclusifs, donc le Non gagne dès que la combinaison échoue.
+  if (market === "result_btts" || market === "dc_btts") {
+    const both = homeScore > 0 && awayScore > 0;
+    let hit: boolean;
+    if (market === "result_btts") {
+      hit = outcome.startsWith("home")
+        ? homeScore > awayScore
+        : outcome.startsWith("away")
+          ? awayScore > homeScore
+          : homeScore === awayScore;
+    } else {
+      const dc = outcome.slice(0, 2);
+      hit =
+        dc === "1X"
+          ? homeScore >= awayScore
+          : dc === "12"
+            ? homeScore !== awayScore
+            : awayScore >= homeScore;
+    }
+    const yes = outcome.endsWith("_yes");
+    return { won: yes ? hit && both : !(hit && both), voided: false };
+  }
+
   // 1ère mi-temps : 1x2 et total réglés sur le score à la pause (remboursé s'il manque).
   if (market === "ht_result" || market === "ht_total_ou") {
     const { htHomeScore: htH, htAwayScore: htA } = ctx;
@@ -3840,12 +3961,25 @@ export function tryEarlyLiveSettle(
     }
     return null;
   }
-  if (market === "result_btts") {
-    if (outcome === "draw_no" && tot > 0) {
-      return { won: false, voided: false, dependsOnGoals: true };
-    }
-    if ((outcome === "home_no" || outcome === "away_no") && h > 0 && a > 0) {
-      return { won: false, voided: false, dependsOnGoals: true };
+  if (market === "result_btts" || market === "dc_btts") {
+    // Issue « … – Non » : perdue dès que la combinaison est acquise (les deux équipes ont
+    // marqué **et** le résultat est celui de la ligne).
+    const both = h > 0 && a > 0;
+    if (both && outcome.endsWith("_no")) {
+      const dc = outcome.slice(0, 2);
+      const hit =
+        market === "result_btts"
+          ? outcome.startsWith("home")
+            ? h > a
+            : outcome.startsWith("away")
+              ? a > h
+              : h === a
+          : dc === "1X"
+            ? h >= a
+            : dc === "12"
+              ? h !== a
+              : a >= h;
+      if (hit) return { won: false, voided: false, dependsOnGoals: true };
     }
     return null;
   }
