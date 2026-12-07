@@ -645,6 +645,7 @@ async function executeTick(now: number): Promise<void> {
   // 4. Coup d'envoi : les deux matchs du créneau partent dans le même tick, et
   //    uniquement lorsque leur heure (multiple de 1 h 36) est atteinte.
   let slotsToStart = concurrentLiveVirtual() - activeLives.length;
+  const claimedRetry = new Set<number>();
   while (slotsToStart > 0) {
     const nextDue = upcomingMatches
       .filter((m) => m.source === "virtual" && m.startsAt.getTime() <= now)
@@ -652,8 +653,22 @@ async function executeTick(now: number): Promise<void> {
         (a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id,
       )[0];
     if (!nextDue) break;
-    const claimed = await claimVirtualKickoff(nextDue, now);
-    if (!claimed) break;
+    let claimed: MatchRow | null = null;
+    try {
+      claimed = await claimVirtualKickoff(nextDue, now);
+    } catch {
+      claimed = null;
+    }
+    if (!claimed) {
+      // Créneau bloqué (verrou, plafond de directs, revanche récente) : on passe
+      // au candidat suivant au lieu de geler tous les coups d'envoi du tick.
+      claimedRetry.add(nextDue.id);
+      const blocked = upcomingMatches.findIndex((u) => u.id === nextDue.id);
+      if (blocked >= 0) upcomingMatches.splice(blocked, 1);
+      if (upcomingMatches.every((u) => claimedRetry.has(u.id))) break;
+      continue;
+    }
+    claimedRetry.delete(nextDue.id);
     const index = upcomingMatches.findIndex((u) => u.id === nextDue.id);
     if (index >= 0) upcomingMatches.splice(index, 1);
     const started = startVirtualMatch(claimed, now);
@@ -716,7 +731,13 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
       continue;
     }
     if (isVirtualSlotStart(startMs)) {
-      if (startMs + VIRTUAL_MATCH_DURATION_MS <= now) continue;
+      // Créneau déjà échu : la ligne n'a jamais pu partir (tick manqué, canal
+      // saturé). Sans ce recyclage elle restait `upcoming` pour toujours avec un
+      // coup d'envoi dans le passé : match figé et jamais joué.
+      if (startMs + VIRTUAL_MATCH_DURATION_MS <= now) {
+        offGrid.push(m);
+        continue;
+      }
       const slot = virtualSlotIndex(startMs);
       rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
     } else {
