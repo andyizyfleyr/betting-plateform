@@ -148,6 +148,10 @@ export const DEFAULT_MARKET_MARGINS: MarketMarginSettings = {
     team_goal_band: 0.1,
     score_group: 0.11,
     draw_with_goals: 0.1,
+    goal_diff: 0.1,
+    win_margin: 0.096,
+    team_over_line: 0.096,
+    team_scores_both_halves: 0.1,
     first_goal_interval: 0.1,
     last_goal_interval: 0.1,
     goal_in_interval: 0.1,
@@ -420,7 +424,7 @@ export const RETIRED_MARKETS: readonly string[] = [
 ];
 
 /** Version courante du catalogue : à incrémenter à chaque nouveau marché livré. */
-export const MARKETS_CATALOG_VERSION = 11;
+export const MARKETS_CATALOG_VERSION = 12;
 
 /**
  * Marchés activés par défaut à partir d'une version du catalogue : ils sont ajoutés
@@ -460,6 +464,8 @@ const MARKET_ACTIVATIONS: ReadonlyArray<{ version: number; markets: readonly str
   { version: 7, markets: ["dc_btts"] },
   // Résultat + Total multi-lignes (1.5 → 5.5), comme le book.
   { version: 8, markets: ["result_total_lines"] },
+  // Écart de buts, marge de victoire, ligne par équipe, marque dans les 2 mi-temps.
+  { version: 12, markets: ["goal_diff", "win_margin", "team_over_line", "team_scores_both_halves"] },
   // Temps des buts : tranche du 1er / dernier but, but par tranche, n-ième but, score après N buts.
   { version: 11, markets: ["first_goal_interval", "last_goal_interval", "goal_in_interval", "team_goal_in_interval", "nth_goal_team", "score_after_goals"] },
   // Sept familles de période (1ère et 2ème mi-temps) : double chance, les 2 marquent, buts
@@ -511,6 +517,10 @@ export const DEFAULT_MARKETS_CATALOG: MarketsCatalogSettings = {
     "result_btts", "dc_btts", "result_total_lines", "total_three_way",
     "team_total_exact", "btts_total_lines", "team_goal_band", "score_group",
     "draw_with_goals", "home_to_nil", "away_to_nil",
+    "goal_diff",
+    "win_margin",
+    "team_over_line",
+    "team_scores_both_halves",
     "first_goal_interval",
     "last_goal_interval",
     "goal_in_interval",

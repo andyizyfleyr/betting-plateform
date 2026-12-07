@@ -271,6 +271,10 @@ const MARKET_MAX_ODDS: Record<string, number> = {
   team_goal_band: 60,
   score_group: 80,
   draw_with_goals: 40,
+  goal_diff: 60,
+  win_margin: 40,
+  team_over_line: 40,
+  team_scores_both_halves: 40,
   first_goal_interval: 60,
   last_goal_interval: 60,
   goal_in_interval: 60,
@@ -447,6 +451,53 @@ const w = {
     const hit =
       m[2] === "0_1" ? goals <= 1 : m[2] === "2_3" ? goals >= 2 && goals <= 3 : goals >= 4;
     return m[3] === "oui" ? hit : !hit;
+  },
+  /** Écart de buts exact (0 · ±1 · ±2 · ±3 et plus). */
+  goalDiff: (o: string, h: number, a: number) => {
+    const d = h - a;
+    switch (o) {
+      case "gd_0":
+        return d === 0;
+      case "gd_p1":
+        return d === 1;
+      case "gd_p2":
+        return d === 2;
+      case "gd_p3p":
+        return d >= 3;
+      case "gd_m1":
+        return d === -1;
+      case "gd_m2":
+        return d === -2;
+      case "gd_m3p":
+        return d <= -3;
+      default:
+        return false;
+    }
+  },
+  /** Marge de victoire (nul · V1 par 1 · V1 par 2+ · V2 par 1 · V2 par 2+). */
+  winMargin: (o: string, h: number, a: number) => {
+    const d = h - a;
+    if (o === "wm_draw") return d === 0;
+    if (o === "wm_h1") return d === 1;
+    if (o === "wm_h2p") return d >= 2;
+    if (o === "wm_a1") return d === -1;
+    return d <= -2;
+  },
+  /** Une équipe dépasse une ligne de buts, en Oui/Non exclusifs. */
+  teamOverLine: (o: string, h: number, a: number) => {
+    const m = /^bto_([ha])_(\d+)_(\d+)_(oui|non)$/.exec(o);
+    if (!m) return false;
+    const line = Number(`${m[2]}.${m[3]}`);
+    const goals = m[1] === "h" ? h : a;
+    const hit = goals > line;
+    return m[4] === "oui" ? hit : !hit;
+  },
+  /** Une équipe marque dans les deux mi-temps. */
+  teamScoresBothHalves: (o: string, h: number, a: number, tl: MatchTimelineStats) => {
+    const hh = o.startsWith("tsbh_h") ? tl.htHome : tl.htAway;
+    const second = o.startsWith("tsbh_h") ? h - tl.htHome : a - tl.htAway;
+    const hit = hh > 0 && second > 0;
+    return o.endsWith("_oui") ? hit : !hit;
   },
   /** Groupes de scores exacts publiés par le book (0-0 ou 1-0 ou 0-1, etc.). */
   scoreGroup: (o: string, h: number, a: number) => {
@@ -821,6 +872,91 @@ const MARKETS: MarketDef[] = [
   },
   ...halfPeriodMarkets(),
   ...goalTimingMarkets(),
+  {
+    key: "goal_diff",
+    label: "Écart de buts",
+    short: "Écart de buts",
+    category: "scores",
+    partition: false,
+    outcomes: () => [
+      { key: "gd_0", label: "Écart de buts : match nul (0)", short: "0" },
+      { key: "gd_p1", label: "Écart de buts : Équipe 1 par 1", short: "V1 +1" },
+      { key: "gd_p2", label: "Écart de buts : Équipe 1 par 2", short: "V1 +2" },
+      { key: "gd_p3p", label: "Écart de buts : Équipe 1 par 3 ou plus", short: "V1 +3" },
+      { key: "gd_m1", label: "Écart de buts : Équipe 2 par 1", short: "V2 +1" },
+      { key: "gd_m2", label: "Écart de buts : Équipe 2 par 2", short: "V2 +2" },
+      { key: "gd_m3p", label: "Écart de buts : Équipe 2 par 3 ou plus", short: "V2 +3" },
+    ],
+    win: (o, h, a) => w.goalDiff(o, h, a),
+  },
+  {
+    key: "win_margin",
+    label: "Marge de victoire",
+    short: "Marge de victoire",
+    category: "main",
+    partition: true,
+    outcomes: (home, away) => [
+      { key: "wm_draw", label: "Marge de victoire : match nul", short: "Nul" },
+      { key: "wm_h1", label: `${home} gagne par 1 but`, short: "V1 par 1" },
+      { key: "wm_h2p", label: `${home} gagne par 2 buts ou plus`, short: "V1 par 2+" },
+      { key: "wm_a1", label: `${away} gagne par 1 but`, short: "V2 par 1" },
+      { key: "wm_a2p", label: `${away} gagne par 2 buts ou plus`, short: "V2 par 2+" },
+    ],
+    win: (o, h, a) => w.winMargin(o, h, a),
+  },
+  {
+    key: "team_over_line",
+    label: "Une équipe dépasse la ligne",
+    short: "Total équipe (ligne)",
+    category: "teams",
+    partition: false,
+    outcomes: (home, away) =>
+      [0.5, 1.5].flatMap((line) => {
+        const tok = lineToken(line);
+        return (["h", "a"] as const).flatMap((side) => {
+          const team = side === "h" ? home : away;
+          return [
+            {
+              key: `bto_${side}_${tok}_oui`,
+              label: `${team} : plus de ${line} but(s) — Oui`,
+              short: `${side === "h" ? "V1" : "V2"} TP ${line} Oui`,
+            },
+            {
+              key: `bto_${side}_${tok}_non`,
+              label: `${team} : plus de ${line} but(s) — Non`,
+              short: `${side === "h" ? "V1" : "V2"} TP ${line} Non`,
+            },
+          ];
+        });
+      }),
+    win: (o, h, a) => w.teamOverLine(o, h, a),
+  },
+  {
+    key: "team_scores_both_halves",
+    label: "Une équipe marque dans les deux mi-temps",
+    short: "Marque les 2 MT",
+    category: "teams",
+    partition: false,
+    outcomes: (home, away) => [
+      { key: "tsbh_h_oui", label: `${home} marque dans les deux mi-temps : Oui`, short: "V1 Oui" },
+      { key: "tsbh_h_non", label: `${home} marque dans les deux mi-temps : Non`, short: "V1 Non" },
+      { key: "tsbh_a_oui", label: `${away} marque dans les deux mi-temps : Oui`, short: "V2 Oui" },
+      { key: "tsbh_a_non", label: `${away} marque dans les deux mi-temps : Non`, short: "V2 Non" },
+    ],
+    win: (o, h, a, tl) => w.teamScoresBothHalves(o, h, a, tl),
+    // Les deux périodes sont indépendantes dans le modèle de demi : P(but MT) × P(but 2e MT).
+    splitProb: (o, split) => {
+      const side = o.startsWith("tsbh_h") ? 0 : 1;
+      const atLeastOne = (grid: number[][]) => {
+        let pZero = 0;
+        for (let i = 0; i < grid.length; i++)
+          for (let j = 0; j < grid[i].length; j++) if ((side === 0 ? i : j) === 0) pZero += grid[i][j];
+        return Math.max(0, 1 - pZero);
+      };
+      const hit = atLeastOne(split.htGrid) * atLeastOne(split.h2Grid);
+      return o.endsWith("_oui") ? hit : 1 - hit;
+    },
+  },
   {
     key: "total_three_way",
     label: "Total (Plus / Exact / Moins)",
@@ -2964,6 +3100,7 @@ export const HT_DEPENDENT_MARKETS = new Set([
   "highest_scoring_half",
   "first_team_to_score",
   ...halfPeriodMarkets().map((d) => d.key),
+  "team_scores_both_halves",
 ]);
 
 /** Fail closed when a half/first-goal market requires facts the feed has not verified. */
