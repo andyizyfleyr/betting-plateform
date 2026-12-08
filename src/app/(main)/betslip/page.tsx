@@ -66,7 +66,7 @@ function LegLiveOddsBadge({
   return (
     <span
       className={cn(
-        "relative shrink-0 rounded-md bg-white px-2 py-0.5 font-display text-[10.5px] font-medium tabular-nums shadow-2xs transition-colors duration-200",
+        "relative shrink-0 rounded-md bg-white px-2 py-0.5 font-display text-[10.5px] font-semibold tabular-nums shadow-2xs transition-colors duration-200",
         oddsTrendTextClass(trend)
       )}
     >
@@ -583,22 +583,22 @@ export default function BetslipPage() {
               ? `Pari combiné`
               : "Pari simple enregistré"}
           </p>
-          <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-elev p-3">
+          <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-[#e1e4ea] bg-[#eef1f5] p-3">
             <div>
               <p className="text-[10px] text-dim">Mise</p>
-              <p className="font-display text-[11.5px] font-medium tabular-nums text-ink">
+              <p className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
                 {eur(receipt.stake)}
               </p>
             </div>
             <div>
               <p className="text-[10px] text-dim">Cote totale</p>
-              <p className="font-display text-[11.5px] font-medium tabular-nums text-betclic-red">
+              <p className="font-display text-[11.5px] font-semibold tabular-nums text-betclic-red">
                 {formatOdds(receipt.totalOdds, oddsFormat)}
               </p>
             </div>
             <div>
               <p className="text-[10px] text-dim">Gain max</p>
-              <p className="font-display text-[11.5px] font-medium tabular-nums text-win">
+              <p className="font-display text-[11.5px] font-semibold tabular-nums text-win">
                 {eur(receipt.potentialWin)}
               </p>
             </div>
@@ -611,6 +611,14 @@ export default function BetslipPage() {
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
     <div className="mx-auto w-full max-w-[1600px] px-2 pt-2.5 pb-2 lg:px-0 lg:py-0">
+      {/* Bandeau d'ambiance mobile (langage visuel de l'accueil) */}
+      <div className="relative mb-2.5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#e10014] via-[#c40011] to-[#8f000c] px-4 py-3 shadow-[0_10px_24px_-8px_rgba(225,0,20,0.45)] lg:hidden">
+        <p className="font-display text-[15px] font-bold text-white">Mon coupon</p>
+        <p className="mt-0.5 truncate text-[10px] font-semibold text-white/75">
+          Combinez vos sélections et validez votre pari
+        </p>
+      </div>
+
       {/* En-tête */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -618,7 +626,7 @@ export default function BetslipPage() {
             Coupon de pari
           </h1>
           {enrichedLegs.length > 0 && (
-            <span className="rounded-full bg-betclic-red px-2 py-0.5 font-display text-[10px] font-medium text-white">
+            <span className="rounded-full bg-betclic-red px-2 py-0.5 font-display text-[10px] font-semibold text-white">
               {enrichedLegs.length}/{bettingLimits.maxComboLegs}
             </span>
           )}
@@ -626,7 +634,7 @@ export default function BetslipPage() {
 
         <BetslipMobileActions onClear={() => { clearCombo(); setError(null); }} />
         {enrichedLegs.length > 0 && (
-          <button type="button" onClick={() => { clearCombo(); setError(null); }} className="hidden h-8 items-center gap-1 rounded-full bg-elev px-2.5 font-display text-[10.5px] font-medium text-mist hover:bg-edge/80 hover:text-ink lg:inline-flex">
+          <button type="button" onClick={() => { clearCombo(); setError(null); }} className="hidden h-8 items-center gap-1 rounded-full bg-elev px-2.5 font-display text-[10.5px] font-semibold text-mist hover:bg-edge/80 hover:text-ink lg:inline-flex">
             <Trash2 className="h-3.5 w-3.5" strokeWidth={2.1} /> Vider
           </button>
         )}
@@ -634,7 +642,7 @@ export default function BetslipPage() {
 
       {/* État vide */}
       {enrichedLegs.length === 0 ? (
-        <div className="glass-card mx-auto mt-8 max-w-[560px] rounded-3xl p-6 text-center lg:p-8">
+        <div className="mx-auto mt-8 max-w-[560px] rounded-3xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-6 text-center lg:p-8">
           <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-betclic-red/10 text-betclic-red">
             <Layers className="h-6 w-6" strokeWidth={2.1} />
           </div>
@@ -642,7 +650,7 @@ export default function BetslipPage() {
             Votre coupon de pari est vide
           </h2>
           <p className="mx-auto mt-1.5 max-w-[290px] text-[11px] leading-relaxed text-mist">
-            Faites un <strong className="font-medium text-ink">appui long</strong>{" "}sur
+            Faites un <strong className="font-semibold text-ink">appui long</strong>{" "}sur
             n&apos;importe quelle cote dans Matchs ou Prédictions pour l&apos;ajouter à votre
             coupon combiné.
           </p>
@@ -650,14 +658,14 @@ export default function BetslipPage() {
           <div className="mt-5 hidden grid-cols-2 gap-2.5 lg:grid">
             <Link
               href="/matchs"
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-betclic-red font-display text-[11px] font-medium text-white active:scale-[0.98]"
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-betclic-red font-display text-[11px] font-semibold text-white active:scale-[0.98]"
             >
               <Trophy className="h-4 w-4" strokeWidth={2.2} />
               Matchs
             </Link>
             <Link
               href="/predictions"
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-elev font-display text-[11px] font-medium text-ink active:scale-[0.98]"
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] font-display text-[11px] font-semibold text-ink active:scale-[0.98]"
             >
               <TrendingUp className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
               Prédictions
@@ -680,18 +688,18 @@ export default function BetslipPage() {
           {isCombo && (
             <div className="rounded-2xl border border-edge bg-white p-3">
               <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                <span className="inline-flex items-center gap-1.5 font-display font-medium text-ink">
+                <span className="inline-flex items-center gap-1.5 font-display font-semibold text-ink">
                   <Flame className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.4} />
                   {quote.boostPct > 0
                     ? `Bonus Combiné actif : +${quote.boostPct}%`
                     : "Bonus Combiné jusqu'à +20%"}
                 </span>
                 {nextBoost ? (
-                  <span className="text-[10px] font-medium text-mist">
+                  <span className="text-[10px] font-semibold text-mist">
                     +{nextBoost.needed} cote{nextBoost.needed > 1 ? "s" : ""}  → +{nextBoost.pct}%
                   </span>
                 ) : (
-                  <span className="text-[10px] font-medium text-win">Palier max atteint</span>
+                  <span className="text-[10px] font-semibold text-win">Palier max atteint</span>
                 )}
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-elev">
@@ -734,7 +742,7 @@ export default function BetslipPage() {
                 <div
                   key={leg.uid}
                   className={cn(
-                    "glass-card relative cursor-pointer overflow-hidden rounded-xl p-2 transition-colors hover:bg-elev/20 active:bg-elev/40 lg:p-2.5",
+                    "relative cursor-pointer overflow-hidden rounded-xl border border-[#e6e8ee] bg-white p-2 transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995] lg:p-2.5",
                     leg.closed && "border-betclic-red/40 bg-betclic-red/[0.04]"
                   )}
                 >
@@ -745,10 +753,10 @@ export default function BetslipPage() {
 
                   {/* En-tête : ligue + statut + retrait */}
                   <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5 text-[9.5px] font-medium text-mist">
-                      <span className="truncate font-medium">{leg.league}</span>
+                    <div className="flex min-w-0 items-center gap-1.5 text-[9.5px] font-semibold text-mist">
+                      <span className="truncate font-semibold">{leg.league}</span>
                       {leg.isLive && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-1.5 py-0 font-display text-[9px] font-medium tabular-nums text-betclic-red">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-1.5 py-0 font-display text-[9px] font-semibold tabular-nums text-betclic-red">
                           <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
                           <LiveMatchClock
                             match={
@@ -764,12 +772,12 @@ export default function BetslipPage() {
                         </span>
                       )}
                       {!leg.isLive && !leg.closed && leg.startsAt && (
-                        <span className="shrink-0 rounded-full bg-elev px-1.5 py-0 font-display text-[9px] font-medium tabular-nums text-ink">
+                        <span className="shrink-0 rounded-full bg-elev px-1.5 py-0 font-display text-[9px] font-semibold tabular-nums text-ink">
                           {formatKickoff(leg.startsAt)}
                         </span>
                       )}
                       {leg.closed && (
-                        <span className="shrink-0 rounded-full bg-betclic-red/15 px-1.5 py-0 font-display text-[9px] font-medium text-betclic-red">
+                        <span className="shrink-0 rounded-full bg-betclic-red/15 px-1.5 py-0 font-display text-[9px] font-semibold text-betclic-red">
                           Clôturé
                         </span>
                       )}
@@ -805,13 +813,13 @@ export default function BetslipPage() {
                             logo={leg.matchObj?.homeLogo ?? leg.homeLogo}
                             size="xs"
                           />
-                          <span className="truncate font-display text-[10.5px] font-medium text-ink">
+                          <span className="truncate font-display text-[10.5px] font-semibold text-ink">
                             {hName}
                           </span>
                           {showScores && (
                             <span
                               className={cn(
-                                "ml-auto min-w-[20px] rounded px-1 py-0.5 text-center font-display text-[10.5px] font-medium tabular-nums",
+                                "ml-auto min-w-[20px] rounded px-1 py-0.5 text-center font-display text-[10.5px] font-semibold tabular-nums",
                                 leg.isLive ? "bg-betclic-red/10 text-betclic-red" : "bg-elev text-ink"
                               )}
                             >
@@ -825,13 +833,13 @@ export default function BetslipPage() {
                             logo={leg.matchObj?.awayLogo ?? leg.awayLogo}
                             size="xs"
                           />
-                          <span className="truncate font-display text-[10.5px] font-medium text-ink">
+                          <span className="truncate font-display text-[10.5px] font-semibold text-ink">
                             {aName}
                           </span>
                           {showScores && (
                             <span
                               className={cn(
-                                "ml-auto min-w-[20px] rounded px-1 py-0.5 text-center font-display text-[10.5px] font-medium tabular-nums",
+                                "ml-auto min-w-[20px] rounded px-1 py-0.5 text-center font-display text-[10.5px] font-semibold tabular-nums",
                                 leg.isLive ? "bg-betclic-red/10 text-betclic-red" : "bg-elev text-ink"
                               )}
                             >
@@ -841,13 +849,13 @@ export default function BetslipPage() {
                         </div>
                       </div>
                     ) : (
-                      <p className="font-display text-[10.5px] font-medium leading-snug text-ink">
+                      <p className="font-display text-[10.5px] font-semibold leading-snug text-ink">
                         {leg.title}
                       </p>
                     )}
 
-                    <div className="mt-2 flex items-center justify-between rounded-lg bg-elev px-2.5 py-1.5">
-                      <span className="truncate pr-2 text-[10.5px] font-medium text-ink">
+                    <div className="mt-2 flex items-center justify-between rounded-lg border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+                      <span className="truncate pr-2 text-[10.5px] font-semibold text-ink">
                         {leg.selectionLabel}
                       </span>
                       <LegLiveOddsBadge odds={leg.liveOdds} oddsFormat={oddsFormat} />
@@ -860,7 +868,7 @@ export default function BetslipPage() {
           </div>
 
           {/* Bloc Mise & Validation : barre collante juste au-dessus de la BottomNav sur mobile, colonne collante à droite sur desktop */}
-          <div className="glass-card rounded-2xl p-3.5 space-y-2.5 max-lg:sticky max-lg:bottom-[calc(58px+env(safe-area-inset-bottom,0px))] max-lg:z-20 max-lg:-mx-2 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:border-t max-lg:border-edge max-lg:bg-white/98 max-lg:px-2 max-lg:pt-2.5 max-lg:pb-3 max-lg:shadow-[0_-6px_20px_rgba(17,24,39,0.08)] max-lg:backdrop-blur-md lg:sticky lg:top-[84px] lg:space-y-3 lg:p-5">
+          <div className="rounded-2xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3.5 space-y-2.5 max-lg:sticky max-lg:bottom-[calc(58px+env(safe-area-inset-bottom,0px))] max-lg:z-20 max-lg:-mx-2 max-lg:rounded-t-2xl max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:border-t max-lg:border-edge max-lg:bg-white/98 max-lg:px-2 max-lg:pt-2.5 max-lg:pb-3 max-lg:shadow-[0_-6px_20px_rgba(17,24,39,0.08)] max-lg:backdrop-blur-md lg:sticky lg:top-[84px] lg:space-y-3 lg:p-5">
             <TouchStakePad
               id="betslip-stake-input"
               label="Votre mise"
@@ -883,23 +891,23 @@ export default function BetslipPage() {
             <div className="space-y-1.5 border-t border-edge pt-2.5 text-[11px]">
               <div className="flex items-center justify-between text-mist">
                 <span>{isCombo ? "Cote totale" : "Cote"}</span>
-                <span className="font-display text-[11.5px] font-medium tabular-nums text-ink">
+                <span className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
                   {formatOdds(quote.totalOdds, oddsFormat)}
                 </span>
               </div>
               {quote.boostAmount > 0 && (
                 <div className="flex items-center justify-between text-win">
                   <span>Bonus Combiné +{quote.boostPct}%</span>
-                  <span className="font-display font-medium tabular-nums">
+                  <span className="font-display font-semibold tabular-nums">
                     +{eur(quote.boostAmount)}
                   </span>
                 </div>
               )}
               <div className="flex items-center justify-between pt-0.5">
-                <span className="font-display text-[11.5px] font-medium text-ink">
+                <span className="font-display text-[11.5px] font-semibold text-ink">
                   Gain potentiel
                 </span>
-                <span className="font-display text-[13.5px] font-medium tabular-nums text-win">
+                <span className="font-display text-[13.5px] font-semibold tabular-nums text-win">
                   <AnimatedNumber value={quote.potentialWin} format={eur} />
                 </span>
               </div>
@@ -913,7 +921,7 @@ export default function BetslipPage() {
 
             {/* Alertes éventuelles */}
             {hasMixedSources && (
-              <div className="flex items-center gap-2 rounded-xl bg-betclic-red/10 px-3 py-2 text-[10.5px] font-medium text-betclic-red">
+              <div className="flex items-center gap-2 rounded-xl bg-betclic-red/10 px-3 py-2 text-[10.5px] font-semibold text-betclic-red">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>
                   Impossible de mélanger des matchs réels et des matchs virtuels dans un même coupon.
@@ -922,32 +930,32 @@ export default function BetslipPage() {
             )}
 
             {hasClosedLeg && (
-              <div className="flex items-center gap-2 rounded-xl bg-betclic-red/10 px-3 py-2 text-[10.5px] font-medium text-betclic-red">
+              <div className="flex items-center gap-2 rounded-xl bg-betclic-red/10 px-3 py-2 text-[10.5px] font-semibold text-betclic-red">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>Retirez la sélection clôturée pour valider votre coupon.</span>
               </div>
             )}
 
             {hasSuspendedLeg && !hasClosedLeg && (
-              <div className="flex items-center gap-2 rounded-xl bg-amber-500/12 px-3 py-2 text-[10.5px] font-medium text-amber-800">
+              <div className="flex items-center gap-2 rounded-xl bg-amber-500/12 px-3 py-2 text-[10.5px] font-semibold text-amber-800">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>Une sélection est temporairement suspendue.</span>
               </div>
             )}
 
             {belowMin && (
-              <p className="text-[10.5px] font-medium text-betclic-red">
+              <p className="text-[10.5px] font-semibold text-betclic-red">
                 La mise minimale est de {formatLocalAmount(currencyConfig.minStakeLocal, currency)}.
               </p>
             )}
 
             {overBalance && (
               <div className="flex items-center justify-between rounded-xl bg-betclic-red/10 px-3 py-2 text-[10.5px]">
-                <span className="font-medium text-betclic-red">Solde insuffisant</span>
+                <span className="font-semibold text-betclic-red">Solde insuffisant</span>
                 <button
                   type="button"
                   onClick={openRecharge}
-                  className="font-display font-medium text-betclic-red underline"
+                  className="font-display font-semibold text-betclic-red underline"
                 >
                   Recharger
                 </button>
@@ -967,14 +975,14 @@ export default function BetslipPage() {
             />
 
             {error && !overBalance && (
-              <p className="text-[10.5px] font-medium text-betclic-red">{error}</p>
+              <p className="text-[10.5px] font-semibold text-betclic-red">{error}</p>
             )}
 
             <button
               type="button"
               disabled={!canSubmit}
               onClick={submitSlip}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-betclic-red font-display text-[12px] font-medium text-white shadow-sm transition-transform active:scale-[0.985] disabled:opacity-45"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-betclic-red font-display text-[12px] font-semibold text-white shadow-sm transition-transform active:scale-[0.985] disabled:opacity-45"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.5} />

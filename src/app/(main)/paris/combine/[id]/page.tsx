@@ -69,7 +69,7 @@ function LegStatusBadge({
 }) {
   if (status === "won") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-win/12 px-2 py-0.5 font-display text-[9.5px] font-medium text-win">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-win/12 px-2 py-0.5 font-display text-[9.5px] font-semibold text-win">
         <Check className="h-2.5 w-2.5" strokeWidth={3} />
         Validée
       </span>
@@ -77,7 +77,7 @@ function LegStatusBadge({
   }
   if (status === "lost") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display text-[9.5px] font-medium text-betclic-red">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display text-[9.5px] font-semibold text-betclic-red">
         <X className="h-2.5 w-2.5" strokeWidth={3} />
         Perdue
       </span>
@@ -85,7 +85,7 @@ function LegStatusBadge({
   }
   if (status === "void") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-display text-[9.5px] font-medium text-amber-800">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-display text-[9.5px] font-semibold text-amber-800">
         <RotateCcw className="h-2.5 w-2.5" strokeWidth={2.5} />
         Remboursée
       </span>
@@ -93,14 +93,14 @@ function LegStatusBadge({
   }
   if (live) {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display text-[9.5px] font-medium tabular-nums text-betclic-red">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display text-[9.5px] font-semibold tabular-nums text-betclic-red">
         <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
         <LiveMatchClock match={clockSource} fallback={minute ?? "LIVE"} />
       </span>
     );
   }
   return (
-    <span className="shrink-0 rounded-full bg-elev px-2 py-0.5 font-display text-[9.5px] font-medium text-dim">
+    <span className="shrink-0 rounded-full bg-elev px-2 py-0.5 font-display text-[9.5px] font-semibold text-dim">
       En attente
     </span>
   );
@@ -459,7 +459,7 @@ export default function ComboDetailPage() {
                 type="button"
                 onClick={() => setSharing(true)}
                 aria-label="Partager ce combiné"
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 font-display text-[10px] font-medium text-ink ring-1 ring-edge active:scale-95 lg:text-[10.5px]"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 font-display text-[10px] font-semibold text-ink ring-1 ring-edge active:scale-95 lg:text-[10.5px]"
               >
                 <Share2 className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.2} />
                 Partager
@@ -476,7 +476,7 @@ export default function ComboDetailPage() {
             <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/12 text-amber-600">
               <AlertTriangle className="h-5 w-5" strokeWidth={2.1} />
             </div>
-            <p className="mt-3 font-display text-[12px] font-medium text-ink">
+            <p className="mt-3 font-display text-[12px] font-semibold text-ink">
               Connexion interrompue
             </p>
             <p className="mt-1 max-w-[320px] text-[11px] text-mist">{loadError}</p>
@@ -487,7 +487,7 @@ export default function ComboDetailPage() {
                 setLoadError(null);
                 setReloadNonce((n) => n + 1);
               }}
-              className="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-betclic-red px-4 font-display text-[11px] font-medium text-white shadow-xs active:scale-95"
+              className="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-betclic-red px-4 font-display text-[11px] font-semibold text-white shadow-xs active:scale-95"
             >
               <RefreshCw className="h-3.5 w-3.5" strokeWidth={2.3} />
               Réessayer
@@ -495,10 +495,10 @@ export default function ComboDetailPage() {
           </div>
         ) : !bet ? (
           <div className="mt-10 flex flex-col items-center text-center">
-            <div className="glass-card grid h-14 w-14 place-items-center rounded-full text-dim">
+            <div className="grid h-14 w-14 place-items-center rounded-full border border-[#e6e8ee] bg-white text-dim shadow-[0_1px_2px_rgba(17,24,39,0.05)]">
               <TicketX className="h-5 w-5" strokeWidth={1.9} />
             </div>
-            <p className="mt-3 font-display text-[12px] font-medium text-ink">
+            <p className="mt-3 font-display text-[12px] font-semibold text-ink">
               Combiné introuvable
             </p>
             <p className="mt-1 max-w-[290px] text-[11px] text-dim">
@@ -506,7 +506,7 @@ export default function ComboDetailPage() {
             </p>
             <Link
               href="/paris"
-              className="mt-4 inline-flex h-9.5 items-center gap-1.5 rounded-full bg-betclic-red px-4 font-display text-[11px] font-medium text-white active:scale-95"
+              className="mt-4 inline-flex h-9.5 items-center gap-1.5 rounded-full bg-betclic-red px-4 font-display text-[11px] font-semibold text-white active:scale-95"
             >
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.4} />
               Retour à Mes paris
@@ -517,7 +517,7 @@ export default function ComboDetailPage() {
             {/* Carte synthèse financière + progression + Cash Out */}
             <section
               className={cn(
-                "glass-card rounded-2xl p-4",
+                "rounded-2xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-4",
                 bet.status === "won" && "ticket-won"
               )}
             >
@@ -527,14 +527,14 @@ export default function ComboDetailPage() {
                     <span>Progression</span>
                     <span className="text-dim">{wonCount}/{totalLegs} validée{wonCount > 1 ? "s" : ""}</span>
                   </span>
-                  <span className="hidden items-center gap-1.5 font-display text-[11px] font-medium text-ink lg:inline-flex">
+                  <span className="hidden items-center gap-1.5 font-display text-[11px] font-semibold text-ink lg:inline-flex">
                     <Layers className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.3} />
                     {progressSummary}
                   </span>
                 </div>
 
                 {bet.boostPct != null && bet.boostPct > 0 && (
-                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-win/12 px-2 py-0.5 font-display text-[10px] font-medium text-win">
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-win/12 px-2 py-0.5 font-display text-[10px] font-semibold text-win">
                     <Flame className="h-3 w-3" strokeWidth={2.4} />
                     Boost +{bet.boostPct}%
                   </span>
@@ -575,23 +575,23 @@ export default function ComboDetailPage() {
               {/* Montants en ligne (Nom en petit + valeur en grand) */}
               <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-edge pt-3">
                 <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
-                  <span className="text-[10px] font-medium text-dim">Mise:</span>
-                  <span className="font-display text-[11.5px] font-medium tabular-nums text-ink">
+                  <span className="text-[10px] font-semibold text-dim">Mise:</span>
+                  <span className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
                     {eur(bet.stake)}
                   </span>
                 </div>
 
                 <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
-                  <span className="text-[10px] font-medium text-dim">Cote:</span>
+                  <span className="text-[10px] font-semibold text-dim">Cote:</span>
                   {bet.boostPct != null &&
                     bet.boostPct > 0 &&
                     bet.baseOdds != null &&
                     bet.odds - bet.baseOdds >= 0.01 && (
-                      <span className="hidden font-display text-[10px] font-medium tabular-nums text-dim line-through sm:inline">
+                      <span className="hidden font-display text-[10px] font-semibold tabular-nums text-dim line-through sm:inline">
                         {formatOdds(bet.baseOdds, oddsFormat)}
                       </span>
                     )}
-                  <span className="font-display text-[11.5px] font-medium tabular-nums text-ink">
+                  <span className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
                     ×{formatOdds(bet.odds, oddsFormat)}
                   </span>
                 </div>
@@ -599,36 +599,36 @@ export default function ComboDetailPage() {
                 <div className="inline-flex items-baseline justify-end gap-1 whitespace-nowrap text-right">
                   {bet.status === "won" ? (
                     <>
-                      <span className="text-[10px] font-medium text-dim">Gain reçu:</span>
-                      <span className="font-display text-[11.5px] font-medium tabular-nums text-win">
+                      <span className="text-[10px] font-semibold text-dim">Gain reçu:</span>
+                      <span className="font-display text-[11.5px] font-semibold tabular-nums text-win">
                         +{eur(bet.potentialWin)}
                       </span>
                     </>
                   ) : bet.status === "lost" ? (
                     <>
-                      <span className="text-[10px] font-medium text-dim">Résultat:</span>
-                      <span className="font-display text-[11.5px] font-medium tabular-nums text-betclic-red">
+                      <span className="text-[10px] font-semibold text-dim">Résultat:</span>
+                      <span className="font-display text-[11.5px] font-semibold tabular-nums text-betclic-red">
                         -{eur(bet.stake)}
                       </span>
                     </>
                   ) : bet.status === "cashed" ? (
                     <>
-                      <span className="text-[10px] font-medium text-dim">Vendu pour:</span>
-                      <span className="font-display text-[11.5px] font-medium tabular-nums text-sky-700">
+                      <span className="text-[10px] font-semibold text-dim">Vendu pour:</span>
+                      <span className="font-display text-[11.5px] font-semibold tabular-nums text-sky-700">
                         +{eur(bet.cashOutAmount ?? 0)}
                       </span>
                     </>
                   ) : bet.status === "void" ? (
                     <>
-                      <span className="text-[10px] font-medium text-dim">Remboursé:</span>
-                      <span className="font-display text-[11.5px] font-medium tabular-nums text-ink">
+                      <span className="text-[10px] font-semibold text-dim">Remboursé:</span>
+                      <span className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
                         +{eur(bet.stake)}
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="text-[10px] font-medium text-dim">Gain max:</span>
-                      <span className="font-display text-[11.5px] font-medium tabular-nums text-ink">
+                      <span className="text-[10px] font-semibold text-dim">Gain max:</span>
+                      <span className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
                         {eur(bet.potentialWin)}
                       </span>
                     </>
@@ -732,7 +732,7 @@ export default function ComboDetailPage() {
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-display text-[11.5px] font-medium leading-snug text-ink">
+                      <p className="font-display text-[11.5px] font-semibold leading-snug text-ink">
                         {leg.title}
                       </p>
                       {legHref && (
@@ -748,7 +748,7 @@ export default function ComboDetailPage() {
                     <article
                       key={`${leg.kind}-${leg.matchId ?? leg.questionId ?? idx}`}
                       className={cn(
-                        "glass-card relative overflow-hidden rounded-2xl p-3.5 transition-colors",
+                        "relative overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3.5 transition-colors",
                         legHref && "cursor-pointer hover:bg-elev/25 active:bg-elev/45",
                         leg.status === "won" && "ticket-won",
                         leg.status === "lost" && "border-betclic-red/25"
@@ -761,8 +761,8 @@ export default function ComboDetailPage() {
                         />
                       )}
                       <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-mist">
-                          <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-elev px-1 font-display text-[9.5px] font-medium tabular-nums text-ink">
+                        <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] font-semibold text-mist">
+                          <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-elev px-1 font-display text-[9.5px] font-semibold tabular-nums text-ink">
                             {idx + 1}
                           </span>
                           {leg.kind === "prediction" ? (
@@ -781,7 +781,7 @@ export default function ComboDetailPage() {
 
                         <div className="flex shrink-0 items-center gap-1.5">
                           {leg.matchStartsAt && (
-                            <span className="shrink-0 text-[10px] font-medium tabular-nums text-dim">
+                            <span className="shrink-0 text-[10px] font-semibold tabular-nums text-dim">
                               {formatKickoff(leg.matchStartsAt)}
                             </span>
                           )}
@@ -810,11 +810,11 @@ export default function ComboDetailPage() {
                           {eventContent}
                         </div>
 
-                        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-elev px-3 py-2">
+                        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <span
                               className={cn(
-                                "truncate text-[11px] font-medium",
+                                "truncate text-[11px] font-semibold",
                                 leg.status === "lost"
                                   ? "text-mist line-through"
                                   : "text-ink"
@@ -826,7 +826,7 @@ export default function ComboDetailPage() {
 
                           <span
                             className={cn(
-                              "shrink-0 font-display text-[11.5px] font-medium tabular-nums",
+                              "shrink-0 font-display text-[11.5px] font-semibold tabular-nums",
                               leg.status === "won"
                                 ? "text-win"
                                 : leg.status === "lost"

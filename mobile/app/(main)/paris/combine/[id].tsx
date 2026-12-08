@@ -737,6 +737,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     padding: 12,
     alignItems: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   authTitle: {
     marginTop: 10,
@@ -761,7 +766,7 @@ const styles = StyleSheet.create({
   },
   redPillBtnText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#ffffff",
   },
   headerRow: {
@@ -786,6 +791,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   titleRow: {
     flexDirection: "row",
@@ -819,6 +829,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.edge,
     backgroundColor: "#ffffff",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   replayPillText: {
     fontSize: 11.5,
@@ -835,10 +850,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   sharePillText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   loaderBox: {
@@ -852,6 +872,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     padding: 24,
     alignItems: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   notFoundTitle: {
     marginTop: 12,
@@ -871,6 +896,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     backgroundColor: "#ffffff",
     padding: 12,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   progressHeader: {
     flexDirection: "row",
@@ -885,12 +915,12 @@ const styles = StyleSheet.create({
   },
   progressLabel: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   progressFraction: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
     fontVariant: ["tabular-nums"],
   },
@@ -905,7 +935,7 @@ const styles = StyleSheet.create({
   },
   boostBadgeText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   progressTrack: {
@@ -935,18 +965,18 @@ const styles = StyleSheet.create({
   },
   amountMuted: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
   },
   amountStrong: {
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
   cashoutError: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   cashedBanner: {
@@ -963,13 +993,13 @@ const styles = StyleSheet.create({
   },
   cashedBannerText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.win,
   },
   sectionCaps: {
     paddingHorizontal: 2,
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     letterSpacing: 0.5,
     color: COLORS.mist,
   },
@@ -979,6 +1009,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     backgroundColor: "#ffffff",
     padding: 14,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   legCardWon: {
     borderColor: "rgba(21,128,61,0.35)",
@@ -1002,7 +1037,7 @@ const styles = StyleSheet.create({
   legLeagueText: {
     flex: 1,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   legTopRight: {
@@ -1012,7 +1047,7 @@ const styles = StyleSheet.create({
   },
   legDateText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
     fontVariant: ["tabular-nums"],
   },
@@ -1033,7 +1068,7 @@ const styles = StyleSheet.create({
   },
   liveBadgeText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
     fontVariant: ["tabular-nums"],
   },
@@ -1056,7 +1091,7 @@ const styles = StyleSheet.create({
   },
   legStatusText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   predTitle: {
     fontSize: 11.5,
@@ -1085,7 +1120,7 @@ const styles = StyleSheet.create({
   pickLabel: {
     flexShrink: 1,
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   pickOddsBadge: {
@@ -1095,10 +1130,15 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     paddingHorizontal: 10,
     paddingVertical: 4,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   pickOddsText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },

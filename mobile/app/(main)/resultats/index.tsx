@@ -44,6 +44,7 @@ import {
   formatOdds,
   formatPlacedAt,
 } from "@/lib/format";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useSearchParams } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
@@ -465,7 +466,7 @@ export default function ResultatsScreen() {
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
-      stickyHeaderIndices={[3]}
+      stickyHeaderIndices={[4]}
       showsVerticalScrollIndicator={false}
       onScroll={onScrollCheck}
       scrollEventThrottle={16}
@@ -478,6 +479,18 @@ export default function ResultatsScreen() {
         />
       }
     >
+      {/* Bandeau d'ambiance (langage visuel de l'accueil) */}
+      <LinearGradient
+        colors={["#e10014", "#c40011", "#8f000c"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroBand}
+      >
+        <Text style={styles.heroTitle}>Résultats</Text>
+        <Text style={styles.heroSub}>
+          Tous les scores en direct et terminés
+        </Text>
+      </LinearGradient>
       {/* 0 : Retour + sélecteur d'univers + loupe sur une seule ligne */}
       <View style={styles.topRow}>
         <Pressable
@@ -748,7 +761,7 @@ export default function ResultatsScreen() {
             ]}
           >
             <RefreshCw size={13} color="#ffffff" strokeWidth={2.2} />
-            <Text style={{ fontSize: 10.5, fontWeight: "500", color: "#ffffff" }}>
+            <Text style={{ fontSize: 10.5, fontWeight: "600", color: "#ffffff" }}>
               Réessayer
             </Text>
           </Pressable>
@@ -783,6 +796,29 @@ export default function ResultatsScreen() {
 }
 
 const styles = StyleSheet.create({
+  heroBand: {
+    marginTop: 6,
+    marginBottom: 10,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    shadowColor: "#e10014",
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
+  },
+  heroTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#ffffff",
+  },
+  heroSub: {
+    marginTop: 2,
+    fontSize: 10,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.75)",
+  },
   page: {
     flex: 1,
     backgroundColor: COLORS.deep,
@@ -801,6 +837,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   roundSearchBtn: {
     width: 34,
@@ -827,6 +868,11 @@ const styles = StyleSheet.create({
     padding: 4,
     flexDirection: "row",
     gap: 8,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   universeBtn: {
     flex: 1,
@@ -846,7 +892,7 @@ const styles = StyleSheet.create({
   },
   universeBtnText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
     flexShrink: 1,
   },
@@ -861,7 +907,7 @@ const styles = StyleSheet.create({
   },
   universeCountText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -876,6 +922,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   searchInput: {
     flex: 1,
@@ -902,7 +953,7 @@ const styles = StyleSheet.create({
   },
   focusedCloseText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   stickyFilterWrap: {
@@ -925,6 +976,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   emptyTitle: {
     marginTop: 12,
@@ -954,6 +1010,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     backgroundColor: "#ffffff",
     padding: 12,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   cardHighlighted: {
     borderWidth: 2,
@@ -975,7 +1036,7 @@ const styles = StyleSheet.create({
   leagueText: {
     flexShrink: 1,
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   dotSep: {
@@ -984,7 +1045,7 @@ const styles = StyleSheet.create({
   },
   timeText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
   },
   cardTopRight: {
@@ -1009,7 +1070,7 @@ const styles = StyleSheet.create({
   },
   liveBadgeText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   winnerBadge: {
@@ -1020,7 +1081,7 @@ const styles = StyleSheet.create({
   },
   winnerBadgeText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -1032,7 +1093,7 @@ const styles = StyleSheet.create({
   },
   upcomingBadgeText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   teamsBlock: {
@@ -1055,11 +1116,11 @@ const styles = StyleSheet.create({
   teamName: {
     flex: 1,
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "rgba(17,24,39,0.85)",
   },
   teamNameWinner: {
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   redCardChip: {
@@ -1070,12 +1131,12 @@ const styles = StyleSheet.create({
   },
   scoreText: {
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
     fontVariant: ["tabular-nums"],
   },
   scoreTextWinner: {
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   summaryPillsRow: {
@@ -1093,7 +1154,7 @@ const styles = StyleSheet.create({
   },
   summaryPillText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
     fontVariant: ["tabular-nums"],
   },

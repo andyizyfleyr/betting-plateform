@@ -98,23 +98,23 @@ export function ComboFloatingBar() {
           onClick={openCombo}
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-betclic-red font-display text-[11px] font-medium text-white">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-betclic-red font-display text-[11px] font-semibold text-white">
             {comboLegs.length}
           </span>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-display text-[11px] font-medium">
+              <span className="font-display text-[11px] font-semibold">
                 {comboLegs.length === 1 ? "Coupon" : "Coupon de pari · Combiné"}
               </span>
               {quote.boostPct > 0 && (
-                <span className="rounded-md bg-emerald-500/25 px-1.5 py-0.5 font-display text-[9.5px] font-medium text-emerald-300">
+                <span className="rounded-md bg-emerald-500/25 px-1.5 py-0.5 font-display text-[9.5px] font-semibold text-emerald-300">
                   +{quote.boostPct}% Bonus
                 </span>
               )}
             </div>
             <p className="truncate text-[10px] text-white/70">
               Cote totale{" "}
-              <strong className="font-display font-medium text-white">
+              <strong className="font-display font-semibold text-white">
                 {formatOdds(quote.totalOdds, oddsFormat)}
               </strong>
             </p>
@@ -127,7 +127,7 @@ export function ComboFloatingBar() {
             onClick={() => setComboQuickMode(!comboQuickMode)}
             title="Mode ajout 1-clic sur les cotes"
             className={cn(
-              "inline-flex h-8 items-center gap-1 rounded-xl px-2.5 font-display text-[10px] font-medium transition-colors active:scale-95",
+              "inline-flex h-8 items-center gap-1 rounded-xl px-2.5 font-display text-[10px] font-semibold transition-colors active:scale-95",
               comboQuickMode
                 ? "bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/40"
                 : "bg-white/10 text-white/75"
@@ -139,7 +139,7 @@ export function ComboFloatingBar() {
           <button
             type="button"
             onClick={openCombo}
-            className="h-8 rounded-xl bg-betclic-red px-3 font-display text-[10.5px] font-medium text-white active:scale-95"
+            className="h-8 rounded-xl bg-betclic-red px-3 font-display text-[10.5px] font-semibold text-white active:scale-95"
           >
             Ouvrir
           </button>
@@ -487,11 +487,11 @@ export function ComboSheet() {
               <div className="mt-4 flex items-center justify-between rounded-2xl bg-elev px-4 py-3 text-left">
                 <div>
                   <p className="text-[10px] text-dim">Mise: {eur(placedInfo.stake)}</p>
-                  <p className="font-display text-[11px] font-medium text-ink">
+                  <p className="font-display text-[11px] font-semibold text-ink">
                     Gain potentiel
                   </p>
                 </div>
-                <span className="font-display text-[14.5px] font-medium tabular-nums text-win">
+                <span className="font-display text-[14.5px] font-semibold tabular-nums text-win">
                   {eur(placedInfo.potentialWin)}
                 </span>
               </div>
@@ -547,14 +547,14 @@ export function ComboSheet() {
                 {/* Jauge Bonus Combiné */}
                 <div className="rounded-2xl border border-emerald-600/20 bg-emerald-500/8 px-3.5 py-2.5">
                   <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="flex items-center gap-1.5 font-display font-medium text-emerald-800">
+                    <span className="flex items-center gap-1.5 font-display font-semibold text-emerald-800">
                       <Flame className="h-3.5 w-3.5 text-emerald-600" strokeWidth={2.4} />
                       {quote.boostPct > 0
                         ? `Bonus Combiné actif : +${quote.boostPct}%`
                         : "Bonus Combiné jusqu'à +25%"}
                     </span>
                     {nextBoost && (
-                      <span className="text-[10px] font-medium text-emerald-700">
+                      <span className="text-[10px] font-semibold text-emerald-700">
                         +{nextBoost.needed} sél. → +{nextBoost.pct}%
                       </span>
                     )}
@@ -593,7 +593,7 @@ export function ComboSheet() {
                             {leg.kind === "sport" && leg.matchSource && (
                               <span
                                 className={cn(
-                                  "shrink-0 rounded-md px-1.5 py-0.5 font-display text-[9px] font-medium uppercase tracking-wide",
+                                  "shrink-0 rounded-md px-1.5 py-0.5 font-display text-[9px] font-semibold uppercase tracking-wide",
                                   leg.matchSource === "manual"
                                     ? "bg-emerald-600/12 text-emerald-700"
                                     : "bg-elev text-dim"
@@ -602,7 +602,7 @@ export function ComboSheet() {
                                 {leg.matchSource === "manual" ? "Réel" : "Virtuel"}
                               </span>
                             )}
-                            <p className="truncate text-[10px] font-medium text-mist">
+                            <p className="truncate text-[10px] font-semibold text-mist">
                               {leg.league}
                             </p>
                           </div>
@@ -624,7 +624,7 @@ export function ComboSheet() {
                                 logo={leg.homeLogo}
                                 size="xs"
                               />
-                              <span className="truncate font-display text-[11.5px] font-medium text-ink">
+                              <span className="truncate font-display text-[11.5px] font-semibold text-ink">
                                 {homeName}
                               </span>
                             </div>
@@ -634,22 +634,22 @@ export function ComboSheet() {
                                 logo={leg.awayLogo}
                                 size="xs"
                               />
-                              <span className="truncate font-display text-[11.5px] font-medium text-ink">
+                              <span className="truncate font-display text-[11.5px] font-semibold text-ink">
                                 {awayName}
                               </span>
                             </div>
                           </div>
                         ) : (
-                          <p className="pointer-events-none relative z-[1] mt-1.5 font-display text-[11.5px] font-medium text-ink">
+                          <p className="pointer-events-none relative z-[1] mt-1.5 font-display text-[11.5px] font-semibold text-ink">
                             {leg.title}
                           </p>
                         )}
 
-                        <div className="pointer-events-none relative z-[1] mt-2.5 flex items-center justify-between rounded-xl bg-elev px-3 py-2">
-                          <span className="truncate pr-2 text-[10.5px] font-medium text-ink">
+                        <div className="pointer-events-none relative z-[1] mt-2.5 flex items-center justify-between rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+                          <span className="truncate pr-2 text-[10.5px] font-semibold text-ink">
                             {leg.selectionLabel}
                           </span>
-                          <span className="shrink-0 font-display text-[11.5px] font-medium tabular-nums text-betclic-red">
+                          <span className="shrink-0 font-display text-[11.5px] font-semibold tabular-nums text-betclic-red">
                             {formatOdds(leg.odds, oddsFormat)}
                           </span>
                         </div>
@@ -659,7 +659,7 @@ export function ComboSheet() {
                 </div>
 
                 {!enoughLegs && (
-                  <p className="mt-3 rounded-xl bg-elev px-3 py-2 text-center text-[10.5px] font-medium text-mist">
+                  <p className="mt-3 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5 text-center text-[10.5px] font-semibold text-mist">
                     Ajoutez encore au moins <strong>1 sélection</strong> depuis Matchs ou
                     Prédictions pour former un pari combiné.
                   </p>
@@ -686,14 +686,14 @@ export function ComboSheet() {
 
                 {overBalance && (
                   <div className="mt-2.5 flex items-center justify-between rounded-xl border border-betclic-red/25 bg-betclic-red/5 px-3 py-2 text-[10.5px]">
-                    <span className="font-medium text-betclic-red">Solde insuffisant</span>
+                    <span className="font-semibold text-betclic-red">Solde insuffisant</span>
                     <button
                       type="button"
                       onClick={() => {
                         closeCombo();
                         openRecharge();
                       }}
-                      className="inline-flex items-center gap-1 font-display font-medium text-betclic-red underline"
+                      className="inline-flex items-center gap-1 font-display font-semibold text-betclic-red underline"
                     >
                       <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
                       Recharger
@@ -702,13 +702,13 @@ export function ComboSheet() {
                 )}
 
                 {belowMin && !overBalance && (
-                  <p className="mt-2 text-[10.5px] font-medium text-betclic-red">
+                  <p className="mt-2 text-[10.5px] font-semibold text-betclic-red">
                     Mise minimale: {formatLocalAmount(currencyConfig.minStakeLocal, currency)}
                   </p>
                 )}
 
                 {error && !overBalance && (
-                  <p className="mt-2.5 rounded-xl bg-betclic-red/8 px-3 py-2 text-[10.5px] font-medium text-betclic-red">
+                  <p className="mt-2.5 rounded-xl bg-betclic-red/8 px-3 py-2 text-[10.5px] font-semibold text-betclic-red">
                     {error}
                   </p>
                 )}
@@ -717,26 +717,26 @@ export function ComboSheet() {
                 <div className="mt-3.5 rounded-2xl bg-elev px-3.5 py-3">
                   <div className="flex items-center justify-between text-[10.5px]">
                     <span className="text-mist">Cote combinée totale</span>
-                    <span className="font-display font-medium tabular-nums text-ink">
+                    <span className="font-display font-semibold tabular-nums text-ink">
                       {formatOdds(quote.totalOdds, oddsFormat)}
                     </span>
                   </div>
                   {quote.boostAmount > 0 && (
                     <div className="mt-1 flex items-center justify-between text-[10.5px] text-win">
                       <span>Bonus Combiné +{quote.boostPct}%</span>
-                      <span className="font-display font-medium tabular-nums">
+                      <span className="font-display font-semibold tabular-nums">
                         +{eur(quote.boostAmount)}
                       </span>
                     </div>
                   )}
                   <div className="mt-2 flex items-center justify-between border-t border-edge pt-2">
-                    <span className="font-display text-[11px] font-medium text-ink">
+                    <span className="font-display text-[11px] font-semibold text-ink">
                       Gain potentiel
                                         </span>
                     <AnimatedNumber
                       value={enoughLegs ? quote.potentialWin : 0}
                       format={eur}
-                      className="font-display text-[14.5px] font-medium tabular-nums text-win"
+                      className="font-display text-[14.5px] font-semibold tabular-nums text-win"
                     />
                   </div>
                 </div>
@@ -758,7 +758,7 @@ export function ComboSheet() {
                   disabled={!canSubmit}
                   onClick={submitCombo}
                   className={cn(
-                    "mt-3.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-display text-[12px] font-medium transition-all active:scale-[0.99]",
+                    "mt-3.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl font-display text-[12px] font-semibold transition-all active:scale-[0.99]",
                     canSubmit ? "bg-betclic-red text-white shadow-sm" : "bg-elev text-dim"
                   )}
                 >
