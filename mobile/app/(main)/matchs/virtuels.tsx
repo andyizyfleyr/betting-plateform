@@ -39,6 +39,7 @@ import {
   sortFinishedByRecency,
   type StatusFilter,
 } from "@/lib/matches-catalog";
+import { isWithinDisplayWindow } from "@/lib/match-visibility";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
@@ -94,7 +95,10 @@ export default function VirtualMatchesScreen() {
   }, [queryClient, setFeedMatches]);
 
   const virtualMatchesAll = useMemo(
-    () => (matches ?? []).filter((m) => m.source !== "manual"),
+    () =>
+      (matches ?? []).filter(
+        (m) => m.source !== "manual" && isWithinDisplayWindow(m)
+      ),
     [matches]
   );
 

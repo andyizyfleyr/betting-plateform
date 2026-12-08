@@ -39,6 +39,7 @@ import {
   sortRealLiveByPopularity,
   sortRealUpcomingByPopularity,
 } from "@/lib/matches-catalog";
+import { isWithinDisplayWindow } from "@/lib/match-visibility";
 import { resolveRealLeagueBySlug } from "@/lib/real-leagues";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
@@ -235,11 +236,17 @@ export default function MatchsHomeScreen() {
   }, [matchesQuery, queryClient, setFeedMatches]);
 
   const realMatchesAll = useMemo(
-    () => (activeMatches ?? []).filter((m) => m.source === "manual"),
+    () =>
+      (activeMatches ?? []).filter(
+        (m) => m.source === "manual" && isWithinDisplayWindow(m)
+      ),
     [activeMatches]
   );
   const virtualMatchesAll = useMemo(
-    () => (activeMatches ?? []).filter((m) => m.source !== "manual"),
+    () =>
+      (activeMatches ?? []).filter(
+        (m) => m.source !== "manual" && isWithinDisplayWindow(m)
+      ),
     [activeMatches]
   );
 
