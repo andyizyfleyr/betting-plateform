@@ -60,7 +60,7 @@ interface EditorResponse {
     odds: number;
     potentialWin: number;
   };
-  current: {
+  current?: {
     legIndex: number | null;
     market: string;
     selection: string;
@@ -151,7 +151,7 @@ export function BetSelectionEditor({
   if (!open) return null;
 
   const busyNow = busy[busyKey] === true;
-  const currentKey = data ? `${data.current.market}:${data.current.selection}` : null;
+  const currentKey = data?.current ? `${data.current.market}:${data.current.selection}` : null;
 
   const onConfirm = async () => {
     if (!picked || !data) return;
@@ -333,7 +333,7 @@ export function BetSelectionEditor({
             )}
 
             {/* Confirmation */}
-            {picked && data.groups && (
+            {picked && data.groups && data.current && (
               <div className="sticky bottom-0 rounded-xl border border-betclic-red/30 bg-white p-2.5 shadow-lg">
                 <p className="text-[10.5px] text-ink">
                   Nouveau choix : <span className="font-semibold text-betclic-red">{picked.label}</span> ·
