@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { Delete, Keyboard } from "lucide-react";
 import {
   formatLocalInputString,
   formatPresetChip,
@@ -75,8 +74,6 @@ export function TouchStakePad({
   maxCap,
   hasError = false,
   haptics = true,
-  collapsibleOnMobile = false,
-  defaultExpandedOnMobile = true,
 }: TouchStakePadProps) {
   const { currency, currencyConfig } = useApp();
   const balanceHidden = useBalanceHidden();
@@ -86,7 +83,6 @@ export function TouchStakePad({
     getMobileSnapshot,
     getServerSnapshot
   );
-  const [padOpen, setPadOpen] = useState(defaultExpandedOnMobile);
   const [pristine, setPristine] = useState(true);
 
   const parsed = Number(stakeText.replace(",", "."));
@@ -112,62 +108,6 @@ export function TouchStakePad({
     if (next !== null) emitChange(next, true);
   };
 
-  const pressDigit = (digit: string) => {
-    triggerHaptic(haptics, 8);
-    const base = pristine ? "" : stakeText.replace(",", ".");
-    if (digit === ".") {
-      if (currencyConfig.decimals === 0 || base.includes(".")) return;
-      emitChange(base === "" ? "0." : `${base}.`);
-      return;
-    }
-    const candidate = base === "0" ? digit : `${base}${digit}`;
-    const valid = sanitizeStakeInput(
-      candidate,
-      currencyConfig.decimals,
-      resolvedMaxCap
-    );
-    if (valid !== null) emitChange(valid);
-  };
-
-  const pressBackspace = () => {
-    triggerHaptic(haptics, 8);
-    if (pristine) {
-      emitChange("");
-      return;
-    }
-    emitChange(stakeText.slice(0, -1));
-  };
-
-  const pressDoubleZero = () => {
-    triggerHaptic(haptics, 8);
-    const base = pristine ? "" : stakeText.replace(",", ".");
-    if (base === "" || base === "0") {
-      emitChange("0");
-      return;
-    }
-    const valid = sanitizeStakeInput(
-      `${base}00`,
-      currencyConfig.decimals,
-      resolvedMaxCap
-    );
-    if (valid !== null) emitChange(valid);
-  };
-
-  const pressTripleZero = () => {
-    triggerHaptic(haptics, 8);
-    const base = pristine ? "" : stakeText.replace(",", ".");
-    if (base === "" || base === "0") {
-      emitChange("0");
-      return;
-    }
-    const valid = sanitizeStakeInput(
-      `${base}000`,
-      currencyConfig.decimals,
-      resolvedMaxCap
-    );
-    if (valid !== null) emitChange(valid);
-  };
-
   const pressPreset = (amount: number) => {
     triggerHaptic(haptics, 10);
     const capped = Math.min(resolvedMaxCap, amount);
@@ -183,8 +123,6 @@ export function TouchStakePad({
     emitChange(formatNumberClean(effectiveMax, currency));
   };
 
-  const showMobilePad = !collapsibleOnMobile || padOpen;
-
   return (
     <div>
       <div className="flex items-center justify-between text-[10.5px]">
@@ -198,33 +136,21 @@ export function TouchStakePad({
 
       {/* Zone d'affichage / saisie de la mise (sans clavier natif iOS/Android sur mobile) */}
       <div
-        onClick={() => {
-          if (isMobile && collapsibleOnMobile && !padOpen) {
-            triggerHaptic(haptics, 6);
-            setPadOpen(true);
-          }
-        }}
         className={cn(
           "mt-1.5 flex h-12 items-center rounded-2xl border bg-white px-3.5 shadow-[0_1px_2px_rgba(17,24,39,0.05)] transition-colors",
           hasError
             ? "border-betclic-red"
-            : isMobile && showMobilePad
-              ? "border-ink ring-2 ring-ink/8"
-              : "border-[#e1e4ea] focus-within:border-ink"
+            : "border-[#e1e4ea] focus-within:border-ink"
         )}
       >
         <input
           id={id}
           type="text"
-          inputMode={isMobile ? "none" : "decimal"}
-          readOnly={isMobile}
+          inputMode="decimal"
           value={stakeText}
-          onFocus={() => {
-            if (isMobile && collapsibleOnMobile) setPadOpen(true);
-          }}
           onChange={(e) => handleDesktopTyping(e.target.value)}
           placeholder="0"
-          className="w-full cursor-pointer bg-transparent font-display text-[18px] font-bold tabular-nums text-ink outline-none placeholder:text-dim/50 lg:cursor-text"
+          className="w-full cursor-text bg-transparent font-display text-[18px] font-bold tabular-nums text-ink outline-none placeholder:text-dim/50"
         />
 
         {stakeText !== "" && (
@@ -238,24 +164,6 @@ export function TouchStakePad({
             className="mr-2 shrink-0 rounded-lg bg-white/80 px-2 py-1 text-[10px] font-semibold text-mist ring-1 ring-edge active:bg-[#f1f3f5]"
           >
             Effacer
-          </button>
-        )}
-
-        {collapsibleOnMobile && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              triggerHaptic(haptics, 6);
-              setPadOpen((o) => !o);
-            }}
-            aria-label={padOpen ? "Replier le pavé tactile" : "Ouvrir le pavé tactile"}
-            className={cn(
-              "mr-2 grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors lg:hidden",
-              padOpen ? "bg-ink text-white" : "bg-white/80 text-mist ring-1 ring-edge"
-            )}
-          >
-            <Keyboard className="h-3.5 w-3.5" strokeWidth={2.2} />
           </button>
         )}
 
@@ -294,50 +202,6 @@ export function TouchStakePad({
           </button>
         </div>
 
-        {/* Grille chiffres compacte (zéro remontée du clavier système) */}
-        {showMobilePad && (
-          <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-edge/80 bg-elev/55 p-1.5 select-none">
-            {["1", "2", "3"].map((d) => (
-              <NumKey key={d} label={d} onPress={() => pressDigit(d)} />
-            ))}
-            <button
-              type="button"
-              onClick={pressBackspace}
-              aria-label="Effacer un chiffre"
-              className="flex h-9.5 touch-manipulation items-center justify-center rounded-xl border border-edge/80 bg-white text-mist shadow-2xs transition-transform active:scale-95 active:bg-elev active:text-ink"
-            >
-              <Delete className="h-4 w-4" strokeWidth={2.2} />
-            </button>
-
-            {["4", "5", "6"].map((d) => (
-              <NumKey key={d} label={d} onPress={() => pressDigit(d)} />
-            ))}
-            <NumKey label="00" subtle onPress={pressDoubleZero} />
-
-            {["7", "8", "9"].map((d) => (
-              <NumKey key={d} label={d} onPress={() => pressDigit(d)} />
-            ))}
-            {currencyConfig.decimals === 0 ? (
-              <NumKey label="000" subtle onPress={pressTripleZero} />
-            ) : (
-              <NumKey label="," subtle onPress={() => pressDigit(".")} />
-            )}
-
-            <NumKey label="0" className={collapsibleOnMobile ? "col-span-3" : "col-span-4"} onPress={() => pressDigit("0")} />
-            {collapsibleOnMobile && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(haptics, 8);
-                  setPadOpen(false);
-                }}
-                className="flex h-9.5 touch-manipulation items-center justify-center rounded-xl bg-ink font-display text-[10.5px] font-medium text-white shadow-2xs active:scale-95"
-              >
-                OK
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
       {/* ── DESKTOP (>= lg) : Mises rapides adaptées à la devise ── */}
@@ -374,30 +238,3 @@ export function TouchStakePad({
   );
 }
 
-function NumKey({
-  label,
-  onPress,
-  subtle = false,
-  className,
-}: {
-  label: string;
-  onPress: () => void;
-  subtle?: boolean;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onPress}
-      className={cn(
-        "flex h-9.5 touch-manipulation items-center justify-center rounded-xl border border-edge/80 font-display text-[12px] font-medium shadow-2xs transition-transform active:scale-95",
-        subtle
-          ? "bg-elev/80 text-mist active:bg-edge active:text-ink"
-          : "bg-white text-ink active:bg-elev",
-        className
-      )}
-    >
-      {label}
-    </button>
-  );
-}
