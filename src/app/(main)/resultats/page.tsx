@@ -88,7 +88,7 @@ function MatchHistoryCard({
   return (
     <article
       className={cn(
-        "glass-card relative cursor-pointer overflow-hidden rounded-2xl p-3.5 transition-all hover:bg-elev/35 active:bg-elev/60",
+        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3.5 transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995]",
         highlighted && "ring-2 ring-betclic-red/45 shadow-sm"
       )}
     >
@@ -98,7 +98,7 @@ function MatchHistoryCard({
         onBeforeNavigate={() => rememberMatchHistory([match])}
       />
       {/* En-tête ligue + heure + statut */}
-      <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2 text-[10px] font-medium text-mist">
+      <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2 text-[10px] font-semibold text-mist">
         <div className="flex min-w-0 items-center gap-1.5">
           <SportIcon sport={match.sport} className="h-3.5 w-3.5 shrink-0 text-dim" />
           <span className="truncate">{match.league}</span>
@@ -118,7 +118,7 @@ function MatchHistoryCard({
 
         <div className="flex shrink-0 items-center gap-1.5">
           {isLive ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display text-[9.5px] font-medium tabular-nums text-betclic-red">
+            <span className="inline-flex items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display text-[9.5px] font-semibold tabular-nums text-betclic-red">
               <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
               <LiveMatchClock
                 match={match}
@@ -126,12 +126,12 @@ function MatchHistoryCard({
               />
             </span>
           ) : isFinished && match.winnerCode ? (
-            <span className="rounded-md bg-elev px-1.5 py-0.5 font-display text-[9.5px] font-medium text-ink">
+            <span className="rounded-md bg-elev px-1.5 py-0.5 font-display text-[9.5px] font-semibold text-ink">
               {match.winnerCode}
               {winningOdds != null ? ` · ${formatOdds(winningOdds, oddsFormat)}` : ""}
             </span>
           ) : (
-            <span className="rounded-md bg-elev px-1.5 py-0.5 font-display text-[9.5px] font-medium text-mist">
+            <span className="rounded-md bg-elev px-1.5 py-0.5 font-display text-[9.5px] font-semibold text-mist">
               À venir
             </span>
           )}
@@ -147,7 +147,7 @@ function MatchHistoryCard({
             <span
               className={cn(
                 "truncate font-display text-[11.5px]",
-                hasScore && h > a ? "font-medium text-ink" : "font-medium text-ink/85"
+                hasScore && h > a ? "font-semibold text-ink" : "font-semibold text-ink/85"
               )}
             >
               {match.homeTeam}
@@ -159,7 +159,7 @@ function MatchHistoryCard({
           <span
             className={cn(
               "font-display text-[12px] tabular-nums",
-              hasScore && h > a ? "font-medium text-ink" : "font-medium text-mist"
+              hasScore && h > a ? "font-semibold text-ink" : "font-semibold text-mist"
             )}
           >
             {hasScore ? h : "–"}
@@ -172,7 +172,7 @@ function MatchHistoryCard({
             <span
               className={cn(
                 "truncate font-display text-[11.5px]",
-                hasScore && a > h ? "font-medium text-ink" : "font-medium text-ink/85"
+                hasScore && a > h ? "font-semibold text-ink" : "font-semibold text-ink/85"
               )}
             >
               {match.awayTeam}
@@ -184,7 +184,7 @@ function MatchHistoryCard({
           <span
             className={cn(
               "font-display text-[12px] tabular-nums",
-              hasScore && a > h ? "font-medium text-ink" : "font-medium text-mist"
+              hasScore && a > h ? "font-semibold text-ink" : "font-semibold text-mist"
             )}
           >
             {hasScore ? a : "–"}
@@ -194,7 +194,7 @@ function MatchHistoryCard({
 
       {/* Résumé compact sur une ligne */}
       {hasScore && match.htHome != null && match.htAway != null && (
-        <div className="pointer-events-none relative z-[1] mt-2 flex items-center gap-1.5 text-[10px] font-medium text-mist">
+        <div className="pointer-events-none relative z-[1] mt-2 flex items-center gap-1.5 text-[10px] font-semibold text-mist">
           <span className="rounded-md bg-elev px-2 py-0.5 tabular-nums">
             MT {match.htHome}-{match.htAway}
           </span>
@@ -430,6 +430,14 @@ function ResultatsContent() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] px-2 pt-1.5 pb-6 lg:px-0 lg:py-0">
+      {/* Bandeau d'ambiance mobile (langage visuel de l'accueil) */}
+      <div className="relative mb-2.5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#e10014] via-[#c40011] to-[#8f000c] px-4 py-3 shadow-[0_10px_24px_-8px_rgba(225,0,20,0.45)] lg:hidden">
+        <p className="font-display text-[15px] font-bold text-white">Résultats</p>
+        <p className="mt-0.5 truncate text-[10px] font-semibold text-white/75">
+          Tous les scores en direct et terminés
+        </p>
+      </div>
+
       {/* Retour + sélecteur d'univers + loupe/recherche sur une seule ligne */}
       <div className="flex items-center gap-2">
         <button
@@ -450,7 +458,7 @@ function ResultatsContent() {
                 setLeagueFilter("all");
               }}
               className={cn(
-                "flex h-8 items-center justify-center gap-1.5 rounded-xl px-2 font-display text-[11px] font-medium transition-all",
+                "flex h-8 items-center justify-center gap-1.5 rounded-xl px-2 font-display text-[11px] font-semibold transition-all",
                 isRealUniverse
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-mist hover:bg-elev/60 active:bg-elev"
@@ -461,7 +469,7 @@ function ResultatsContent() {
               {history !== null && (
                 <span
                   className={cn(
-                    "rounded-full px-1.5 py-0.5 text-[9.5px] font-medium tabular-nums",
+                    "rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums",
                     isRealUniverse ? "bg-white/20 text-white" : "bg-elev text-ink"
                   )}
                 >
@@ -477,7 +485,7 @@ function ResultatsContent() {
                 setLeagueFilter("all");
               }}
               className={cn(
-                "flex h-8 items-center justify-center gap-1.5 rounded-xl px-2 font-display text-[11px] font-medium transition-all",
+                "flex h-8 items-center justify-center gap-1.5 rounded-xl px-2 font-display text-[11px] font-semibold transition-all",
                 !isRealUniverse
                   ? "bg-betclic-red text-white shadow-xs"
                   : "text-mist hover:bg-elev/60 active:bg-elev"
@@ -488,7 +496,7 @@ function ResultatsContent() {
               {history !== null && (
                 <span
                   className={cn(
-                    "rounded-full px-1.5 py-0.5 text-[9.5px] font-medium tabular-nums",
+                    "rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums",
                     !isRealUniverse ? "bg-white/20 text-white" : "bg-elev text-ink"
                   )}
                 >
@@ -570,14 +578,14 @@ function ResultatsContent() {
       {focusedMatch && (
         <section className="mt-4">
           <div className="mb-2 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 font-display text-[10.5px] font-medium uppercase tracking-wider text-betclic-red">
+            <span className="inline-flex items-center gap-1.5 font-display text-[10.5px] font-semibold uppercase tracking-wider text-betclic-red">
               <History className="h-3.5 w-3.5" strokeWidth={2.3} />
               Match sélectionné
             </span>
             <button
               type="button"
               onClick={() => router.replace(`/resultats?universe=${universe}`)}
-              className="text-[10.5px] font-medium text-mist hover:text-ink"
+              className="text-[10.5px] font-semibold text-mist hover:text-ink"
             >
               Fermer
             </button>
@@ -661,10 +669,10 @@ function ResultatsContent() {
         </div>
       ) : groupedByDay.length === 0 && !focusedMatch ? (
         <div className="mt-10 flex flex-col items-center text-center">
-          <div className="glass-card grid h-14 w-14 place-items-center rounded-full text-dim">
+          <div className="grid h-14 w-14 place-items-center rounded-full border border-[#e6e8ee] bg-white text-dim shadow-[0_1px_2px_rgba(17,24,39,0.05)]">
             <Trophy className="h-5 w-5" strokeWidth={1.9} />
           </div>
-          <p className="mt-3 font-display text-[12px] font-medium text-ink">
+          <p className="mt-3 font-display text-[12px] font-semibold text-ink">
             Aucun match terminé trouvé
           </p>
           <p className="mt-1 max-w-[260px] text-[11px] text-mist">

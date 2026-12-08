@@ -51,6 +51,7 @@ import {
   roundEurPivot,
 } from "@/lib/countries";
 import { eur, formatKickoff, formatOdds } from "@/lib/format";
+import { LinearGradient } from "expo-linear-gradient";
 import { createIdempotencyKey } from "@/lib/http";
 import { useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
@@ -641,6 +642,18 @@ export default function BetslipScreen() {
           />
         }
       >
+        {/* Bandeau d'ambiance (langage visuel de l'accueil) */}
+        <LinearGradient
+          colors={["#e10014", "#c40011", "#8f000c"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroBand}
+        >
+          <Text style={styles.heroTitle}>Mon coupon</Text>
+          <Text style={styles.heroSub}>
+            Combinez vos sélections et validez votre pari
+          </Text>
+        </LinearGradient>
         {/* En-tête identique à src/app/(main)/betslip/page.tsx */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
@@ -667,7 +680,7 @@ export default function BetslipScreen() {
             </Text>
             <Text style={styles.emptySub}>
               Faites un{" "}
-              <Text style={{ fontWeight: "500", color: COLORS.ink }}>
+              <Text style={{ fontWeight: "600", color: COLORS.ink }}>
                 appui long
               </Text>{" "}
               sur n&apos;importe quelle cote dans Matchs ou Prédictions pour
@@ -943,7 +956,7 @@ export default function BetslipScreen() {
                 <Text
                   style={{
                     fontSize: 11,
-                    fontWeight: "500",
+                    fontWeight: "600",
                     color: COLORS.win,
                     fontVariant: ["tabular-nums"],
                   }}
@@ -1057,6 +1070,29 @@ export default function BetslipScreen() {
 }
 
 const styles = StyleSheet.create({
+  heroBand: {
+    marginTop: 6,
+    marginBottom: 10,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    shadowColor: "#e10014",
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
+  },
+  heroTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#ffffff",
+  },
+  heroSub: {
+    marginTop: 2,
+    fontSize: 10,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.75)",
+  },
   page: {
     flex: 1,
     backgroundColor: COLORS.deep,
@@ -1092,7 +1128,7 @@ const styles = StyleSheet.create({
   },
   countBadgeText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#ffffff",
   },
   emptyCard: {
@@ -1103,6 +1139,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     padding: 24,
     alignItems: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   emptyIconBox: {
     width: 56,
@@ -1137,6 +1178,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     backgroundColor: "#ffffff",
     padding: 12,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   boostTopRow: {
     flexDirection: "row",
@@ -1157,12 +1203,12 @@ const styles = StyleSheet.create({
   },
   boostHintText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   boostMaxText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.win,
   },
   boostTrack: {
@@ -1186,6 +1232,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     backgroundColor: "#ffffff",
     padding: 8,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   legCardClosed: {
     borderColor: "rgba(225,0,20,0.40)",
@@ -1207,7 +1258,7 @@ const styles = StyleSheet.create({
   legLeague: {
     flexShrink: 1,
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   livePill: {
@@ -1227,7 +1278,7 @@ const styles = StyleSheet.create({
   },
   livePillText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
     fontVariant: ["tabular-nums"],
   },
@@ -1239,7 +1290,7 @@ const styles = StyleSheet.create({
   },
   kickoffPillText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -1251,7 +1302,7 @@ const styles = StyleSheet.create({
   },
   closedPillText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   suspendedPill: {
@@ -1262,7 +1313,7 @@ const styles = StyleSheet.create({
   },
   suspendedPillText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#b45309",
   },
   removeLegBtn: {
@@ -1281,7 +1332,7 @@ const styles = StyleSheet.create({
   teamName: {
     flex: 1,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   scoreBox: {
@@ -1299,7 +1350,7 @@ const styles = StyleSheet.create({
   },
   scoreBoxText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -1323,7 +1374,7 @@ const styles = StyleSheet.create({
   selectionLabelText: {
     flex: 1,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   legOddsBadge: {
@@ -1338,10 +1389,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   legOddsText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   stickyDock: {
@@ -1377,18 +1433,18 @@ const styles = StyleSheet.create({
   },
   summaryOddsVal: {
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
   potentialLabel: {
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   potentialValue: {
     fontSize: 13.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.win,
     fontVariant: ["tabular-nums"],
   },
@@ -1404,7 +1460,7 @@ const styles = StyleSheet.create({
   redAlertText: {
     flex: 1,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   amberAlertBox: {
@@ -1419,12 +1475,12 @@ const styles = StyleSheet.create({
   amberAlertText: {
     flex: 1,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#92400e",
   },
   inlineRedError: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   overBalanceRow: {
@@ -1438,7 +1494,7 @@ const styles = StyleSheet.create({
   },
   rechargeLink: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
     textDecorationLine: "underline",
   },
@@ -1451,7 +1507,7 @@ const styles = StyleSheet.create({
   },
   submitBtnText: {
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#ffffff",
   },
   receiptCenter: {
@@ -1471,6 +1527,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     padding: 20,
     alignItems: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   receiptIconCircle: {
     width: 56,
@@ -1505,7 +1566,7 @@ const styles = StyleSheet.create({
   receiptStatValue: {
     marginTop: 2,
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -1525,7 +1586,7 @@ const styles = StyleSheet.create({
   },
   receiptSecondaryText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   receiptPrimaryBtn: {
@@ -1540,7 +1601,7 @@ const styles = StyleSheet.create({
   },
   receiptPrimaryText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#ffffff",
   },
 });
