@@ -570,6 +570,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   headerTitle: {
     flex: 1,
@@ -593,7 +598,7 @@ const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -608,6 +613,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     padding: 16,
     alignItems: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   notFoundTitle: {
     marginTop: 6,
@@ -637,7 +647,7 @@ const styles = StyleSheet.create({
   },
   retryGrayText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   redBtn: {
@@ -648,7 +658,7 @@ const styles = StyleSheet.create({
   },
   redBtnText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#ffffff",
   },
   stack: {
@@ -660,10 +670,15 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     backgroundColor: "#ffffff",
     padding: 12,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   questionText: {
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     lineHeight: 20,
     color: COLORS.ink,
   },
@@ -684,12 +699,12 @@ const styles = StyleSheet.create({
   },
   myBetLeft: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   myBetRight: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
     fontVariant: ["tabular-nums"],
   },
@@ -756,7 +771,7 @@ const styles = StyleSheet.create({
   outcomeLabel: {
     flex: 1,
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   outcomeRight: {
@@ -766,7 +781,7 @@ const styles = StyleSheet.create({
   },
   outcomePct: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
     fontVariant: ["tabular-nums"],
   },
@@ -784,10 +799,15 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     borderWidth: 1,
     borderColor: COLORS.edge,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   outcomeOddsText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
 });

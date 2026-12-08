@@ -51,7 +51,6 @@ import {
   roundEurPivot,
 } from "@/lib/countries";
 import { eur, formatKickoff, formatOdds } from "@/lib/format";
-import { LinearGradient } from "expo-linear-gradient";
 import { createIdempotencyKey } from "@/lib/http";
 import { useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
@@ -642,18 +641,6 @@ export default function BetslipScreen() {
           />
         }
       >
-        {/* Bandeau d'ambiance (langage visuel de l'accueil) */}
-        <LinearGradient
-          colors={["#e10014", "#c40011", "#8f000c"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.heroBand}
-        >
-          <Text style={styles.heroTitle}>Mon coupon</Text>
-          <Text style={styles.heroSub}>
-            Combinez vos sélections et validez votre pari
-          </Text>
-        </LinearGradient>
         {/* En-tête identique à src/app/(main)/betslip/page.tsx */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
@@ -1070,29 +1057,6 @@ export default function BetslipScreen() {
 }
 
 const styles = StyleSheet.create({
-  heroBand: {
-    marginTop: 6,
-    marginBottom: 10,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    shadowColor: "#e10014",
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  heroTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#ffffff",
-  },
-  heroSub: {
-    marginTop: 2,
-    fontSize: 10,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.75)",
-  },
   page: {
     flex: 1,
     backgroundColor: COLORS.deep,

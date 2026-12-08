@@ -33,7 +33,6 @@ import { ShareTicketModal } from "@/components/share-ticket-modal";
 import { useApp } from "@/context/app-context";
 import { api, type UnifiedBet } from "@/lib/api";
 import { eur, formatDayHeading } from "@/lib/format";
-import { LinearGradient } from "expo-linear-gradient";
 import { mobileQueryKeys } from "@/lib/query-client";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
@@ -384,32 +383,8 @@ export default function ParisScreen() {
           />
         }
       >
-        {/* 0 : Bandeau d'ambiance + barre de recherche dépliable */}
+        {/* 0 : Barre de recherche dépliable */}
         <View>
-          <LinearGradient
-            colors={["#e10014", "#c40011", "#8f000c"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.heroBand}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.heroTitle}>Mes paris</Text>
-              <Text style={styles.heroSub}>
-                {(bets ?? []).filter((b) => b.status === "pending").length} en
-                cours · {(bets ?? []).length} coupons
-              </Text>
-            </View>
-            <View style={styles.heroGain}>
-              <Text style={styles.heroGainLabel}>GAINS</Text>
-              <Text style={styles.heroGainValue}>
-                {eur(
-                  (bets ?? [])
-                    .filter((b) => b.status === "won")
-                    .reduce((t, b) => t + (b.potentialWin ?? 0), 0)
-                )}
-              </Text>
-            </View>
-          </LinearGradient>
           {mobileSearchOpen || query ? (
             <View style={styles.searchBar}>
               <Search size={16} color={COLORS.dim} strokeWidth={2.1} />
@@ -635,51 +610,6 @@ const styles = StyleSheet.create({
   },
   roundSearchBtnActive: {
     backgroundColor: COLORS.betclicRed,
-  },
-  heroBand: {
-    marginTop: 6,
-    marginBottom: 10,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    shadowColor: "#e10014",
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  heroTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#ffffff",
-  },
-  heroSub: {
-    marginTop: 2,
-    fontSize: 10,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.75)",
-  },
-  heroGain: {
-    borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.15)",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    alignItems: "center",
-  },
-  heroGainLabel: {
-    fontSize: 8.5,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-    color: "rgba(255,255,255,0.75)",
-  },
-  heroGainValue: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#ffffff",
-    fontVariant: ["tabular-nums"],
   },
   searchBar: {
     marginTop: 10,

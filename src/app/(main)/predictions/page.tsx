@@ -412,7 +412,7 @@ export default function PredictionsPage() {
           <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/12 text-amber-600">
             <AlertTriangle className="h-5 w-5" strokeWidth={2.1} />
           </div>
-          <p className="mt-3 font-display text-[12px] font-medium text-ink">
+          <p className="mt-3 font-display text-[12px] font-semibold text-ink">
             Connexion au serveur interrompue
           </p>
           <p className="mt-1 max-w-[330px] text-[11px] leading-relaxed text-mist">
@@ -424,7 +424,7 @@ export default function PredictionsPage() {
               void catalogQuery.refetch();
               if (user) void myBetsQuery.refetch();
             }}
-            className="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-betclic-red px-4 font-display text-[11px] font-medium text-white shadow-xs active:scale-95"
+            className="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-betclic-red px-4 font-display text-[11px] font-semibold text-white shadow-xs active:scale-95"
           >
             <RefreshCw className="h-3.5 w-3.5" strokeWidth={2.3} />
             Réessayer
@@ -432,10 +432,10 @@ export default function PredictionsPage() {
         </div>
       ) : visibleQuestions.length === 0 ? (
         <div className="mt-12 flex flex-col items-center text-center">
-          <div className="glass-card grid h-14 w-14 place-items-center rounded-full text-dim">
+          <div className="grid h-14 w-14 place-items-center rounded-full border border-[#e6e8ee] bg-white text-dim shadow-[0_1px_2px_rgba(17,24,39,0.05)]">
             <TrendingUp className="h-5 w-5" strokeWidth={1.9} />
           </div>
-          <p className="mt-3 font-display text-[12px] font-medium text-ink">
+          <p className="mt-3 font-display text-[12px] font-semibold text-ink">
             {statusTab === "resolved"
               ? "Aucune prédiction résolue dans ce filtre"
               : "Aucune prédiction disponible"}
@@ -520,30 +520,30 @@ function ResolvedQuestionCard({ q }: { q: ClientPrediction }) {
   }, [q]);
 
   return (
-    <article className="glass-card relative cursor-pointer overflow-hidden rounded-2xl p-3.5 transition-colors hover:bg-elev/20 active:bg-elev/40">
+    <article className="relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3.5 transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995]">
       <CardOverlayLink
         href={`/predictions/${q.id}`}
         label={q.question}
         onBeforeNavigate={() => rememberPredictions([q])}
       />
       <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2 text-[10px]">
-        <span className="rounded-md bg-betclic-red/10 px-2 py-0.5 font-display text-[9.5px] font-medium uppercase text-betclic-red">
+        <span className="rounded-md bg-betclic-red/10 px-2 py-0.5 font-display text-[9.5px] font-semibold uppercase text-betclic-red">
           {q.category}
         </span>
         <span className="text-dim">
           {q.resolvedAt ? `Résolu · ${formatPlacedAt(q.resolvedAt)}` : "Résolu"}
         </span>
       </div>
-      <p className="pointer-events-none relative z-[1] mt-1.5 block font-display text-[10.5px] font-medium leading-snug text-ink">
+      <p className="pointer-events-none relative z-[1] mt-1.5 block font-display text-[10.5px] font-semibold leading-snug text-ink">
         {q.question}
       </p>
       <div className="pointer-events-none relative z-[1] mt-2.5 flex items-center justify-between rounded-xl border border-win/25 bg-win/10 px-3 py-2">
-        <span className="inline-flex items-center gap-1.5 font-display text-[11px] font-medium text-win">
+        <span className="inline-flex items-center gap-1.5 font-display text-[11px] font-semibold text-win">
           <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2.4} />
           Issue gagnante: {winner.label}
         </span>
         {winner.odds != null && (
-          <span className="font-display text-[11px] font-medium tabular-nums text-win">
+          <span className="font-display text-[11px] font-semibold tabular-nums text-win">
             {formatOdds(winner.odds, oddsFormat)}
           </span>
         )}
@@ -595,7 +595,7 @@ function MultiChoiceQuestionCard({
   return (
     <article
       className={cn(
-        "glass-card relative cursor-pointer overflow-hidden rounded-2xl p-3.5 transition-colors hover:bg-elev/20 active:bg-elev/40",
+        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3.5 transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995]",
         expired && "opacity-70"
       )}
     >
@@ -606,21 +606,21 @@ function MultiChoiceQuestionCard({
       />
 
       <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2 text-[10px]">
-        <span className="shrink-0 rounded-md bg-betclic-red/10 px-2 py-0.5 font-display text-[9.5px] font-medium uppercase text-betclic-red">
+        <span className="shrink-0 rounded-md bg-betclic-red/10 px-2 py-0.5 font-display text-[9.5px] font-semibold uppercase text-betclic-red">
           {q.category}
         </span>
-        <span className="flex shrink-0 items-center gap-1 font-medium text-dim">
+        <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
           <Clock className="h-3 w-3" strokeWidth={2.2} />
           {expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
         </span>
       </div>
 
-      <p className="pointer-events-none relative z-[1] mt-1.5 block font-display text-[10.5px] font-medium leading-snug text-ink">
+      <p className="pointer-events-none relative z-[1] mt-1.5 block font-display text-[10.5px] font-semibold leading-snug text-ink">
         {q.question}
       </p>
 
       {q.myBet && myBetLabel && (
-        <p className="pointer-events-none relative z-[1] mt-2 rounded-lg bg-betclic-red/8 px-2.5 py-1 text-[10px] font-medium text-betclic-red">
+        <p className="pointer-events-none relative z-[1] mt-2 rounded-lg bg-betclic-red/8 px-2.5 py-1 text-[10px] font-semibold text-betclic-red">
           Votre mise: {myBetLabel} · {eur(q.myBet.stake)}
         </p>
       )}
@@ -662,7 +662,7 @@ function MultiChoiceQuestionCard({
         <button
           type="button"
           onClick={() => setExpanded((s) => !s)}
-          className="pointer-events-auto relative z-10 mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg bg-elev/80 font-display text-[10px] font-medium text-ink transition-colors hover:bg-elev active:scale-[0.99]"
+          className="pointer-events-auto relative z-10 mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg bg-elev/80 font-display text-[10px] font-semibold text-ink transition-colors hover:bg-elev active:scale-[0.99]"
         >
           <span>
             {expanded
@@ -695,7 +695,7 @@ function BinaryQuestionCard({
   return (
     <article
       className={cn(
-        "glass-card relative cursor-pointer overflow-hidden rounded-2xl p-3.5 transition-colors hover:bg-elev/20 active:bg-elev/40",
+        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3.5 transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995]",
         expired && "opacity-70"
       )}
     >
@@ -706,21 +706,21 @@ function BinaryQuestionCard({
       />
 
       <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2 text-[10px]">
-        <span className="shrink-0 rounded-md bg-betclic-red/10 px-2 py-0.5 font-display text-[9.5px] font-medium uppercase text-betclic-red">
+        <span className="shrink-0 rounded-md bg-betclic-red/10 px-2 py-0.5 font-display text-[9.5px] font-semibold uppercase text-betclic-red">
           {q.category}
         </span>
-        <span className="flex shrink-0 items-center gap-1 font-medium text-dim">
+        <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
           <Clock className="h-3 w-3" strokeWidth={2.2} />
           {expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
         </span>
       </div>
 
-      <p className="pointer-events-none relative z-[1] mt-1.5 block font-display text-[10.5px] font-medium leading-snug text-ink">
+      <p className="pointer-events-none relative z-[1] mt-1.5 block font-display text-[10.5px] font-semibold leading-snug text-ink">
         {q.question}
       </p>
 
       {q.myBet && (
-        <p className="pointer-events-none relative z-[1] mt-2 rounded-lg bg-betclic-red/8 px-2.5 py-1 text-[10px] font-medium text-betclic-red">
+        <p className="pointer-events-none relative z-[1] mt-2 rounded-lg bg-betclic-red/8 px-2.5 py-1 text-[10px] font-semibold text-betclic-red">
           Votre mise: {q.myBet.selection === "yes" ? "Oui" : "Non"} · {eur(q.myBet.stake)}
         </p>
       )}
@@ -835,7 +835,7 @@ function MultiOptionButton({
         )}
         <span
           className={cn(
-            "truncate font-display text-[10.5px] font-medium",
+            "truncate font-display text-[10.5px] font-semibold",
             inCombo ? "text-white" : "text-ink"
           )}
         >
@@ -846,7 +846,7 @@ function MultiOptionButton({
       <span className="relative z-10 flex shrink-0 items-center gap-2">
         <span
           className={cn(
-            "text-[9.5px] font-medium tabular-nums",
+            "text-[9.5px] font-semibold tabular-nums",
             inCombo ? "text-white/75" : "text-dim"
           )}
         >
@@ -854,7 +854,7 @@ function MultiOptionButton({
         </span>
         <span
           className={cn(
-            "relative min-w-[46px] rounded-md px-2 py-0.5 text-center font-display text-[10px] font-medium tabular-nums transition-colors duration-200",
+            "relative min-w-[46px] rounded-md px-2 py-0.5 text-center font-display text-[10px] font-semibold tabular-nums transition-colors duration-200",
             selected || inCombo
               ? cn("bg-betclic-red", oddsTrendTextClass(trend, true))
               : cn(
@@ -918,7 +918,7 @@ function SideButton({
       {!disabled && <OddsTrendCorner trend={trend} inverted={active} />}
       <span
         className={cn(
-          "text-[10.5px] font-medium",
+          "text-[10.5px] font-semibold",
           active ? "text-white" : "text-mist"
         )}
       >
@@ -926,7 +926,7 @@ function SideButton({
       </span>
       <span
         className={cn(
-          "font-display text-[10.5px] font-medium tabular-nums transition-colors duration-200",
+          "font-display text-[10.5px] font-semibold tabular-nums transition-colors duration-200",
           oddsTrendTextClass(trend, active)
         )}
       >

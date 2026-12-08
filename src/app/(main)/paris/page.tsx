@@ -327,24 +327,6 @@ export default function ParisPage() {
   return (
     <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics}>
     <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-1.5 lg:px-0 lg:py-0">
-      {/* Bandeau d'ambiance mobile (langage visuel de l'accueil) */}
-      <div className="relative mb-2.5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#e10014] via-[#c40011] to-[#8f000c] px-4 py-3 shadow-[0_10px_24px_-8px_rgba(225,0,20,0.45)] lg:hidden">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-display text-[15px] font-bold text-white">Mes paris</p>
-            <p className="mt-0.5 truncate text-[10px] font-medium text-white/75">
-              {allBets.filter((b) => b.status === "pending").length} en cours · {allBets.length} coupons
-            </p>
-          </div>
-          <div className="shrink-0 rounded-[10px] bg-white/15 px-2.5 py-1.5 text-center">
-            <p className="text-[8.5px] font-semibold uppercase tracking-wide text-white/75">Gains</p>
-            <p className="font-display text-[13px] font-bold tabular-nums text-white">
-              {eur(allBets.filter((b) => b.status === "won").reduce((t, b) => t + (b.potentialWin ?? 0), 0))}
-            </p>
-          </div>
-        </div>
-      </div>
-
       {/* Barre de recherche mobile dépliable au clic sur la loupe */}
       {(mobileSearchOpen || query) && (
         <div className="mt-2.5 flex h-10 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:hidden">
