@@ -208,6 +208,22 @@ function mapHistoryItem(rawMatch: MatchRow): ClientMatchHistoryItem {
   };
 }
 
+// Fenêtre de l'historique public : seules les journées « hier » et « avant-hier »
+// sont servies (heure d'Afrique de l'Ouest, UTC+1 sans heure d'été) — cela limite
+// la charge en base. Les fiches résultats plus anciennes restent accessibles par
+// leur identifiant via le repli dédié du endpoint `matchId`.
+const WAT_UTC_OFFSET_MS = 60 * 60 * 1000;
+const DAY_MS = 86_400_000;
+
+function historyWindowBounds(now = Date.now()): { start: Date; end: Date } {
+  const startOfTodayWat =
+    Math.floor((now + WAT_UTC_OFFSET_MS) / DAY_MS) * DAY_MS - WAT_UTC_OFFSET_MS;
+  return {
+    start: new Date(startOfTodayWat - 2 * DAY_MS),
+    end: new Date(startOfTodayWat),
+  };
+}
+
 async function getOrBuildBaseHistory(manualRefresh = false): Promise<{
   payload: ReturnType<typeof setHistoryBaseCache>;
   items: ClientMatchHistoryItem[];
@@ -232,17 +248,31 @@ async function getOrBuildBaseHistory(manualRefresh = false): Promise<{
 
     // Historique toujours lu depuis la base principale Prisma Postgres.
     // L'ancien trajet Hyperdrive/Neon est désactivé pour éviter toute lecture stale.
+    const { start: historyStart, end: historyEnd } = historyWindowBounds();
+    const withinHistoryWindow = sql`COALESCE(${matches.finishedAt}, ${matches.startsAt}) >= ${historyStart} AND COALESCE(${matches.finishedAt}, ${matches.startsAt}) < ${historyEnd}`;
     const [manualFinished, virtualFinished] = await Promise.all([
       db
         .select(historyMatchColumns)
         .from(matches)
-        .where(and(eq(matches.status, "finished"), eq(matches.source, "manual")))
+        .where(
+          and(
+            eq(matches.status, "finished"),
+            eq(matches.source, "manual"),
+            withinHistoryWindow,
+          ),
+        )
         .orderBy(desc(matches.finishedAt), desc(matches.id))
         .limit(120),
       db
         .select(historyVirtualMatchColumns)
         .from(matches)
-        .where(and(eq(matches.status, "finished"), ne(matches.source, "manual")))
+        .where(
+          and(
+            eq(matches.status, "finished"),
+            ne(matches.source, "manual"),
+            withinHistoryWindow,
+          ),
+        )
         .orderBy(desc(matches.finishedAt), desc(matches.id))
         .limit(120),
     ]);
