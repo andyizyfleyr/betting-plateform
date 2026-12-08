@@ -1001,6 +1001,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   searchInput: {
     flex: 1,
@@ -1023,6 +1028,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     padding: 20,
     alignItems: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   errorIconCircle: {
     width: 48,
@@ -1057,7 +1067,7 @@ const styles = StyleSheet.create({
   },
   retryBtnText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#ffffff",
   },
   emptyState: {
@@ -1073,6 +1083,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   emptyTitle: {
     marginTop: 12,
@@ -1096,6 +1111,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     backgroundColor: "#ffffff",
     padding: 12,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   cardTopRow: {
     flexDirection: "row",
@@ -1111,7 +1131,7 @@ const styles = StyleSheet.create({
   },
   catBadgeText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     textTransform: "uppercase",
     color: COLORS.betclicRed,
   },
@@ -1122,20 +1142,20 @@ const styles = StyleSheet.create({
   },
   cardTimeText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
   },
   questionTextBold: {
     marginTop: 5,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     lineHeight: 15,
     color: COLORS.ink,
   },
   questionTextSemi: {
     marginTop: 5,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     lineHeight: 15,
     color: COLORS.ink,
   },
@@ -1148,7 +1168,7 @@ const styles = StyleSheet.create({
   },
   myBetBannerText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   multiOptionsStack: {
@@ -1204,7 +1224,7 @@ const styles = StyleSheet.create({
   multiLabel: {
     flex: 1,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   multiRight: {
@@ -1214,7 +1234,7 @@ const styles = StyleSheet.create({
   },
   multiPct: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
     fontVariant: ["tabular-nums"],
   },
@@ -1232,13 +1252,18 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     borderWidth: 1,
     borderColor: COLORS.edge,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   multiOddsBadgeActive: {
     backgroundColor: COLORS.betclicRed,
   },
   multiOddsText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   expandBtn: {
@@ -1253,7 +1278,7 @@ const styles = StyleSheet.create({
   },
   expandBtnText: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   binaryGrid: {
@@ -1287,12 +1312,12 @@ const styles = StyleSheet.create({
   },
   sideLabel: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   sideOdds: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   winnerBox: {
@@ -1317,12 +1342,12 @@ const styles = StyleSheet.create({
   winnerText: {
     flex: 1,
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.win,
   },
   winnerOddsText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.win,
     fontVariant: ["tabular-nums"],
   },

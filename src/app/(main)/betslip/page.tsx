@@ -611,13 +611,6 @@ export default function BetslipPage() {
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
     <div className="mx-auto w-full max-w-[1600px] px-2 pt-2.5 pb-2 lg:px-0 lg:py-0">
-      {/* Bandeau d'ambiance mobile (langage visuel de l'accueil) */}
-      <div className="relative mb-2.5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#e10014] via-[#c40011] to-[#8f000c] px-4 py-3 shadow-[0_10px_24px_-8px_rgba(225,0,20,0.45)] lg:hidden">
-        <p className="font-display text-[15px] font-bold text-white">Mon coupon</p>
-        <p className="mt-0.5 truncate text-[10px] font-semibold text-white/75">
-          Combinez vos sélections et validez votre pari
-        </p>
-      </div>
 
       {/* En-tête */}
       <div className="flex items-center justify-between gap-2">

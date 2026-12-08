@@ -214,7 +214,7 @@ export default function PredictionDetailPage() {
         {question && (
           <span
             className={cn(
-              "shrink-0 rounded-full px-2 py-0.5 font-display text-[9.5px] font-medium",
+              "shrink-0 rounded-full px-2 py-0.5 font-display text-[9.5px] font-semibold",
               question.status === "open"
                 ? "bg-win/12 text-win"
                 : question.status === "resolved"
@@ -235,9 +235,9 @@ export default function PredictionDetailPage() {
         {question === undefined ? (
           <PulseFlashLoader compact />
         ) : question === null ? (
-          <div className="glass-card rounded-xl p-4 text-center">
+          <div className="rounded-xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-4 text-center">
             <AlertTriangle className="mx-auto h-5 w-5 text-betclic-red" />
-            <p className="mt-1.5 font-display text-[12px] font-medium text-ink">
+            <p className="mt-1.5 font-display text-[12px] font-semibold text-ink">
               {loadError ? "Connexion interrompue" : "Prédiction introuvable"}
             </p>
             <p className="mt-0.5 text-[10.5px] text-mist">
@@ -247,7 +247,7 @@ export default function PredictionDetailPage() {
               <button
                 type="button"
                 onClick={() => void fetchPrediction(true)}
-                className="inline-flex items-center gap-1 rounded-lg bg-elev px-3 py-1.5 font-display text-[10.5px] font-medium text-ink"
+                className="inline-flex items-center gap-1 rounded-lg bg-elev px-3 py-1.5 font-display text-[10.5px] font-semibold text-ink"
               >
                 <RefreshCw className="h-3 w-3" />
                 Réessayer
@@ -263,8 +263,8 @@ export default function PredictionDetailPage() {
         ) : (
           <div className="space-y-2.5 lg:space-y-4">
             {/* Carte compacte de la question */}
-            <section className="glass-card overflow-hidden rounded-xl p-3 lg:rounded-2xl lg:p-4">
-              <div className="flex items-center justify-end text-[9.5px] font-medium tabular-nums text-dim lg:text-[10px]">
+            <section className="overflow-hidden rounded-xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3 lg:rounded-2xl lg:p-4">
+              <div className="flex items-center justify-end text-[9.5px] font-semibold tabular-nums text-dim lg:text-[10px]">
                 <span className="inline-flex items-center gap-1">
                   <Clock className="h-3 w-3" />
                   {question.status === "resolved" && question.resolvedAt
@@ -279,13 +279,13 @@ export default function PredictionDetailPage() {
             </section>
 
             {/* Issues compactes en une seule ligne chacune */}
-            <section className="glass-card overflow-hidden rounded-xl p-3 lg:rounded-2xl lg:p-4">
+            <section className="overflow-hidden rounded-xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3 lg:rounded-2xl lg:p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-[10px] font-bold uppercase tracking-wider text-mist">
                   Issues 
                 </h3>
                 {comboPick && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 font-display text-[9.5px] font-medium text-white">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 font-display text-[9.5px] font-semibold text-white">
                     <Layers className="h-2.5 w-2.5 text-betclic-red" />
                     Betslip
                   </span>
@@ -333,7 +333,7 @@ export default function PredictionDetailPage() {
                       <div className="relative flex min-w-0 flex-1 items-center gap-1.5">
                         <span
                           className={cn(
-                            "truncate font-display text-[10.5px] font-medium leading-snug lg:text-[11.5px]",
+                            "truncate font-display text-[10.5px] font-semibold leading-snug lg:text-[11.5px]",
                             inCombo ? "text-white" : "text-ink"
                           )}
                         >
@@ -341,14 +341,14 @@ export default function PredictionDetailPage() {
                         </span>
                         <span
                           className={cn(
-                            "shrink-0 text-[10px] font-medium tabular-nums",
+                            "shrink-0 text-[10px] font-semibold tabular-nums",
                             inCombo ? "text-white/75" : "text-dim"
                           )}
                         >
                           {opt.sharePct}%
                         </span>
                         {isWinner && (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-win px-1.5 py-0.5 font-display text-[9px] font-medium text-white">
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-win px-1.5 py-0.5 font-display text-[9px] font-semibold text-white">
                             <Check className="h-2.5 w-2.5" strokeWidth={3} />
                             Gagnant
                           </span>
@@ -361,7 +361,7 @@ export default function PredictionDetailPage() {
                         ) : (
                           <span
                             className={cn(
-                              "inline-flex min-w-[48px] justify-center rounded-md px-2 py-1 font-display text-[10.5px] font-medium tabular-nums lg:min-w-[54px] lg:rounded-lg lg:text-[11px]",
+                              "inline-flex min-w-[48px] justify-center rounded-md px-2 py-1 font-display text-[10.5px] font-semibold tabular-nums lg:min-w-[54px] lg:rounded-lg lg:text-[11px]",
                               inCombo
                                 ? "bg-betclic-red text-white"
                                 : "bg-white text-ink shadow-2xs"
