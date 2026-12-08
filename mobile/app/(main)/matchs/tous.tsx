@@ -41,6 +41,7 @@ import {
   sortLiveStable,
   type StatusFilter,
 } from "@/lib/matches-catalog";
+import { isWithinDisplayWindow } from "@/lib/match-visibility";
 import { sortRealLeaguesByPriority } from "@/lib/real-leagues";
 import { useRouter, useSearchParams } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
@@ -109,7 +110,10 @@ export default function AllMatchesScreen() {
   }, [queryClient, setFeedMatches]);
 
   const realMatchesAll = useMemo(
-    () => (matches ?? []).filter((m) => m.source === "manual"),
+    () =>
+      (matches ?? []).filter(
+        (m) => m.source === "manual" && isWithinDisplayWindow(m)
+      ),
     [matches]
   );
 

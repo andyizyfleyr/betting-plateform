@@ -53,6 +53,7 @@ import {
   sortRealUpcomingByPopularity,
   VIRTUAL_FILTER_VALUE,
 } from "@/lib/matches-catalog";
+import { isWithinDisplayWindow } from "@/lib/match-visibility";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn, todayLabel } from "@/lib/format";
@@ -218,11 +219,17 @@ export default function MatchsPage() {
 
   // Séparation stricte des deux univers : Matchs réels (admin) vs Matchs virtuels (simulateur)
   const realMatchesAll = useMemo(
-    () => (matches ?? []).filter((m) => m.source === "manual"),
+    () =>
+      (matches ?? []).filter(
+        (m) => m.source === "manual" && isWithinDisplayWindow(m)
+      ),
     [matches]
   );
   const virtualMatchesAll = useMemo(
-    () => (matches ?? []).filter((m) => m.source !== "manual"),
+    () =>
+      (matches ?? []).filter(
+        (m) => m.source !== "manual" && isWithinDisplayWindow(m)
+      ),
     [matches]
   );
 
