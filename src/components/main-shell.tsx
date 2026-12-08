@@ -69,9 +69,13 @@ export function MainShell({ children }: { children: ReactNode }) {
       <RouteWarmup />
       <MaintenanceBanner />
       {hideTopbarMobile ? (
-        <div className="hidden lg:block">
-          <AppHeader />
-        </div>
+        <>
+          {/* Bandeau blanc pleine largeur (12px) à la place de la topbar sur mobile */}
+          <div className="h-[calc(12px+env(safe-area-inset-top,0px))] w-full shrink-0 bg-white lg:hidden" />
+          <div className="hidden lg:block">
+            <AppHeader />
+          </div>
+        </>
       ) : (
         <AppHeader />
       )}
@@ -89,7 +93,6 @@ export function MainShell({ children }: { children: ReactNode }) {
         <main
           className={cn(
             "min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom,0px))] lg:pb-0",
-            hideTopbarMobile && "pt-[env(safe-area-inset-top,0px)] lg:pt-0",
           )}
         >
           <NavigationTransitionLayer>{children}</NavigationTransitionLayer>

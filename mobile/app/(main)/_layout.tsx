@@ -36,7 +36,7 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
     root === "paris" ||
     root === "parametres" ||
     root === "resultats";
-  // Hors fiches gérées par leur hero, la zone sûre haute est appliquée ici.
+  // Hors fiches gérées par leur hero, un bandeau blanc (12px) remplace la topbar.
   const needsTopInset = hideTopbar && !isMatchDetail;
 
   return (
@@ -44,12 +44,11 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
       <MaintenanceBanner />
       {hideTopbar ? null : <AppHeader />}
       {needsTopInset ? (
-        <SafeAreaView edges={["top"]} style={styles.body}>
-          {children}
+        <SafeAreaView edges={["top"]} style={styles.topStrip}>
+          <View style={styles.topStripBar} />
         </SafeAreaView>
-      ) : (
-        <View style={styles.body}>{children}</View>
-      )}
+      ) : null}
+      <View style={styles.body}>{children}</View>
       <BottomNav />
 
       <BetModal />
@@ -70,6 +69,13 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: COLORS.deep,
+  },
+  topStrip: {
+    backgroundColor: "#FFFFFF",
+  },
+  topStripBar: {
+    height: 12,
+    backgroundColor: "#FFFFFF",
   },
   body: {
     flex: 1,
