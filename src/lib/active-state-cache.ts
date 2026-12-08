@@ -2,6 +2,7 @@ import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import { displayHydrationColumns } from "@/lib/match-hydration-projection";
 import { invalidateHeavyMatchCache } from "@/lib/match-heavy-cache";
+import { historyWindowBounds } from "@/lib/match-visibility";
 import { db } from "@/db";
 import {
   bets,
@@ -209,17 +210,23 @@ export async function ensureMatchStoreHydrated(force = false): Promise<void> {
       // les 32 lignes terminées à chaque réconciliation des matchs actifs.
       let refreshFinished = force || !st.matchesHydratedAt || !st.finishedHydratedAt ||
         now - st.finishedHydratedAt >= FINISHED_RECONCILE_MS;
+      // Moins de données de résultats transférées depuis la base : seuls les
+      // terminés de la fenêtre « hier + avant-hier » (aujourd'hui compris, pour
+      // l'onglet Terminés) sont hydratés. L'historique plus ancien reste
+      // accessible par identifiant via les replis SQL dédiés des endpoints.
+      const historyStart = historyWindowBounds().start;
+      const finishedWindow = sql<boolean>`COALESCE(${matches.finishedAt}, ${matches.startsAt}) >= ${historyStart}`;
       const finishedQueries = (enabled: boolean) => {
         const qFinManual = db
           .select(displayHydrationColumns)
           .from(matches)
-          .where(and(eq(matches.source, "manual"), eq(matches.status, "finished"), sql<boolean>`${enabled}`))
+          .where(and(eq(matches.source, "manual"), eq(matches.status, "finished"), finishedWindow, sql<boolean>`${enabled}`))
           .orderBy(sql`${matches.finishedAt} DESC NULLS LAST`, desc(matches.id))
           .limit(MAX_FINISHED_MANUAL_RAM);
         const qFinVirtual = db
           .select(displayHydrationColumns)
           .from(matches)
-          .where(and(ne(matches.source, "manual"), eq(matches.status, "finished"), sql<boolean>`${enabled}`))
+          .where(and(ne(matches.source, "manual"), eq(matches.status, "finished"), finishedWindow, sql<boolean>`${enabled}`))
           .orderBy(sql`${matches.finishedAt} DESC NULLS LAST`, desc(matches.id))
           .limit(MAX_FINISHED_VIRTUAL_RAM);
         return [qFinManual, qFinVirtual] as const;
