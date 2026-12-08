@@ -68,6 +68,23 @@ export interface AdminUser {
   stakeLimit?: number;
 }
 
+export interface AdminBetLeg {
+  selectionLabel: string;
+  kind?: string;
+  matchId?: number | null;
+  questionId?: number | null;
+  market?: string;
+  selection?: string;
+  odds?: number;
+  status?: string;
+  title?: string;
+  homeTeam?: string | null;
+  awayTeam?: string | null;
+  homeLogo?: string | null;
+  awayLogo?: string | null;
+  matchSource?: string | null;
+}
+
 export interface AdminBet {
   id: number;
   kind: "sport" | "prediction";
@@ -80,6 +97,9 @@ export interface AdminBet {
   awayLogo?: string | null;
   question?: string | null;
   selectionLabel: string;
+  market?: string;
+  selection?: string;
+  matchSource?: string | null;
   odds: number;
   stake: number;
   potentialWin: number;
@@ -87,7 +107,7 @@ export interface AdminBet {
   closingOdds?: number | null;
   riskFlag?: string | null;
   placedAt: string;
-  legs?: { selectionLabel: string }[];
+  legs?: AdminBetLeg[];
   totalOdds?: number;
 }
 

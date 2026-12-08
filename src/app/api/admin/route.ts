@@ -33,11 +33,21 @@ import {
 import { publicUser, hashPassword } from "@/lib/auth";
 import { getBettingLimits, saveBettingLimits, validateBettingLimits } from "@/lib/betting-limits";
 import { getCachedAdminMlOverview, getCachedAdminPanel, invalidateAdminPanelCache } from "@/lib/admin-panel-cache";
-import { invalidateAllActiveCaches } from "@/lib/active-state-cache";
-import { settlePendingCombos } from "@/lib/combo";
+import { invalidateAllActiveCaches, notifyBetsSettledOrMutated } from "@/lib/active-state-cache";
+import { settlePendingCombos, resolveComboLegStatus } from "@/lib/combo";
+import { getComboBoostSettings } from "@/lib/admin-settings-server";
+import {
+  creditedPayoutForCombo,
+  creditedPayoutForSimpleBet,
+  lookupSelection,
+  preMatchSelectionCatalogue,
+  resolveRealBetOutcome,
+  rollupComboAfterEdit,
+} from "@/lib/bet-selection-edit";
+import { settlementPayout } from "@/lib/settlement-payout";
 import { invalidateHouseHealthCache } from "@/lib/house-brain";
 import { invalidatePublicApiCaches } from "@/lib/response-cache";
-import { isKnownMarket, marketLabelFor, marketOutcomeSettled, minuteNumber } from "@/lib/markets";
+import { customMarketOdds, isKnownMarket, marketLabelFor, marketOutcomeSettled, minuteNumber } from "@/lib/markets";
 import { displayHydrationColumns } from "@/lib/match-hydration-projection";
 import { reconcileRedCardCounts, sanitizeMatchEvents } from "@/lib/match-events";
 import { getAdminMlOverview, retrainAllMlModels } from "@/lib/ml-engine";
@@ -262,6 +272,7 @@ async function buildAdminPanel(): Promise<Record<string, unknown>> {
           ...b,
           homeLogo: teamLogo(b.homeTeam, m?.homeLogo),
           awayLogo: teamLogo(b.awayTeam, m?.awayLogo),
+          matchSource: m?.source ?? null,
           selectionLabel: isKnownMarket(b.market)
             ? (marketLabelFor(b.market, b.selection, b.homeTeam, b.awayTeam) ?? b.selectionLabel)
             : b.selectionLabel,
@@ -284,6 +295,7 @@ async function buildAdminPanel(): Promise<Record<string, unknown>> {
             awayTeam,
             homeLogo: teamLogo(homeTeam, l.homeLogo ?? m?.homeLogo),
             awayLogo: teamLogo(awayTeam, l.awayLogo ?? m?.awayLogo),
+            matchSource: m?.source ?? null,
             selectionLabel:
               homeTeam && awayTeam && isKnownMarket(l.market)
                 ? (marketLabelFor(l.market, l.selection, homeTeam, awayTeam) ?? l.selectionLabel)
@@ -508,6 +520,255 @@ async function handleAdminPost(
       invalidateAllActiveCaches();
       schedulePushNotifications();
       return NextResponse.json({ ok: true, refunded: outcome.stake, balance: outcome.balance });
+    }
+
+    /**
+     * Modification par l'admin de la sélection d'un pari joueur (simple ou
+     * sélection de combiné) sur MATCH RÉEL — possible même après la fin des
+     * matchs et le règlement. La cote du ticket est conservée (seul le choix
+     * change) ; le pari est re-réglié selon la nouvelle sélection et le solde
+     * du joueur est ajusté de la différence exacte.
+     */
+    if (action === "editBetSelection") {
+      const kind = String(body.kind ?? "");
+      const betId = Number(body.id);
+      const legIndexRaw = body.legIndex;
+      const legIndex = legIndexRaw == null || legIndexRaw === "" ? null : Number(legIndexRaw);
+      const market = String(body.market ?? "").trim();
+      const selection = String(body.selection ?? "").trim();
+
+      if (!Number.isSafeInteger(betId) || betId <= 0 || !["sport", "combo"].includes(kind)) {
+        return NextResponse.json({ error: "Pari invalide" }, { status: 400 });
+      }
+      if (legIndex != null && (!Number.isSafeInteger(legIndex) || legIndex < 0)) {
+        return NextResponse.json({ error: "Sélection invalide" }, { status: 400 });
+      }
+      if (kind === "sport" && legIndex != null) {
+        return NextResponse.json({ error: "Paramètre legIndex inattendu" }, { status: 400 });
+      }
+      if (!market || !selection) {
+        return NextResponse.json({ error: "Marché et sélection requis" }, { status: 400 });
+      }
+
+      const nowMs = Date.now();
+      const outcome = await db.transaction(async (tx) => {
+        if (kind === "sport") {
+          const [betRow] = await tx.select().from(bets).where(eq(bets.id, betId));
+          if (!betRow) return { error: "Pari introuvable", code: 404 as const };
+          if (betRow.status === "cashed") {
+            return {
+              error: "Pari vendu (cash out) : la modification de sélection est impossible",
+              code: 409 as const,
+            };
+          }
+          const [matchRow] = betRow.matchId
+            ? await tx.select().from(matches).where(eq(matches.id, betRow.matchId))
+            : [null];
+          if (!matchRow) return { error: "Match introuvable", code: 404 as const };
+          if (matchRow.source !== "manual") {
+            return {
+              error: "Matchs réels uniquement : ce pari porte sur un match virtuel",
+              code: 409 as const,
+            };
+          }
+          if (market === betRow.market && selection === betRow.selection) {
+            return { error: "Sélection inchangée", code: 400 as const };
+          }
+
+          const hit = lookupSelection(preMatchSelectionCatalogue(matchRow), market, selection);
+          if (!hit) {
+            return { error: "Sélection inconnue sur ce match (hors catalogue)", code: 400 as const };
+          }
+
+          const oldPayout = creditedPayoutForSimpleBet(betRow);
+          const newOutcome = resolveRealBetOutcome(matchRow, market, selection, nowMs);
+          let newStatus: "pending" | "won" | "lost" | "void" = "pending";
+          let newPayout = 0;
+          let settledAt: Date | null = null;
+          if (newOutcome) {
+            newStatus = newOutcome.voided ? "void" : newOutcome.won ? "won" : "lost";
+            newPayout = settlementPayout(betRow, newOutcome.won, newOutcome.voided);
+            const rawFinishedMs = matchRow.finishedAt ? matchRow.finishedAt.getTime() : nowMs;
+            const minSettledMs = betRow.placedAt ? betRow.placedAt.getTime() + 1_000 : 0;
+            settledAt = new Date(Math.min(nowMs, Math.max(minSettledMs, rawFinishedMs)));
+          }
+          const closingOdds =
+            customMarketOdds(matchRow.markets ?? null, market, selection) ??
+            (market === "result"
+              ? selection === "home"
+                ? matchRow.oddsHome
+                : selection === "draw"
+                  ? matchRow.oddsDraw
+                  : matchRow.oddsAway
+              : null) ??
+            betRow.odds;
+
+          const delta = round2(newPayout - oldPayout);
+          await tx
+            .update(bets)
+            .set({
+              market,
+              selection,
+              selectionLabel: hit.label,
+              status: newStatus,
+              settledAt,
+              closingOdds,
+            })
+            .where(eq(bets.id, betId));
+
+          if (Math.abs(delta) >= 0.0001) {
+            await tx
+              .update(appUser)
+              .set({ balance: sql`${appUser.balance} + ${delta}` })
+              .where(eq(appUser.id, betRow.userId));
+            await tx.insert(walletAdjustments).values({
+              userId: betRow.userId,
+              amount: delta,
+              reason: `Re-règlement après modification de sélection (Pari n°${betId})`,
+            });
+          }
+
+          return {
+            userId: betRow.userId,
+            delta,
+            newStatus,
+            summary: `Pari n°${betId} · ${matchRow.homeTeam} – ${matchRow.awayTeam} : ${betRow.selectionLabel} → ${hit.label} (cote ${betRow.odds} conservée)`,
+            details: {
+              kind: "sport",
+              before: { market: betRow.market, selection: betRow.selection, selectionLabel: betRow.selectionLabel, status: betRow.status, payout: oldPayout },
+              after: { market, selection, selectionLabel: hit.label, status: newStatus, payout: newPayout },
+              odds: betRow.odds,
+              delta,
+            },
+            code: 200 as const,
+          };
+        }
+
+        // kind === "combo"
+        const [cbRow] = await tx.select().from(comboBets).where(eq(comboBets.id, betId));
+        if (!cbRow) return { error: "Combiné introuvable", code: 404 as const };
+        if (cbRow.status === "cashed") {
+          return {
+            error: "Combiné vendu (cash out) : la modification de sélection est impossible",
+            code: 409 as const,
+          };
+        }
+        const legs = cbRow.legs ?? [];
+        if (legIndex == null || legIndex >= legs.length) {
+          return { error: "Sélection du combiné requise", code: 400 as const };
+        }
+        const leg = legs[legIndex];
+        if (leg.kind !== "sport") {
+          return {
+            error: "Seules les sélections sport (matchs réels) sont modifiables",
+            code: 409 as const,
+          };
+        }
+        const [matchRow] = leg.matchId
+          ? await tx.select().from(matches).where(eq(matches.id, leg.matchId))
+          : [null];
+        if (!matchRow) return { error: "Match introuvable", code: 404 as const };
+        if (matchRow.source !== "manual") {
+          return {
+            error: "Matchs réels uniquement : cette sélection porte sur un match virtuel",
+            code: 409 as const,
+          };
+        }
+        if (market === leg.market && selection === leg.selection) {
+          return { error: "Sélection inchangée", code: 400 as const };
+        }
+
+        const hit = lookupSelection(preMatchSelectionCatalogue(matchRow), market, selection);
+        if (!hit) {
+          return { error: "Sélection inconnue sur ce match (hors catalogue)", code: 400 as const };
+        }
+
+        const matchMap = new Map([[matchRow.id, matchRow]]);
+        const editedPending = {
+          ...leg,
+          market,
+          selection,
+          selectionLabel: hit.label,
+          status: "pending" as const,
+        };
+        const resolvedStatus = resolveComboLegStatus(editedPending, matchMap, new Map(), { nowMs });
+        const nextLegs = legs.map((l, i) =>
+          i === legIndex ? { ...editedPending, status: resolvedStatus } : l,
+        );
+
+        const oldPayout = creditedPayoutForCombo(cbRow);
+        const boost = await getComboBoostSettings();
+        const resolvedAtMs =
+          matchRow.finishedAt != null
+            ? matchRow.finishedAt.getTime()
+            : resolvedStatus === "pending"
+              ? null
+              : nowMs;
+        const rollup = rollupComboAfterEdit(cbRow, nextLegs, boost, resolvedAtMs, nowMs);
+        const delta = round2(rollup.payout - oldPayout);
+
+        await tx
+          .update(comboBets)
+          .set({
+            legs: nextLegs,
+            status: rollup.status,
+            potentialWin: rollup.potentialWin,
+            settledAt: rollup.settledAt,
+          })
+          .where(eq(comboBets.id, betId));
+
+        if (Math.abs(delta) >= 0.0001) {
+          await tx
+            .update(appUser)
+            .set({ balance: sql`${appUser.balance} + ${delta}` })
+            .where(eq(appUser.id, cbRow.userId));
+          await tx.insert(walletAdjustments).values({
+            userId: cbRow.userId,
+            amount: delta,
+            reason: `Re-règlement après modification de sélection (Combiné n°${betId}, sélection ${legIndex + 1})`,
+          });
+        }
+
+        return {
+          userId: cbRow.userId,
+          delta,
+          newStatus: rollup.status,
+          summary: `Combiné n°${betId} · sélection ${legIndex + 1} : ${leg.selectionLabel} → ${hit.label} (cote ${leg.odds} conservée)`,
+          details: {
+            kind: "combo",
+            legIndex,
+            before: { market: leg.market, selection: leg.selection, selectionLabel: leg.selectionLabel, status: leg.status },
+            after: { market, selection, selectionLabel: hit.label, status: resolvedStatus },
+            comboBefore: { status: cbRow.status, potentialWin: cbRow.potentialWin, payout: oldPayout },
+            comboAfter: { status: rollup.status, potentialWin: rollup.potentialWin, payout: rollup.payout },
+            odds: leg.odds,
+            delta,
+          },
+          code: 200 as const,
+        };
+      });
+
+      if ("error" in outcome) {
+        return NextResponse.json({ error: outcome.error }, { status: outcome.code });
+      }
+
+      await logAdminAction({
+        actorId,
+        action: "editBetSelection",
+        targetType: "bet",
+        targetId: betId,
+        summary: outcome.summary,
+        details: outcome.details,
+      });
+      invalidateAdminPanelCache();
+      notifyBetsSettledOrMutated([outcome.userId]);
+      invalidateHouseHealthCache();
+      schedulePushNotifications();
+      return NextResponse.json({
+        ok: true,
+        delta: outcome.delta,
+        newStatus: outcome.newStatus,
+      });
     }
 
     // --- Gestion avancée des joueurs (suspension, plafond, mot de passe) ---

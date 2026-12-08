@@ -23,6 +23,7 @@ import {
 } from "./admin-shared";
 import type { MatchFormState } from "./admin-provider";
 import { FilterDropdownRow } from "@/components/filter-dropdown-row";
+import { BetSelectionEditor } from "@/components/admin/bet-selection-editor";
 import { InfiniteScrollSentinel, useInfiniteBatch } from "@/components/infinite-scroll-loader";
 import { TeamAvatar } from "@/components/team-avatar";
 import { LiveMatchClock } from "@/components/live-match-clock";
@@ -2968,6 +2969,7 @@ export function BetsTab({
       homeLogo: b.homeLogo ?? null,
       awayLogo: b.awayLogo ?? null,
       detail: b.selectionLabel,
+      matchSource: b.matchSource ?? null,
       stake: b.stake,
       win: b.potentialWin,
       status: b.status,
@@ -2985,6 +2987,7 @@ export function BetsTab({
       homeLogo: null as string | null,
       awayLogo: null as string | null,
       detail: p.selectionLabel,
+      matchSource: null as string | null,
       stake: p.stake,
       win: p.potentialWin,
       status: p.status,
@@ -3002,6 +3005,7 @@ export function BetsTab({
       homeLogo: null as string | null,
       awayLogo: null as string | null,
       detail: (c.legs ?? []).map((l) => l.selectionLabel).join(" · "),
+      matchSource: null as string | null,
       stake: c.stake,
       win: c.potentialWin,
       status: c.status,
@@ -3014,6 +3018,7 @@ export function BetsTab({
   const [query, setQuery] = useState("");
   const [betStatusFilter, setBetStatusFilter] = useState<"all" | "pending" | "won" | "lost" | "cashed" | "void">("all");
   const [betKindFilter, setBetKindFilter] = useState<"all" | "Sport" | "Préd." | "Combiné">("all");
+  const [editTarget, setEditTarget] = useState<{ kind: "sport" | "combo"; betId: number } | null>(null);
   const q = query.trim().toLowerCase();
   const searchedRows = q
     ? rows.filter(
@@ -3189,6 +3194,19 @@ export function BetsTab({
             <span className="text-mist">Mise {eur(b.stake)}</span>
             <div className="flex items-center gap-2">
               <span className="font-display font-medium tabular-nums text-ink">→ {eur(b.win)}</span>
+              {((b.kindKey === "sport" && b.matchSource === "manual") || b.kindKey === "combo") &&
+                b.status !== "cashed" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditTarget({ kind: b.kindKey === "combo" ? "combo" : "sport", betId: b.id })
+                    }
+                    className="rounded-lg border border-edge bg-white px-2 py-1 text-[9.5px] font-semibold text-ink active:scale-[0.98]"
+                    title="Modifier la sélection retenue : matchs réels, cote conservée, re-règlement automatique"
+                  >
+                    Modifier la sélection
+                  </button>
+                )}
               {(b.status === "pending" || b.status === "lost") && (
                 <button
                   type="button"
@@ -3215,6 +3233,14 @@ export function BetsTab({
         hasMore={betsBatch.hasMore}
         isLoadingMore={betsBatch.isLoadingMore}
         onLoadMore={betsBatch.loadMore}
+      />
+      <BetSelectionEditor
+        open={editTarget != null}
+        onClose={() => setEditTarget(null)}
+        kind={editTarget?.kind ?? "sport"}
+        betId={editTarget?.betId ?? 0}
+        busy={busy}
+        act={act}
       />
     </div>
   );
