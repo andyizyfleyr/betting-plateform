@@ -137,7 +137,7 @@ export function TouchStakePad({
       {/* Zone d'affichage / saisie de la mise (sans clavier natif iOS/Android sur mobile) */}
       <div
         className={cn(
-          "mt-1.5 flex h-12 items-center rounded-2xl border bg-white px-3.5 shadow-[0_1px_2px_rgba(17,24,39,0.05)] transition-colors",
+          "mt-1 flex h-10 items-center rounded-xl border bg-white px-3 shadow-[0_1px_2px_rgba(17,24,39,0.05)] transition-colors",
           hasError
             ? "border-betclic-red"
             : "border-[#e1e4ea] focus-within:border-ink"
@@ -150,7 +150,7 @@ export function TouchStakePad({
           value={stakeText}
           onChange={(e) => handleDesktopTyping(e.target.value)}
           placeholder="0"
-          className="w-full cursor-text bg-transparent font-display text-[18px] font-bold tabular-nums text-ink outline-none placeholder:text-dim/50"
+          className="w-full cursor-text bg-transparent font-display text-[15px] font-bold tabular-nums text-ink outline-none placeholder:text-dim/50"
         />
 
         {stakeText !== "" && (
@@ -167,14 +167,14 @@ export function TouchStakePad({
           </button>
         )}
 
-        <span className="shrink-0 font-display text-[12px] font-medium text-dim">
+        <span className="shrink-0 font-display text-[11px] font-medium text-dim">
           {currencyConfig.symbol}
         </span>
       </div>
 
       {/* ── MOBILE (< lg) : Jetons rapides adaptés à la devise + Pavé 0-9 repliable ── */}
-      <div className="mt-2 space-y-1.5 lg:hidden">
-        <div className="grid grid-cols-5 gap-1.5">
+      <div className="mt-1.5 space-y-1.5 lg:hidden">
+        <div className="grid grid-cols-5 gap-1">
           {currencyConfig.stakePresets.map((amount) => {
             const active = numericStake === amount;
             return (

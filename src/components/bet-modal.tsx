@@ -407,7 +407,7 @@ function BetModalSheet({
         onDragEnd={(_, info) => {
           if (info.offset.y > 120 || info.velocity.y > 550) onClose();
         }}
-        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[76dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-3xl border-t border-edge bg-surface shadow-2xl lg:inset-0 lg:m-auto lg:h-fit lg:max-h-[86dvh] lg:max-w-[480px] lg:rounded-3xl lg:border"
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[70dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-3xl border-t border-edge bg-surface shadow-2xl lg:inset-0 lg:m-auto lg:h-fit lg:max-h-[86dvh] lg:max-w-[480px] lg:rounded-3xl lg:border"
       >
         {phase === "success" && placed ? (
           <SuccessView
@@ -421,33 +421,33 @@ function BetModalSheet({
           />
         ) : (
           <>
-            <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar px-4 pb-3 pt-2 lg:px-6 lg:pb-4 lg:pt-4">
+            <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar px-3.5 pb-2.5 pt-1.5 lg:px-6 lg:pb-4 lg:pt-4">
               <div
                 onPointerDown={phase === "input" ? (e) => dragControls.start(e) : undefined}
                 className="mx-auto h-1 w-10 cursor-grab rounded-full bg-edge active:cursor-grabbing lg:hidden"
               />
 
-              <div className="mt-2.5 flex items-center justify-between">
+              <div className="mt-1.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="h-[15px] w-[3px] rounded-full bg-betclic-red" />
-                  <h2 className="font-display text-[13px] font-bold tracking-tight text-ink lg:text-[14px]">
+                  <span className="h-[13px] w-[3px] rounded-full bg-betclic-red" />
+                  <h2 className="font-display text-[12.5px] font-bold tracking-tight text-ink lg:text-[14px]">
                     Coupon de pari
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="grid h-8 w-8 place-items-center rounded-full bg-white/70 text-mist ring-1 ring-edge active:scale-95"
+                  className="grid h-7 w-7 place-items-center rounded-full bg-white/70 text-mist ring-1 ring-edge active:scale-95"
                   aria-label="Fermer"
                 >
-                  <X className="h-4 w-4" strokeWidth={2.2} />
+                  <X className="h-3.5 w-3.5" strokeWidth={2.2} />
                 </button>
               </div>
 
               {/* Résumé de la sélection (même disposition d'équipes & logos que la page Matchs) */}
-              <div className="mt-2.5 rounded-2xl border border-[#e6e8ee] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_8px_18px_-8px_rgba(17,24,39,0.12)]">
+              <div className="mt-2 rounded-xl border border-[#e6e8ee] bg-white p-2.5 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_8px_18px_-8px_rgba(17,24,39,0.12)]">
                 {target.match.status === "live" && (
-                  <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px]">
+                  <div className="mb-1 flex items-center justify-between gap-2 text-[10px]">
                     <span className="truncate font-medium text-mist">{target.match.league}</span>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/15 px-2 py-0.5 font-display font-semibold tabular-nums text-betclic-red-deep">
                       <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
@@ -495,7 +495,7 @@ function BetModalSheet({
                   </div>
                 </div>
 
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-3 py-2">
+                <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
                   <p className="min-w-0 truncate text-[10.5px] text-mist">
                     <span className="font-semibold text-ink">{target.label}</span>
                     {target.market !== "result" && (
@@ -504,7 +504,7 @@ function BetModalSheet({
                   </p>
                   <span
                     className={cn(
-                      "shrink-0 rounded-[10px] px-2.5 py-1 font-display text-[12px] font-semibold tabular-nums text-white",
+                      "shrink-0 rounded-[9px] px-2 py-0.5 font-display text-[11.5px] font-semibold tabular-nums text-white",
                       marketSuspended || marketClosed
                         ? "bg-dim"
                         : "bg-gradient-to-b from-[#e10014] to-[#c40011] shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
@@ -516,7 +516,7 @@ function BetModalSheet({
               </div>
 
               {(marketSuspended || marketClosed) && (
-                <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-amber-500/12 px-3 py-2 text-[10.5px] font-medium text-amber-800">
+                <div className="mt-2 flex items-center gap-2 rounded-xl bg-amber-500/12 px-2.5 py-1.5 text-[10.5px] font-medium text-amber-800">
                   <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
                   <span>
                     {marketClosed
@@ -527,7 +527,7 @@ function BetModalSheet({
               )}
 
               {/* Champ de mise + jetons 5/10/25/50/MAX (pavé 0-9 replié par défaut sur mobile) */}
-              <div className="mt-3">
+              <div className="mt-2.5">
                 <TouchStakePad
                   id="sport-stake-input"
                   label="Votre mise"
@@ -540,13 +540,11 @@ function BetModalSheet({
                   maxCap={currencyConfig.maxComboStakeLocal}
                   hasError={overBalance || belowMin}
                   haptics={user?.haptics}
-                  collapsibleOnMobile
-                  defaultExpandedOnMobile={false}
                 />
               </div>
 
               {overBalance && (
-                <div className="mt-2.5 flex items-center justify-between rounded-xl border border-betclic-red/25 bg-betclic-red/5 px-3 py-2 text-[10.5px]">
+                <div className="mt-2 flex items-center justify-between rounded-xl border border-betclic-red/25 bg-betclic-red/5 px-2.5 py-1.5 text-[10.5px]">
                   <span className="font-medium text-betclic-red">Solde insuffisant</span>
                   <button
                     type="button"
@@ -581,8 +579,8 @@ function BetModalSheet({
             </div>
 
             {/* Pied épinglé en bas de la feuille : Gain potentiel + Validation immédiate sans scroller */}
-            <div className="shrink-0 border-t border-edge bg-surface px-4 pb-4 pb-safe pt-2.5 lg:px-6 lg:pb-5">
-              <div className="mb-2.5 rounded-2xl border border-win/25 bg-win/8 px-3 py-2.5">
+            <div className="shrink-0 border-t border-edge bg-surface px-3.5 pb-3.5 pb-safe pt-2 lg:px-6 lg:pb-5">
+              <div className="mb-2 rounded-xl border border-win/25 bg-win/8 px-2.5 py-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-baseline gap-2">
                     <span className="font-display text-[10.5px] font-semibold text-ink">
@@ -595,7 +593,7 @@ function BetModalSheet({
                   <AnimatedNumber
                     value={payout}
                     format={eur}
-                    className="font-display text-[15px] font-bold tabular-nums text-win"
+                    className="font-display text-[14px] font-bold tabular-nums text-win"
                   />
                 </div>
                 <p className="mt-1 text-[10px] text-mist">Plafond de gain: {eur(maxPayoutEur)}</p>
@@ -607,7 +605,7 @@ function BetModalSheet({
                     onClick={handleAddToCombo}
                     aria-label={inComboExact ? "Retirer du coupon" : "Ajouter au combiné"}
                     className={cn(
-                      "inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl border px-3.5 font-display text-[10.5px] font-semibold transition-colors active:scale-[0.99]",
+                      "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 font-display text-[10.5px] font-semibold transition-colors active:scale-[0.99]",
                       inComboExact
                         ? "border-ink bg-ink text-white shadow-[0_4px_12px_rgba(17,24,39,0.3)]"
                         : "border-[#e1e4ea] bg-white text-ink shadow-[0_1px_2px_rgba(17,24,39,0.05)] active:bg-[#f7f8fa]"
@@ -633,7 +631,7 @@ function BetModalSheet({
                   disabled={!canSubmit}
                   onClick={confirm}
                   className={cn(
-                    "flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 font-display text-[11.5px] font-semibold transition-all active:scale-[0.99]",
+                    "flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 font-display text-[11px] font-semibold transition-all active:scale-[0.99]",
                     canSubmit
                       ? "bg-gradient-to-b from-[#e10014] to-[#c40011] text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
                       : "bg-[#eef1f5] text-dim"
