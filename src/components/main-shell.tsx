@@ -55,6 +55,12 @@ export function MainShell({ children }: { children: ReactNode }) {
     );
   }
 
+  // Topbar masquée sur web mobile pour les pages qui gèrent leur propre haut de page :
+  // Prédictions, Betslip, Mes paris (y compris détails de coupons), Compte, Résultats.
+  // Le desktop (lg+) conserve sa barre de navigation.
+  const hideTopbarMobile =
+    /^\/(predictions|betslip|paris|parametres|resultats)(\/|$)/.test(pathname);
+
   return (
     <div className="flex min-h-dvh w-full flex-col bg-deep">
       <div className={pathname === "/parametres" ? "" : "hidden lg:block"}>
@@ -62,7 +68,13 @@ export function MainShell({ children }: { children: ReactNode }) {
       </div>
       <RouteWarmup />
       <MaintenanceBanner />
-      <AppHeader />
+      {hideTopbarMobile ? (
+        <div className="hidden lg:block">
+          <AppHeader />
+        </div>
+      ) : (
+        <AppHeader />
+      )}
 
       {/* Disposition 3 colonnes sur desktop (Ligues | Matchs / Contenu | Betslip), 1 colonne sur mobile */}
       <div
@@ -77,6 +89,7 @@ export function MainShell({ children }: { children: ReactNode }) {
         <main
           className={cn(
             "min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom,0px))] lg:pb-0",
+            hideTopbarMobile && "pt-[env(safe-area-inset-top,0px)] lg:pt-0",
           )}
         >
           <NavigationTransitionLayer>{children}</NavigationTransitionLayer>

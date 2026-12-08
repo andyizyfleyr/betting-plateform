@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { SupportChat } from "@/components/support-chat";
 import { AppHeader } from "@/components/app-header";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
@@ -19,18 +20,36 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
   // La fiche match (et la page résultat, qui reprend son hero) gère elle-même sa barre :
   // pas de top bar globale.
   const segments = (pathname ?? "").split("/").filter(Boolean);
+  const root = segments[0];
   const isMatchDetail =
     segments.length === 2 &&
-    ((segments[0] === "matchs" &&
+    ((root === "matchs" &&
       segments[1] !== "tous" &&
       segments[1] !== "virtuels") ||
-      segments[0] === "resultats");
+      root === "resultats");
+  // Topbar masquée (même règle que le web mobile) : Prédictions, Betslip,
+  // Mes paris (y compris détails de coupons), Compte, Résultats.
+  const hideTopbar =
+    isMatchDetail ||
+    root === "predictions" ||
+    root === "betslip" ||
+    root === "paris" ||
+    root === "parametres" ||
+    root === "resultats";
+  // Hors fiches gérées par leur hero, la zone sûre haute est appliquée ici.
+  const needsTopInset = hideTopbar && !isMatchDetail;
 
   return (
     <View style={styles.root}>
       <MaintenanceBanner />
-      {isMatchDetail ? null : <AppHeader />}
-      <View style={styles.body}>{children}</View>
+      {hideTopbar ? null : <AppHeader />}
+      {needsTopInset ? (
+        <SafeAreaView edges={["top"]} style={styles.body}>
+          {children}
+        </SafeAreaView>
+      ) : (
+        <View style={styles.body}>{children}</View>
+      )}
       <BottomNav />
 
       <BetModal />
