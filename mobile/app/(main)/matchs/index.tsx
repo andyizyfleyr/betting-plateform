@@ -79,8 +79,8 @@ function RealMatchCarouselRow({
   const screenWidth = Dimensions.get("window").width;
   const cardWidth =
     items.length === 1
-      ? screenWidth - 16
-      : Math.min(328, Math.round(screenWidth * 0.89));
+      ? screenWidth - 24
+      : screenWidth - 28;
 
   const visibleItems = useMemo(
     () => (items.length <= limit ? items : items.slice(0, limit)),
