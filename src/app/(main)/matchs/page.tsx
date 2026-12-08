@@ -877,11 +877,14 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
     <section>
       <div className="flex items-center justify-between gap-1.5 px-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
+          <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
           {live && (
             <span
               className={cn(
                 "live-dot h-[7px] w-[7px] shrink-0 rounded-[3.5px]",
-                virtualFallback ? "bg-betclic-red" : "bg-emerald-600"
+                virtualFallback
+                  ? "bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.6)]"
+                  : "bg-emerald-600 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
               )}
             />
           )}
@@ -893,7 +896,7 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
         {trailingHref && trailingLabel && (
           <Link
             href={trailingHref}
-            className="inline-flex h-[22px] shrink-0 items-center gap-[1.5px] rounded-full bg-betclic-red/[0.09] pl-[7.5px] pr-1 font-display text-[10px] font-medium text-betclic-red transition-transform active:scale-95"
+            className="inline-flex h-[22px] shrink-0 items-center gap-[1.5px] rounded-full bg-betclic-red/12 pl-[7.5px] pr-1 font-display text-[10px] font-semibold text-betclic-red-deep transition-transform active:scale-95"
           >
             <span>{trailingLabel}</span>
             <ChevronRight className="h-3 w-3" strokeWidth={2.5} />

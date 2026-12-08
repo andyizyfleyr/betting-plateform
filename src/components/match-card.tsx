@@ -60,8 +60,8 @@ export function LiveStatusBadge({
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-betclic-red/12 px-2.5 py-0.5 font-display text-[10px] font-medium tabular-nums text-betclic-red">
-      <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-betclic-red/15 px-2.5 py-0.5 font-display text-[10px] font-semibold tabular-nums text-betclic-red-deep">
+      <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
       {clockLabel || "LIVE"}
     </span>
   );
@@ -101,7 +101,7 @@ function MatchCardInner({
   return (
     <article
       className={cn(
-        "glass-card relative flex cursor-pointer flex-col overflow-hidden rounded-[14px] px-2.75 py-2.5 transition-colors hover:bg-elev/20 active:bg-elev/45 lg:rounded-2xl lg:p-3",
+        "relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white px-3 py-3 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] transition-shadow hover:shadow-[0_2px_4px_rgba(17,24,39,0.06),0_16px_32px_-10px_rgba(17,24,39,0.16)] active:bg-[#f7f8fa] lg:p-3",
         !isFinished && "max-lg:min-h-[156px]",
         className,
       )}
@@ -120,13 +120,17 @@ function MatchCardInner({
               Réel
             </span>
           )}
-          <SportIcon
-            sport={match.sport}
-            className="h-4 w-4 shrink-0 text-dim lg:h-3.5 lg:w-3.5"
-          />
-          <span className="truncate font-medium">{match.league}</span>
+          <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] bg-betclic-red/8 lg:h-[19px] lg:w-[19px]">
+            <SportIcon
+              sport={match.sport}
+              className="h-[13px] w-[13px] text-betclic-red lg:h-3 lg:w-3"
+            />
+          </span>
+          <span className="truncate text-[11px] font-semibold text-outer-space">
+            {match.league}
+          </span>
           {match.source === "virtual" && (
-            <span className="shrink-0 rounded bg-emerald-600/10 px-[5px] py-0.5 text-[9px] font-medium text-win">
+            <span className="shrink-0 rounded-[5px] bg-emerald-600/15 px-1.5 py-0.5 text-[9px] font-semibold text-win">
               FIFA
             </span>
           )}
@@ -173,28 +177,28 @@ function MatchCardInner({
               />
             </>
           ) : isFinished ? (
-            <span className="inline-flex items-center gap-0.5 rounded-md bg-elev px-2 py-[2.5px] font-display text-[9.5px] font-medium text-dim">
+            <span className="inline-flex items-center gap-0.5 rounded-md bg-white/70 px-2 py-[2.5px] font-display text-[9.5px] font-semibold text-dim ring-1 ring-edge">
               Terminé
               <ChevronRight className="h-3 w-3" strokeWidth={2.3} />
             </span>
           ) : isReal && match.postponed ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-[2.5px] font-display text-[9.5px] font-medium text-amber-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-[2.5px] font-display text-[9.5px] font-semibold text-amber-700">
               <Lock className="h-2.5 w-2.5" strokeWidth={2.4} />
               Reporté
             </span>
           ) : isReal && match.kickoffReached ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-[2.5px] font-display text-[9.5px] font-medium text-amber-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-[2.5px] font-display text-[9.5px] font-semibold text-amber-700">
               <Lock className="h-2.5 w-2.5" strokeWidth={2.4} />
               Coup d&apos;envoi atteint
             </span>
           ) : isReal ? (
-            <span className="rounded-full bg-elev px-2 py-[2.5px] font-display text-[9.5px] font-medium text-ink">
+            <span className="rounded-full bg-ink px-2 py-[2.5px] font-display text-[10px] font-semibold text-white">
               {formatKickoff(match.startsAt)}
             </span>
           ) : (
             <>
               {nextUp && (
-                <span className="rounded-full bg-ink/8 px-2 py-[2.5px] font-display text-[9.5px] font-medium text-ink">
+                <span className="rounded-full bg-ink/8 px-2 py-[2.5px] font-display text-[9.5px] font-semibold text-ink">
                   Suivant
                 </span>
               )}
@@ -356,7 +360,7 @@ const TeamRow = memo(function TeamRow({
       <TeamAvatar name={name} logo={logo} size="sm" className="lg:h-7 lg:w-7" />
       <span
         className={cn(
-          "truncate font-display text-[11.5px] font-medium leading-4",
+          "truncate font-display text-[11.5px] font-semibold leading-4",
           isFinished && !winner ? "text-mist" : "text-ink",
         )}
       >
@@ -380,11 +384,11 @@ const TeamRow = memo(function TeamRow({
       {score != null && (
         <span
           className={cn(
-            "ml-auto min-w-[22px] rounded-md px-[5px] py-[1.5px] text-center font-display text-[11.5px] font-medium leading-[14px] tabular-nums",
+            "ml-auto min-w-[22px] rounded-[7px] px-[5px] py-[1.5px] text-center font-display text-[11.5px] font-semibold leading-[14px] tabular-nums",
             isLive
-              ? "bg-betclic-red/10 text-betclic-red"
+              ? "bg-betclic-red/12 text-betclic-red-deep"
               : isFinished && winner
-                ? "bg-elev text-ink"
+                ? "bg-ink text-white"
                 : "text-mist",
           )}
         >
@@ -549,12 +553,12 @@ function OddsCell({
       style={style}
       aria-disabled={suspended}
       className={cn(
-        "relative flex h-[35px] items-center justify-between rounded-[10px] border px-[9px] transition-colors lg:h-10.5 lg:rounded-xl lg:px-3",
+        "relative flex h-[35px] items-center justify-between rounded-[12px] border px-[9px] transition-colors lg:h-10.5 lg:rounded-xl lg:px-3",
         selected
-          ? "border-betclic-red bg-betclic-red text-white shadow-xs"
+          ? "border-[#c40011] bg-gradient-to-b from-[#e10014] to-[#c40011] text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
           : inCombo
-            ? "border-ink bg-ink text-white shadow-xs ring-2 ring-betclic-red/35"
-            : "border-edge bg-edge-soft/75 hover:border-ink/20 active:border-betclic-red/50 active:bg-betclic-red/8",
+            ? "border-ink bg-ink text-white shadow-[0_4px_12px_rgba(17,24,39,0.3)] ring-2 ring-betclic-red/35"
+            : "border-[#e1e4ea] bg-[#eef1f5] hover:border-ink/20 active:border-betclic-red/50 active:bg-betclic-red/8",
         pressing && !suspended && "ring-2 ring-betclic-red/50",
         suspended && "cursor-not-allowed opacity-50",
       )}
@@ -562,8 +566,8 @@ function OddsCell({
       {!suspended && <OddsTrendCorner trend={trend} inverted={active} />}
       <span
         className={cn(
-          "font-display text-[9.5px] font-medium lg:text-[10px]",
-          active ? "text-white/85" : "text-dim",
+          "rounded-[5px] px-1.5 py-[1px] font-display text-[9px] font-semibold lg:text-[9.5px]",
+          active ? "bg-white/20 text-white" : "bg-white/80 text-mist",
         )}
       >
         {tag}
@@ -576,7 +580,7 @@ function OddsCell({
       ) : (
         <span
           className={cn(
-            "font-display text-[11px] font-medium tabular-nums transition-colors duration-200 lg:text-[11.5px]",
+            "font-display text-[12px] font-semibold tabular-nums transition-colors duration-200",
             oddsTrendTextClass(trend, active),
           )}
         >

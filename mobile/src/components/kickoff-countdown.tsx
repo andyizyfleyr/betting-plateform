@@ -45,7 +45,7 @@ export function KickoffCountdown({ startsAt }: { startsAt: string }) {
     const mins = Math.max(1, Math.round(diff / 60_000));
     return (
       <View style={styles.soonPill}>
-        <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
+        <Clock size={12} color="rgba(255,255,255,0.7)" strokeWidth={2.2} />
         <Text style={styles.soonText}>dans {mins} min</Text>
       </View>
     );
@@ -74,7 +74,7 @@ export function KickoffCountdown({ startsAt }: { startsAt: string }) {
 
   return (
     <View style={styles.datePill}>
-      <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
+      <Clock size={12} color="rgba(255,255,255,0.7)" strokeWidth={2.2} />
       <Text style={styles.soonText}>{label}</Text>
     </View>
   );
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     borderRadius: 999,
-    backgroundColor: "rgba(225, 0, 20, 0.10)",
+    backgroundColor: "rgba(225, 0, 20, 0.15)",
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     flexShrink: 0,
@@ -96,11 +96,16 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: COLORS.betclicRed,
+    shadowColor: "#e10014",
+    shadowOpacity: 0.85,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 2,
   },
   urgentText: {
     fontSize: 10,
-    fontWeight: "500",
-    color: COLORS.betclicRed,
+    fontWeight: "600",
+    color: COLORS.betclicRedDeep,
     fontVariant: ["tabular-nums"],
   },
   soonPill: {
@@ -108,7 +113,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     borderRadius: 999,
-    backgroundColor: COLORS.elev,
+    backgroundColor: COLORS.ink,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     flexShrink: 0,
@@ -117,16 +122,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    borderRadius: 6,
-    backgroundColor: COLORS.elev,
+    borderRadius: 999,
+    backgroundColor: COLORS.ink,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     flexShrink: 0,
   },
   soonText: {
     fontSize: 10,
-    fontWeight: "500",
-    color: COLORS.mist,
+    fontWeight: "600",
+    color: "#ffffff",
     fontVariant: ["tabular-nums"],
   },
 });
