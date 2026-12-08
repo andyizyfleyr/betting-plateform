@@ -38,6 +38,8 @@ interface EditorLeg {
   title: string;
   homeTeam: string | null;
   awayTeam: string | null;
+  homeScore: number | null;
+  awayScore: number | null;
   market: string;
   selection: string;
   selectionLabel: string;
@@ -76,8 +78,14 @@ interface EditorResponse {
     homeScore: number | null;
     awayScore: number | null;
     status: string;
+    minute?: string | null;
   };
   groups?: EditorGroup[];
+}
+
+/** Score affichable « 2–1 » quand les deux buts sont connus. */
+function scoreText(home: number | null, away: number | null): string | null {
+  return home != null && away != null ? `${home}–${away}` : null;
 }
 
 function eur(n: number): string {
@@ -105,6 +113,7 @@ export function BetSelectionEditor({
   const [legIndex, setLegIndex] = useState<number | null>(null);
   const [picked, setPicked] = useState<{ market: string; selection: string; label: string; odds: number } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
 
   const busyKey = `editSel-${kind}-${betId}`;
 
@@ -136,6 +145,7 @@ export function BetSelectionEditor({
   useEffect(() => {
     if (!open) return;
     setConfirming(false);
+    setSaved(null);
     void load(null);
   }, [open, load]);
 
@@ -156,6 +166,7 @@ export function BetSelectionEditor({
   const onConfirm = async () => {
     if (!picked || !data) return;
     setConfirming(false);
+    const editedLabel = picked.label;
     const ok = await act(
       {
         action: "editBetSelection",
@@ -166,9 +177,15 @@ export function BetSelectionEditor({
         selection: picked.selection,
       },
       busyKey,
-      `Sélection modifiée : ${picked.label} — pari re-réglié`,
+      `Sélection modifiée : ${editedLabel} — pari re-réglié`,
     );
-    if (ok) onClose();
+    if (ok) {
+      // Le modal reste OUVERT pour enchaîner une autre modification :
+      // combiné → retour à la liste des sélections, simple → catalogue rafraîchi.
+      setSaved(`Sélection « ${editedLabel} » enregistrée : pari re-réglié et solde ajusté.`);
+      setPicked(null);
+      void load(kind === "combo" ? null : legIndex);
+    }
   };
 
   const renderOutcome = (o: EditorOutcome, groupKey: string) => {
@@ -178,9 +195,10 @@ export function BetSelectionEditor({
       <button
         key={o.key}
         type="button"
-        onClick={() =>
-          setPicked({ market: groupKey, selection: o.key, label: o.label, odds: o.odds })
-        }
+        onClick={() => {
+          setSaved(null);
+          setPicked({ market: groupKey, selection: o.key, label: o.label, odds: o.odds });
+        }}
         className={
           isPicked
             ? "flex items-center justify-between gap-2 rounded-xl border border-betclic-red bg-betclic-red px-2.5 py-2 text-left text-white active:scale-[0.98]"
@@ -252,11 +270,31 @@ export function BetSelectionEditor({
               <p className="mt-1 text-[10px] text-mist">
                 Mise {eur(data.bet.stake)} · Cote conservée {data.bet.odds.toFixed(2)} · Gain potentiel{" "}
                 {eur(data.bet.potentialWin)}
-                {data.match && data.match.status === "finished" && data.match.homeScore != null
-                  ? ` · Score final ${data.match.homeScore}–${data.match.awayScore}`
+                {data.match && scoreText(data.match.homeScore, data.match.awayScore)
+                  ? ` · Score ${scoreText(data.match.homeScore, data.match.awayScore)}${
+                      data.match.status === "finished"
+                        ? " (terminé)"
+                        : data.match.status === "live"
+                          ? ` (en direct${data.match.minute ? ` ${data.match.minute}` : ""})`
+                          : ""
+                    }`
                   : ""}
               </p>
             </div>
+
+            {/* Confirmation de la dernière modification (le modal reste ouvert) */}
+            {saved && (
+              <div className="flex items-start justify-between gap-2 rounded-xl border border-win/30 bg-win/10 p-2.5">
+                <p className="text-[10.5px] font-semibold text-win">{saved}</p>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="shrink-0 rounded-lg border border-edge bg-white px-2 py-1 text-[9.5px] font-semibold text-ink active:scale-[0.98]"
+                >
+                  Fermer
+                </button>
+              </div>
+            )}
 
             {/* Étape 1 — combiné : choisir la sélection à modifier */}
             {kind === "combo" && legIndex == null && data.legs && (
@@ -269,7 +307,10 @@ export function BetSelectionEditor({
                     key={l.legIndex}
                     type="button"
                     disabled={!l.editable}
-                    onClick={() => void load(l.legIndex)}
+                    onClick={() => {
+                      setSaved(null);
+                      void load(l.legIndex);
+                    }}
                     className={
                       l.editable
                         ? "flex items-center justify-between gap-2 rounded-xl border border-edge bg-white px-2.5 py-2 text-left active:scale-[0.99]"
@@ -280,6 +321,9 @@ export function BetSelectionEditor({
                     <span className="min-w-0">
                       <span className="block truncate text-[10.5px] font-semibold text-ink">
                         {l.homeTeam && l.awayTeam ? `${l.homeTeam} – ${l.awayTeam}` : l.title}
+                        {scoreText(l.homeScore, l.awayScore)
+                          ? ` · ${scoreText(l.homeScore, l.awayScore)}`
+                          : ""}
                       </span>
                       <span className="block truncate text-[9.5px] text-dim">
                         {l.selectionLabel} @ {l.odds.toFixed(2)}

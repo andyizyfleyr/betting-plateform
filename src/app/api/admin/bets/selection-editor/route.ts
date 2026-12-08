@@ -38,6 +38,7 @@ function matchSummary(m: MatchRow) {
     homeScore: m.homeScore ?? null,
     awayScore: m.awayScore ?? null,
     status: m.status,
+    minute: m.minute ?? null,
     startsAt: m.startsAt,
     source: m.source,
   };
@@ -169,6 +170,8 @@ export async function GET(req: NextRequest) {
           title: l.title,
           homeTeam: l.homeTeam ?? m?.homeTeam ?? null,
           awayTeam: l.awayTeam ?? m?.awayTeam ?? null,
+          homeScore: m?.homeScore ?? null,
+          awayScore: m?.awayScore ?? null,
           market: l.market,
           selection: l.selection,
           selectionLabel: l.selectionLabel,

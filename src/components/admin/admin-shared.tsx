@@ -83,6 +83,8 @@ export interface AdminBetLeg {
   homeLogo?: string | null;
   awayLogo?: string | null;
   matchSource?: string | null;
+  homeScore?: number | null;
+  awayScore?: number | null;
 }
 
 export interface AdminBet {
@@ -100,6 +102,8 @@ export interface AdminBet {
   market?: string;
   selection?: string;
   matchSource?: string | null;
+  homeScore?: number | null;
+  awayScore?: number | null;
   odds: number;
   stake: number;
   potentialWin: number;
