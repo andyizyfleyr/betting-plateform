@@ -25,8 +25,9 @@ import {
   useMobileMatchDetailQuery,
 } from "@/lib/party-realtime";
 import {
+  CATEGORY_TABS,
+  inferCategory,
   matchesCategory,
-  familyFilterItems,
   sanitizeMatchMarkets,
   type SheetCategory,
 } from "@/components/market-sheet";

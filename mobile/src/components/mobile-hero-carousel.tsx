@@ -303,14 +303,14 @@ export function MobileHeroCarousel({
 
 const styles = StyleSheet.create({
   section: {
-    paddingBottom: 8,
+    paddingBottom: 4,
   },
   frame: {
     borderRadius: 16,
     overflow: "hidden",
   },
   slide: {
-    height: 118,
+    height: 94,
     position: "relative",
     overflow: "hidden",
   },
@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   dotsRow: {
-    marginTop: 6,
+    marginTop: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
