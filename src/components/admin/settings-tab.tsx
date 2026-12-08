@@ -9,7 +9,8 @@ import {
   RETIRED_MARKETS,
   type AdminSettingKey,
 } from "@/lib/admin-settings";
-import { AdminInput, AdminToggle } from "@/components/admin/admin-ui";
+import { AdminInput, AdminSectionTitle } from "@/components/admin/admin-shared";
+import { Toggle } from "@/components/toggle";
 
 /**
  * Onglet « Réglages » du backoffice : édition de tous les paramètres admin
@@ -360,8 +361,7 @@ export function SettingsTab() {
       ) : (
         <div className="flex flex-col gap-5">
           <div className="glass-card rounded-2xl p-4">
-            <h2 className="font-display text-[14px] font-semibold text-ink">Réglages de la plateforme</h2>
-            <p className="mt-1.5 text-[11.5px] leading-relaxed text-dim">
+            <p className="text-[11.5px] leading-relaxed text-dim">
               Configurez tous les paramètres fonctionnels sans redéploiement. Les modifications s&apos;appliquent instantanément
               côté serveur. Chaque réglage s&apos;enregistre indépendamment.
             </p>
@@ -377,12 +377,8 @@ export function SettingsTab() {
 
           {grouped.map((group) => (
             <div key={group.title}>
-              <div className="mb-2 flex items-baseline justify-between">
-                <h3 className="font-display text-[12px] font-semibold uppercase tracking-wider text-ink">
-                  {group.title}
-                </h3>
-                <span className="text-[10px] text-dim">{group.description}</span>
-              </div>
+              <AdminSectionTitle label={group.title} />
+              <p className="-mt-1 mb-2.5 px-0.5 text-[10px] text-mist">{group.description}</p>
               <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
                 {group.settings.map(({ key, value }) => (
                   <SettingsCard
@@ -567,7 +563,7 @@ function GenericField({
     return (
       <div className="flex items-center justify-between rounded-xl border border-edge bg-elev/40 px-3 py-2.5">
         <label className="text-[11.5px] text-ink">{meta.label}</label>
-        <AdminToggle checked={value} onChange={onChange} />
+        <Toggle checked={value} onChange={onChange} />
       </div>
     );
   }
@@ -1465,7 +1461,7 @@ function ToggleRow({
   return (
     <div className="flex items-center justify-between rounded-xl border border-edge bg-elev/40 px-3 py-2.5">
       <label className="text-[11.5px] text-ink">{label}</label>
-      <AdminToggle checked={Boolean(value)} onChange={(b) => onChange(keyName, b)} />
+      <Toggle checked={Boolean(value)} onChange={(b) => onChange(keyName, b)} />
     </div>
   );
 }

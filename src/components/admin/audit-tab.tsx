@@ -13,7 +13,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Filter,
-  History,
   Loader2,
   RefreshCw,
   Search,
@@ -204,10 +203,6 @@ export function AuditTab() {
       <div className="glass-card rounded-2xl p-3.5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-ink">
-              <History className="h-4 w-4 text-betclic-red" strokeWidth={2.3} />
-              Journal d&apos;audit
-            </h2>
             <p className="mt-0.5 text-[10.5px] leading-relaxed text-mist">
               {page
                 ? `${page.total} action(s) sur ${days} jour(s) · conservé ${page.retentionDays} jours`

@@ -199,7 +199,7 @@ export function ContentTab() {
             <Loader2 className="h-4 w-4 animate-spin text-dim" />
           </div>
         ) : (
-          <ul className="glass-card divide-y divide-edge overflow-hidden rounded-xl">
+          <ul className="glass-card divide-y divide-edge overflow-hidden rounded-2xl">
             {filtered.map((p) => (
               <li
                 key={p.id}
@@ -242,9 +242,10 @@ export function ContentTab() {
       </aside>
 
       {/* ── Éditeur ── */}
-      <section className="glass-card rounded-xl p-3.5">
+      <section className="glass-card rounded-2xl p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-[13px] font-bold text-ink">
+          <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+            <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
             {draft.originalSlug ? "Modifier la page" : "Nouvelle page"}
           </h2>
           <div className="flex items-center gap-2">

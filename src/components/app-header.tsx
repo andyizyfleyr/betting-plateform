@@ -9,23 +9,7 @@ import { cn, eur, initials } from "@/lib/format";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
 import { AnimatedNumber } from "./animated-number";
 import { PulseLogo } from "./pulse-logo";
-import { useApp, useFeedMatches, type AdminTabKey } from "./providers";
-
-const ADMIN_TAB_TITLES: Record<AdminTabKey, string> = {
-  dashboard: "Synthèse globale",
-  matches: "Pilotage des matchs réels & virtuels",
-  forecasts: "Scores prévus du simulateur",
-  questions: "Gestion des pronostics",
-  bets: "Suivi des coupons & paris",
-  deposits: "Trésorerie · Dépôts & Retraits",
-  sms: "Paiement par SMS",
-  users: "Comptes joueurs",
-  ml: "Intelligence artificielle & Modèles",
-  database: "Base de données",
-  audit: "Journal d'audit",
-  content: "Contenu & pages d'information",
-  settings: "Réglages",
-};
+import { useApp, useFeedMatches } from "./providers";
 
 export function AppHeader() {
   const pathname = usePathname();
@@ -41,7 +25,6 @@ export function AppHeader() {
     setSportStatusFilter,
     setSportLeagueFilter,
     pendingCount,
-    adminTab,
     toast,
   } = useApp();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -95,8 +78,8 @@ export function AppHeader() {
   if (isAdminShell) {
     return (
       <header className="pt-safe sticky top-0 z-30 border-b border-edge bg-white/95 backdrop-blur-md">
-        {/* Barre mobile (< lg) */}
-        <div className="flex h-[48px] items-center justify-between px-2 lg:hidden">
+        {/* Barre unique (mobile + desktop) : le titre de page vit dans le shell admin */}
+        <div className="flex h-[48px] items-center justify-between px-2 lg:h-[52px] lg:px-3.5">
           <Link href="/admin" className="flex items-center gap-1.5 active:opacity-80">
             <PulseLogo size="sm" variant="light" showMark={false} />
             <span className="inline-flex items-center gap-1 rounded-full bg-betclic-red/10 px-2 py-0.5 font-display text-[9.5px] font-medium uppercase tracking-wide text-betclic-red">
@@ -128,39 +111,6 @@ export function AppHeader() {
           </div>
         </div>
 
-        {/* Barre desktop (lg+) */}
-        <div className="hidden h-[52px] items-center justify-between px-3.5 lg:flex">
-          <div className="min-w-0">
-            <h1 className="truncate font-display text-[14.5px] font-bold tracking-tight text-ink">
-              {ADMIN_TAB_TITLES[adminTab] ?? "Administration"}
-            </h1>
-            <p className="truncate text-[10.5px] text-mist">
-              Synchronisation temps réel · Espace strictement réservé à l&apos;administrateur
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {user?.name && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-elev px-2.5 py-1 text-[11px] font-medium text-ink">
-                <ShieldCheck className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.2} />
-                {user.name}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={handleAdminLogout}
-              disabled={loggingOut}
-              className="flex h-8.5 items-center gap-1.5 rounded-full border border-edge bg-white px-3 font-display text-[11px] font-medium text-ink transition-colors hover:bg-elev disabled:opacity-60"
-            >
-              {loggingOut ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-dim" strokeWidth={2.3} />
-              ) : (
-                <LogOut className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.2} />
-              )}
-              <span>Déconnexion</span>
-            </button>
-          </div>
-        </div>
       </header>
     );
   }

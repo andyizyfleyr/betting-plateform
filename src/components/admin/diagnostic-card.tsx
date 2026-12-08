@@ -14,7 +14,6 @@ import {
   Loader2,
   RefreshCw,
   ShieldAlert,
-  Stethoscope,
 } from "lucide-react";
 import { cn } from "@/lib/format";
 
@@ -88,11 +87,11 @@ export function DiagnosticCard() {
     <div className="glass-card rounded-2xl p-3.5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-ink">
-            <Stethoscope className="h-4 w-4 text-sky-600" strokeWidth={2.3} />
+          <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+            <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
             État du système
           </h2>
-          <p className="mt-0.5 text-[10.5px] leading-relaxed text-mist">
+          <p className="mt-0.5 text-[10px] leading-relaxed text-mist">
             {report
               ? attention === 0
                 ? `Tout va bien. Contrôlé à ${timeLabel(report.generatedAt)}.`

@@ -411,7 +411,7 @@ export function BetSelectionEditor({
         {/* Double confirmation */}
         {confirming && picked && (
           <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-ink/50 p-6">
-            <div className="w-full max-w-sm rounded-2xl border border-edge bg-white p-4">
+            <div className="w-full max-w-sm glass-card rounded-2xl p-4">
               <p className="text-[12px] font-semibold text-ink">Confirmer la modification ?</p>
               <p className="mt-1.5 text-[10.5px] text-mist">
                 La sélection deviendra « {picked.label} ». Le pari sera re-réglié immédiatement si le

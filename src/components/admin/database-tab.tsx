@@ -2,17 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
   Archive,
   CheckCircle2,
-  Database,
   Download,
   DownloadCloud,
-  HardDriveDownload,
   Loader2,
   RefreshCw,
-  ServerCog,
   Trash2,
   Upload,
   UploadCloud,
@@ -313,13 +309,9 @@ export function DatabaseTab() {
 
   return (
     <div className="space-y-3">
-      <section className="glass-card rounded-xl p-4">
+      <section className="glass-card rounded-2xl p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-1.5 font-display text-[14px] font-bold text-ink">
-              <Database className="h-4 w-4 text-betclic-red" strokeWidth={2.3} />
-              Base de données
-            </h1>
             <p className="mt-0.5 text-[10.5px] text-mist">
               Sauvegarde, transfert vers une autre base et nettoyage de l&apos;historique.
             </p>
@@ -375,9 +367,9 @@ export function DatabaseTab() {
       )}
 
       {/* ── Sauvegarde ── */}
-      <section className="glass-card rounded-xl p-4">
-        <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
-          <HardDriveDownload className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
+      <section className="glass-card rounded-2xl p-4">
+        <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+          <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
           Sauvegarde complète
         </h2>
         <p className="mt-1 text-[10.5px] leading-relaxed text-mist">
@@ -446,9 +438,9 @@ export function DatabaseTab() {
       <ExportCard />
 
       {/* ── Autre base : test + transfert ── */}
-      <section className="glass-card rounded-xl p-4">
-        <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
-          <ServerCog className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
+      <section className="glass-card rounded-2xl p-4">
+        <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+          <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
           Autre base de données
         </h2>
         <p className="mt-1 text-[10.5px] leading-relaxed text-mist">
@@ -584,10 +576,10 @@ export function DatabaseTab() {
       </section>
 
       {/* ── Archivage R2 ── */}
-      <section className="glass-card rounded-xl p-4">
+      <section className="glass-card rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
-            <Archive className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
+          <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+            <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
             Archivage automatique
           </h2>
           <button
@@ -637,10 +629,10 @@ export function DatabaseTab() {
       </section>
 
       {/* ── Transfert réseau par route ── */}
-      <section className="glass-card rounded-xl p-4">
+      <section className="glass-card rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
-            <Activity className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
+          <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+            <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
             Transfert réseau par route
           </h2>
           <button
@@ -758,10 +750,10 @@ export function DatabaseTab() {
       </section>
 
       {/* ── Données ── */}
-      <section className="glass-card rounded-xl p-4">
+      <section className="glass-card rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
-            <Database className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
+          <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+            <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
             Données & historique
           </h2>
           <label className="flex items-center gap-1.5 text-[10px] text-mist">

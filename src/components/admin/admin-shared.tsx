@@ -12,8 +12,12 @@ import {
   BarChart3,
   Brain,
   CircleDollarSign,
+  Database,
   Eye,
+  FileText,
   HelpCircle,
+  History,
+  SlidersHorizontal,
   Trophy,
   Ticket,
   Users,
@@ -38,21 +42,31 @@ export type TabKey =
 
 export const POLL_INTERVAL = 5_000;
 
+/**
+ * Table unique de navigation admin : utilisée par le shell (barre mobile),
+ * la sidebar desktop et le titre de page. Une seule source de vérité pour
+ * les clés, libellés, titres, liens et icônes — plus aucune liste en double.
+ */
 export const TABS: {
   key: TabKey;
   label: string;
+  title: string;
   href: string;
   Icon: ComponentType<{ className?: string; strokeWidth?: number }>;
 }[] = [
-  { key: "dashboard", label: "Synthèse", href: "/admin/dashboard", Icon: BarChart3 },
-  { key: "forecasts", label: "Scores prévus", href: "/admin/forecasts", Icon: Eye },
-  { key: "matches", label: "Matchs", href: "/admin/matches", Icon: Trophy },
-  { key: "ml", label: "IA & ML", href: "/admin/ml", Icon: Brain },
-  { key: "questions", label: "Pronostics", href: "/admin/questions", Icon: HelpCircle },
-  { key: "users", label: "Joueurs", href: "/admin/users", Icon: Users },
-  { key: "bets", label: "Paris", href: "/admin/bets", Icon: Ticket },
-  { key: "deposits", label: "Finance", href: "/admin/deposits", Icon: CircleDollarSign },
-  { key: "sms", label: "Paiement SMS", href: "/admin/sms-payments", Icon: MessageSquare },
+  { key: "dashboard", label: "Synthèse", title: "Synthèse globale", href: "/admin/dashboard", Icon: BarChart3 },
+  { key: "matches", label: "Matchs", title: "Pilotage des matchs réels & virtuels", href: "/admin/matches", Icon: Trophy },
+  { key: "forecasts", label: "Scores prévus", title: "Scores prévus du simulateur", href: "/admin/forecasts", Icon: Eye },
+  { key: "questions", label: "Pronostics", title: "Gestion des pronostics", href: "/admin/questions", Icon: HelpCircle },
+  { key: "bets", label: "Paris", title: "Suivi des coupons & paris", href: "/admin/bets", Icon: Ticket },
+  { key: "deposits", label: "Finance", title: "Trésorerie · Dépôts & Retraits", href: "/admin/deposits", Icon: CircleDollarSign },
+  { key: "users", label: "Joueurs", title: "Comptes joueurs", href: "/admin/users", Icon: Users },
+  { key: "sms", label: "Paiement SMS", title: "Paiement par SMS", href: "/admin/sms-payments", Icon: MessageSquare },
+  { key: "ml", label: "IA & ML", title: "Intelligence artificielle & Modèles", href: "/admin/ml", Icon: Brain },
+  { key: "database", label: "Base de données", title: "Base de données", href: "/admin/database", Icon: Database },
+  { key: "audit", label: "Journal", title: "Journal d’audit", href: "/admin/audit", Icon: History },
+  { key: "content", label: "Contenu", title: "Contenu & pages d’information", href: "/admin/content", Icon: FileText },
+  { key: "settings", label: "Réglages", title: "Réglages de la plateforme", href: "/admin/settings", Icon: SlidersHorizontal },
 ];
 
 export interface AdminUser {
@@ -475,13 +489,15 @@ export function AdminInput({
   );
 }
 
+/** Entête de section au design des pages joueurs : barre rouge + label fin. */
 export function AdminSectionTitle({ label, count }: { label: string; count?: number }) {
   return (
-    <div className="flex items-center justify-between px-0.5">
-      <h2 className="font-display text-[10.5px] font-bold uppercase tracking-wider text-mist">
-        {label}
-      </h2>
-      {count != null && <span className="text-[10.5px] font-medium text-dim">{count}</span>}
+    <div className="mb-2 flex items-center gap-1.5 px-0.5">
+      <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
+      <p className="text-[10.5px] font-semibold capitalize text-outer-space">{label}</p>
+      {count != null && (
+        <span className="ml-auto text-[10.5px] font-medium text-dim">{count}</span>
+      )}
     </div>
   );
 }
@@ -589,7 +605,7 @@ export function ComboBox({
 export function StatPill({ label, value }: { label: string; value: number }) {
   return (
     <div className="glass-card rounded-2xl p-3 text-center">
-      <p className="font-display text-[12.5px] font-medium tabular-nums text-ink">{value}</p>
+      <p className="font-display text-[13.5px] font-medium tabular-nums text-ink">{value}</p>
       <p className="text-[10px] font-medium text-dim">{label}</p>
     </div>
   );

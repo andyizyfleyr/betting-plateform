@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  Brain, CalendarPlus, CheckCircle2, ChevronDown, CircleDollarSign, Dices, Eye, FileText,
+  CalendarPlus, CheckCircle2, ChevronDown, CircleDollarSign, Dices, Eye, FileText,
   Flag, Goal, HelpCircle, Lock, Loader2, Plus, Play, RefreshCw, RotateCcw,
   Search, ShieldCheck, Target, Ticket, Trash2, TrendingUp, Trophy, Unlock,
   Users, X,
@@ -47,8 +47,11 @@ export function BettingLimitsForm({ limits, busy, act }: {
     ["maxPayoutXof", "Gain maximum (₣)"],
     ["maxComboLegs", "Sélections combinées maximum"],
   ] as const;
-  return <section className="glass-card mt-4 rounded-xl p-4">
-    <h2 className="font-display text-[13px] font-bold text-ink">Limites de paris</h2>
+  return <section className="glass-card rounded-2xl p-4">
+    <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+      <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
+      Limites de paris
+    </h2>
     <p className="mt-1 text-[11px] text-mist">Montants en ₣, convertis pour les autres devises. Le gain maximum doit être au moins égal à la mise maximale.</p>
     <div className="mt-3 grid grid-cols-2 gap-3">
       {fields.map(([key, label]) => <label key={key} className="text-[11px] text-mist">{label}
@@ -298,7 +301,7 @@ export function MatchesTab({
   return (
     <div className="flex flex-col gap-3">
       {/* Sélecteur strict entre Matchs réels (ajoutés par l'admin) et Matchs virtuels (simulateur) */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-edge bg-white p-1">
+      <div className="grid grid-cols-2 gap-2 glass-card rounded-2xl p-1">
         <button
           type="button"
           onClick={() => {
@@ -3316,7 +3319,7 @@ export function DepositsTab({
       {/* Demandes de dépôt Mobile Money / Virement à valider */}
       <AdminSectionTitle label="Demandes de dépôt à valider" count={pendingDeposits.length} />
       {pendingDeposits.length === 0 ? (
-        <p className="rounded-2xl border border-edge bg-white py-4 text-center text-[10.5px] text-dim">
+        <p className="glass-card rounded-2xl py-4 text-center text-[10.5px] text-dim">
           Aucune demande de dépôt en attente.
         </p>
       ) : (
@@ -3382,7 +3385,7 @@ export function DepositsTab({
       {/* Demandes de retrait */}
       <AdminSectionTitle label="Demandes de retrait en attente" count={pendingWithdrawals.length} />
       {pendingWithdrawals.length === 0 ? (
-        <p className="rounded-2xl border border-edge bg-white py-4 text-center text-[10.5px] text-dim">
+        <p className="glass-card rounded-2xl py-4 text-center text-[10.5px] text-dim">
           Aucune demande de retrait en attente.
         </p>
       ) : (
@@ -3567,8 +3570,8 @@ export function MlAdminTab({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
             <div className="flex items-center gap-1.5">
-              <Brain className="h-4 w-4 text-betclic-red" />
-              <h2 className="font-display text-[12px] font-bold text-ink">
+              <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
+              <h2 className="font-display text-[12px] font-semibold text-ink">
                 Moteur IA & Machine Learning 
               </h2>
             </div>
@@ -3631,7 +3634,7 @@ export function MlAdminTab({
       {/* Modèle 1 : Poids appris Logistic SGD + Radar comptes */}
       <section className="glass-card rounded-2xl p-4">
         <div className="flex items-center justify-between">
-          <h3 className="font-display text-[11.5px] font-bold text-ink">
+          <h3 className="font-display text-[11px] font-semibold text-ink">
             1. Poids appris · Détecteur Sharp 
           </h3>
           <span className="text-[10px] tabular-nums text-dim">
@@ -3664,7 +3667,7 @@ export function MlAdminTab({
           })}
         </div>
 
-        <h4 className="mt-4 font-display text-[11px] font-bold text-ink">
+        <h4 className="mt-4 font-display text-[11px] font-semibold text-ink">
           Radar IA des profils joueurs 
         </h4>
         {ml.playerProfiles.length === 0 ? (
@@ -3713,7 +3716,7 @@ export function MlAdminTab({
 
       {/* Modèle 2 : Auto-Calibration Bayésienne des Marchés */}
       <section className="glass-card rounded-2xl p-4">
-        <h3 className="font-display text-[11.5px] font-bold text-ink">
+        <h3 className="font-display text-[11px] font-semibold text-ink">
           2. Auto-Calibration Bayésienne des Marchés
         </h3>
         <p className="mt-0.5 text-[10.5px] text-dim">
@@ -3759,7 +3762,7 @@ export function MlAdminTab({
 
       {/* Modèle 3 : Classement Dynamique Glicko-2 des Clubs */}
       <section className="glass-card rounded-2xl p-4">
-        <h3 className="font-display text-[11.5px] font-bold text-ink">
+        <h3 className="font-display text-[11px] font-semibold text-ink">
           3. Forces Dynamiques des Clubs 
         </h3>
         <p className="mt-0.5 text-[10.5px] text-dim">
@@ -3893,8 +3896,8 @@ export function ScoresPrevusTab({
       {/* Sélecteur des 2 modes demandés */}
       <section className="glass-card rounded-2xl p-4">
         <div className="flex items-center gap-2">
-          <Eye className="h-4 w-4 text-betclic-red" strokeWidth={2.3} />
-          <h2 className="font-display text-[12px] font-bold text-ink">
+          <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
+          <h2 className="font-display text-[12px] font-semibold text-ink">
             Mode des scores anticipés 
           </h2>
         </div>

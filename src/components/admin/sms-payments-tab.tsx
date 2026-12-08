@@ -300,7 +300,6 @@ export function SmsPaymentsTab() {
       {/* En-tête */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-display text-[13px] font-bold text-ink">Paiement par SMS</h2>
           <p className="mt-0.5 text-[10.5px] text-mist">
             Mobile Money Bénin · validation par les SMS de confirmation du téléphone marchand
           </p>
@@ -359,9 +358,9 @@ export function SmsPaymentsTab() {
       </div>
 
       {/* État du téléphone */}
-      <section className="glass-card rounded-xl p-3">
+      <section className="glass-card rounded-2xl p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-1.5 font-display text-[11.5px] font-bold text-ink">
+          <h3 className="flex items-center gap-1.5 font-display text-[11px] font-semibold text-ink">
             <Smartphone className="h-3.5 w-3.5 text-mist" />
             Téléphone marchand
           </h3>
@@ -402,9 +401,9 @@ export function SmsPaymentsTab() {
 
       {/* Configuration */}
       {config ? (
-        <section className="glass-card rounded-xl p-3">
+        <section className="glass-card rounded-2xl p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-[11.5px] font-bold text-ink">Configuration</h3>
+            <h3 className="font-display text-[11px] font-semibold text-ink">Configuration</h3>
             <button
               type="button"
               disabled={busy === "config"}
@@ -536,8 +535,8 @@ export function SmsPaymentsTab() {
       ) : null}
 
       {/* Paiements en attente */}
-      <section className="glass-card rounded-xl p-3">
-        <h3 className="flex items-center gap-1.5 font-display text-[11.5px] font-bold text-ink">
+      <section className="glass-card rounded-2xl p-3">
+        <h3 className="flex items-center gap-1.5 font-display text-[11px] font-semibold text-ink">
           <MessageSquare className="h-3.5 w-3.5 text-mist" />
           Paiements en attente ({pendingPayments.length})
         </h3>
@@ -606,9 +605,9 @@ export function SmsPaymentsTab() {
       </section>
 
       {/* SMS analysés (5 max + « Voir tout » en bottom sheet) */}
-      <section className="glass-card rounded-xl p-3">
+      <section className="glass-card rounded-2xl p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-1.5 font-display text-[11.5px] font-bold text-ink">
+          <h3 className="flex items-center gap-1.5 font-display text-[11px] font-semibold text-ink">
             <MessageSquare className="h-3.5 w-3.5 text-mist" />
             SMS analysés ({analysedSms.length})
           </h3>
@@ -641,8 +640,8 @@ export function SmsPaymentsTab() {
       </section>
 
       {/* Historique */}
-      <section className="glass-card rounded-xl p-3">
-        <h3 className="font-display text-[11.5px] font-bold text-ink">
+      <section className="glass-card rounded-2xl p-3">
+        <h3 className="font-display text-[11px] font-semibold text-ink">
           Historique ({historyPayments.length})
         </h3>
         <div className="mt-2 overflow-x-auto">
@@ -681,8 +680,8 @@ export function SmsPaymentsTab() {
       </section>
 
       {/* Outil de test */}
-      <section className="glass-card rounded-xl p-3">
-        <h3 className="flex items-center gap-1.5 font-display text-[11.5px] font-bold text-ink">
+      <section className="glass-card rounded-2xl p-3">
+        <h3 className="flex items-center gap-1.5 font-display text-[11px] font-semibold text-ink">
           <Send className="h-3.5 w-3.5 text-mist" />
           Simuler un SMS (test du moteur de rapprochement)
         </h3>
@@ -721,8 +720,8 @@ export function SmsPaymentsTab() {
       </section>
 
       {/* Purge des ID de test */}
-      <section className="glass-card rounded-xl p-3">
-        <h3 className="flex items-center gap-1.5 font-display text-[11.5px] font-bold text-ink">
+      <section className="glass-card rounded-2xl p-3">
+        <h3 className="flex items-center gap-1.5 font-display text-[11px] font-semibold text-ink">
           <Trash2 className="h-3.5 w-3.5 text-betclic-red" />
           Purger les ID de test
         </h3>
@@ -788,7 +787,7 @@ export function SmsPaymentsTab() {
             <div className="border-b border-edge px-4 pb-3 pt-2.5">
               <div className="mx-auto h-1 w-10 rounded-full bg-edge" />
               <div className="mt-2.5 flex items-center justify-between gap-3">
-                <h3 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
+                <h3 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
                   <Inbox className="h-3.5 w-3.5 text-mist" />
                   SMS analysés
                   <span className="rounded-full bg-elev px-2 py-0.5 text-[9.5px] font-semibold text-mist">
@@ -833,7 +832,7 @@ function Stat({
   tone?: "win" | "warn";
 }) {
   return (
-    <div className="glass-card rounded-xl p-2.5">
+    <div className="glass-card rounded-2xl p-2.5">
       <p className="text-[9px] uppercase tracking-wide text-mist">{label}</p>
       <p
         className={cn(
