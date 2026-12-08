@@ -317,7 +317,7 @@ function TeamRow({
   const isFinished = score != null && !isLive;
   return (
     <View style={styles.teamRow}>
-      <TeamAvatar name={name} logo={logo} size="sm" />
+      <TeamAvatar name={name} logo={logo} size="md" />
       <Text
         numberOfLines={1}
         style={[
@@ -408,7 +408,7 @@ function MatchCardInner({
         <View style={styles.headerRow}>
           <View style={styles.leagueRow}>
             <View style={styles.sportChip}>
-              <SportIcon sport={match.sport} size={13} color={COLORS.betclicRed} />
+              <SportIcon sport={match.sport} size={15} color={COLORS.betclicRed} />
             </View>
             <Text numberOfLines={1} style={styles.leagueText}>
               {match.league}
@@ -502,24 +502,24 @@ export const MatchCard = memo(MatchCardInner);
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#e6e8ee",
+    borderColor: "#e2e5ec",
     backgroundColor: "#ffffff",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
     justifyContent: "space-between",
     shadowColor: "#111827",
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
   },
   cardActiveMinHeight: {
-    minHeight: 156,
+    minHeight: 172,
   },
   homeCard: {
-    minHeight: 186,
+    minHeight: 200,
   },
   headerRow: {
     flexDirection: "row",
@@ -528,9 +528,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sportChip: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
+    width: 26,
+    height: 26,
+    borderRadius: 8,
     backgroundColor: "rgba(225, 0, 20, 0.08)",
     alignItems: "center",
     justifyContent: "center",
@@ -541,7 +541,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 5,
   },
-  virtuText: { color: "#15803d", fontSize: 9, fontWeight: "600" },
+  virtuText: { color: "#15803d", fontSize: 9.5, fontWeight: "700" },
   leagueRow: {
     flex: 1,
     minWidth: 0,
@@ -551,8 +551,8 @@ const styles = StyleSheet.create({
   },
   leagueText: {
     flexShrink: 1,
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 11.5,
+    fontWeight: "700",
     color: "#374151",
   },
   headerRight: {
@@ -648,19 +648,19 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   teamsBlock: {
-    marginTop: 9,
-    gap: 6,
+    marginTop: 11,
+    gap: 8,
   },
   teamRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
   },
   teamName: {
     flex: 1,
-    fontSize: 11.5,
-    fontWeight: "600",
-    lineHeight: 16,
+    fontSize: 13,
+    fontWeight: "700",
+    lineHeight: 18,
   },
   redCardsRow: {
     flexDirection: "row",
@@ -674,10 +674,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.betclicRed,
   },
   scoreBox: {
-    minWidth: 22,
-    borderRadius: 7,
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
+    minWidth: 26,
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -688,27 +688,27 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.ink,
   },
   scoreText: {
-    fontSize: 11.5,
-    fontWeight: "600",
+    fontSize: 13,
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
   oddsWrap: {
     marginTop: "auto",
-    paddingTop: 9,
+    paddingTop: 11,
   },
   oddsGrid: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
   },
   oddsCellWrap: {
     flex: 1,
   },
   oddsBtn: {
-    height: 35,
-    borderRadius: 12,
+    height: 42,
+    borderRadius: 13,
     borderWidth: 1,
-    paddingHorizontal: 9,
+    paddingHorizontal: 11,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -749,12 +749,12 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.2)",
   },
   oddsTag: {
-    fontSize: 9,
-    fontWeight: "600",
+    fontSize: 9.5,
+    fontWeight: "700",
   },
   oddsVal: {
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 14,
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
 });
