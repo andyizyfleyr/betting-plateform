@@ -445,12 +445,12 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 8,
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingTop: 6,
+    paddingBottom: 2,
   },
   searchBar: {
-    marginBottom: 12,
-    height: 36,
+    marginBottom: 8,
+    height: 34,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: COLORS.edge,
@@ -546,8 +546,8 @@ const styles = StyleSheet.create({
     color: COLORS.dim,
   },
   rowsStack: {
-    marginTop: 2,
-    gap: 16,
+    marginTop: 0,
+    gap: 10,
   },
   rowHeader: {
     flexDirection: "row",
@@ -616,8 +616,8 @@ const styles = StyleSheet.create({
   carouselTrack: {
     marginHorizontal: -8,
     paddingHorizontal: 8,
-    marginTop: 8,
-    paddingBottom: 4,
+    marginTop: 6,
+    paddingBottom: 2,
     flexDirection: "row",
     alignItems: "stretch",
     gap: 10,

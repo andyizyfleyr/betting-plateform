@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
     borderColor: "#e2e5ec",
     backgroundColor: "#ffffff",
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingVertical: 12,
     justifyContent: "space-between",
     shadowColor: "#111827",
     shadowOpacity: 0.16,
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
     minHeight: 172,
   },
   homeCard: {
-    minHeight: 200,
+    minHeight: 192,
   },
   headerRow: {
     flexDirection: "row",
@@ -648,8 +648,8 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   teamsBlock: {
-    marginTop: 11,
-    gap: 8,
+    marginTop: 9,
+    gap: 6,
   },
   teamRow: {
     flexDirection: "row",
@@ -694,7 +694,7 @@ const styles = StyleSheet.create({
   },
   oddsWrap: {
     marginTop: "auto",
-    paddingTop: 11,
+    paddingTop: 9,
   },
   oddsGrid: {
     flexDirection: "row",

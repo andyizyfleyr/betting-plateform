@@ -123,7 +123,11 @@ function ActiveScreenSwitch() {
         translucent={isMatchDetail}
         backgroundColor={isMatchDetail ? "transparent" : COLORS.white}
       />
-      <MainShellLayout>{screen}</MainShellLayout>
+      <MainShellLayout>
+        <ScreenErrorBoundary key={pathname ?? "/"}>
+          {screen}
+        </ScreenErrorBoundary>
+      </MainShellLayout>
     </>
   );
 }
@@ -195,24 +199,36 @@ function RootBootCoordinator() {
 
 interface RootErrorBoundaryState {
   hasError: boolean;
+  message: string;
 }
 
 class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },
   RootErrorBoundaryState
 > {
-  state: RootErrorBoundaryState = { hasError: false };
+  state: RootErrorBoundaryState = { hasError: false, message: "" };
 
-  static getDerivedStateFromError(): RootErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown): RootErrorBoundaryState {
+    return {
+      hasError: true,
+      message: error instanceof Error ? error.message : String(error),
+    };
   }
 
-  componentDidCatch() {
+  componentDidCatch(error: unknown) {
+    console.error("[PulseBet] erreur de rendu non gérée :", error);
     SplashScreen.hideAsync().catch(() => {});
   }
 
   private handleRetry = () => {
-    this.setState({ hasError: false });
+    // Réinitialise les caches de requêtes : une donnée mise en cache corrompue
+    // ferait replanter l'application dès le remontage.
+    try {
+      mobileQueryClient.clear();
+    } catch {
+      /* ignore */
+    }
+    this.setState({ hasError: false, message: "" });
   };
 
   render() {
@@ -223,11 +239,70 @@ class RootErrorBoundary extends React.Component<
           <Text style={styles.errorBoundaryBody}>
             Une actualisation de l’affichage est nécessaire.
           </Text>
+          {this.state.message ? (
+            <Text style={styles.errorBoundaryDetail} numberOfLines={4}>
+              {this.state.message}
+            </Text>
+          ) : null}
           <Pressable
             onPress={this.handleRetry}
             style={styles.errorBoundaryBtn}
           >
             <Text style={styles.errorBoundaryBtnText}>Réessayer</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+interface ScreenErrorBoundaryState {
+  hasError: boolean;
+  message: string;
+}
+
+/**
+ * Filet de sécurité par écran : une page en erreur n'emporte plus toute
+ * l'application (la barre de navigation reste utilisable) et la navigation
+ * vers une autre page réinitialise automatiquement la frontière.
+ */
+class ScreenErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  ScreenErrorBoundaryState
+> {
+  state: ScreenErrorBoundaryState = { hasError: false, message: "" };
+
+  static getDerivedStateFromError(error: unknown): ScreenErrorBoundaryState {
+    return {
+      hasError: true,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error("[PulseBet] écran en erreur :", error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={styles.screenErrorRoot}>
+          <Text style={styles.screenErrorTitle}>Affichage indisponible</Text>
+          <Text style={styles.screenErrorBody}>
+            Cette page a rencontré une erreur. Réessayez — le reste de
+            l’application reste accessible.
+          </Text>
+          {this.state.message ? (
+            <Text style={styles.screenErrorDetail} numberOfLines={4}>
+              {this.state.message}
+            </Text>
+          ) : null}
+          <Pressable
+            onPress={() => this.setState({ hasError: false, message: "" })}
+            style={styles.screenErrorBtn}
+          >
+            <Text style={styles.screenErrorBtnText}>Réessayer</Text>
           </Pressable>
         </View>
       );
@@ -291,6 +366,49 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   errorBoundaryBtnText: {
+    color: "#FFFFFF",
+    fontSize: 11.5,
+    fontWeight: "500",
+  },
+  errorBoundaryDetail: {
+    color: "#4B5563",
+    fontSize: 9,
+    textAlign: "center",
+    marginBottom: 14,
+    maxWidth: 300,
+  },
+  screenErrorRoot: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 28,
+  },
+  screenErrorTitle: {
+    color: COLORS.ink,
+    fontSize: 15,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
+  screenErrorBody: {
+    color: COLORS.mist,
+    fontSize: 11.5,
+    textAlign: "center",
+    marginBottom: 12,
+  },
+  screenErrorDetail: {
+    color: "#9CA3AF",
+    fontSize: 9,
+    textAlign: "center",
+    marginBottom: 14,
+    maxWidth: 300,
+  },
+  screenErrorBtn: {
+    backgroundColor: "#E10014",
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: 10,
+  },
+  screenErrorBtnText: {
     color: "#FFFFFF",
     fontSize: 11.5,
     fontWeight: "500",
