@@ -97,8 +97,8 @@ function OddsCell({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longFired = useRef(false);
   const isLocked = locked || suspended;
-  // Libellés longs (« V1 + Oui », « TP 1.5 »…) : on réduit la police plutôt
-  // que de laisser le texte se faire couper en « … ».
+  // Libellés longs (« V1 + Oui », « TP 1.5 »…) : on réduit la police et le
+  // texte passe à la ligne — jamais de troncature en « … ».
   const dense = label.length > 7;
 
   const clear = () => {
@@ -136,7 +136,7 @@ function OddsCell({
         onLongPick();
       }}
       className={cn(
-        "flex h-9 items-center justify-between gap-1 rounded-[12px] border px-2.5 text-[13px] transition-transform",
+        "flex min-h-9 items-center justify-between gap-1 rounded-[12px] border px-2.5 py-1.5 text-[13px] transition-transform",
         isLocked
           ? "border-[#e6e8ec] bg-[#f4f5f7] text-[#a4abb8]"
           : active
@@ -146,7 +146,7 @@ function OddsCell({
     >
       <span
         className={cn(
-          "flex-1 truncate text-left",
+          "min-w-0 flex-1 break-words text-left leading-[15px]",
           dense && "text-[11.5px]",
           isLocked && "text-[#a4abb8]",
           !isLocked && active && "text-white",

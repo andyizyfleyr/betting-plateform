@@ -902,7 +902,7 @@ function OutcomeCell({
       style={style}
       aria-disabled={suspended}
       className={cn(
-        "relative flex h-9 items-center justify-between gap-1.5 rounded-xl border px-2.5 transition-colors lg:h-11 lg:gap-2 lg:rounded-xl lg:px-3",
+        "relative flex min-h-9 items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 transition-colors lg:min-h-11 lg:gap-2 lg:rounded-xl lg:px-3 lg:py-2",
         selected
           ? "border-betclic-red bg-betclic-red text-white shadow-xs"
           : inCombo
@@ -916,7 +916,7 @@ function OutcomeCell({
       {!suspended && <OddsTrendCorner trend={trend} inverted={active} />}
       <span
         className={cn(
-          "truncate text-[13px] font-medium",
+          "min-w-0 flex-1 break-words text-[13px] font-medium leading-[15px]",
           active ? "text-white/90" : "text-mist",
         )}
       >
