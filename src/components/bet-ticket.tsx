@@ -142,7 +142,7 @@ function ComboBetTicket({
   return (
     <article
       className={cn(
-        "glass-card relative cursor-pointer overflow-hidden rounded-2xl p-3.5 transition-all hover:bg-elev/20 active:bg-elev/35"
+        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995]"
       )}
     >
       <CardOverlayLink
@@ -154,10 +154,12 @@ function ComboBetTicket({
       {/* En-tête identique aux paris simples */}
       <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-mist">
-          <Layers className="h-3.5 w-3.5 shrink-0 text-betclic-red" strokeWidth={2.3} />
-          <span className="truncate font-medium text-ink">Combiné</span>
+          <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] bg-betclic-red/8">
+            <Layers className="h-[11px] w-[11px] text-betclic-red" strokeWidth={2.3} />
+          </span>
+          <span className="truncate font-semibold text-ink">Combiné</span>
           {bet.boostPct != null && bet.boostPct > 0 && (
-            <span className="shrink-0 rounded-md bg-win/12 px-1.5 py-0.5 font-display text-[9.5px] font-medium text-win">
+            <span className="shrink-0 rounded-[5px] bg-win/12 px-1.5 py-0.5 font-display text-[9.5px] font-semibold text-win">
               +{bet.boostPct}%
             </span>
           )}
@@ -177,7 +179,7 @@ function ComboBetTicket({
               type="button"
               onClick={() => onShare(bet)}
               aria-label="Partager ce combiné"
-              className="pointer-events-auto relative z-10 inline-flex h-6 items-center gap-1 rounded-full bg-elev px-2 font-display text-[9.5px] font-medium text-mist hover:bg-edge hover:text-ink active:bg-edge active:text-ink"
+              className="pointer-events-auto relative z-10 inline-flex h-6 items-center gap-1 rounded-full bg-white/80 px-2 font-display text-[9.5px] font-semibold text-mist ring-1 ring-edge hover:bg-elev hover:text-ink active:bg-elev active:text-ink"
             >
               <Share2 className="h-3 w-3" strokeWidth={2.2} />
               Flex
@@ -256,14 +258,14 @@ function ComboBetTicket({
         </div>
 
         {/* Barre compacte de synthèse (même gabarit que la barre de sélection d'un pari simple) */}
-        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-elev px-3 py-2">
-          <span className="truncate text-[10.5px] font-medium text-ink">
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+          <span className="truncate text-[10.5px] font-semibold text-ink">
             {progressSummary}
             {extraCount > 0
               ? ` · +${extraCount} autre${extraCount > 1 ? "s" : ""}`
               : ""}
           </span>
-          <span className="inline-flex shrink-0 items-center gap-0.5 font-display text-[10.5px] font-medium text-betclic-red">
+          <span className="inline-flex shrink-0 items-center gap-0.5 font-display text-[10.5px] font-semibold text-betclic-red-deep">
             Détails
             <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.5} />
           </span>
@@ -379,7 +381,7 @@ function SingleBetTicket({
   return (
     <article
       className={cn(
-        "glass-card relative cursor-pointer overflow-hidden rounded-2xl p-3.5 transition-all hover:bg-elev/20 active:bg-elev/35"
+        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995]"
       )}
     >
       <CardOverlayLink
@@ -398,14 +400,16 @@ function SingleBetTicket({
           {isPrediction ? (
             <TrendingUp className="h-3.5 w-3.5 shrink-0 text-betclic-red" strokeWidth={2.3} />
           ) : (
-            <SportIcon sport={bet.sport} className="h-3.5 w-3.5 shrink-0 text-dim" />
+            <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] bg-betclic-red/8">
+              <SportIcon sport={bet.sport} className="h-[11px] w-[11px] text-betclic-red" />
+            </span>
           )}
           {!isPrediction && bet.matchSource === "manual" && (
-            <span className="hidden shrink-0 rounded-md bg-emerald-600/12 px-1.5 py-0.5 font-display text-[9px] font-medium uppercase tracking-wide text-emerald-700 lg:inline-block">
+            <span className="hidden shrink-0 rounded-[5px] bg-emerald-600/15 px-1.5 py-0.5 font-display text-[9px] font-semibold uppercase tracking-wide text-win lg:inline-block">
               Réel
             </span>
           )}
-          <span className="truncate">{bet.league}</span>
+          <span className="truncate font-semibold text-outer-space">{bet.league}</span>
           <span
             className={cn(
               "text-dim",
@@ -437,7 +441,7 @@ function SingleBetTicket({
               type="button"
               onClick={() => onShare(bet)}
               aria-label="Partager ce ticket"
-              className="pointer-events-auto relative z-10 inline-flex h-6 items-center gap-1 rounded-full bg-elev px-2 font-display text-[9.5px] font-medium text-mist hover:bg-edge hover:text-ink active:bg-edge active:text-ink"
+              className="pointer-events-auto relative z-10 inline-flex h-6 items-center gap-1 rounded-full bg-white/80 px-2 font-display text-[9.5px] font-semibold text-mist ring-1 ring-edge hover:bg-elev hover:text-ink active:bg-elev active:text-ink"
             >
               <Share2 className="h-3 w-3" strokeWidth={2.2} />
               Flex
@@ -473,11 +477,11 @@ function SingleBetTicket({
               </p>
               <ChevronRight className="h-4 w-4 shrink-0 text-dim" strokeWidth={2.2} />
             </div>
-            <div className="mt-2.5 flex items-center justify-between rounded-xl bg-elev px-3 py-2">
-              <span className="truncate pr-2 text-[11px] font-medium text-ink">
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+              <span className="truncate pr-2 text-[11px] font-semibold text-ink">
                 {bet.selectionLabel}
               </span>
-              <span className="shrink-0 font-display text-[11.5px] font-medium tabular-nums text-ink">
+              <span className="shrink-0 rounded-[9px] bg-gradient-to-b from-[#e10014] to-[#c40011] px-2 py-0.5 font-display text-[11.5px] font-semibold tabular-nums text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]">
                 {formatOdds(bet.odds, oddsFormat)}
               </span>
             </div>
@@ -520,11 +524,11 @@ function SingleBetTicket({
               );
             })()}
 
-            <div className="mt-2.5 flex items-center justify-between rounded-xl bg-elev px-3 py-2">
-              <span className="truncate pr-2 text-[11px] font-medium text-ink">
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+              <span className="truncate pr-2 text-[11px] font-semibold text-ink">
                 {bet.selectionLabel}
               </span>
-              <span className="shrink-0 font-display text-[11.5px] font-medium tabular-nums text-ink">
+              <span className="shrink-0 rounded-[9px] bg-gradient-to-b from-[#e10014] to-[#c40011] px-2 py-0.5 font-display text-[11.5px] font-semibold tabular-nums text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]">
                 {formatOdds(bet.odds, oddsFormat)}
               </span>
             </div>
@@ -589,7 +593,7 @@ export function TicketTeamRow({
       <TeamAvatar name={name} logo={logo} size={compact ? "2xs" : "xs"} />
       <span
         className={cn(
-          "truncate font-display font-medium leading-snug",
+          "truncate font-display font-semibold leading-snug",
           compact ? "text-[11px]" : "text-[11.5px]",
           isFinished && !winner ? "text-mist" : "text-ink"
         )}
@@ -599,12 +603,12 @@ export function TicketTeamRow({
       {score != null && (
         <span
           className={cn(
-            "ml-auto min-w-[20px] rounded-md px-1.5 py-0.5 text-center font-display font-medium leading-none tabular-nums",
+            "ml-auto min-w-[20px] rounded-[7px] px-1.5 py-0.5 text-center font-display font-semibold leading-none tabular-nums",
             compact ? "text-[11px]" : "text-[12px]",
             isLive
-              ? "bg-betclic-red/10 text-betclic-red"
+              ? "bg-betclic-red/12 text-betclic-red-deep"
               : isFinished && winner
-                ? "bg-elev text-ink"
+                ? "bg-ink text-white"
                 : "text-mist"
           )}
         >
@@ -628,14 +632,14 @@ export function StatusPill({
 }) {
   if (status === "won") {
     return (
-      <span className="shrink-0 rounded-full bg-win/12 px-2.5 py-0.5 font-display text-[10px] font-medium text-win">
+      <span className="shrink-0 rounded-full bg-win/12 px-2.5 py-0.5 font-display text-[10px] font-semibold text-win">
         Gagné
       </span>
     );
   }
   if (status === "lost") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-2.5 py-0.5 font-display text-[10px] font-medium text-betclic-red">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-2.5 py-0.5 font-display text-[10px] font-semibold text-betclic-red">
         <X className="h-2.5 w-2.5" strokeWidth={3} />
         Perdu
       </span>
@@ -643,22 +647,22 @@ export function StatusPill({
   }
   if (status === "cashed") {
     return (
-      <span className="shrink-0 rounded-full bg-sky-500/12 px-2.5 py-0.5 font-display text-[10px] font-medium text-sky-700">
+      <span className="shrink-0 rounded-full bg-sky-500/12 px-2.5 py-0.5 font-display text-[10px] font-semibold text-sky-700">
         Vendu
       </span>
     );
   }
   if (status === "void") {
     return (
-      <span className="shrink-0 rounded-full bg-amber-500/12 px-2.5 py-0.5 font-display text-[10px] font-medium text-amber-800">
+      <span className="shrink-0 rounded-full bg-amber-500/12 px-2.5 py-0.5 font-display text-[10px] font-semibold text-amber-800">
         Remboursé
       </span>
     );
   }
   if (live) {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-betclic-red/10 px-2.5 py-0.5 font-display text-[10px] font-medium tabular-nums text-betclic-red">
-        <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-betclic-red/15 px-2.5 py-0.5 font-display text-[10px] font-semibold tabular-nums text-betclic-red-deep">
+        <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
         Direct{" "}
         <LiveMatchClock
           match={clockSource}
@@ -668,7 +672,7 @@ export function StatusPill({
     );
   }
   return (
-    <span className="shrink-0 rounded-full bg-elev px-2.5 py-0.5 font-display text-[10px] font-medium text-ink">
+    <span className="shrink-0 rounded-full bg-elev px-2.5 py-0.5 font-display text-[10px] font-semibold text-ink">
       En cours
     </span>
   );
@@ -692,10 +696,10 @@ function Amount({
         align === "right" && "justify-end text-right"
       )}
     >
-      <span className="text-[10px] font-medium text-dim">{label} :</span>
+      <span className="text-[10px] font-semibold text-dim">{label} :</span>
       <span
         className={cn(
-          "font-display text-[11.5px] font-medium tabular-nums",
+          "font-display text-[11.5px] font-semibold tabular-nums",
           tone === "win" && "text-win",
           tone === "lost" && "text-betclic-red",
           tone === "cash" && "text-sky-700",

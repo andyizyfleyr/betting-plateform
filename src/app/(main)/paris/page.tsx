@@ -327,6 +327,24 @@ export default function ParisPage() {
   return (
     <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics}>
     <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-1.5 lg:px-0 lg:py-0">
+      {/* Bandeau d'ambiance mobile (langage visuel de l'accueil) */}
+      <div className="relative mb-2.5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#e10014] via-[#c40011] to-[#8f000c] px-4 py-3 shadow-[0_10px_24px_-8px_rgba(225,0,20,0.45)] lg:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-display text-[15px] font-bold text-white">Mes paris</p>
+            <p className="mt-0.5 truncate text-[10px] font-medium text-white/75">
+              {allBets.filter((b) => b.status === "pending").length} en cours · {allBets.length} coupons
+            </p>
+          </div>
+          <div className="shrink-0 rounded-[10px] bg-white/15 px-2.5 py-1.5 text-center">
+            <p className="text-[8.5px] font-semibold uppercase tracking-wide text-white/75">Gains</p>
+            <p className="font-display text-[13px] font-bold tabular-nums text-white">
+              {eur(allBets.filter((b) => b.status === "won").reduce((t, b) => t + (b.potentialWin ?? 0), 0))}
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Barre de recherche mobile dépliable au clic sur la loupe */}
       {(mobileSearchOpen || query) && (
         <div className="mt-2.5 flex h-10 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:hidden">
@@ -401,7 +419,7 @@ export default function ParisPage() {
           {([['ongoing', 'En cours'], ['finished', 'Terminés']] as const).map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={tab === value}
               onClick={() => { setTabChoice(value); if (value === "ongoing") setOutcomeFilter("all"); }}
-              className={cn("h-8 shrink-0 rounded-full px-3 text-[11.5px] font-medium whitespace-nowrap", tab === value ? "bg-betclic-red text-white" : "bg-[#e7e9ed] text-[#374151]")}>
+              className={cn("h-8 shrink-0 rounded-full px-3 text-[11.5px] font-semibold whitespace-nowrap", tab === value ? "bg-betclic-red text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]" : "bg-[#e7e9ed] text-[#374151]")}>
               {label}
             </button>
           ))}
@@ -518,12 +536,12 @@ export default function ParisPage() {
           ) : (
             finishedGroups.map(([key, group]) => (
               <div key={key} className="mb-5 last:mb-0">
-                <p className="mb-2 px-0.5 text-[10.5px] font-medium capitalize text-mist">
-                  {dayLabel(settledOrPlacedIso(group[0]))}
-                  {!finishedQuery.hasNextPage && <span className="ml-1.5 text-dim">
-                    
-                  </span>}
-                </p>
+                <div className="mb-2 flex items-center gap-1.5 px-0.5">
+                  <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
+                  <p className="text-[10.5px] font-semibold capitalize text-outer-space">
+                    {dayLabel(settledOrPlacedIso(group[0]))}
+                  </p>
+                </div>
                 <div className="grid grid-cols-1 items-start gap-3">
                   {group.map((b) => (
                     <SwipeToDelete key={`${b.kind}-${b.id}`} onDelete={() => void handleDeleteBet(b.id)}>

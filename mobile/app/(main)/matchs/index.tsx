@@ -103,6 +103,7 @@ function RealMatchCarouselRow({
     <View>
       <View style={styles.rowHeader}>
         <View style={styles.rowTitleWrap}>
+          <View style={styles.titleAccent} />
           {live ? (
             <View
               style={[
@@ -111,6 +112,11 @@ function RealMatchCarouselRow({
                   backgroundColor: virtualFallback
                     ? COLORS.betclicRed
                     : "#059669",
+                  shadowColor: virtualFallback ? "#e10014" : "#059669",
+                  shadowOpacity: 0.6,
+                  shadowRadius: 6,
+                  shadowOffset: { width: 0, height: 0 },
+                  elevation: 2,
                 },
               ]}
             />
@@ -569,10 +575,16 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
     letterSpacing: -0.2,
   },
+  titleAccent: {
+    width: 3,
+    height: 14,
+    borderRadius: 999,
+    backgroundColor: COLORS.betclicRed,
+  },
   seeAllPill: {
     height: 22,
     borderRadius: 999,
-    backgroundColor: "rgba(225, 0, 20, 0.09)",
+    backgroundColor: "rgba(225, 0, 20, 0.12)",
     paddingLeft: 7.5,
     paddingRight: 4,
     flexDirection: "row",
@@ -581,8 +593,8 @@ const styles = StyleSheet.create({
   },
   seeAllText: {
     fontSize: 10,
-    fontWeight: "500",
-    color: COLORS.betclicRed,
+    fontWeight: "600",
+    color: COLORS.betclicRedDeep,
   },
   emptyCarouselBox: {
     marginTop: 6,

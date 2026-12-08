@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { Check, Layers, X } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useApp } from "@/context/app-context";
 import {
   api,
@@ -331,11 +332,14 @@ export function BetModal() {
                   <Text style={styles.marketLabel}>{target.marketLabel}</Text>
                   <Text style={styles.pickLabel}>{target.label}</Text>
                 </View>
-                <View style={styles.oddsBadge}>
+                <LinearGradient
+                  colors={["#e10014", "#c40011"]}
+                  style={styles.oddsBadge}
+                >
                   <Text style={styles.oddsBadgeText}>
                     {formatOdds(lockedOdds, oddsFormat)}
                   </Text>
-                </View>
+                </LinearGradient>
               </View>
             </View>
 
@@ -421,6 +425,11 @@ export function BetModal() {
                   },
                 ]}
               >
+                <LinearGradient
+                  colors={["#e10014", "#c40011"]}
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
                 {submitting ? (
                   <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
@@ -451,10 +460,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 24,
-    maxHeight: "90%",
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 18,
+    maxHeight: "74%",
   },
   grabber: {
     alignSelf: "center",
@@ -487,7 +496,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     borderRadius: 999,
-    backgroundColor: "rgba(225, 0, 20, 0.10)",
+    backgroundColor: "rgba(225, 0, 20, 0.15)",
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
@@ -496,17 +505,24 @@ const styles = StyleSheet.create({
     height: 5,
     borderRadius: 2.5,
     backgroundColor: COLORS.betclicRed,
+    shadowColor: "#e10014",
+    shadowOpacity: 0.85,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 2,
   },
   liveText: {
     fontSize: 9.5,
-    fontWeight: "500",
-    color: COLORS.betclicRed,
+    fontWeight: "600",
+    color: COLORS.betclicRedDeep,
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: COLORS.elev,
+    backgroundColor: "rgba(255, 255, 255, 0.7)",
+    borderWidth: 1,
+    borderColor: COLORS.edge,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -515,10 +531,17 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   selectionCard: {
-    borderRadius: 14,
-    backgroundColor: COLORS.elev,
+    borderRadius: 16,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e6e8ee",
     padding: 12,
     gap: 10,
+    shadowColor: "#111827",
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   matchLine: {
     flexDirection: "row",
@@ -527,7 +550,7 @@ const styles = StyleSheet.create({
   },
   matchTeams: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     flex: 1,
   },
@@ -536,30 +559,41 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
+    backgroundColor: "#eef1f5",
+    borderWidth: 1,
+    borderColor: "#e1e4ea",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   marketLabel: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
   },
   pickLabel: {
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     marginTop: 1,
   },
   oddsBadge: {
     borderRadius: 10,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#c40011",
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: COLORS.edge,
+    borderColor: "#c40011",
+    shadowColor: "#e10014",
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   oddsBadgeText: {
     fontSize: 12,
-    fontWeight: "500",
-    color: COLORS.betclicRed,
+    fontWeight: "600",
+    color: "#ffffff",
     fontVariant: ["tabular-nums"],
   },
   errorBox: {
@@ -592,8 +626,10 @@ const styles = StyleSheet.create({
     color: "#ffffff",
   },
   summaryBox: {
-    borderRadius: 12,
-    backgroundColor: COLORS.elev,
+    borderRadius: 16,
+    backgroundColor: "rgba(21, 128, 61, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(21, 128, 61, 0.25)",
     paddingHorizontal: 14,
     paddingVertical: 10,
     flexDirection: "row",
@@ -605,19 +641,19 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
   },
   summaryVal: {
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
   summaryWin: {
-    fontSize: 12.5,
-    fontWeight: "500",
-    color: COLORS.ink,
+    fontSize: 14,
+    fontWeight: "700",
+    color: COLORS.win,
     fontVariant: ["tabular-nums"],
   },
   actionsRow: {
@@ -625,35 +661,54 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   comboBtn: {
-    height: 48,
-    borderRadius: 13,
-    paddingHorizontal: 13,
-    backgroundColor: COLORS.elev,
+    height: 42,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e1e4ea",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
+    shadowColor: "#111827",
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
   comboBtnActive: {
-    backgroundColor: COLORS.outerSpace,
+    backgroundColor: COLORS.ink,
+    borderColor: COLORS.ink,
+    shadowColor: "#111827",
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
   },
   comboBtnText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   submitBtn: {
     flex: 1,
-    height: 48,
-    borderRadius: 13,
-    backgroundColor: COLORS.betclicRed,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: "#c40011",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 12,
+    overflow: "hidden",
+    shadowColor: "#e10014",
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   submitText: {
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#ffffff",
     fontVariant: ["tabular-nums"],
   },

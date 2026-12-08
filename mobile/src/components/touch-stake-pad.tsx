@@ -1,6 +1,5 @@
-import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Delete } from "lucide-react-native";
+import React from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useApp } from "@/context/app-context";
 import {
   formatLocalInputString,
@@ -18,8 +17,6 @@ export function TouchStakePad({
   maxCap,
   isLoggedIn = true,
   label,
-  defaultExpanded = false,
-  defaultExpandedOnMobile,
   compact = false,
   dark = false,
 }: {
@@ -43,9 +40,6 @@ export function TouchStakePad({
   const resolvedMaxCap = maxCap ?? currencyConfig.maxInputLocal;
   const value = valueProp ?? stakeText ?? "";
   const onChange = onChangeProp ?? onChangeStakeText ?? (() => {});
-  const [padOpen, setPadOpen] = useState(
-    defaultExpandedOnMobile ?? defaultExpanded
-  );
 
   const numericValue = parseFloat((value || "0").replace(",", ".")) || 0;
   const maxBalance = Math.min(
@@ -53,30 +47,21 @@ export function TouchStakePad({
     maxSpendableLocalFromEur(balance, currency)
   );
 
-  const appendKey = (key: string) => {
-    triggerHaptic("light");
-    const clean = value.replace(",", ".");
-    if (key === "BACK") {
-      onChange(value.slice(0, -1));
-      return;
+  // Saisie via le clavier numérique NATIF (plus de pavé custom dans le sheet)
+  const handleChange = (raw: string) => {
+    const cleaned = raw.replace(/[^\d.,]/g, "").replace(/\./g, ",");
+    const parts = cleaned.split(",");
+    const intLen = Math.max(
+      currencyConfig.maxInputDigits,
+      Math.floor(resolvedMaxCap).toString().length
+    );
+    let next = parts[0].slice(0, intLen);
+    if (parts.length > 1 && currencyConfig.decimals > 0) {
+      next += "," + parts[1].slice(0, currencyConfig.decimals);
     }
-    if (key === ",") {
-      if (currencyConfig.decimals === 0 || clean.includes(".")) return;
-      onChange((value || "0") + ",");
-      return;
-    }
-    const nextRaw =
-      value === "0" || value === ""
-        ? key === "00" || key === "000"
-          ? "0"
-          : key
-        : value + key;
-    const parts = nextRaw.replace(",", ".").split(".");
-    if (parts[0].length > Math.max(currencyConfig.maxInputDigits, Math.floor(resolvedMaxCap).toString().length)) return;
-    if (parts[1] && parts[1].length > currencyConfig.decimals) return;
-    const nextNum = parseFloat(nextRaw.replace(",", "."));
-    if (Number.isFinite(nextNum) && nextNum > resolvedMaxCap) return;
-    onChange(nextRaw);
+    const num = parseFloat(next.replace(",", "."));
+    if (Number.isFinite(num) && num > resolvedMaxCap) return;
+    onChange(next);
   };
 
   return (
@@ -147,27 +132,28 @@ export function TouchStakePad({
         </View>
       </View>
 
-      <Pressable
-        onPress={() => {
-          triggerHaptic("light");
-          setPadOpen((o) => !o);
-        }}
+      <View
         style={[
           styles.displayBox,
-          compact && { height: 44 },
+          compact && { height: 38 },
           dark ? styles.displayBoxDark : styles.displayBoxLight,
-          padOpen && styles.displayBoxFocused,
         ]}
       >
-        <Text
+        <TextInput
+          value={value}
+          onChangeText={handleChange}
+          keyboardType="decimal-pad"
+          placeholder="0"
+          placeholderTextColor={
+            dark ? "rgba(255,255,255,0.4)" : COLORS.dim
+          }
+          selectionColor={COLORS.betclicRed}
+          returnKeyType="done"
           style={[
             styles.displayVal,
-            !value && styles.displayPlaceholder,
             dark && { color: value ? "#ffffff" : "rgba(255,255,255,0.4)" },
           ]}
-        >
-          {value || "0"}
-        </Text>
+        />
         <View style={styles.displayRight}>
           <Text
             style={[
@@ -177,82 +163,15 @@ export function TouchStakePad({
           >
             {currencyConfig.symbol}
           </Text>
-          <Text style={styles.toggleHint}>
-            {padOpen ? "Masquer" : "Modifier"}
-          </Text>
         </View>
-      </Pressable>
-
-      {padOpen ? (
-        <View style={[styles.padGrid, dark && styles.padGridDark]}>
-          {[
-            ["1", "2", "3", "BACK"],
-            ["4", "5", "6", "00"],
-            [
-              "7",
-              "8",
-              "9",
-              currencyConfig.decimals === 0 ? "000" : ",",
-            ],
-            ["C", "0", "OK"],
-          ].map((row, rIdx) => (
-            <View key={rIdx} style={styles.padRow}>
-              {row.map((k) => {
-                const isOk = k === "OK";
-                const isClear = k === "C";
-                const isBack = k === "BACK";
-                return (
-                  <Pressable
-                    key={k}
-                    onPress={() => {
-                      if (isOk) {
-                        triggerHaptic("light");
-                        setPadOpen(false);
-                      } else if (isClear) {
-                        triggerHaptic("light");
-                        onChange("");
-                      } else {
-                        appendKey(k);
-                      }
-                    }}
-                    style={[
-                      styles.keyBtn,
-                      isOk && { flex: 2, backgroundColor: COLORS.outerSpace },
-                      !isOk && (dark ? styles.keyBtnDark : styles.keyBtnLight),
-                    ]}
-                  >
-                    {isBack ? (
-                      <Delete
-                        size={17}
-                        color={dark ? "#ffffff" : COLORS.ink}
-                        strokeWidth={2.2}
-                      />
-                    ) : (
-                      <Text
-                        style={[
-                          styles.keyText,
-                          dark && { color: "#ffffff" },
-                          isClear && { color: COLORS.betclicRed },
-                          isOk && { color: "#ffffff", fontSize: 11.5 },
-                        ]}
-                      >
-                        {isClear ? "Effacer" : k}
-                      </Text>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-      ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: 8,
+    gap: 6,
   },
   topRow: {
     flexDirection: "row",
@@ -262,8 +181,8 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   label: {
-    fontSize: 10.5,
-    fontWeight: "500",
+    fontSize: 10,
+    fontWeight: "600",
     color: COLORS.mist,
   },
   chipsRow: {
@@ -272,24 +191,31 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   chip: {
-    height: 28,
-    paddingHorizontal: 9,
+    height: 26,
+    paddingHorizontal: 8,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },
   chipLight: {
-    backgroundColor: COLORS.elev,
+    backgroundColor: "#eef1f5",
+    borderWidth: 1,
+    borderColor: "#e1e4ea",
   },
   chipDark: {
     backgroundColor: "rgba(255,255,255,0.10)",
   },
   chipActive: {
-    backgroundColor: COLORS.betclicRed,
+    backgroundColor: COLORS.ink,
+    shadowColor: "#111827",
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   chipText: {
-    fontSize: 10.5,
-    fontWeight: "500",
+    fontSize: 10,
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -297,33 +223,35 @@ const styles = StyleSheet.create({
     color: "#ffffff",
   },
   displayBox: {
-    height: 48,
-    borderRadius: 12,
-    paddingHorizontal: 14,
+    height: 42,
+    borderRadius: 11,
+    paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
     borderWidth: 1.5,
   },
   displayBoxLight: {
-    backgroundColor: COLORS.elev,
-    borderColor: COLORS.edge,
+    backgroundColor: "#ffffff",
+    borderColor: "#e1e4ea",
+    shadowColor: "#111827",
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
   displayBoxDark: {
     backgroundColor: "rgba(255,255,255,0.08)",
     borderColor: "rgba(255,255,255,0.16)",
   },
-  displayBoxFocused: {
-    borderColor: COLORS.betclicRed,
-  },
   displayVal: {
-    fontSize: 13.5,
-    fontWeight: "500",
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "700",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
-  },
-  displayPlaceholder: {
-    color: COLORS.dim,
+    padding: 0,
   },
   displayRight: {
     flexDirection: "row",
@@ -331,45 +259,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   euroSign: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "500",
     color: COLORS.mist,
-  },
-  toggleHint: {
-    fontSize: 10,
-    fontWeight: "500",
-    color: COLORS.betclicRed,
-  },
-  padGrid: {
-    borderRadius: 14,
-    backgroundColor: COLORS.elev,
-    padding: 7,
-    gap: 6,
-  },
-  padGridDark: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-  },
-  padRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  keyBtn: {
-    flex: 1,
-    height: 40,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  keyBtnLight: {
-    backgroundColor: "#ffffff",
-  },
-  keyBtnDark: {
-    backgroundColor: "rgba(255,255,255,0.12)",
-  },
-  keyText: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: COLORS.ink,
-    fontVariant: ["tabular-nums"],
   },
 });

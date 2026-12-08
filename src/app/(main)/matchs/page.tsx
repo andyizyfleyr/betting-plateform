@@ -408,7 +408,7 @@ export default function MatchsPage() {
         <MobileHeroCarousel onAction={handleHeroAction} adminBanners={adminBanners} />
 
         {/* Sélecteur d'univers (desktop uniquement) + Barre de recherche */}
-        <div className="mb-3.5 lg:mb-4 lg:mt-3 xl:grid xl:grid-cols-[minmax(0,1fr)_270px] xl:items-center xl:gap-3">
+        <div className="mb-3 lg:mb-4 lg:mt-3 xl:grid xl:grid-cols-[minmax(0,1fr)_270px] xl:items-center xl:gap-3">
           <div className="hidden grid-cols-2 gap-2 rounded-2xl border border-edge bg-white p-1 lg:grid">
             <button
               type="button"
@@ -475,8 +475,8 @@ export default function MatchsPage() {
             </button>
           </div>
 
-          <div className="flex h-10 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:mt-2.5 xl:mt-0 xl:h-12 xl:rounded-2xl xl:px-3.5">
-            <Search className="h-4 w-4 shrink-0 text-dim" />
+          <div className="flex h-9 items-center gap-[7px] rounded-[10px] border border-edge bg-white px-2.5 lg:mt-2.5 lg:h-10 lg:gap-2 lg:rounded-xl lg:px-3 xl:mt-0 xl:h-12 xl:rounded-2xl xl:px-3.5">
+            <Search className="h-4 w-4 shrink-0 text-dim" strokeWidth={2.1} />
             <input
               type="text"
               value={query}
@@ -488,7 +488,7 @@ export default function MatchsPage() {
                     ? "Rechercher un match réel ou une compétition…"
                     : "Rechercher un club ou une ligue virtuelle…"
               }
-              className="w-full bg-transparent text-[11.5px] text-ink outline-none placeholder:text-dim"
+              className="w-full bg-transparent text-[12.5px] text-ink outline-none placeholder:text-dim lg:text-[11.5px]"
             />
             {query && (
               <button
@@ -547,7 +547,7 @@ export default function MatchsPage() {
                     </p>
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-5">
+                  <div className="flex flex-col gap-4">
                     {mobileRows.liveRowItems.length > 0 && (
                       <RealMatchCarouselRow
                         label={
@@ -875,17 +875,20 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
 
   return (
     <section>
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex items-center justify-between gap-1.5 px-0.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
           {live && (
             <span
               className={cn(
-                "live-dot h-2 w-2 shrink-0 rounded-full",
-                virtualFallback ? "bg-betclic-red" : "bg-emerald-600"
+                "live-dot h-[7px] w-[7px] shrink-0 rounded-[3.5px]",
+                virtualFallback
+                  ? "bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.6)]"
+                  : "bg-emerald-600 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
               )}
             />
           )}
-          <h2 className="truncate font-display text-[11.5px] font-bold tracking-tight text-ink">
+          <h2 className="truncate font-display text-[13px] font-bold tracking-[-0.2px] text-ink">
             {label}
           </h2>
         </div>
@@ -893,7 +896,7 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
         {trailingHref && trailingLabel && (
           <Link
             href={trailingHref}
-            className="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-full bg-betclic-red/10 pl-2 pr-1 font-display text-[10px] font-medium text-betclic-red transition-transform active:scale-95"
+            className="inline-flex h-[22px] shrink-0 items-center gap-[1.5px] rounded-full bg-betclic-red/12 pl-[7.5px] pr-1 font-display text-[10px] font-semibold text-betclic-red-deep transition-transform active:scale-95"
           >
             <span>{trailingLabel}</span>
             <ChevronRight className="h-3 w-3" strokeWidth={2.5} />
@@ -902,7 +905,7 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
       </div>
 
       {items.length === 0 ? (
-        <div className="mt-2 flex h-12 items-center justify-center rounded-2xl border border-dashed border-edge bg-white/75 px-3.5 text-[10.5px] font-medium text-mist">
+        <div className="mt-1.5 flex h-11 items-center justify-center rounded-[14px] border border-dashed border-edge bg-white/75 px-3 text-[11.5px] font-normal text-mist">
           {emptyMessage ?? "Aucun match disponible"}
         </div>
       ) : (
@@ -918,7 +921,7 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
                 "shrink-0 snap-start",
                 items.length === 1
                   ? "w-full"
-                  : "w-[86vw] max-w-[336px] sm:w-[332px]"
+                  : "w-[89vw] max-w-[328px]"
               )}
             >
               <MatchCard

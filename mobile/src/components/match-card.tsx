@@ -1,5 +1,6 @@
 import React, { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { ChevronRight, Lock } from "lucide-react-native";
 import { useApp, type ComboSelection } from "@/context/app-context";
 import type { ClientMatch, ClientMatchEvent } from "@/lib/api";
@@ -141,15 +142,29 @@ function OddsCell({
         suspended && { opacity: 0.5 },
       ]}
     >
+      {selected ? (
+        <LinearGradient
+          colors={["#e10014", "#c40011"]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      ) : null}
       {!suspended ? <OddsTrendCorner trend={trend} inverted={active} /> : null}
-      <Text
+      <View
         style={[
-          styles.oddsTag,
-          active ? { color: "rgba(255,255,255,0.85)" } : { color: COLORS.dim },
+          styles.oddsTagPill,
+          active ? styles.oddsTagPillActive : styles.oddsTagPillIdle,
         ]}
       >
-        {tag}
-      </Text>
+        <Text
+          style={[
+            styles.oddsTag,
+            active ? { color: "#ffffff" } : { color: COLORS.mist },
+          ]}
+        >
+          {tag}
+        </Text>
+      </View>
       {suspended ? (
         <Lock size={12} color={COLORS.dim} strokeWidth={2.3} />
       ) : (
@@ -338,9 +353,9 @@ function TeamRow({
             style={[
               styles.scoreText,
               isLive
-                ? { color: COLORS.betclicRed }
+                ? { color: COLORS.betclicRedDeep }
                 : isFinished && winner
-                  ? { color: COLORS.ink }
+                  ? { color: "#ffffff" }
                   : { color: COLORS.mist },
             ]}
           >
@@ -392,7 +407,9 @@ function MatchCardInner({
         {/* En-tête : ligue + statut */}
         <View style={styles.headerRow}>
           <View style={styles.leagueRow}>
-            <SportIcon sport={match.sport} size={16} color={COLORS.dim} />
+            <View style={styles.sportChip}>
+              <SportIcon sport={match.sport} size={13} color={COLORS.betclicRed} />
+            </View>
             <Text numberOfLines={1} style={styles.leagueText}>
               {match.league}
             </Text>
@@ -485,18 +502,18 @@ export const MatchCard = memo(MatchCardInner);
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: COLORS.edge,
+    borderColor: "#e6e8ee",
     backgroundColor: "#ffffff",
-    paddingHorizontal: 11,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     justifyContent: "space-between",
     shadowColor: "#111827",
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   cardActiveMinHeight: {
     minHeight: 156,
@@ -510,13 +527,21 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  virtuBadge: {
-    backgroundColor: "#16a34a1a",
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
+  sportChip: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    backgroundColor: "rgba(225, 0, 20, 0.08)",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  virtuText: { color: "#15803d", fontSize: 9 },
+  virtuBadge: {
+    backgroundColor: "rgba(22, 163, 74, 0.15)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  virtuText: { color: "#15803d", fontSize: 9, fontWeight: "600" },
   leagueRow: {
     flex: 1,
     minWidth: 0,
@@ -526,9 +551,9 @@ const styles = StyleSheet.create({
   },
   leagueText: {
     flexShrink: 1,
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: COLORS.mist,
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#374151",
   },
   headerRight: {
     flexDirection: "row",
@@ -541,7 +566,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderRadius: 999,
-    backgroundColor: "rgba(225, 0, 20, 0.12)",
+    backgroundColor: "rgba(225, 0, 20, 0.15)",
     paddingHorizontal: 10,
     paddingVertical: 2,
   },
@@ -550,11 +575,16 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: COLORS.betclicRed,
+    shadowColor: "#e10014",
+    shadowOpacity: 0.85,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 2,
   },
   liveText: {
     fontSize: 10,
-    fontWeight: "500",
-    color: COLORS.betclicRed,
+    fontWeight: "600",
+    color: COLORS.betclicRedDeep,
     fontVariant: ["tabular-nums"],
   },
   suspendedLockPill: {
@@ -576,7 +606,7 @@ const styles = StyleSheet.create({
   },
   suspendedText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: "#b45309",
   },
   finishedPill: {
@@ -584,25 +614,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 2,
     borderRadius: 6,
-    backgroundColor: COLORS.elev,
+    backgroundColor: "rgba(255, 255, 255, 0.7)",
+    borderWidth: 1,
+    borderColor: COLORS.edge,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
   },
   finishedText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
   },
   kickoffPill: {
     borderRadius: 999,
-    backgroundColor: COLORS.elev,
+    backgroundColor: COLORS.ink,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
   },
   kickoffText: {
-    fontSize: 9.5,
-    fontWeight: "500",
-    color: COLORS.ink,
+    fontSize: 10,
+    fontWeight: "600",
+    color: "#ffffff",
   },
   nextUpPill: {
     borderRadius: 999,
@@ -612,7 +644,7 @@ const styles = StyleSheet.create({
   },
   nextUpText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   teamsBlock: {
@@ -627,7 +659,7 @@ const styles = StyleSheet.create({
   teamName: {
     flex: 1,
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     lineHeight: 16,
   },
   redCardsRow: {
@@ -643,21 +675,21 @@ const styles = StyleSheet.create({
   },
   scoreBox: {
     minWidth: 22,
-    borderRadius: 6,
+    borderRadius: 7,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
     alignItems: "center",
     justifyContent: "center",
   },
   scoreBoxLive: {
-    backgroundColor: "rgba(225, 0, 20, 0.10)",
+    backgroundColor: "rgba(225, 0, 20, 0.12)",
   },
   scoreBoxWinner: {
-    backgroundColor: COLORS.elev,
+    backgroundColor: COLORS.ink,
   },
   scoreText: {
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   oddsWrap: {
@@ -674,7 +706,7 @@ const styles = StyleSheet.create({
   },
   oddsBtn: {
     height: 35,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 9,
     flexDirection: "row",
@@ -684,24 +716,45 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   oddsBtnIdle: {
-    backgroundColor: "rgba(238, 240, 244, 0.75)",
-    borderColor: COLORS.edge,
+    backgroundColor: "#eef1f5",
+    borderColor: "#e1e4ea",
   },
   oddsBtnSelected: {
-    backgroundColor: COLORS.betclicRed,
-    borderColor: COLORS.betclicRed,
+    backgroundColor: "#c40011",
+    borderColor: "#c40011",
+    shadowColor: "#e10014",
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   oddsBtnCombo: {
     backgroundColor: COLORS.ink,
     borderColor: COLORS.ink,
+    shadowColor: "#111827",
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
+  },
+  oddsTagPill: {
+    borderRadius: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  oddsTagPillIdle: {
+    backgroundColor: "rgba(255, 255, 255, 0.8)",
+  },
+  oddsTagPillActive: {
+    backgroundColor: "rgba(255, 255, 255, 0.2)",
   },
   oddsTag: {
-    fontSize: 9.5,
-    fontWeight: "500",
+    fontSize: 9,
+    fontWeight: "600",
   },
   oddsVal: {
-    fontSize: 11,
-    fontWeight: "500",
+    fontSize: 12,
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
 });

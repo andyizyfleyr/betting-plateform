@@ -239,6 +239,9 @@ function OutcomeCell({
       {!suspended ? <OddsTrendCorner trend={trend} inverted={active} /> : null}
       <Text
         numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.65}
+        ellipsizeMode="clip"
         style={[
           styles.outcomeShort,
           active ? { color: "rgba(255,255,255,0.9)" } : { color: COLORS.mist },

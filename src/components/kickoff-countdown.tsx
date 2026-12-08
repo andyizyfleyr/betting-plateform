@@ -27,11 +27,11 @@ export function KickoffCountdown({
     return (
       <span
         className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/10 px-2 py-0.5 font-display text-[10px] font-medium text-betclic-red",
+          "inline-flex shrink-0 items-center gap-[5px] rounded-full bg-betclic-red/15 px-2 py-[2.5px] font-display text-[10px] font-semibold text-betclic-red-deep",
           className
         )}
       >
-        <span className="countdown-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
+        <span className="countdown-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
         Imminent
       </span>
     );
@@ -42,11 +42,11 @@ export function KickoffCountdown({
     return (
       <span
         className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/10 px-2 py-0.5 font-display text-[10px] font-medium tabular-nums text-betclic-red",
+          "inline-flex shrink-0 items-center gap-[5px] rounded-full bg-betclic-red/15 px-2 py-[2.5px] font-display text-[10px] font-semibold tabular-nums text-betclic-red-deep",
           className
         )}
       >
-        <span className="countdown-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
+        <span className="countdown-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
         dans {secs} s
       </span>
     );
@@ -57,11 +57,11 @@ export function KickoffCountdown({
     return (
       <span
         className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-full bg-elev px-2 py-0.5 font-display text-[10px] font-medium tabular-nums text-mist",
+          "inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-2 py-[2.5px] font-display text-[10px] font-semibold tabular-nums text-white",
           className
         )}
       >
-        <Clock className="h-3 w-3 text-dim" strokeWidth={2.2} />
+        <Clock className="h-3 w-3 text-white/70" strokeWidth={2.2} />
         dans {mins} min
       </span>
     );
@@ -103,11 +103,11 @@ export function KickoffCountdown({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-md bg-elev px-2 py-0.5 font-display text-[10px] font-medium tabular-nums text-mist",
+        "inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-2 py-[2.5px] font-display text-[10px] font-semibold tabular-nums text-white",
         className
       )}
     >
-      <Clock className="h-3 w-3 text-dim" strokeWidth={2.2} />
+      <Clock className="h-3 w-3 text-white/70" strokeWidth={2.2} />
       {label}
     </span>
   );

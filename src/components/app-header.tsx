@@ -214,17 +214,17 @@ export function AppHeader() {
                 />
               )}
               <span className="grid h-[22px] w-[22px] place-items-center rounded-full bg-betclic-red text-white">
-                <Plus className="h-3.5 w-3.5" strokeWidth={2.6} />
+                <Plus className="h-3.5 w-3.5" strokeWidth={2.8} />
               </span>
             </button>
           ) : !authReady ? (
             <div
               aria-hidden="true"
-              className="flex h-[33px] w-[98px] items-center justify-between rounded-full border border-edge bg-elev pl-2.5 pr-1"
+              className="flex h-[33px] w-[106px] items-center justify-between rounded-full border border-edge bg-elev pl-2.5 pr-1"
             >
-              <span className="h-2.5 w-12 animate-pulse rounded-full bg-ink/15" />
+              <span className="h-2.5 w-[50px] animate-pulse rounded-full bg-ink/[0.14]" />
               <span className="grid h-[22px] w-[22px] place-items-center rounded-full bg-betclic-red text-white">
-                <Plus className="h-3.5 w-3.5" strokeWidth={2.6} />
+                <Plus className="h-3.5 w-3.5" strokeWidth={2.8} />
               </span>
             </div>
           ) : (
