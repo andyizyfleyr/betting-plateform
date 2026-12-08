@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Loader2, Megaphone, Save, Wrench } from "lucide-react";
+import { AlertTriangle, Loader2, Megaphone, Save } from "lucide-react";
 import { cn } from "@/lib/format";
 
 interface MaintenanceSettings {
@@ -177,17 +177,17 @@ export function MaintenanceCard({ onSaved }: { onSaved?: (msg: string) => void }
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-ink">
-            <Wrench className="h-4 w-4 text-betclic-red" strokeWidth={2.3} />
+          <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+            <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
             Maintenance &amp; annonce
           </h2>
-          <p className="mt-0.5 text-[10.5px] leading-relaxed text-mist">
+          <p className="mt-0.5 text-[10px] leading-relaxed text-mist">
             Ferme ce que tu veux en un clic. Toi, administrateur, tu n&apos;es jamais bloqué.
           </p>
         </div>
         <span
           className={cn(
-            "shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase",
+            "shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-semibold uppercase",
             value.enabled ? "bg-betclic-red text-white" : "bg-elev text-dim"
           )}
         >

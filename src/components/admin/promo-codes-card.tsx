@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Ticket, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/format";
 
 interface Promo {
@@ -126,18 +126,18 @@ export function PromoCodesCard() {
   };
 
   return (
-    <section className="glass-card mb-3 rounded-xl p-3.5">
+    <section className="glass-card mb-3 rounded-2xl p-3.5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-1.5 font-display text-[13px] font-bold text-ink">
-            <Ticket className="h-4 w-4 text-betclic-red" strokeWidth={2.2} />
+          <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+            <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
             Codes promo
           </h2>
-          <p className="mt-0.5 text-[10.5px] leading-relaxed text-mist">
+          <p className="mt-0.5 text-[10px] leading-relaxed text-mist">
             Le joueur saisit le code dans ses Paramètres et reçoit le montant une seule fois.
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-elev px-2 py-0.5 text-[9.5px] font-bold text-mist">
+        <span className="shrink-0 rounded-full bg-elev px-2 py-0.5 text-[9.5px] font-semibold text-mist">
           {totalGiven.toFixed(2)} offerts
         </span>
       </div>

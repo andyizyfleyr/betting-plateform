@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, Brain, CircleDollarSign, Database, Eye, FileText, HelpCircle, History, Layers, Loader2, LogOut, MessageSquare, Plus, ShieldCheck, SlidersHorizontal, Ticket, TrendingUp, Trophy, Users, Wallet, Zap } from "lucide-react";
+import { History, Layers, Loader2, LogOut, Plus, ShieldCheck, SlidersHorizontal, Ticket, TrendingUp, Trophy, Wallet, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 import { computeComboQuote } from "@/lib/combo-math";
 import { cn, eur, formatOdds, initials, teamHue } from "@/lib/format";
 import { AnimatedNumber } from "./animated-number";
 import { PulseLogo } from "./pulse-logo";
-import { useApp, useFeedMatches, type AdminTabKey } from "./providers";
+import { useApp, useFeedMatches } from "./providers";
+import { TABS } from "@/components/admin/admin-shared";
 import { Toggle } from "./toggle";
 
 const USER_PRIMARY_NAV = [
@@ -23,22 +24,6 @@ const USER_PRIMARY_NAV = [
 const USER_SECONDARY_NAV = [
   { href: "/parametres", label: "Compte & Portefeuille", Icon: SlidersHorizontal },
 ] as const;
-
-const ADMIN_NAV: { key: AdminTabKey; label: string; Icon: typeof Trophy }[] = [
-  { key: "dashboard", label: "Synthèse", Icon: BarChart3 },
-  { key: "matches", label: "Matchs", Icon: Trophy },
-  { key: "forecasts", label: "Scores prévus", Icon: Eye },
-  { key: "questions", label: "Pronostics", Icon: HelpCircle },
-  { key: "bets", label: "Paris", Icon: Ticket },
-  { key: "deposits", label: "Finance", Icon: CircleDollarSign },
-  { key: "users", label: "Joueurs", Icon: Users },
-  { key: "sms", label: "Paiement SMS", Icon: MessageSquare },
-  { key: "ml", label: "IA & ML", Icon: Brain },
-  { key: "database", label: "Base de données", Icon: Database },
-  { key: "audit", label: "Journal", Icon: History },
-  { key: "content", label: "Contenu", Icon: FileText },
-  { key: "settings", label: "Réglages", Icon: SlidersHorizontal },
-];
 
 export function DesktopSidebar() {
   const pathname = usePathname();
@@ -102,9 +87,8 @@ export function DesktopSidebar() {
             Pilotage plateforme
           </p>
           <nav className="mt-2 flex flex-col gap-1" aria-label="Navigation administration">
-            {ADMIN_NAV.map(({ key, label, Icon }) => {
-              const href = key === "dashboard" ? "/admin/dashboard" : `/admin/${key}`;
-              const active = pathname === href;
+            {TABS.map(({ key, label, href, Icon }) => {
+              const active = adminTab === key;
               const badge = key === "deposits" ? adminPendingFinance : 0;
               return (
                 <button

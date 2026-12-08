@@ -7,7 +7,7 @@
  */
 
 import { useState } from "react";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download } from "lucide-react";
 import { cn } from "@/lib/format";
 
 type Kind = "deposits" | "withdrawals" | "bets" | "players";
@@ -37,12 +37,12 @@ export function ExportCard() {
   const url = `/api/admin/export?type=${kind}&from=${from}&to=${to}`;
 
   return (
-    <section className="glass-card rounded-xl p-4">
-      <h2 className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-ink">
-        <FileSpreadsheet className="h-4 w-4 text-emerald-600" strokeWidth={2.2} />
+    <section className="glass-card rounded-2xl p-4">
+      <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+        <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
         Exports comptables (CSV)
       </h2>
-      <p className="mt-1 text-[10.5px] leading-relaxed text-mist">
+      <p className="mt-0.5 text-[10px] leading-relaxed text-mist">
         Un fichier qui s&apos;ouvre dans Excel ou Google Sheets. Utile pour vérifier les
         mouvements Mobile Money et pour la comptabilité. Chaque export est noté au journal.
       </p>

@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Megaphone, Send, Users } from "lucide-react";
+import { Loader2, Send, Users } from "lucide-react";
 import { cn } from "@/lib/format";
 
 type Audience = "all" | "active7" | "inactive30" | "balance" | "no_deposit";
@@ -155,15 +155,15 @@ export function BroadcastCard() {
     <div className="glass-card rounded-2xl p-3.5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-ink">
-            <Megaphone className="h-4 w-4 text-sky-600" strokeWidth={2.3} />
+          <h2 className="flex items-center gap-1.5 font-display text-[12px] font-semibold text-ink">
+            <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
             Message aux joueurs
           </h2>
-          <p className="mt-0.5 text-[10.5px] leading-relaxed text-mist">
+          <p className="mt-0.5 text-[10px] leading-relaxed text-mist">
             Notification sur le téléphone. Seuls les joueurs qui acceptent les notifications la reçoivent.
           </p>
         </div>
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-elev px-2 py-0.5 text-[9.5px] font-bold text-mist">
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-elev px-2 py-0.5 text-[9.5px] font-semibold text-mist">
           <Users className="h-2.5 w-2.5" /> {sizes.all ?? 0}
         </span>
       </div>
@@ -199,7 +199,7 @@ export function BroadcastCard() {
                   <span className="truncate text-[10.5px] font-semibold">{a.label}</span>
                   <span
                     className={cn(
-                      "shrink-0 rounded-full px-1.5 text-[9.5px] font-bold",
+                      "shrink-0 rounded-full px-1.5 text-[9.5px] font-semibold",
                       active ? "bg-white/20 text-white" : "bg-white text-mist"
                     )}
                   >
@@ -254,7 +254,7 @@ export function BroadcastCard() {
 
           {history.length ? (
             <div className="pt-1">
-              <p className="mb-1 text-[9.5px] font-bold uppercase tracking-wider text-dim">
+              <p className="mb-1 text-[9.5px] font-semibold uppercase tracking-wider text-dim">
                 Derniers envois
               </p>
               <ul className="space-y-1">
