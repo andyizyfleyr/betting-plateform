@@ -353,7 +353,7 @@ export default function ParisPage() {
         </div>
       )}
 
-      <div className="sticky top-[48px] z-30 bg-deep/95 backdrop-blur-md lg:top-[52px]">
+      <div className="sticky top-[env(safe-area-inset-top,0px)] z-30 bg-deep/95 backdrop-blur-md lg:top-[52px]">
         <FilterDropdownRow sticky={false} dense compactMobile bleedHorizontal={false}
         trailing={
           <>
