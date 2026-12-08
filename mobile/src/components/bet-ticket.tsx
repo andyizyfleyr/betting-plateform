@@ -758,14 +758,14 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: COLORS.edge,
+    borderColor: "#e6e8ee",
     backgroundColor: "#ffffff",
     padding: 12,
     shadowColor: "#111827",
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   headRow: {
     flexDirection: "row",
@@ -782,7 +782,7 @@ const styles = StyleSheet.create({
   },
   comboLabel: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   boostMiniBadge: {
@@ -793,13 +793,13 @@ const styles = StyleSheet.create({
   },
   boostMiniText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.win,
   },
   leagueText: {
     flexShrink: 1,
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   dot: {
@@ -819,7 +819,7 @@ const styles = StyleSheet.create({
   },
   kickoffText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
     fontVariant: ["tabular-nums"],
   },
@@ -834,7 +834,7 @@ const styles = StyleSheet.create({
   },
   flexText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   statusPill: {
@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 9.5,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   liveDot: {
     width: 6,
@@ -887,7 +887,7 @@ const styles = StyleSheet.create({
   predQuestion: {
     flex: 1,
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     lineHeight: 20,
   },
@@ -912,7 +912,7 @@ const styles = StyleSheet.create({
   },
   previewLegOdds: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
     fontVariant: ["tabular-nums"],
   },
@@ -937,7 +937,7 @@ const styles = StyleSheet.create({
   ticketTeamName: {
     flex: 1,
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   ticketScorePill: {
     minWidth: 22,
@@ -949,13 +949,15 @@ const styles = StyleSheet.create({
   },
   ticketScoreText: {
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   selectionBar: {
     marginTop: 10,
-    borderRadius: 12,
-    backgroundColor: COLORS.elev,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#e1e4ea",
+    backgroundColor: "#eef1f5",
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: "row",
@@ -966,12 +968,12 @@ const styles = StyleSheet.create({
   selectionBarText: {
     flex: 1,
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
   },
   selectionOdds: {
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -982,7 +984,7 @@ const styles = StyleSheet.create({
   },
   detailsText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.betclicRed,
   },
   amountsRow: {
@@ -1003,12 +1005,12 @@ const styles = StyleSheet.create({
   },
   amountLabel: {
     fontSize: 10,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.dim,
   },
   amountVal: {
     fontSize: 11.5,
-    fontWeight: "500",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
 });
