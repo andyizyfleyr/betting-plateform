@@ -428,13 +428,16 @@ function BetModalSheet({
               />
 
               <div className="mt-2.5 flex items-center justify-between">
-                <h2 className="font-display text-[12.5px] font-bold tracking-tight text-ink lg:text-[13.5px]">
-                  Coupon de pari
-                </h2>
+                <div className="flex items-center gap-2">
+                  <span className="h-[15px] w-[3px] rounded-full bg-betclic-red" />
+                  <h2 className="font-display text-[13px] font-bold tracking-tight text-ink lg:text-[14px]">
+                    Coupon de pari
+                  </h2>
+                </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="grid h-8 w-8 place-items-center rounded-full bg-elev text-mist active:scale-95"
+                  className="grid h-8 w-8 place-items-center rounded-full bg-white/70 text-mist ring-1 ring-edge active:scale-95"
                   aria-label="Fermer"
                 >
                   <X className="h-4 w-4" strokeWidth={2.2} />
@@ -442,12 +445,12 @@ function BetModalSheet({
               </div>
 
               {/* Résumé de la sélection (même disposition d'équipes & logos que la page Matchs) */}
-              <div className="mt-2.5 rounded-2xl border border-edge bg-elev/60 p-3">
+              <div className="mt-2.5 rounded-2xl border border-[#e6e8ee] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_8px_18px_-8px_rgba(17,24,39,0.12)]">
                 {target.match.status === "live" && (
                   <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px]">
                     <span className="truncate font-medium text-mist">{target.match.league}</span>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display font-medium tabular-nums text-betclic-red">
-                      <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/15 px-2 py-0.5 font-display font-semibold tabular-nums text-betclic-red-deep">
+                      <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
                       <LiveMatchClock
                         match={{
                           ...(sharedFreshMatch ?? target.match),
@@ -466,11 +469,11 @@ function BetModalSheet({
                       logo={target.match.homeLogo}
                       size="xs"
                     />
-                    <span className="truncate font-display text-[11.5px] font-medium text-ink">
+                    <span className="truncate font-display text-[11.5px] font-semibold text-ink">
                       {target.match.homeTeam}
                     </span>
                     {target.match.status === "live" && liveHomeScore != null && (
-                      <span className="ml-auto min-w-[22px] rounded-md bg-betclic-red/10 px-1.5 py-0.5 text-center font-display text-[11.5px] font-medium tabular-nums text-betclic-red">
+                      <span className="ml-auto min-w-[22px] rounded-[7px] bg-betclic-red/12 px-1.5 py-0.5 text-center font-display text-[11.5px] font-semibold tabular-nums text-betclic-red-deep">
                         {liveHomeScore}
                       </span>
                     )}
@@ -481,28 +484,30 @@ function BetModalSheet({
                       logo={target.match.awayLogo}
                       size="xs"
                     />
-                    <span className="truncate font-display text-[11.5px] font-medium text-ink">
+                    <span className="truncate font-display text-[11.5px] font-semibold text-ink">
                       {target.match.awayTeam}
                     </span>
                     {target.match.status === "live" && liveHomeScore != null && (
-                      <span className="ml-auto min-w-[22px] rounded-md bg-betclic-red/10 px-1.5 py-0.5 text-center font-display text-[11.5px] font-medium tabular-nums text-betclic-red">
+                      <span className="ml-auto min-w-[22px] rounded-[7px] bg-betclic-red/12 px-1.5 py-0.5 text-center font-display text-[11.5px] font-semibold tabular-nums text-betclic-red-deep">
                         {liveAwayScore ?? 0}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-1.5">
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-3 py-2">
                   <p className="min-w-0 truncate text-[10.5px] text-mist">
-                    <span className="font-medium text-ink">{target.label}</span>
+                    <span className="font-semibold text-ink">{target.label}</span>
                     {target.market !== "result" && (
                       <span className="text-dim"> · {target.marketLabel}</span>
                     )}
                   </p>
                   <span
                     className={cn(
-                      "shrink-0 rounded-lg px-2.5 py-1 font-display text-[11.5px] font-medium tabular-nums text-white",
-                      marketSuspended || marketClosed ? "bg-dim" : "bg-betclic-red"
+                      "shrink-0 rounded-[10px] px-2.5 py-1 font-display text-[12px] font-semibold tabular-nums text-white",
+                      marketSuspended || marketClosed
+                        ? "bg-dim"
+                        : "bg-gradient-to-b from-[#e10014] to-[#c40011] shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
                     )}
                   >
                     {marketClosed ? "Fermé" : formatOdds(displayOdds, oddsFormat)}
@@ -577,23 +582,24 @@ function BetModalSheet({
 
             {/* Pied épinglé en bas de la feuille : Gain potentiel + Validation immédiate sans scroller */}
             <div className="shrink-0 border-t border-edge bg-surface px-4 pb-4 pb-safe pt-2.5 lg:px-6 lg:pb-5">
-              <div className="mb-2.5 flex items-center justify-between">
-                <div className="flex items-baseline gap-2">
-                  <span className="font-display text-[10.5px] font-medium text-ink">
-                    Gain potentiel
-                  </span>
-                  <span className="text-[10px] font-medium text-win">
-                    +{eur(Math.max(profit, 0))} net
-                  </span>
+              <div className="mb-2.5 rounded-2xl border border-win/25 bg-win/8 px-3 py-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-display text-[10.5px] font-semibold text-ink">
+                      Gain potentiel
+                    </span>
+                    <span className="rounded-full bg-win/12 px-1.5 py-0.5 text-[10px] font-semibold text-win">
+                      +{eur(Math.max(profit, 0))} net
+                    </span>
+                  </div>
+                  <AnimatedNumber
+                    value={payout}
+                    format={eur}
+                    className="font-display text-[15px] font-bold tabular-nums text-win"
+                  />
                 </div>
-                <AnimatedNumber
-                  value={payout}
-                  format={eur}
-                  className="font-display text-[14.5px] font-medium tabular-nums text-win"
-                />
+                <p className="mt-1 text-[10px] text-mist">Plafond de gain: {eur(maxPayoutEur)}</p>
               </div>
-
-              <p className="mb-1 text-[10px] text-mist">Plafond de gain: {eur(maxPayoutEur)}</p>
               <div className="flex items-center gap-2">
                 {!marketClosed && !marketSuspended && (
                   <button
@@ -601,10 +607,10 @@ function BetModalSheet({
                     onClick={handleAddToCombo}
                     aria-label={inComboExact ? "Retirer du coupon" : "Ajouter au combiné"}
                     className={cn(
-                      "inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl border px-3.5 font-display text-[10.5px] font-medium transition-colors active:scale-[0.99]",
+                      "inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl border px-3.5 font-display text-[10.5px] font-semibold transition-colors active:scale-[0.99]",
                       inComboExact
-                        ? "border-ink bg-ink text-white"
-                        : "border-edge bg-elev text-ink active:bg-edge"
+                        ? "border-ink bg-ink text-white shadow-[0_4px_12px_rgba(17,24,39,0.3)]"
+                        : "border-[#e1e4ea] bg-white text-ink shadow-[0_1px_2px_rgba(17,24,39,0.05)] active:bg-[#f7f8fa]"
                     )}
                   >
                     <Layers
@@ -627,10 +633,10 @@ function BetModalSheet({
                   disabled={!canSubmit}
                   onClick={confirm}
                   className={cn(
-                    "flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 font-display text-[11.5px] font-medium transition-all active:scale-[0.99]",
+                    "flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 font-display text-[11.5px] font-semibold transition-all active:scale-[0.99]",
                     canSubmit
-                      ? "bg-betclic-red text-white shadow-sm"
-                      : "bg-elev text-dim"
+                      ? "bg-gradient-to-b from-[#e10014] to-[#c40011] text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
+                      : "bg-[#eef1f5] text-dim"
                   )}
                 >
                   {phase === "loading" ? (

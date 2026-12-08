@@ -188,11 +188,11 @@ export function TouchStakePad({
   return (
     <div>
       <div className="flex items-center justify-between text-[10.5px]">
-        <label htmlFor={id} className="font-medium text-mist">
+        <label htmlFor={id} className="font-semibold text-ink">
           {label}
         </label>
         <span className="text-dim">
-          Solde: <strong className="font-medium text-ink">{balanceHidden ? BALANCE_MASK : eur(balance)}</strong>
+          Solde: <strong className="font-semibold text-ink">{balanceHidden ? BALANCE_MASK : eur(balance)}</strong>
         </span>
       </div>
 
@@ -205,12 +205,12 @@ export function TouchStakePad({
           }
         }}
         className={cn(
-          "mt-1.5 flex h-12 items-center rounded-2xl border bg-white px-3.5 transition-colors",
+          "mt-1.5 flex h-12 items-center rounded-2xl border bg-white px-3.5 shadow-[0_1px_2px_rgba(17,24,39,0.05)] transition-colors",
           hasError
             ? "border-betclic-red"
             : isMobile && showMobilePad
               ? "border-ink ring-2 ring-ink/8"
-              : "border-edge focus-within:border-ink"
+              : "border-[#e1e4ea] focus-within:border-ink"
         )}
       >
         <input
@@ -224,7 +224,7 @@ export function TouchStakePad({
           }}
           onChange={(e) => handleDesktopTyping(e.target.value)}
           placeholder="0"
-          className="w-full cursor-pointer bg-transparent font-display text-[14.5px] font-medium tabular-nums text-ink outline-none placeholder:text-dim/50 lg:cursor-text"
+          className="w-full cursor-pointer bg-transparent font-display text-[18px] font-bold tabular-nums text-ink outline-none placeholder:text-dim/50 lg:cursor-text"
         />
 
         {stakeText !== "" && (
@@ -235,7 +235,7 @@ export function TouchStakePad({
               triggerHaptic(haptics, 8);
               emitChange("");
             }}
-            className="mr-2 shrink-0 rounded-md bg-elev px-2 py-1 text-[10px] font-medium text-mist active:bg-edge"
+            className="mr-2 shrink-0 rounded-lg bg-white/80 px-2 py-1 text-[10px] font-semibold text-mist ring-1 ring-edge active:bg-[#f1f3f5]"
           >
             Effacer
           </button>
@@ -252,7 +252,7 @@ export function TouchStakePad({
             aria-label={padOpen ? "Replier le pavé tactile" : "Ouvrir le pavé tactile"}
             className={cn(
               "mr-2 grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors lg:hidden",
-              padOpen ? "bg-ink text-white" : "bg-elev text-mist"
+              padOpen ? "bg-ink text-white" : "bg-white/80 text-mist ring-1 ring-edge"
             )}
           >
             <Keyboard className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -275,10 +275,10 @@ export function TouchStakePad({
                 type="button"
                 onClick={() => pressPreset(amount)}
                 className={cn(
-                  "flex h-8.5 touch-manipulation items-center justify-center rounded-xl border px-1 font-display text-[9.5px] font-medium transition-transform active:scale-95",
+                  "flex h-8.5 touch-manipulation items-center justify-center rounded-xl border px-1 font-display text-[9.5px] font-semibold transition-transform active:scale-95",
                   active
-                    ? "border-ink bg-ink text-white"
-                    : "border-edge bg-elev text-ink active:bg-edge"
+                    ? "border-ink bg-ink text-white shadow-[0_4px_10px_rgba(17,24,39,0.25)]"
+                    : "border-[#e1e4ea] bg-[#eef1f5] text-ink active:bg-[#e4e8ee]"
                 )}
               >
                 <span className="truncate">{formatPresetChip(amount, currency)}</span>
@@ -288,7 +288,7 @@ export function TouchStakePad({
           <button
             type="button"
             onClick={pressMax}
-            className="flex h-8.5 touch-manipulation items-center justify-center rounded-xl border border-betclic-red/30 bg-betclic-red/10 font-display text-[10.5px] font-medium text-betclic-red transition-transform active:scale-95"
+            className="flex h-8.5 touch-manipulation items-center justify-center rounded-xl border border-betclic-red/25 bg-betclic-red/12 font-display text-[10.5px] font-semibold text-betclic-red-deep transition-transform active:scale-95"
           >
             MAX
           </button>
@@ -352,10 +352,10 @@ export function TouchStakePad({
                 onChangeStakeText(String(amount));
               }}
               className={cn(
-                "h-8.5 rounded-xl border px-1 font-display text-[10px] font-medium transition-colors active:scale-95",
+                "h-8.5 rounded-xl border px-1 font-display text-[10px] font-semibold transition-colors active:scale-95",
                 active
-                  ? "border-ink bg-ink text-white"
-                  : "border-edge bg-elev text-ink hover:bg-edge/70"
+                  ? "border-ink bg-ink text-white shadow-[0_4px_10px_rgba(17,24,39,0.25)]"
+                  : "border-[#e1e4ea] bg-[#eef1f5] text-ink hover:bg-[#e4e8ee]"
               )}
             >
               <span className="truncate">{formatPresetChip(amount, currency)}</span>
@@ -365,7 +365,7 @@ export function TouchStakePad({
         <button
           type="button"
           onClick={pressMax}
-          className="h-8.5 rounded-xl border border-betclic-red/30 bg-betclic-red/10 font-display text-[10.5px] font-medium text-betclic-red hover:bg-betclic-red/15 active:scale-95"
+          className="h-8.5 rounded-xl border border-betclic-red/25 bg-betclic-red/12 font-display text-[10.5px] font-semibold text-betclic-red-deep hover:bg-betclic-red/18 active:scale-95"
         >
           MAX
         </button>

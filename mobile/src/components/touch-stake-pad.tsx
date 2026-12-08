@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.mist,
   },
   chipsRow: {
@@ -279,17 +279,24 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipLight: {
-    backgroundColor: COLORS.elev,
+    backgroundColor: "#eef1f5",
+    borderWidth: 1,
+    borderColor: "#e1e4ea",
   },
   chipDark: {
     backgroundColor: "rgba(255,255,255,0.10)",
   },
   chipActive: {
-    backgroundColor: COLORS.betclicRed,
+    backgroundColor: COLORS.ink,
+    shadowColor: "#111827",
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   chipText: {
     fontSize: 10.5,
-    fontWeight: "500",
+    fontWeight: "600",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
@@ -306,8 +313,13 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   displayBoxLight: {
-    backgroundColor: COLORS.elev,
-    borderColor: COLORS.edge,
+    backgroundColor: "#ffffff",
+    borderColor: "#e1e4ea",
+    shadowColor: "#111827",
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
   displayBoxDark: {
     backgroundColor: "rgba(255,255,255,0.08)",
@@ -317,8 +329,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.betclicRed,
   },
   displayVal: {
-    fontSize: 13.5,
-    fontWeight: "500",
+    fontSize: 18,
+    fontWeight: "700",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
