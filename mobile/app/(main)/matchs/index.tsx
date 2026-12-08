@@ -329,7 +329,12 @@ export default function MatchsHomeScreen() {
   return (
     <ScrollView
       style={styles.page}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        activeMatches !== null && !loadError && mobileRows.hasAny
+          ? styles.contentFill
+          : null,
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -392,7 +397,7 @@ export default function MatchsHomeScreen() {
           </Text>
         </View>
       ) : (
-        <View style={styles.rowsStack}>
+        <>
           {mobileRows.liveRowItems.length > 0 ? (
             <RealMatchCarouselRow
               label={
@@ -432,7 +437,7 @@ export default function MatchsHomeScreen() {
             trailingLabel="Voir tout"
             emptyMessage="Aucun match en avant-match dans cette sélection"
           />
-        </View>
+        </>
       )}
     </ScrollView>
   );
@@ -446,7 +451,11 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 8,
     paddingTop: 6,
-    paddingBottom: 2,
+    paddingBottom: 5,
+  },
+  contentFill: {
+    flexGrow: 1,
+    justifyContent: "space-between",
   },
   searchBar: {
     marginBottom: 8,
@@ -545,10 +554,6 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     color: COLORS.dim,
   },
-  rowsStack: {
-    marginTop: 0,
-    gap: 10,
-  },
   rowHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -617,7 +622,7 @@ const styles = StyleSheet.create({
     marginHorizontal: -8,
     paddingHorizontal: 8,
     marginTop: 6,
-    paddingBottom: 2,
+    paddingBottom: 0,
     flexDirection: "row",
     alignItems: "stretch",
     gap: 10,
