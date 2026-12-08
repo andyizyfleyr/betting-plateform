@@ -2970,6 +2970,8 @@ export function BetsTab({
       awayLogo: b.awayLogo ?? null,
       detail: b.selectionLabel,
       matchSource: b.matchSource ?? null,
+      score:
+        b.homeScore != null && b.awayScore != null ? `${b.homeScore}–${b.awayScore}` : null,
       stake: b.stake,
       win: b.potentialWin,
       status: b.status,
@@ -2988,6 +2990,7 @@ export function BetsTab({
       awayLogo: null as string | null,
       detail: p.selectionLabel,
       matchSource: null as string | null,
+      score: null as string | null,
       stake: p.stake,
       win: p.potentialWin,
       status: p.status,
@@ -3006,6 +3009,7 @@ export function BetsTab({
       awayLogo: null as string | null,
       detail: (c.legs ?? []).map((l) => l.selectionLabel).join(" · "),
       matchSource: null as string | null,
+      score: null as string | null,
       stake: c.stake,
       win: c.potentialWin,
       status: c.status,
@@ -3188,7 +3192,14 @@ export function BetsTab({
                 )}
               </div>
             </div>
-            <StatusBadge status={b.status} />
+            <div className="flex shrink-0 items-center gap-1.5">
+              {b.score && (
+                <span className="rounded-md bg-elev px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-ink">
+                  {b.score}
+                </span>
+              )}
+              <StatusBadge status={b.status} />
+            </div>
           </div>
           <div className="mt-2 flex items-center justify-between border-t border-edge pt-2 text-[10.5px]">
             <span className="text-mist">Mise {eur(b.stake)}</span>

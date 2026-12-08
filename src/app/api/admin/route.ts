@@ -273,6 +273,8 @@ async function buildAdminPanel(): Promise<Record<string, unknown>> {
           homeLogo: teamLogo(b.homeTeam, m?.homeLogo),
           awayLogo: teamLogo(b.awayTeam, m?.awayLogo),
           matchSource: m?.source ?? null,
+          homeScore: m?.homeScore ?? null,
+          awayScore: m?.awayScore ?? null,
           selectionLabel: isKnownMarket(b.market)
             ? (marketLabelFor(b.market, b.selection, b.homeTeam, b.awayTeam) ?? b.selectionLabel)
             : b.selectionLabel,
@@ -296,6 +298,8 @@ async function buildAdminPanel(): Promise<Record<string, unknown>> {
             homeLogo: teamLogo(homeTeam, l.homeLogo ?? m?.homeLogo),
             awayLogo: teamLogo(awayTeam, l.awayLogo ?? m?.awayLogo),
             matchSource: m?.source ?? null,
+            homeScore: m?.homeScore ?? null,
+            awayScore: m?.awayScore ?? null,
             selectionLabel:
               homeTeam && awayTeam && isKnownMarket(l.market)
                 ? (marketLabelFor(l.market, l.selection, homeTeam, awayTeam) ?? l.selectionLabel)
