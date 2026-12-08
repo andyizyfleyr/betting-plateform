@@ -8,6 +8,7 @@ import {
   useOddsTrend,
 } from "@/components/odds-trend-corner";
 import { cn, formatOdds } from "@/lib/format";
+import { ShrinkToFit } from "./shrink-to-fit";
 
 /** Épingle identique au prototype (`.pn`) : pleine, grise puis rouge. */
 function PinIcon({
@@ -97,10 +98,6 @@ function OddsCell({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longFired = useRef(false);
   const isLocked = locked || suspended;
-  // Libellés longs (« V1 + Oui », « TP 1.5 »…) : on réduit la police et le
-  // texte passe à la ligne — jamais de troncature en « … ».
-  const dense = label.length > 7;
-
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -136,7 +133,7 @@ function OddsCell({
         onLongPick();
       }}
       className={cn(
-        "flex min-h-9 items-center justify-between gap-1 rounded-[12px] border px-2.5 py-1.5 text-[13px] transition-transform",
+        "flex h-9 items-center justify-between gap-1 rounded-[12px] border px-2.5 text-[13px] transition-transform",
         isLocked
           ? "border-[#e6e8ec] bg-[#f4f5f7] text-[#a4abb8]"
           : active
@@ -144,26 +141,19 @@ function OddsCell({
             : "border-[#e0e3e8] bg-[#eceef2] text-[#6b7280] active:scale-[0.97]",
       )}
     >
-      <span
+      <ShrinkToFit
+        text={label}
         className={cn(
-          "min-w-0 flex-1 break-words text-left leading-[15px]",
-          dense && "text-[11.5px]",
+          "min-w-0 flex-1 overflow-hidden text-left",
           isLocked && "text-[#a4abb8]",
           !isLocked && active && "text-white",
         )}
-      >
-        {label}
-      </span>
+      />
 
       {isLocked ? (
         <span className="flex shrink-0 items-center gap-1 text-[#a4abb8]">
           {odds != null ? (
-            <b
-              className={cn(
-                "font-medium tabular-nums",
-                dense ? "text-[12.5px]" : "text-[13px]",
-              )}
-            >
+            <b className="font-medium tabular-nums text-[13px]">
               {formatOdds(odds, oddsFormat)}
             </b>
           ) : null}
@@ -172,8 +162,7 @@ function OddsCell({
       ) : (
         <b
           className={cn(
-            "shrink-0 font-medium tabular-nums",
-            dense ? "text-[12.5px]" : "text-[13px]",
+            "shrink-0 font-medium tabular-nums text-[13px]",
             active ? "text-white" : oddsTrendTextClass(trend),
           )}
         >

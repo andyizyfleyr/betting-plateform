@@ -38,9 +38,8 @@ function OddsCell({
 }) {
   const trend = useOddsTrend(odds ?? 1);
   const { hapticsEnabled } = useApp();
-  // Libellés longs (« V1 + Oui », « TP 1.5 »…) : on réduit la police et le
-  // texte passe à la ligne — jamais de troncature en « … ».
-  const dense = label.length > 7;
+  // Libellés longs : `adjustsFontSizeToFit` réduit la police pour tenir sur
+  // une seule ligne — jamais de troncature en « … ».
   const isLocked = locked || suspended;
 
   return (
@@ -67,9 +66,12 @@ function OddsCell({
     >
       <Text
         maxFontSizeMultiplier={1}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.65}
+        ellipsizeMode="clip"
         style={[
           styles.cellLabel,
-          dense && styles.cellLabelDense,
           isLocked && styles.cellLabelLocked,
           !isLocked && active && styles.cellLabelActive,
         ]}
@@ -96,7 +98,6 @@ function OddsCell({
           numberOfLines={1}
           style={[
             styles.cellOdds,
-            dense && styles.cellOddsDense,
             active
               ? { color: "#ffffff" }
               : trend === "up"
@@ -398,11 +399,10 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cell: {
-    minHeight: 36,
+    height: 36,
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 10,
-    paddingVertical: 6,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -434,11 +434,7 @@ const styles = StyleSheet.create({
   cellLabel: {
     flex: 1,
     fontSize: 13,
-    lineHeight: 15,
     color: "#6b7280",
-  },
-  cellLabelDense: {
-    fontSize: 11.5,
   },
   cellLabelActive: {
     color: "#ffffff",
@@ -447,8 +443,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "500",
     fontVariant: ["tabular-nums"],
-  },
-  cellOddsDense: {
-    fontSize: 12.5,
   },
 });

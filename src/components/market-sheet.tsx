@@ -25,6 +25,7 @@ import { SportIcon } from "./sport-icon";
 import { LiveMatchTracker } from "./live-match-tracker";
 import { hasAnyRealStats, RealMatchStatsCard } from "./real-match-stats-card";
 import { formatGoalSummary, LiveStatusBadge } from "./match-card";
+import { ShrinkToFit } from "./shrink-to-fit";
 import { cn, formatOdds } from "@/lib/format";
 
 export type SheetCategory =
@@ -902,7 +903,7 @@ function OutcomeCell({
       style={style}
       aria-disabled={suspended}
       className={cn(
-        "relative flex min-h-9 items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 transition-colors lg:min-h-11 lg:gap-2 lg:rounded-xl lg:px-3 lg:py-2",
+        "relative flex h-9 items-center justify-between gap-1.5 rounded-xl border px-2.5 transition-colors lg:h-11 lg:gap-2 lg:rounded-xl lg:px-3",
         selected
           ? "border-betclic-red bg-betclic-red text-white shadow-xs"
           : inCombo
@@ -914,14 +915,13 @@ function OutcomeCell({
       )}
     >
       {!suspended && <OddsTrendCorner trend={trend} inverted={active} />}
-      <span
+      <ShrinkToFit
+        text={o.short}
         className={cn(
-          "min-w-0 flex-1 break-words text-[13px] font-medium leading-[15px]",
+          "min-w-0 flex-1 overflow-hidden font-medium",
           active ? "text-white/90" : "text-mist",
         )}
-      >
-        {o.short}
-      </span>
+      />
       {suspended ? (
         <Lock
           className="h-3 w-3 shrink-0 text-dim lg:h-3.5 lg:w-3.5"

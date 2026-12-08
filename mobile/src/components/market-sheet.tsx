@@ -238,6 +238,10 @@ function OutcomeCell({
     >
       {!suspended ? <OddsTrendCorner trend={trend} inverted={active} /> : null}
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.65}
+        ellipsizeMode="clip"
         style={[
           styles.outcomeShort,
           active ? { color: "rgba(255,255,255,0.9)" } : { color: COLORS.mist },
@@ -1272,11 +1276,10 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   outcomeBtn: {
-    minHeight: 36,
+    height: 36,
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 10,
-    paddingVertical: 6,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -1299,7 +1302,6 @@ const styles = StyleSheet.create({
   outcomeShort: {
     flex: 1,
     fontSize: 13,
-    lineHeight: 15,
     fontWeight: "500",
   },
   outcomeOdds: {
