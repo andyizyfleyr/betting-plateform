@@ -79,8 +79,8 @@ function RealMatchCarouselRow({
   const screenWidth = Dimensions.get("window").width;
   const cardWidth =
     items.length === 1
-      ? screenWidth - 24
-      : screenWidth - 28;
+      ? screenWidth - 16
+      : Math.min(328, screenWidth - 40);
 
   const visibleItems = useMemo(
     () => (items.length <= limit ? items : items.slice(0, limit)),
@@ -621,11 +621,10 @@ const styles = StyleSheet.create({
   carouselTrack: {
     marginHorizontal: -8,
     paddingHorizontal: 8,
-    marginTop: 6,
-    paddingBottom: 0,
+    paddingVertical: 14,
     flexDirection: "row",
     alignItems: "stretch",
-    gap: 10,
+    gap: 12,
   },
   horizontalSpinnerWrap: {
     width: 56,

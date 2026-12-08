@@ -13,7 +13,7 @@ const SIZES: Record<
   "2xs": { box: 18, radius: 6, pad: 1.5, font: 8 },
   xs: { box: 24, radius: 8, pad: 2, font: 9.5 },
   sm: { box: 32, radius: 10, pad: 3, font: 11 },
-  md: { box: 38, radius: 12, pad: 4, font: 12 },
+  md: { box: 34, radius: 11, pad: 3.5, font: 11.5 },
   hero: { box: 46, radius: 14, pad: 5, font: 13 },
   lg: { box: 48, radius: 16, pad: 5, font: 14 },
 };
