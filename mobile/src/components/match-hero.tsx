@@ -75,6 +75,7 @@ export function MatchHero({
   match,
   tab,
   onChangeTab,
+  hideTabs,
   onBack,
   p,
   topInset = 0,
@@ -86,6 +87,8 @@ export function MatchHero({
   match: ClientMatch;
   tab: MatchHeroTab;
   onChangeTab: (next: MatchHeroTab) => void;
+  /** Masque la barre Information / Statistiques (match terminé : tout est affiché d'un bloc). */
+  hideTabs?: boolean;
   onBack: () => void;
   /** Progression 0 → 1 du repliement (pilotée par le défilement). */
   p: P;
@@ -180,6 +183,7 @@ export function MatchHero({
         </View>
 
         {/* Barre Information / Statistiques */}
+        {!hideTabs ? (
         <View style={styles.tabBar}>
           {(
             [
@@ -205,6 +209,7 @@ export function MatchHero({
             );
           })}
         </View>
+        ) : null}
 
         {/* Compétition : se replie au défilement */}
         <Animated.View
