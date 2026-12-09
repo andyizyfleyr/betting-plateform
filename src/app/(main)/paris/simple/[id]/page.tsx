@@ -483,67 +483,55 @@ export default function SingleBetDetailPage() {
                 </span>
               </div>
 
-              {/* Montants financiers alignés sur une seule ligne compacte */}
-              <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-edge/80 pt-2">
-                <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
-                  <span className="text-[9.5px] font-semibold text-dim">Mise:</span>
-                  <span className="font-display text-[11px] font-semibold tabular-nums text-ink lg:text-[11.5px]">
+              {/* Montants financiers : labels fins, valeurs imposantes */}
+              <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-edge/80 pt-2.5">
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-semibold text-dim">Mise</p>
+                  <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-ink">
                     {eur(bet.stake)}
-                  </span>
+                  </p>
                 </div>
-
-                <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
-                  <span className="text-[9.5px] font-semibold text-dim">Cote:</span>
-                  <span className="font-display text-[11px] font-semibold tabular-nums text-ink lg:text-[11.5px]">
+                <div className="min-w-0 text-center">
+                  <p className="text-[9.5px] font-semibold text-dim">Cote</p>
+                  <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-ink">
                     ×{formatOdds(bet.odds, oddsFormat)}
-                  </span>
+                  </p>
                 </div>
-
-                <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                <div className="min-w-0 text-right">
                   {won ? (
                     <>
-                      <span className="text-[9.5px] font-semibold text-dim">
-                        Gain reçu:
-                      </span>
-                      <span className="font-display text-[11px] font-semibold tabular-nums text-win lg:text-[11.5px]">
+                      <p className="text-[9.5px] font-semibold text-dim">Gain reçu</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-win">
                         +{eur(bet.potentialWin)}
-                      </span>
+                      </p>
                     </>
                   ) : cashed ? (
                     <>
-                      <span className="text-[9.5px] font-semibold text-dim">
-                        Vendu pour:
-                      </span>
-                      <span className="font-display text-[11px] font-semibold tabular-nums text-sky-700 lg:text-[11.5px]">
+                      <p className="text-[9.5px] font-semibold text-dim">Vendu pour</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-sky-700">
                         {eur(bet.cashOutAmount ?? 0)}
-                      </span>
+                      </p>
                     </>
                   ) : voided ? (
                     <>
-                      <span className="text-[9.5px] font-semibold text-dim">
-                        Remboursé:
-                      </span>
-                      <span className="font-display text-[11px] font-semibold tabular-nums text-ink">
+                      <p className="text-[9.5px] font-semibold text-dim">Remboursé</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-ink">
                         {eur(bet.stake)}
-                      </span>
+                      </p>
                     </>
                   ) : lost ? (
                     <>
-                      <span className="text-[9.5px] font-semibold text-dim">
-                        Résultat:
-                      </span>
-                      <span className="font-display text-[11px] font-semibold tabular-nums text-betclic-red lg:text-[11.5px]">
+                      <p className="text-[9.5px] font-semibold text-dim">Résultat</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-betclic-red">
                         -{eur(bet.stake)}
-                      </span>
+                      </p>
                     </>
                   ) : (
                     <>
-                      <span className="text-[9.5px] font-semibold text-dim">
-                        Gain max:
-                      </span>
-                      <span className="font-display text-[11px] font-semibold tabular-nums text-ink lg:text-[11.5px]">
+                      <p className="text-[9.5px] font-semibold text-dim">Gain</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-ink">
                         {eur(bet.potentialWin)}
-                      </span>
+                      </p>
                     </>
                   )}
                 </div>
