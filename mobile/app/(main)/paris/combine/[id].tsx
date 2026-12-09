@@ -32,18 +32,15 @@ import { LiveMatchClock } from "@/components/live-match-clock";
 import { CouponCelebration } from "@/components/coupon-celebration";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
 import { ShareTicketModal } from "@/components/share-ticket-modal";
-import { SlideToCashOut } from "@/components/slide-to-cashout";
 import { SportIcon } from "@/components/sport-icon";
 import { useApp } from "@/context/app-context";
 import {
   api,
-  ApiHttpError,
   type ComboLegClient,
   type UnifiedBet,
 } from "@/lib/api";
 import { getCachedUnifiedBet } from "@/lib/entity-cache";
 import { eur, formatKickoff, formatOdds, formatPlacedAt } from "@/lib/format";
-import { createIdempotencyKey } from "@/lib/http";
 import { useParams, useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
@@ -102,18 +99,14 @@ export default function ComboDetailScreen() {
   const [bet, setBet] = useState<UnifiedBet | null | undefined>(() =>
     invalidId ? null : (getCachedUnifiedBet("combo", comboId) ?? undefined)
   );
-  const [cashing, setCashing] = useState(false);
-  const [cashoutError, setCashoutError] = useState<string | null>(null);
   const [sharingBet, setSharingBet] = useState<UnifiedBet | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const cashoutKeyRef = useRef<{ expected: number; key: string } | null>(null);
 
   if (comboId !== prevId) {
     setPrevId(comboId);
     setBet(
       invalidId ? null : (getCachedUnifiedBet("combo", comboId) ?? undefined)
     );
-    setCashoutError(null);
   }
 
   const userId = user?.id ?? null;
@@ -202,65 +195,6 @@ export default function ComboDetailScreen() {
     };
   }, [bet]);
 
-  const handleCashOut = async () => {
-    if (!bet || bet.cashOutValue == null || cashing) return;
-    const expectedCashout = bet.cashOutValue;
-    if (
-      !cashoutKeyRef.current ||
-      cashoutKeyRef.current.expected !== expectedCashout
-    ) {
-      cashoutKeyRef.current = {
-        expected: expectedCashout,
-        key: createIdempotencyKey(`cashout-combo-${bet.id}`),
-      };
-    }
-    const idempotencyKey = cashoutKeyRef.current.key;
-    setCashing(true);
-    setCashoutError(null);
-    try {
-      const r = await api.bets.cashout({
-        betId: bet.id,
-        kind: "combo",
-        expectedCashout,
-        idempotencyKey,
-      });
-      cashoutKeyRef.current = null;
-      setBalance(r.balance);
-      bumpBets();
-      triggerHaptic("success", hapticsEnabled);
-      toast({
-        kind: "success",
-        title: `Pari vendu pour ${eur(r.value)}`,
-        description: "Le montant a été crédité sur votre solde.",
-      });
-      void fetchCombo();
-    } catch (e) {
-      if (e instanceof ApiHttpError && e.status >= 400 && e.status < 500) {
-        cashoutKeyRef.current = null;
-      }
-      if (
-        e instanceof ApiHttpError &&
-        e.status === 409 &&
-        e.code === "CASHOUT_CHANGED" &&
-        e.cashoutDetails
-      ) {
-        const nextVal =
-          e.cashoutDetails.currentValue ?? e.cashoutDetails.currentCashout ?? 0;
-        setCashoutError(
-          nextVal > 0
-            ? `Offre mise à jour à ${eur(nextVal)}. Glissez à nouveau pour confirmer.`
-            : "Le Cash Out vient d'être suspendu."
-        );
-        void fetchCombo();
-        return;
-      }
-      const msg = e instanceof Error ? e.message : "Cash Out indisponible";
-      setCashoutError(msg);
-      toast({ kind: "error", title: "Vente refusée", description: msg });
-    } finally {
-      setCashing(false);
-    }
-  };
 
   if ((!authReady || sessionRestoring) && !user) {
     return (
@@ -439,7 +373,7 @@ export default function ComboDetailScreen() {
 
                 <View style={styles.amountsRow}>
                   <View style={styles.amountItem}>
-                    <Text style={styles.amountMuted}>Mise</Text>
+                    <Text numberOfLines={1} style={styles.amountMuted}>Mise</Text>
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -449,7 +383,7 @@ export default function ComboDetailScreen() {
                     </Text>
                   </View>
                   <View style={[styles.amountItem, styles.amountItemCenter]}>
-                    <Text style={styles.amountMuted}>Cote</Text>
+                    <Text numberOfLines={1} style={styles.amountMuted}>Cote</Text>
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -459,7 +393,7 @@ export default function ComboDetailScreen() {
                     </Text>
                   </View>
                   <View style={[styles.amountItem, styles.amountItemRight]}>
-                    <Text style={styles.amountMuted}>
+                    <Text numberOfLines={1} style={styles.amountMuted}>
                       {bet.status === "won"
                         ? "Gain"
                         : bet.status === "cashed"
@@ -495,19 +429,6 @@ export default function ComboDetailScreen() {
                   </View>
                 </View>
 
-                {bet.status === "pending" && bet.cashOutValue != null ? (
-                  <View style={{ marginTop: 14, gap: 6 }}>
-                    <SlideToCashOut
-                      amount={bet.cashOutValue}
-                      stake={bet.stake}
-                      loading={cashing}
-                      onConfirm={handleCashOut}
-                    />
-                    {cashoutError ? (
-                      <Text style={styles.cashoutError}>{cashoutError}</Text>
-                    ) : null}
-                  </View>
-                ) : null}
 
                 {bet.status === "cashed" &&
                 (bet.cashOutAmount ?? bet.cashOut) != null ? (
@@ -953,15 +874,10 @@ const styles = StyleSheet.create({
     color: COLORS.dim,
   },
   amountStrong: {
-    fontSize: 17,
+    fontSize: 14,
     fontWeight: "800",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
-  },
-  cashoutError: {
-    fontSize: 10.5,
-    fontWeight: "600",
-    color: COLORS.betclicRed,
   },
   cashedBanner: {
     marginTop: 12,

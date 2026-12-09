@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import {
   api,
-  ApiRequestError,
   type BetKind,
   type ClientBet,
   type ClientMatch,
@@ -33,11 +32,6 @@ import {
 } from "@/components/pulse-flash-loader";
 import { sanitizeMatchEvents } from "@/lib/match-events";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
-import {
-  CASHOUT_CHANGED_CODE,
-  generateIdempotencyKey,
-  type CashoutChangedDetails,
-} from "@/lib/odds-lock";
 import { StatusPill, shortMarketBadge } from "@/components/bet-ticket";
 import { CardOverlayLink } from "@/components/card-overlay-link";
 import { LiveMatchTracker } from "@/components/live-match-tracker";
@@ -50,7 +44,6 @@ import {
   RealMatchStatsCard,
 } from "@/components/real-match-stats-card";
 import { ShareTicketModal } from "@/components/share-ticket-modal";
-import { SlideToCashOut } from "@/components/slide-to-cashout";
 import { SportIcon } from "@/components/sport-icon";
 import { TeamAvatar } from "@/components/team-avatar";
 import { cn, eur, formatKickoff, formatOdds, formatPlacedAt } from "@/lib/format";
@@ -131,20 +124,6 @@ export default function SingleBetDetailPage() {
   const [reloadNonce, setReloadNonce] = useState(0);
   const [sharing, setSharing] = useState(false);
 
-  const [cashing, setCashing] = useState(false);
-  const [cashoutChanged, setCashoutChanged] =
-    useState<CashoutChangedDetails | null>(null);
-  const [serverOverrideCashout, setServerOverrideCashout] = useState<
-    number | null
-  >(null);
-  const inFlightRef = useRef(false);
-  const idempotencySlotRef = useRef<{ key: string; sig: string } | null>(null);
-
-  useEffect(() => {
-    if (serverOverrideCashout == null) return;
-    const t = window.setTimeout(() => setServerOverrideCashout(null), 10_000);
-    return () => window.clearTimeout(t);
-  }, [serverOverrideCashout]);
 
   const fetchSingleBet = useCallback(
     async (forceRefresh = false) => {
@@ -234,74 +213,6 @@ export default function SingleBetDetailPage() {
   const handlePullRefresh = useCallback(async () => {
     await fetchSingleBet(true);
   }, [fetchSingleBet]);
-
-  const effectiveCashOut =
-    bet?.cashOut != null
-      ? serverOverrideCashout ?? Math.round(bet.cashOut * 100) / 100
-      : null;
-  const canCashOut = bet?.status === "pending" && effectiveCashOut != null;
-
-  const doCashOut = async () => {
-    if (!bet || cashing || inFlightRef.current || effectiveCashOut == null) return;
-    inFlightRef.current = true;
-    const sig = `${bet.kind ?? "sport"}:${bet.id}:${effectiveCashOut}`;
-    if (!idempotencySlotRef.current || idempotencySlotRef.current.sig !== sig) {
-      idempotencySlotRef.current = {
-        key: generateIdempotencyKey("co"),
-        sig,
-      };
-    }
-    const idempotencyKey = idempotencySlotRef.current.key;
-    setCashing(true);
-    try {
-      const r = await api.cashOut({
-        betId: bet.id,
-        kind: bet.kind,
-        expectedCashout: effectiveCashOut,
-        idempotencyKey,
-      });
-      idempotencySlotRef.current = null;
-      setCashoutChanged(null);
-      setServerOverrideCashout(null);
-      setBalance(r.balance);
-      bumpBets();
-      void fetchSingleBet();
-      toast({
-        kind: "success",
-        title: `Coupon vendu · ${eur(r.value)}`,
-        description: `+${eur(r.value)} crédités sur votre solde.`,
-      });
-    } catch (e) {
-      if (e instanceof ApiRequestError && e.status >= 400 && e.status < 500) {
-        idempotencySlotRef.current = null;
-      }
-      if (
-        e instanceof ApiRequestError &&
-        e.status === 409 &&
-        e.code === CASHOUT_CHANGED_CODE &&
-        e.cashoutDetails
-      ) {
-        setCashoutChanged(e.cashoutDetails);
-        setServerOverrideCashout(e.cashoutDetails.currentCashout);
-        bumpBets();
-        toast({
-          kind: "error",
-          title: "Offre de rachat réévaluée",
-          description: `Nouvelle offre : ${eur(e.cashoutDetails.currentCashout)} (au lieu de ${eur(e.cashoutDetails.previousCashout)}).`,
-        });
-        return;
-      }
-      setCashoutChanged(null);
-      toast({
-        kind: "error",
-        title: "Vente indisponible",
-        description: e instanceof Error ? e.message : "Action refusée",
-      });
-    } finally {
-      inFlightRef.current = false;
-      setCashing(false);
-    }
-  };
 
   const cleanEvents = useMemo(
     () => (linkedMatch ? sanitizeMatchEvents(linkedMatch.events) : []),
@@ -486,50 +397,50 @@ export default function SingleBetDetailPage() {
               {/* Montants financiers : labels fins, valeurs imposantes */}
               <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-edge/80 pt-2.5">
                 <div className="min-w-0">
-                  <p className="text-[9.5px] font-semibold text-dim">Mise</p>
-                  <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-ink">
+                  <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Mise</p>
+                  <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-ink">
                     {eur(bet.stake)}
                   </p>
                 </div>
                 <div className="min-w-0 text-center">
-                  <p className="text-[9.5px] font-semibold text-dim">Cote</p>
-                  <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-ink">
+                  <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Cote</p>
+                  <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-ink">
                     ×{formatOdds(bet.odds, oddsFormat)}
                   </p>
                 </div>
                 <div className="min-w-0 text-right">
                   {won ? (
                     <>
-                      <p className="text-[9.5px] font-semibold text-dim">Gain reçu</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-win">
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Gain reçu</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-win">
                         +{eur(bet.potentialWin)}
                       </p>
                     </>
                   ) : cashed ? (
                     <>
-                      <p className="text-[9.5px] font-semibold text-dim">Vendu pour</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-sky-700">
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Vendu pour</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-sky-700">
                         {eur(bet.cashOutAmount ?? 0)}
                       </p>
                     </>
                   ) : voided ? (
                     <>
-                      <p className="text-[9.5px] font-semibold text-dim">Remboursé</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-ink">
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Remboursé</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-ink">
                         {eur(bet.stake)}
                       </p>
                     </>
                   ) : lost ? (
                     <>
-                      <p className="text-[9.5px] font-semibold text-dim">Résultat</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-betclic-red">
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Résultat</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-betclic-red">
                         -{eur(bet.stake)}
                       </p>
                     </>
                   ) : (
                     <>
-                      <p className="text-[9.5px] font-semibold text-dim">Gain</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[17px] font-extrabold tabular-nums text-ink">
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Gain</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-ink">
                         {eur(bet.potentialWin)}
                       </p>
                     </>
@@ -544,31 +455,6 @@ export default function SingleBetDetailPage() {
                 </div>
               )}
 
-              {/* Vendre le coupon (inchangé de l'avant-dernier push) */}
-              {canCashOut && (
-                <div className="mt-2.5 space-y-2 border-t border-edge/80 pt-2.5">
-                  {cashoutChanged && (
-                    <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/12 px-2.5 py-1.5 text-[10px] text-amber-900">
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold">
-                          Offre réévaluée: {eur(cashoutChanged.previousCashout)} →{" "}
-                          <span className="font-semibold">
-                            {eur(cashoutChanged.currentCashout)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <SlideToCashOut
-                    amount={effectiveCashOut ?? 0}
-                    stake={bet.stake}
-                    loading={cashing}
-                    onConfirm={doCashOut}
-                  />
-                </div>
-              )}
             </section>
 
             {/* Détail compact de l'événement (Sport ou Prédiction) */}
