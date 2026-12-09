@@ -6,12 +6,10 @@ import { useParams, useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
-  BarChart3,
   ChevronRight,
-  Clock,
-  Radio,
   RefreshCw,
   Share2,
+  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import {
@@ -30,19 +28,13 @@ import {
   PulseFlashLoader,
   triggerRouteLoader,
 } from "@/components/pulse-flash-loader";
-import { sanitizeMatchEvents } from "@/lib/match-events";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
-import { StatusPill, shortMarketBadge } from "@/components/bet-ticket";
+import { StatusPill } from "@/components/bet-ticket";
 import { CardOverlayLink } from "@/components/card-overlay-link";
-import { LiveMatchTracker } from "@/components/live-match-tracker";
 import { LiveStatusBadge } from "@/components/match-card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { useApp, useFeedMatches } from "@/components/providers";
 import { mergeSingleSlimIntoFullMatch } from "@/lib/query-client";
-import {
-  hasAnyRealStats,
-  RealMatchStatsCard,
-} from "@/components/real-match-stats-card";
 import { ShareTicketModal } from "@/components/share-ticket-modal";
 import { SportIcon } from "@/components/sport-icon";
 import { TeamAvatar } from "@/components/team-avatar";
@@ -101,9 +93,6 @@ export default function SingleBetDetailPage() {
       ? (getCachedPrediction(initial.questionId) ?? null)
       : null;
   });
-  const [showTracker, setShowTracker] = useState(
-    () => typeof window !== "undefined" && window.innerWidth >= 1024
-  );
 
   if (params?.id !== prevSlug) {
     setPrevSlug(params?.id);
@@ -214,10 +203,6 @@ export default function SingleBetDetailPage() {
     await fetchSingleBet(true);
   }, [fetchSingleBet]);
 
-  const cleanEvents = useMemo(
-    () => (linkedMatch ? sanitizeMatchEvents(linkedMatch.events) : []),
-    [linkedMatch]
-  );
 
   if (!authReady && !user) {
     return <PulseFlashLoader />;
@@ -254,13 +239,6 @@ export default function SingleBetDetailPage() {
   const homeScore = effectiveLinkedMatch?.homeScore ?? bet?.matchHomeScore ?? null;
   const awayScore = effectiveLinkedMatch?.awayScore ?? bet?.matchAwayScore ?? null;
   const hasScore = homeScore != null && awayScore != null;
-  const isReal = (effectiveLinkedMatch?.source ?? bet?.matchSource) === "manual";
-  const realStatsAvailable = Boolean(
-    isReal && hasAnyRealStats(effectiveLinkedMatch?.realStats)
-  );
-  const canToggleTracker = Boolean(
-    effectiveLinkedMatch && ((!isReal && matchStatus === "live") || realStatsAvailable)
-  );
 
   if (!authReady && !user && bet === undefined) {
     return <PulseFlashLoader />;
@@ -294,13 +272,8 @@ export default function SingleBetDetailPage() {
 
           <div className="min-w-0">
             <h1 className="truncate font-display text-[12px] font-bold leading-tight text-ink lg:text-[14.5px]">
-              {isPrediction ? "Pari prédiction" : "Pari simple"}
+              {isPrediction ? "Pari Prédiction" : "Pari Simple"}
             </h1>
-            {bet && (
-              <p className="truncate text-[10px] leading-tight text-mist lg:text-[10.5px]">
-                Ticket #{bet.id} · {formatPlacedAt(bet.placedAt)}
-              </p>
-            )}
           </div>
         </div>
 
@@ -323,15 +296,17 @@ export default function SingleBetDetailPage() {
                   : null
               }
             />
-            <button
-              type="button"
-              onClick={() => setSharing(true)}
-              aria-label="Partager ce pari"
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 font-display text-[10px] font-semibold text-ink ring-1 ring-edge active:scale-95 lg:h-8 lg:text-[10.5px]"
-            >
-              <Share2 className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.2} />
-              Partager
-            </button>
+            {bet.status === "pending" ? (
+              <button
+                type="button"
+                onClick={() => setSharing(true)}
+                aria-label="Partager ce pari"
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 font-display text-[10px] font-semibold text-ink ring-1 ring-edge active:scale-95 lg:h-8 lg:text-[10.5px]"
+              >
+                <Share2 className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.2} />
+                Partager
+              </button>
+            ) : null}
           </div>
         )}
       </div>
@@ -383,14 +358,20 @@ export default function SingleBetDetailPage() {
                 lost && "border-betclic-red/25"
               )}
             >
-              <div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5 lg:rounded-xl lg:px-3 lg:py-2">
-                {shortMarketBadge(bet.market) && (
-                  <span className="shrink-0 rounded bg-white px-1.5 py-0.5 font-display text-[9.5px] font-semibold uppercase text-mist ring-1 ring-edge/80">
-                    {shortMarketBadge(bet.market)}
-                  </span>
-                )}
-                <span className="truncate text-[11px] font-semibold text-ink lg:text-[11.5px]">
-                  {bet.selectionLabel}
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-semibold text-mist">
+                  {isPrediction ? (
+                    <TrendingUp className="h-3.5 w-3.5 shrink-0 text-betclic-red" strokeWidth={2.2} />
+                  ) : (
+                    <SportIcon
+                      sport={bet.sport}
+                      className="h-3.5 w-3.5 shrink-0 text-betclic-red"
+                    />
+                  )}
+                  <span className="truncate">{bet.league}</span>
+                </div>
+                <span className="shrink-0 whitespace-nowrap text-[9.5px] font-semibold text-dim">
+                  Placé · {formatPlacedAt(bet.placedAt)}
                 </span>
               </div>
 
@@ -405,21 +386,21 @@ export default function SingleBetDetailPage() {
                 <div className="min-w-0 text-center">
                   <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Cote</p>
                   <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-ink">
-                    ×{formatOdds(bet.odds, oddsFormat)}
+                    {formatOdds(bet.odds, oddsFormat)}
                   </p>
                 </div>
                 <div className="min-w-0 text-right">
                   {won ? (
                     <>
-                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Gain reçu</p>
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Gain</p>
                       <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-win">
-                        +{eur(bet.potentialWin)}
+                        {eur(bet.potentialWin)}
                       </p>
                     </>
                   ) : cashed ? (
                     <>
-                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Vendu pour</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-sky-700">
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Vendu</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-win">
                         {eur(bet.cashOutAmount ?? 0)}
                       </p>
                     </>
@@ -432,9 +413,9 @@ export default function SingleBetDetailPage() {
                     </>
                   ) : lost ? (
                     <>
-                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Résultat</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-betclic-red">
-                        -{eur(bet.stake)}
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Gain</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-dim">
+                        {eur(0)}
                       </p>
                     </>
                   ) : (
@@ -448,10 +429,12 @@ export default function SingleBetDetailPage() {
                 </div>
               </div>
 
-              {bet.settledAt && bet.status !== "pending" && (
-                <div className="mt-1.5 flex items-center gap-1 text-[9.5px] text-dim">
-                  <Clock className="h-3 w-3 shrink-0" />
-                  <span>Validé {formatPlacedAt(bet.settledAt)}</span>
+              {cashed && (bet.cashOutAmount ?? bet.cashOut) != null && (
+                <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-win/40 bg-win/10 px-2.5 py-1.5 text-[10px] font-semibold text-win">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+                  <span>
+                    Cash Out encaissé : {eur((bet.cashOutAmount ?? bet.cashOut)!)}
+                  </span>
                 </div>
               )}
 
@@ -474,9 +457,8 @@ export default function SingleBetDetailPage() {
                 )}
                 <div className="pointer-events-none relative z-[1]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded bg-betclic-red/10 px-1.5 py-0.5 font-display text-[9.5px] font-semibold uppercase tracking-wide text-betclic-red">
-                      <TrendingUp className="h-3 w-3" />
-                      {bet.league}
+                    <span className="font-display text-[10px] font-bold uppercase tracking-wider text-mist">
+                      Question de prédiction
                     </span>
                     {linkedPrediction?.resolvesAt && (
                       <span className="text-[9.5px] font-semibold tabular-nums text-dim">
@@ -489,90 +471,14 @@ export default function SingleBetDetailPage() {
                     {bet.question}
                   </h2>
 
-                  {linkedPrediction && (() => {
-                    const opts =
-                      linkedPrediction.options && linkedPrediction.options.length >= 2
-                        ? linkedPrediction.options
-                        : [
-                            {
-                              key: "yes",
-                              label: "Oui",
-                              odds: linkedPrediction.oddsYes,
-                            },
-                            {
-                              key: "no",
-                              label: "Non",
-                              odds: linkedPrediction.oddsNo,
-                            },
-                          ];
-                    const weights = opts.map((o) => (o.odds > 0 ? 1 / o.odds : 0));
-                    const wSum = weights.reduce((a, b) => a + b, 0) || 1;
-                    return (
-                      <div className="mt-2.5 space-y-1.5">
-                        {opts.map((opt, idx) => {
-                          const sharePct = Math.round((weights[idx] / wSum) * 100);
-                          const picked = opt.key === bet.selection;
-                          const winner =
-                            linkedPrediction.status === "resolved" &&
-                            linkedPrediction.resolution === opt.key;
-                          return (
-                            <div
-                              key={opt.key}
-                              className={cn(
-                                "relative overflow-hidden rounded-lg border px-2.5 py-1.5",
-                                winner
-                                  ? "border-win/50 bg-win/8"
-                                  : picked
-                                    ? "border-betclic-red/40 bg-betclic-red/6"
-                                    : "border-edge bg-elev/45"
-                              )}
-                            >
-                              <div
-                                className={cn(
-                                  "pointer-events-none absolute inset-y-0 left-0",
-                                  winner
-                                    ? "bg-win/15"
-                                    : picked
-                                      ? "bg-betclic-red/12"
-                                      : "bg-ink/[0.04]"
-                                )}
-                                style={{
-                                  width: `${Math.max(4, Math.min(100, sharePct))}%`,
-                                }}
-                              />
-                              <div className="relative flex items-center justify-between gap-2">
-                                <div className="flex min-w-0 items-center gap-1.5">
-                                  <span className="truncate font-display text-[10.5px] font-semibold text-ink">
-                                    {opt.label}
-                                  </span>
-                                  {picked && (
-                                    <span className="shrink-0 rounded-full bg-betclic-red px-1.5 py-0.5 font-display text-[9px] font-semibold text-white">
-                                      Choisi
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                  <span className="text-[10px] font-semibold tabular-nums text-mist">
-                                    {sharePct}%
-                                  </span>
-                                  <span className="font-display text-[10.5px] font-semibold tabular-nums text-ink">
-                                    {formatOdds(opt.odds, oddsFormat)}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
-
-                  {bet.questionId && (
-                    <div className="mt-2.5 flex h-8 items-center justify-between rounded-lg border border-[#e1e4ea] bg-[#eef1f5] px-2.5 font-display text-[10.5px] font-semibold text-ink">
-                      <span>Marché complet de la prédiction</span>
-                      <ChevronRight className="h-3.5 w-3.5 text-dim" strokeWidth={2.3} />
-                    </div>
-                  )}
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+                    <span className="min-w-0 truncate text-[11px] font-semibold text-ink lg:text-[11.5px]">
+                      Choix: {bet.selectionLabel}
+                    </span>
+                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 font-display text-[11px] font-semibold tabular-nums text-ink ring-1 ring-edge/80">
+                      {formatOdds(bet.odds, oddsFormat)}
+                    </span>
+                  </div>
                 </div>
               </section>
             ) : (
@@ -595,20 +501,16 @@ export default function SingleBetDetailPage() {
                     />
                   )}
                   <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-semibold text-mist">
-                      <SportIcon
-                        sport={bet.sport}
-                        className="h-3.5 w-3.5 shrink-0 text-betclic-red"
-                      />
-                      <span className="truncate">{bet.league}</span>
-                    </div>
+                    <span className="font-display text-[10px] font-bold uppercase tracking-wider text-mist">
+                      Rencontre
+                    </span>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {bet.matchStartsAt && (
-                        <span className="text-[10px] font-semibold tabular-nums text-dim">
+                      {matchStatus === "upcoming" && bet.matchStartsAt ? (
+                        <span className="rounded-full bg-elev px-2 py-0.5 font-display text-[9.5px] font-semibold tabular-nums text-mist">
                           {formatKickoff(bet.matchStartsAt)}
                         </span>
-                      )}
+                      ) : null}
                       {matchStatus === "live" && linkedMatch ? (
                         <LiveStatusBadge
                           match={linkedMatch}
@@ -692,102 +594,16 @@ export default function SingleBetDetailPage() {
                     </div>
                   </div>
 
-                  {linkedMatch?.htHomeScore != null &&
-                    linkedMatch?.htAwayScore != null && (
-                      <div className="pointer-events-none relative z-[1] mt-2 border-t border-edge/60 pt-1.5 text-[9.5px] text-mist">
-                        <span className="rounded bg-elev px-1.5 py-0.5 font-semibold tabular-nums">
-                          MT {linkedMatch.htHomeScore}-{linkedMatch.htAwayScore}
-                        </span>
-                      </div>
-                    )}
-
-                  {/* Action contextuelle unique vers le match ou son résultat */}
-                  {bet.matchId && (
-                    <div className="pointer-events-none relative z-[1] mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-edge/70 pt-2">
-                      {canToggleTracker && (
-                        <button
-                          type="button"
-                          onClick={() => setShowTracker((s) => !s)}
-                          className={cn(
-                            "pointer-events-auto relative z-10 inline-flex h-7.5 items-center gap-1 rounded-lg px-2.5 font-display text-[10px] font-semibold transition-colors",
-                            showTracker
-                              ? "bg-ink text-white"
-                              : "bg-elev text-ink"
-                          )}
-                        >
-                          {isReal ? (
-                            <BarChart3 className="h-3 w-3 text-emerald-400" />
-                          ) : (
-                            <Radio className="h-3 w-3 text-betclic-red" />
-                          )}
-                          {isReal ? "Stats" : "Terrain 2D"}
-                        </button>
-                      )}
-                      <div className="inline-flex h-7.5 flex-1 items-center justify-between rounded-lg border border-[#e1e4ea] bg-[#eef1f5] px-2.5 font-display text-[10px] font-semibold text-ink">
-                        <span className="truncate">
-                          {matchStatus === "finished"
-                            ? "Voir le résultat du match"
-                            : "Voir le match & les cotes"}
-                        </span>
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-dim" strokeWidth={2.3} />
-                      </div>
-                    </div>
-                  )}
+                  <div className="pointer-events-none relative z-[1] mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+                    <span className="min-w-0 truncate text-[11px] font-semibold text-ink lg:text-[11.5px]">
+                      Choix: {bet.selectionLabel}
+                    </span>
+                    <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 font-display text-[11px] font-semibold tabular-nums text-ink ring-1 ring-edge/80">
+                      {formatOdds(bet.odds, oddsFormat)}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Tracker 2D ou Stats ESPN à la demande sur mobile */}
-                {showTracker && linkedMatch && !isReal && matchStatus === "live" && (
-                  <LiveMatchTracker match={linkedMatch} />
-                )}
-
-                {showTracker && linkedMatch && realStatsAvailable && (
-                  <RealMatchStatsCard
-                    stats={linkedMatch.realStats}
-                    homeTeam={linkedMatch.homeTeam}
-                    awayTeam={linkedMatch.awayTeam}
-                    homeLogo={linkedMatch.homeLogo}
-                    awayLogo={linkedMatch.awayLogo}
-                    htHomeScore={linkedMatch.htHomeScore}
-                    htAwayScore={linkedMatch.htAwayScore}
-                    compact
-                  />
-                )}
-
-                {/* Chronologie compacte des faits de jeu */}
-                {cleanEvents.length > 0 && (
-                  <div className="overflow-hidden rounded-xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3 lg:rounded-2xl lg:p-4">
-                    <h3 className="font-display text-[10px] font-bold uppercase tracking-wider text-mist">
-                      Faits de match 
-                    </h3>
-                    <div className="mt-1.5 divide-y divide-edge/60">
-                      {cleanEvents.map((ev, i) => (
-                        <div
-                          key={`${ev.minute}-${ev.type}-${i}`}
-                          className="flex items-center justify-between gap-2 py-1.5 text-[10px]"
-                        >
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="inline-flex min-w-[28px] justify-center rounded bg-elev px-1 py-0.5 font-display text-[9.5px] font-semibold tabular-nums text-ink">
-                              {ev.minute}&apos;
-                            </span>
-                            <span className="text-[10px]">
-                              {ev.type === "goal"
-                                ? "⚽"
-                                : ev.type === "red"
-                                  ? "🟥"
-                                  : "🟨"}
-                            </span>
-                            <span className="truncate font-semibold text-ink">
-                              {ev.player}
-                            </span>
-                          </div>
-                          <span className="shrink-0 text-[9.5px] font-semibold text-dim">
-                            {ev.team === "home" ? bet.homeTeam : bet.awayTeam}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </section>
             )}
           </div>

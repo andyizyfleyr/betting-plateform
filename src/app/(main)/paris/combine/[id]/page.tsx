@@ -13,6 +13,7 @@ import {
   RefreshCw,
   RotateCcw,
   Share2,
+  Sparkles,
   TicketX,
   TrendingUp,
   X,
@@ -326,16 +327,11 @@ export default function ComboDetailPage() {
             </Link>
             <div className="min-w-0">
               <h1 className="truncate font-display text-[14.5px] font-bold leading-tight tracking-tight text-ink lg:text-[16px]">
-                {bet ? "Combiné" : "Détail du combiné"}
+                Pari Combiné
               </h1>
               {bet && (
                 <p className="truncate text-[10.5px] text-mist">
-                  Ticket #{bet.id} ·{" "}
-                  {formatPlacedAt(
-                    bet.status !== "pending"
-                      ? (bet.settledAt ?? bet.placedAt)
-                      : bet.placedAt
-                  )}
+                  {totalLegs} sélections · Placé {formatPlacedAt(bet.placedAt)}
                 </p>
               )}
             </div>
@@ -368,15 +364,17 @@ export default function ComboDetailPage() {
                     : null
                 }
               />
-              <button
-                type="button"
-                onClick={() => setSharing(true)}
-                aria-label="Partager ce combiné"
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 font-display text-[10px] font-semibold text-ink ring-1 ring-edge active:scale-95 lg:text-[10.5px]"
-              >
-                <Share2 className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.2} />
-                Partager
-              </button>
+              {bet.status === "pending" ? (
+                <button
+                  type="button"
+                  onClick={() => setSharing(true)}
+                  aria-label="Partager ce combiné"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 font-display text-[10px] font-semibold text-ink ring-1 ring-edge active:scale-95 lg:text-[10.5px]"
+                >
+                  <Share2 className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.2} />
+                  Partager
+                </button>
+              ) : null}
             </div>
           )}
         </div>
@@ -496,44 +494,36 @@ export default function ComboDetailPage() {
                 <div className="min-w-0 text-center">
                   <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Cote</p>
                   <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-ink">
-                    {bet.boostPct != null &&
-                      bet.boostPct > 0 &&
-                      bet.baseOdds != null &&
-                      bet.odds - bet.baseOdds >= 0.01 && (
-                        <span className="mr-1 text-[10px] font-semibold tabular-nums text-dim line-through">
-                          {formatOdds(bet.baseOdds, oddsFormat)}
-                        </span>
-                      )}
-                    ×{formatOdds(bet.odds, oddsFormat)}
+                    {formatOdds(bet.odds, oddsFormat)}
                   </p>
                 </div>
                 <div className="min-w-0 text-right">
                   {bet.status === "won" ? (
                     <>
-                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Gain reçu</p>
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Gain</p>
                       <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-win">
-                        +{eur(bet.potentialWin)}
+                        {eur(bet.potentialWin)}
                       </p>
                     </>
                   ) : bet.status === "lost" ? (
                     <>
-                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Résultat</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-betclic-red">
-                        -{eur(bet.stake)}
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Gain</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-dim">
+                        {eur(0)}
                       </p>
                     </>
                   ) : bet.status === "cashed" ? (
                     <>
-                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Vendu pour</p>
-                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-sky-700">
-                        +{eur(bet.cashOutAmount ?? 0)}
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Vendu</p>
+                      <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-win">
+                        {eur(bet.cashOutAmount ?? 0)}
                       </p>
                     </>
                   ) : bet.status === "void" ? (
                     <>
                       <p className="whitespace-nowrap text-[9.5px] font-semibold text-dim">Remboursé</p>
                       <p className="mt-0.5 whitespace-nowrap font-display text-[14px] font-extrabold tabular-nums text-ink">
-                        +{eur(bet.stake)}
+                        {eur(bet.stake)}
                       </p>
                     </>
                   ) : (
@@ -546,6 +536,15 @@ export default function ComboDetailPage() {
                   )}
                 </div>
               </div>
+
+              {bet.status === "cashed" && (bet.cashOutAmount ?? bet.cashOut) != null && (
+                <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-win/40 bg-win/10 px-2.5 py-1.5 text-[10px] font-semibold text-win">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+                  <span>
+                    Cash Out encaissé : {eur((bet.cashOutAmount ?? bet.cashOut)!)}
+                  </span>
+                </div>
+              )}
 
             </section>
 
