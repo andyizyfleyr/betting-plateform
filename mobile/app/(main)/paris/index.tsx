@@ -99,7 +99,6 @@ export default function ParisScreen() {
   const [query, setQuery] = useState("");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const searchInputRef = useRef<TextInput | null>(null);
-  const [sharingBet, setSharingBet] = useState<UnifiedBet | null>(null);
 
   const betsQuery = useQuery({
     queryKey: [...mobileQueryKeys.userBets(user?.id, "ongoing"), betsVersion],
@@ -548,7 +547,6 @@ export default function ParisScreen() {
                   <BetTicket
                     key={`${b.kind}-${b.id}`}
                     bet={b}
-                    onShare={setSharingBet}
                   />
                 ))}
               </View>
@@ -581,11 +579,6 @@ export default function ParisScreen() {
           </View>
         )}
       </ScrollView>
-
-      <ShareTicketModal
-        bet={sharingBet}
-        onClose={() => setSharingBet(null)}
-      />
     </>
   );
 }

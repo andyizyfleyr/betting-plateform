@@ -179,7 +179,7 @@ function ComboBetTicket({
               type="button"
               onClick={() => onShare(bet)}
               aria-label="Partager ce combiné"
-              className="pointer-events-auto relative z-10 inline-flex h-6 items-center gap-1 rounded-full bg-white/80 px-2 font-display text-[9.5px] font-semibold text-mist ring-1 ring-edge hover:bg-elev hover:text-ink active:bg-elev active:text-ink"
+              className="pointer-events-auto relative z-10 hidden h-6 items-center gap-1 rounded-full bg-white/80 px-2 font-display text-[9.5px] font-semibold text-mist ring-1 ring-edge hover:bg-elev hover:text-ink active:bg-elev active:text-ink lg:inline-flex"
             >
               <Share2 className="h-3 w-3" strokeWidth={2.2} />
               Flex
@@ -441,7 +441,7 @@ function SingleBetTicket({
               type="button"
               onClick={() => onShare(bet)}
               aria-label="Partager ce ticket"
-              className="pointer-events-auto relative z-10 inline-flex h-6 items-center gap-1 rounded-full bg-white/80 px-2 font-display text-[9.5px] font-semibold text-mist ring-1 ring-edge hover:bg-elev hover:text-ink active:bg-elev active:text-ink"
+              className="pointer-events-auto relative z-10 hidden h-6 items-center gap-1 rounded-full bg-white/80 px-2 font-display text-[9.5px] font-semibold text-mist ring-1 ring-edge hover:bg-elev hover:text-ink active:bg-elev active:text-ink lg:inline-flex"
             >
               <Share2 className="h-3 w-3" strokeWidth={2.2} />
               Flex
