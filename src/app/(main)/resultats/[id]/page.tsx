@@ -188,6 +188,124 @@ export default function ResultDetailPage() {
     ? `Officiel FT · ${formatKickoff(item.finishedAt ?? item.startsAt)}`
     : "";
 
+  const fullyFinished = item?.status === "finished";
+
+  // Contenu complet de l'onglet Statistiques, réutilisé sous « Marchés réglés »
+  // sur mobile quand le match est terminé (page affichée sans onglets).
+  const statsBlock = item ? (
+    <>
+      {item.source === "manual" && hasAnyRealStats(item.realStats) && (
+        <RealMatchStatsCard
+          stats={item.realStats}
+          homeTeam={item.homeTeam}
+          awayTeam={item.awayTeam}
+          homeLogo={item.homeLogo}
+          awayLogo={item.awayLogo}
+          htHomeScore={item.htHome}
+          htAwayScore={item.htAway}
+          compact
+        />
+      )}
+
+      {item.source !== "manual" && item.telemetry && (
+        <section className="rounded-2xl bg-white p-3">
+          <h2 className="font-display text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
+            Statistiques
+          </h2>
+          <div className="mt-2 space-y-1">
+            {[
+              {
+                label: "Possession",
+                left: `${item.telemetry.possessionHome}%`,
+                right: `${item.telemetry.possessionAway}%`,
+              },
+              {
+                label: "xG",
+                left: item.telemetry.xgHome.toFixed(2),
+                right: item.telemetry.xgAway.toFixed(2),
+              },
+              {
+                label: "Tirs (cadrés)",
+                left: `${item.telemetry.shotsTotalHome} (${item.telemetry.shotsOnTargetHome})`,
+                right: `${item.telemetry.shotsTotalAway} (${item.telemetry.shotsOnTargetAway})`,
+              },
+              {
+                label: "Corners",
+                left: String(item.telemetry.cornersHome),
+                right: String(item.telemetry.cornersAway),
+              },
+              {
+                label: "Attaques dang.",
+                left: String(item.telemetry.dangerousAttacksHome),
+                right: String(item.telemetry.dangerousAttacksAway),
+              },
+            ].map((s) => (
+              <div
+                key={s.label}
+                className="flex items-center justify-between rounded-xl bg-[#f4f5f7] px-2.5 py-1.5"
+              >
+                <span className="font-display text-[12px] font-medium tabular-nums text-[#111827]">
+                  {s.left}
+                </span>
+                <span className="text-[10.5px] font-medium text-[#6b7280]">
+                  {s.label}
+                </span>
+                <span className="font-display text-[12px] font-medium tabular-nums text-[#111827]">
+                  {s.right}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {cleanEvents.length > 0 && (
+        <section className="rounded-2xl bg-white p-3">
+          <h2 className="font-display text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
+            Faits de match
+          </h2>
+          <div className="mt-1.5 divide-y divide-[#eef0f4]">
+            {cleanEvents.map((ev, idx) => (
+              <div
+                key={`${ev.minute}-${ev.type}-${idx}`}
+                className="flex items-center justify-between gap-2 py-[7px] text-[12px]"
+              >
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="inline-flex min-w-[30px] justify-center rounded-md bg-[#eceef2] px-1 py-0.5 font-display text-[10.5px] font-medium tabular-nums text-[#111]">
+                    {ev.minute}&apos;
+                  </span>
+                  <span className="text-[11px]">
+                    {ev.type === "goal"
+                      ? "⚽"
+                      : ev.type === "red"
+                        ? "🟥"
+                        : "🟨"}
+                  </span>
+                  <span className="truncate font-medium text-[#111]">
+                    {ev.player}
+                  </span>
+                </div>
+                <span className="shrink-0 truncate text-[10.5px] text-[#6b7280]">
+                  {ev.team === "home" ? item.homeTeam : item.awayTeam}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!(item.source === "manual" && hasAnyRealStats(item.realStats)) &&
+        !(item.source !== "manual" && item.telemetry) &&
+        cleanEvents.length === 0 && (
+          <section className="rounded-2xl bg-white p-4 text-center">
+            <p className="font-display text-[12px] font-medium text-[#111827]">
+              Statistiques indisponibles pour cette rencontre.
+            </p>
+          </section>
+        )}
+    </>
+  ) : null;
+
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
       <div
@@ -202,6 +320,7 @@ export default function ResultDetailPage() {
                   match={heroMatch}
                   tab={topTab}
                   onChangeTab={setTopTab}
+                  hideTabs={fullyFinished}
                   onBack={goBack}
                   dateLabel={dateLabel}
                   onRefresh={() => void fetchResult(true)}
@@ -215,125 +334,7 @@ export default function ResultDetailPage() {
               {/* Hauteur du bottom-nav mobile : rien de plus, donc aucun vide en bas. */}
               <div className="pb-[calc(59px+env(safe-area-inset-bottom,0px))] lg:pb-0">
                 {topTab === "diffusion" ? (
-                  <div className="space-y-2 px-2 pt-2">
-                    {item.source === "manual" &&
-                      hasAnyRealStats(item.realStats) && (
-                        <RealMatchStatsCard
-                          stats={item.realStats}
-                          homeTeam={item.homeTeam}
-                          awayTeam={item.awayTeam}
-                          homeLogo={item.homeLogo}
-                          awayLogo={item.awayLogo}
-                          htHomeScore={item.htHome}
-                          htAwayScore={item.htAway}
-                          compact
-                        />
-                      )}
-
-                    {item.source !== "manual" && item.telemetry && (
-                      <section className="rounded-2xl bg-white p-3">
-                        <h2 className="font-display text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
-                          Statistiques
-                        </h2>
-                        <div className="mt-2 space-y-1">
-                          {[
-                            {
-                              label: "Possession",
-                              left: `${item.telemetry.possessionHome}%`,
-                              right: `${item.telemetry.possessionAway}%`,
-                            },
-                            {
-                              label: "xG",
-                              left: item.telemetry.xgHome.toFixed(2),
-                              right: item.telemetry.xgAway.toFixed(2),
-                            },
-                            {
-                              label: "Tirs (cadrés)",
-                              left: `${item.telemetry.shotsTotalHome} (${item.telemetry.shotsOnTargetHome})`,
-                              right: `${item.telemetry.shotsTotalAway} (${item.telemetry.shotsOnTargetAway})`,
-                            },
-                            {
-                              label: "Corners",
-                              left: String(item.telemetry.cornersHome),
-                              right: String(item.telemetry.cornersAway),
-                            },
-                            {
-                              label: "Attaques dang.",
-                              left: String(item.telemetry.dangerousAttacksHome),
-                              right: String(
-                                item.telemetry.dangerousAttacksAway,
-                              ),
-                            },
-                          ].map((s) => (
-                            <div
-                              key={s.label}
-                              className="flex items-center justify-between rounded-xl bg-[#f4f5f7] px-2.5 py-1.5"
-                            >
-                              <span className="font-display text-[12px] font-medium tabular-nums text-[#111827]">
-                                {s.left}
-                              </span>
-                              <span className="text-[10.5px] font-medium text-[#6b7280]">
-                                {s.label}
-                              </span>
-                              <span className="font-display text-[12px] font-medium tabular-nums text-[#111827]">
-                                {s.right}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </section>
-                    )}
-
-                    {cleanEvents.length > 0 && (
-                      <section className="rounded-2xl bg-white p-3">
-                        <h2 className="font-display text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
-                          Faits de match
-                        </h2>
-                        <div className="mt-1.5 divide-y divide-[#eef0f4]">
-                          {cleanEvents.map((ev, idx) => (
-                            <div
-                              key={`${ev.minute}-${ev.type}-${idx}`}
-                              className="flex items-center justify-between gap-2 py-[7px] text-[12px]"
-                            >
-                              <div className="flex min-w-0 items-center gap-1.5">
-                                <span className="inline-flex min-w-[30px] justify-center rounded-md bg-[#eceef2] px-1 py-0.5 font-display text-[10.5px] font-medium tabular-nums text-[#111]">
-                                  {ev.minute}&apos;
-                                </span>
-                                <span className="text-[11px]">
-                                  {ev.type === "goal"
-                                    ? "⚽"
-                                    : ev.type === "red"
-                                      ? "🟥"
-                                      : "🟨"}
-                                </span>
-                                <span className="truncate font-medium text-[#111]">
-                                  {ev.player}
-                                </span>
-                              </div>
-                              <span className="shrink-0 truncate text-[10.5px] text-[#6b7280]">
-                                {ev.team === "home"
-                                  ? item.homeTeam
-                                  : item.awayTeam}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </section>
-                    )}
-
-                    {!(
-                      item.source === "manual" &&
-                      hasAnyRealStats(item.realStats)
-                    ) &&
-                      !(item.source !== "manual" && item.telemetry) &&
-                      cleanEvents.length === 0 && (
-                        <section className="rounded-2xl bg-white p-4 text-center">
-                          <p className="font-display text-[12px] font-medium text-[#111827]">
-                            Statistiques indisponibles pour cette rencontre.
-                          </p>
-                        </section>
-                      )}
-                  </div>
+                  <div className="space-y-2 px-2 pt-2">{statsBlock}</div>
                 ) : (
                   <div className="space-y-2 px-2 pt-2">
                     {/* Cotes 1X2 de clôture (dernier prix marché ouvert) */}
@@ -405,9 +406,14 @@ export default function ResultDetailPage() {
                       </div>
                     </section>
 
+                    {/* Statistiques en complément quand le match est terminé (mobile) */}
+                    {fullyFinished ? (
+                      <div className="space-y-2 lg:hidden">{statsBlock}</div>
+                    ) : null}
+
                     <Link
                       href={`/matchs/${item.id}`}
-                      className="flex items-center justify-center gap-1.5 rounded-full bg-white px-3 py-2.5 font-display text-[12px] font-medium text-[#d92d3a] shadow-[0_1px_5px_rgba(0,0,0,0.12)]"
+                      className="max-lg:hidden flex items-center justify-center gap-1.5 rounded-full bg-white px-3 py-2.5 font-display text-[12px] font-medium text-[#d92d3a] shadow-[0_1px_5px_rgba(0,0,0,0.12)]"
                     >
                       Fiche du match
                     </Link>

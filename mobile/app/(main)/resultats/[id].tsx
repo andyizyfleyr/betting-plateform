@@ -192,6 +192,115 @@ export default function ResultDetailScreen() {
     return <PulseFlashLoader />;
   }
 
+  const fullyFinished = item?.status === "finished";
+
+  // Contenu complet de l'onglet Statistiques, réutilisé sous « Marchés réglés »
+  // quand le match est terminé (page affichée sans onglets).
+  const statsBlock = item ? (
+    <>
+      {item.source === "manual" && hasAnyRealStats(item.realStats) ? (
+        <RealMatchStatsCard
+          stats={item.realStats}
+          homeTeam={item.homeTeam}
+          awayTeam={item.awayTeam}
+          homeLogo={item.homeLogo}
+          awayLogo={item.awayLogo}
+          htHomeScore={item.htHome}
+          htAwayScore={item.htAway}
+          compact
+        />
+      ) : null}
+
+      {item.source !== "manual" && item.telemetry ? (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Statistiques</Text>
+          <View style={{ marginTop: 8, gap: 4 }}>
+            {[
+              {
+                label: "Possession",
+                left: `${item.telemetry.possessionHome}%`,
+                right: `${item.telemetry.possessionAway}%`,
+              },
+              {
+                label: "xG",
+                left: item.telemetry.xgHome.toFixed(2),
+                right: item.telemetry.xgAway.toFixed(2),
+              },
+              {
+                label: "Tirs (cadrés)",
+                left: `${item.telemetry.shotsTotalHome} (${item.telemetry.shotsOnTargetHome})`,
+                right: `${item.telemetry.shotsTotalAway} (${item.telemetry.shotsOnTargetAway})`,
+              },
+              {
+                label: "Corners",
+                left: String(item.telemetry.cornersHome),
+                right: String(item.telemetry.cornersAway),
+              },
+              {
+                label: "Attaques dang.",
+                left: String(item.telemetry.dangerousAttacksHome),
+                right: String(item.telemetry.dangerousAttacksAway),
+              },
+            ].map((s) => (
+              <View key={s.label} style={styles.statRow}>
+                <Text style={styles.statNum}>{s.left}</Text>
+                <Text style={styles.statLabel}>{s.label}</Text>
+                <Text style={styles.statNum}>{s.right}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {cleanEvents.length > 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Faits de match</Text>
+          <View style={{ marginTop: 6 }}>
+            {cleanEvents.map((ev, idx) => (
+              <View
+                key={`${ev.minute}-${ev.type}-${idx}`}
+                style={[styles.eventRow, idx > 0 && styles.eventDivider]}
+              >
+                <View style={styles.eventLeft}>
+                  <View style={styles.minuteBox}>
+                    <Text style={styles.minuteText}>
+                      {ev.minute}&apos;
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 11 }}>
+                    {ev.type === "goal"
+                      ? "⚽"
+                      : ev.type === "red"
+                        ? "🟥"
+                        : "🟨"}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.playerName}>
+                    {ev.player}
+                  </Text>
+                </View>
+                <Text numberOfLines={1} style={styles.eventTeam}>
+                  {ev.team === "home" ? item.homeTeam : item.awayTeam}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {!(
+        (item.source === "manual" && hasAnyRealStats(item.realStats)) ||
+        (item.source !== "manual" && item.telemetry) ||
+        cleanEvents.length > 0
+      ) ? (
+        <View style={styles.card}>
+          <Text style={styles.emptyText}>
+            Statistiques indisponibles pour cette rencontre.
+          </Text>
+        </View>
+      ) : null}
+    </>
+  ) : null;
+
   return (
     <View style={styles.page}>
       <Animated.ScrollView
@@ -255,109 +364,8 @@ export default function ResultDetailScreen() {
               </View>
             </View>
           </View>
-        ) : topTab === "diffusion" ? (
-          <View style={styles.section}>
-            {item!.source === "manual" && hasAnyRealStats(item!.realStats) ? (
-              <RealMatchStatsCard
-                stats={item!.realStats}
-                homeTeam={item!.homeTeam}
-                awayTeam={item!.awayTeam}
-                homeLogo={item!.homeLogo}
-                awayLogo={item!.awayLogo}
-                htHomeScore={item!.htHome}
-                htAwayScore={item!.htAway}
-                compact
-              />
-            ) : null}
-
-            {item!.source !== "manual" && item!.telemetry ? (
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>Statistiques</Text>
-                <View style={{ marginTop: 8, gap: 4 }}>
-                  {[
-                    {
-                      label: "Possession",
-                      left: `${item!.telemetry!.possessionHome}%`,
-                      right: `${item!.telemetry!.possessionAway}%`,
-                    },
-                    {
-                      label: "xG",
-                      left: item!.telemetry!.xgHome.toFixed(2),
-                      right: item!.telemetry!.xgAway.toFixed(2),
-                    },
-                    {
-                      label: "Tirs (cadrés)",
-                      left: `${item!.telemetry!.shotsTotalHome} (${item!.telemetry!.shotsOnTargetHome})`,
-                      right: `${item!.telemetry!.shotsTotalAway} (${item!.telemetry!.shotsOnTargetAway})`,
-                    },
-                    {
-                      label: "Corners",
-                      left: String(item!.telemetry!.cornersHome),
-                      right: String(item!.telemetry!.cornersAway),
-                    },
-                    {
-                      label: "Attaques dang.",
-                      left: String(item!.telemetry!.dangerousAttacksHome),
-                      right: String(item!.telemetry!.dangerousAttacksAway),
-                    },
-                  ].map((s) => (
-                    <View key={s.label} style={styles.statRow}>
-                      <Text style={styles.statNum}>{s.left}</Text>
-                      <Text style={styles.statLabel}>{s.label}</Text>
-                      <Text style={styles.statNum}>{s.right}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
-            {cleanEvents.length > 0 ? (
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>Faits de match</Text>
-                <View style={{ marginTop: 6 }}>
-                  {cleanEvents.map((ev, idx) => (
-                    <View
-                      key={`${ev.minute}-${ev.type}-${idx}`}
-                      style={[styles.eventRow, idx > 0 && styles.eventDivider]}
-                    >
-                      <View style={styles.eventLeft}>
-                        <View style={styles.minuteBox}>
-                          <Text style={styles.minuteText}>
-                            {ev.minute}&apos;
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 11 }}>
-                          {ev.type === "goal"
-                            ? "⚽"
-                            : ev.type === "red"
-                              ? "🟥"
-                              : "🟨"}
-                        </Text>
-                        <Text numberOfLines={1} style={styles.playerName}>
-                          {ev.player}
-                        </Text>
-                      </View>
-                      <Text numberOfLines={1} style={styles.eventTeam}>
-                        {ev.team === "home" ? item!.homeTeam : item!.awayTeam}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
-            {!(
-              (item!.source === "manual" && hasAnyRealStats(item!.realStats)) ||
-              (item!.source !== "manual" && item!.telemetry) ||
-              cleanEvents.length > 0
-            ) ? (
-              <View style={styles.card}>
-                <Text style={styles.emptyText}>
-                  Statistiques indisponibles pour cette rencontre.
-                </Text>
-              </View>
-            ) : null}
-          </View>
+        ) : topTab === "diffusion" && !fullyFinished ? (
+          <View style={styles.section}>{statsBlock}</View>
         ) : (
           <View style={styles.section}>
             {/* Cotes 1X2 de clôture (dernier prix marché ouvert) */}
@@ -422,12 +430,8 @@ export default function ResultDetailScreen() {
               </View>
             </View>
 
-            <Pressable
-              onPress={() => router.push(`/matchs/${matchId}`)}
-              style={styles.matchLink}
-            >
-              <Text style={styles.matchLinkText}>Fiche du match</Text>
-            </Pressable>
+            {/* Statistiques en complément quand le match est terminé */}
+            {fullyFinished ? statsBlock : null}
           </View>
         )}
       </Animated.ScrollView>
@@ -445,6 +449,7 @@ export default function ResultDetailScreen() {
             match={heroMatch}
             tab={topTab}
             onChangeTab={setTopTab}
+            hideTabs={fullyFinished}
             onBack={goBack}
             p={p}
             topInset={insets.top}

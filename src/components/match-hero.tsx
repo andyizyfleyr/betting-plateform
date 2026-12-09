@@ -381,6 +381,7 @@ export function MatchHero({
   match,
   tab,
   onChangeTab,
+  hideTabs,
   onBack,
   dateLabel,
   onOpenBetslip,
@@ -390,6 +391,8 @@ export function MatchHero({
   match: ClientMatch;
   tab: MatchHeroTab;
   onChangeTab: (next: MatchHeroTab) => void;
+  /** Masque la barre Information / Statistiques sur mobile (match terminé). */
+  hideTabs?: boolean;
   onBack: () => void;
   /** Ligne complémentaire sous le chrono (page résultat : « Officiel FT · date »). */
   dateLabel?: string;
@@ -506,7 +509,12 @@ export function MatchHero({
 
         <div className="relative">
           {/* Barre Information / Statistiques */}
-          <div className="m-[3px] flex h-[31px] rounded-2xl bg-[#0c1b22] p-px">
+          <div
+            className={cn(
+              "m-[3px] flex h-[31px] rounded-2xl bg-[#0c1b22] p-px",
+              hideTabs && "max-lg:hidden",
+            )}
+          >
             {(
               [
                 { key: "info", label: "Information" },
