@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Layers,
   RotateCcw,
-  Share2,
   TrendingUp,
   X,
 } from "lucide-react-native";
@@ -293,38 +292,22 @@ function LegMiniStatus({
   return <View style={styles.miniPendingDot} />;
 }
 
-export function BetTicket({
-  bet,
-  onShare,
-}: {
-  bet: ClientBet;
-  onShare?: (bet: ClientBet) => void;
-}) {
+export function BetTicket({ bet }: { bet: ClientBet }) {
   if (bet.kind === "combo") {
-    return (
-      <ComboBetTicket
-        bet={bet}
-        legs={bet.legs ?? []}
-        onShare={onShare}
-      />
-    );
+    return <ComboBetTicket bet={bet} legs={bet.legs ?? []} />;
   }
-  return (
-    <SingleBetTicket bet={bet} onShare={onShare} />
-  );
+  return <SingleBetTicket bet={bet} />;
 }
 
 function ComboBetTicket({
   bet,
   legs,
-  onShare,
 }: {
   bet: ClientBet;
   legs: ClientComboLeg[];
-  onShare?: (bet: ClientBet) => void;
 }) {
   const router = useRouter();
-  const { oddsFormat, openShareTicket } = useApp();
+  const { oddsFormat } = useApp();
   const won = bet.status === "won";
   const lost = bet.status === "lost";
   const cashed = bet.status === "cashed";
@@ -398,21 +381,6 @@ function ComboBetTicket({
           </View>
 
           <View style={styles.headRight}>
-            {/* Le bouton « Flex » n'a de sens que sur un coupon encore en jeu. */}
-            {bet.status === "pending" ? (
-              <Pressable
-                hitSlop={6}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  if (onShare) onShare(bet);
-                  else openShareTicket(bet);
-                }}
-                style={styles.flexPill}
-              >
-                <Share2 size={12} color={COLORS.mist} strokeWidth={2.2} />
-                <Text style={styles.flexText}>Flex</Text>
-              </Pressable>
-            ) : null}
             <StatusPill
               status={bet.status}
               live={Boolean(anyLive)}
@@ -553,15 +521,9 @@ function ComboBetTicket({
   );
 }
 
-function SingleBetTicket({
-  bet,
-  onShare,
-}: {
-  bet: ClientBet;
-  onShare?: (bet: ClientBet) => void;
-}) {
+function SingleBetTicket({ bet }: { bet: ClientBet }) {
   const router = useRouter();
-  const { oddsFormat, openShareTicket } = useApp();
+  const { oddsFormat } = useApp();
   const detailHref = singleBetHref(bet);
 
   const isPrediction = bet.kind === "prediction";
@@ -631,21 +593,6 @@ function SingleBetTicket({
               <Text style={styles.kickoffText}>
                 {formatKickoff(bet.matchStartsAt)}
               </Text>
-            ) : null}
-            {/* Le bouton « Flex » n'a de sens que sur un coupon encore en jeu. */}
-            {bet.status === "pending" ? (
-              <Pressable
-                hitSlop={6}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  if (onShare) onShare(bet);
-                  else openShareTicket(bet);
-                }}
-                style={styles.flexPill}
-              >
-                <Share2 size={12} color={COLORS.mist} strokeWidth={2.2} />
-                <Text style={styles.flexText}>Flex</Text>
-              </Pressable>
             ) : null}
             <StatusPill
               status={bet.status}
@@ -822,20 +769,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.dim,
     fontVariant: ["tabular-nums"],
-  },
-  flexPill: {
-    height: 24,
-    borderRadius: 999,
-    backgroundColor: COLORS.elev,
-    paddingHorizontal: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  flexText: {
-    fontSize: 9.5,
-    fontWeight: "600",
-    color: COLORS.mist,
   },
   statusPill: {
     borderRadius: 999,
