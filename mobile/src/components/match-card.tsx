@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
     minHeight: 160,
   },
   homeCard: {
-    minHeight: 172,
+    minHeight: 182,
   },
   headerRow: {
     flexDirection: "row",

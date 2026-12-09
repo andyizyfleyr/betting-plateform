@@ -925,7 +925,7 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
             <div
               key={m.id}
               className={cn(
-                "shrink-0 snap-start",
+                "shrink-0 snap-start max-lg:w-full max-lg:max-w-none max-lg:min-h-[166px]",
                 items.length === 1
                   ? "w-full"
                   : "w-[89vw] max-w-[328px]"
