@@ -189,6 +189,12 @@ export async function POST(req: NextRequest) {
 
     // Réglages Cash Out chargés une fois pour le handler (marge, plafond, exclusions).
     const cashoutSettings = await getCashoutSettings();
+    if (!cashoutSettings.enabled) {
+      return NextResponse.json(
+        { error: "La vente de coupons est désactivée." },
+        { status: 403 }
+      );
+    }
 
     let body: {
       betId?: number;

@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, Share2, X } from "lucide-react";
+import { Check, Copy, Ticket, X } from "lucide-react";
 import { api, type ClientBet, type ClientSavedCouponLeg } from "@/lib/api";
 import { triggerHaptic } from "@/lib/feedback";
 import { cn, eur, formatOdds } from "@/lib/format";
 import { PulseMark } from "@/components/pulse-logo";
-import { usePlayerTexts } from "@/lib/player-texts-client";
 
 interface Props {
   bet: ClientBet | null;
@@ -54,7 +53,6 @@ export function ShareTicketModal({ bet, onClose }: Props) {
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const [couponSaving, setCouponSaving] = useState(false);
   const [couponCopied, setCouponCopied] = useState(false);
-  const [shared, setShared] = useState(false);
   const [lastBetId, setLastBetId] = useState<string | null>(null);
 
   // Réinitialise l'état local quand on ouvre le partage d'un autre ticket.
@@ -63,7 +61,6 @@ export function ShareTicketModal({ bet, onClose }: Props) {
     setLastBetId(currentBetId);
     setCouponCode(null);
     setCouponCopied(false);
-    setShared(false);
   }
 
   if (!bet) return null;
@@ -118,10 +115,6 @@ export function ShareTicketModal({ bet, onClose }: Props) {
     ];
   };
 
-  const couponMessage = couponCode
-    ? `\nCode coupon : ${couponCode}`
-    : "";
-
   const generateCouponCode = async () => {
     if (couponSaving) return;
     const legs = buildCouponLegs(bet);
@@ -149,28 +142,6 @@ export function ShareTicketModal({ bet, onClose }: Props) {
     }
     setCouponCopied(true);
     setTimeout(() => setCouponCopied(false), 2000);
-  };
-
-  const { shareFooter } = usePlayerTexts();
-  const shareMessage = `${shareFooter ? `${shareFooter}\n` : ""}Ticket PULSE #${bet.id}\n${title}\n${bet.selectionLabel} @ ${formatOdds(bet.odds)}\nMise : ${eur(bet.stake)} · Gain potentiel : ${eur(bet.potentialWin)}${couponMessage}\nhttps://be-plateform.vercel.app`;
-
-  const handleShare = async () => {
-    triggerHaptic(false, 10);
-    try {
-      if (typeof navigator !== "undefined" && navigator.share) {
-        await navigator.share({ title: "Mon ticket Pulse Bet", text: shareMessage });
-        return;
-      }
-    } catch {
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(shareMessage);
-      setShared(true);
-      setTimeout(() => setShared(false), 2000);
-    } catch {
-      /* silencieux */
-    }
   };
 
   return (
@@ -225,20 +196,20 @@ export function ShareTicketModal({ bet, onClose }: Props) {
 
               <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-edge/80 pt-2.5">
                 <div className="min-w-0">
-                  <p className="text-[9.5px] font-medium text-dim">Mise</p>
-                  <p className="truncate font-display text-[11.5px] font-medium tabular-nums text-ink">
+                  <p className="whitespace-nowrap text-[9.5px] font-medium text-dim">Mise</p>
+                  <p className="whitespace-nowrap font-display text-[11.5px] font-medium tabular-nums text-ink">
                     {eur(bet.stake)}
                   </p>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[9.5px] font-medium text-dim">Cote</p>
-                  <p className="truncate font-display text-[11.5px] font-medium tabular-nums text-ink">
+                  <p className="whitespace-nowrap text-[9.5px] font-medium text-dim">Cote</p>
+                  <p className="whitespace-nowrap font-display text-[11.5px] font-medium tabular-nums text-ink">
                     {formatOdds(bet.odds)}
                   </p>
                 </div>
                 <div className="min-w-0 text-right">
-                  <p className="text-[9.5px] font-medium text-dim">Gain max</p>
-                  <p className="truncate font-display text-[11.5px] font-medium tabular-nums text-win">
+                  <p className="whitespace-nowrap text-[9.5px] font-medium text-dim">Gain max</p>
+                  <p className="whitespace-nowrap font-display text-[11.5px] font-medium tabular-nums text-win">
                     {eur(bet.potentialWin)}
                   </p>
                 </div>
@@ -284,24 +255,11 @@ export function ShareTicketModal({ bet, onClose }: Props) {
                 {couponSaving ? (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-betclic-red/40 border-t-betclic-red" />
                 ) : (
-                  <Share2 className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.3} />
+                  <Ticket className="h-3.5 w-3.5 text-betclic-red" strokeWidth={2.3} />
                 )}
                 {couponSaving ? "Génération du code…" : "Générer le code coupon"}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => void handleShare()}
-              className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-betclic-red font-display text-[11.5px] font-medium text-white active:scale-[0.99]"
-            >
-              {shared ? (
-                <Check className="h-4 w-4" strokeWidth={2.6} />
-              ) : (
-                <Share2 className="h-4 w-4" strokeWidth={2.3} />
-              )}
-              {shared ? "Ticket copié !" : "Partager le ticket"}
-            </button>
           </div>
         </motion.div>
       </div>

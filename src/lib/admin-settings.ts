@@ -242,7 +242,7 @@ export interface CashoutSettings {
 }
 
 export const DEFAULT_CASHOUT: CashoutSettings = {
-  enabled: true,
+  enabled: false,
   baseFactor: 0.9,
   maxCapPct: 0.94,
   minMinute: 0,

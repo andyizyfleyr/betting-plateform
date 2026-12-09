@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Clipboard, Modal, Pressable, Share, StyleSheet, Text, View } from "react-native";
-import { Check, Copy, Share2, X } from "lucide-react-native";
+import { Clipboard, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Check, Copy, Ticket, X } from "lucide-react-native";
 import { useApp } from "@/context/app-context";
 import { api, type ClientBet, type ClientSavedCouponLeg } from "@/lib/api";
 import { eur, formatFullDateTime, formatOdds } from "@/lib/format";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 import { BetStatusBadge } from "./bet-ticket";
 import { PulseMark } from "./pulse-logo";
-import { usePlayerTexts } from "@/lib/player-texts";
 
 export function ShareTicketModal({
   bet: betProp,
@@ -17,7 +16,6 @@ export function ShareTicketModal({
   onClose?: () => void;
 } = {}) {
   const { shareTicketBet, closeShareTicket, oddsFormat, user } = useApp();
-  const texts = usePlayerTexts();
   const activeBet = betProp !== undefined ? betProp : shareTicketBet;
   const handleClose = onClose ?? closeShareTicket;
   const [couponCode, setCouponCode] = useState<string | null>(null);
@@ -82,10 +80,6 @@ export function ShareTicketModal({
     ];
   };
 
-  const couponMessage = couponCode
-    ? `\nCode coupon : ${couponCode}`
-    : "";
-
   const generateCouponCode = async () => {
     if (couponSaving) return;
     const legs = buildCouponLegs(bet);
@@ -109,16 +103,6 @@ export function ShareTicketModal({
     await Clipboard.setString(couponCode);
     setCouponCopied(true);
     setTimeout(() => setCouponCopied(false), 2000);
-  };
-
-  const handleNativeShare = async () => {
-    try {
-      await Share.share({
-        message: `${texts.shareFooter ? `${texts.shareFooter}\n` : ""}Ticket PULSE #${bet.id}\n${title}\n${bet.selectionLabel} @ ${formatOdds(bet.odds, oddsFormat)}\nMise : ${eur(bet.stake)} · Gain potentiel : ${eur(bet.potentialWin)}${couponMessage}\nhttps://be-plateform.vercel.app`,
-      });
-    } catch {
-      /* annulé */
-    }
   };
 
   return (
@@ -154,18 +138,18 @@ export function ShareTicketModal({
 
             <View style={styles.metrics}>
               <View>
-                <Text style={styles.metricLabel}>Mise</Text>
-                <Text style={styles.metricVal}>{eur(bet.stake)}</Text>
+                <Text numberOfLines={1} style={styles.metricLabel}>Mise</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={styles.metricVal}>{eur(bet.stake)}</Text>
               </View>
               <View>
-                <Text style={styles.metricLabel}>Cote</Text>
-                <Text style={styles.metricVal}>
+                <Text numberOfLines={1} style={styles.metricLabel}>Cote</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={styles.metricVal}>
                   {formatOdds(bet.odds, oddsFormat)}
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={styles.metricLabel}>Gain max</Text>
-                <Text style={[styles.metricVal, { color: COLORS.win }]}>
+                <Text numberOfLines={1} style={styles.metricLabel}>Gain max</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.metricVal, { color: COLORS.win }]}>
                   {eur(bet.potentialWin)}
                 </Text>
               </View>
@@ -200,17 +184,13 @@ export function ShareTicketModal({
               disabled={couponSaving}
               style={styles.couponBtn}
             >
-              <Share2 size={15} color={COLORS.betclicRed} strokeWidth={2.3} />
+              <Ticket size={15} color={COLORS.betclicRed} strokeWidth={2.3} />
               <Text style={styles.couponBtnText}>
                 {couponSaving ? "Génération du code…" : "Générer le code coupon"}
               </Text>
             </Pressable>
           )}
 
-          <Pressable onPress={handleNativeShare} style={styles.shareBtn}>
-            <Share2 size={16} color="#ffffff" strokeWidth={2.4} />
-            <Text style={styles.shareBtnText}>Partager le ticket</Text>
-          </Pressable>
         </View>
       </View>
     </Modal>
@@ -371,19 +351,5 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
-  },
-  shareBtn: {
-    height: 46,
-    borderRadius: 13,
-    backgroundColor: COLORS.betclicRed,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  shareBtnText: {
-    fontSize: 11.5,
-    fontWeight: "500",
-    color: "#ffffff",
   },
 });
