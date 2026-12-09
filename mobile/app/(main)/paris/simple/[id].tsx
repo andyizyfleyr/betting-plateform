@@ -11,7 +11,6 @@ import {
 import {
   AlertTriangle,
   ArrowLeft,
-  ChevronRight,
   Lock,
   Share2,
   Sparkles,
@@ -79,7 +78,6 @@ export default function SingleBetDetailScreen() {
   const [cashing, setCashing] = useState(false);
   const [cashoutError, setCashoutError] = useState<string | null>(null);
   const [sharingBet, setSharingBet] = useState<UnifiedBet | null>(null);
-  const [replayToken, setReplayToken] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const cashoutKeyRef = useRef<{ expected: number; key: string } | null>(null);
 
@@ -289,7 +287,6 @@ export default function SingleBetDetailScreen() {
     <>
       <CouponCelebration
         bet={bet}
-        replayToken={replayToken}
         onRetry={() => router.push("/matchs")}
       />
       <ScrollView
@@ -354,16 +351,6 @@ export default function SingleBetDetailScreen() {
           ) : null}
         </View>
 
-        {bet && (bet.status === "won" || bet.status === "lost") ? (
-          <Pressable
-            onPress={() => setReplayToken((n) => n + 1)}
-            style={({ pressed }) => [styles.replayPill, pressed && { opacity: 0.7 }]}
-          >
-            <Sparkles size={13} color={COLORS.betclicRed} strokeWidth={2.2} />
-            <Text style={styles.replayPillText}>Rejouer l'animation</Text>
-          </Pressable>
-        ) : null}
-
         <View style={{ marginTop: 14 }}>
           {bet === undefined ? (
             <PulseFlashLoader compact />
@@ -414,27 +401,39 @@ export default function SingleBetDetailScreen() {
                 </View>
 
                 <View style={styles.amountsRow}>
-                  <Text style={styles.amountItem}>
-                    <Text style={styles.amountMuted}>Mise: </Text>
-                    <Text style={styles.amountStrong}>{eur(bet.stake)}</Text>
-                  </Text>
-                  <Text style={styles.amountItem}>
-                    <Text style={styles.amountMuted}>Cote: </Text>
-                    <Text style={styles.amountStrong}>
+                  <View style={styles.amountItem}>
+                    <Text style={styles.amountMuted}>Mise</Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={styles.amountStrong}
+                    >
+                      {eur(bet.stake)}
+                    </Text>
+                  </View>
+                  <View style={[styles.amountItem, styles.amountItemCenter]}>
+                    <Text style={styles.amountMuted}>Cote</Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={styles.amountStrong}
+                    >
                       {formatOdds(bet.odds, oddsFormat)}
                     </Text>
-                  </Text>
-                  <Text style={styles.amountItem}>
+                  </View>
+                  <View style={[styles.amountItem, styles.amountItemRight]}>
                     <Text style={styles.amountMuted}>
                       {bet.status === "won"
-                        ? "Gain : "
+                        ? "Gain"
                         : bet.status === "cashed"
-                          ? "Vendu : "
+                          ? "Vendu"
                           : bet.status === "void"
-                            ? "Remboursé : "
-                            : "Gain max : "}
+                            ? "Remboursé"
+                            : "Gain"}
                     </Text>
                     <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
                       style={[
                         styles.amountStrong,
                         {
@@ -456,7 +455,7 @@ export default function SingleBetDetailScreen() {
                             ? eur(0)
                             : eur(bet.potentialWin)}
                     </Text>
-                  </Text>
+                  </View>
                 </View>
 
                 {bet.status === "pending" && bet.cashOutValue != null ? (
@@ -568,20 +567,6 @@ export default function SingleBetDetailScreen() {
                   </View>
                 </View>
 
-                {eventHref ? (
-                  <View style={styles.eventLinkBtn}>
-                    <Text style={styles.eventLinkText}>
-                      {bet.kind === "prediction"
-                        ? "Ouvrir la prédiction"
-                        : "Voir le bilan du match"}
-                    </Text>
-                    <ChevronRight
-                      size={16}
-                      color={COLORS.ink}
-                      strokeWidth={2.3}
-                    />
-                  </View>
-                ) : null}
               </Pressable>
             </View>
           )}
@@ -686,29 +671,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  replayPill: {
-    marginTop: 12,
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: COLORS.edge,
-    backgroundColor: "#ffffff",
-    shadowColor: "#111827",
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  replayPillText: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
   sharePillBtn: {
     height: 36,
     borderRadius: 999,
@@ -800,13 +762,20 @@ const styles = StyleSheet.create({
     borderTopColor: "rgba(229,231,235,0.7)",
     paddingTop: 12,
     flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
+    alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 8,
   },
   amountItem: {
-    fontSize: 10,
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  amountItemCenter: {
+    alignItems: "center",
+  },
+  amountItemRight: {
+    alignItems: "flex-end",
   },
   amountMuted: {
     fontSize: 10,
@@ -814,8 +783,8 @@ const styles = StyleSheet.create({
     color: COLORS.dim,
   },
   amountStrong: {
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 17,
+    fontWeight: "800",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
   },
