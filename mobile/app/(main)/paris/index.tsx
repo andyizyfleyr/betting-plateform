@@ -88,7 +88,7 @@ function matchesSearch(b: UnifiedBet, qNorm: string): boolean {
 export default function ParisScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { authReady, sessionRestoring, user, betsVersion, setBalance, dataSaverMode } =
+  const { authReady, sessionRestoring, user, betsVersion, setBalance, dataSaverMode, toast } =
     useApp();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -193,16 +193,52 @@ export default function ParisScreen() {
 
   const handleDeleteBet = useCallback(
     async (id: number) => {
-      await api.deleteBet(id);
+      // Retrait optimiste : la carte disparaît immédiatement (façon grandes plateformes).
       if (user?.id != null) {
-        for (const filter of ["ongoing", "finished", "all"] as const) {
-          queryClient.invalidateQueries({
-            queryKey: mobileQueryKeys.userBets(user.id, filter),
-          });
+        queryClient.setQueriesData(
+          { queryKey: mobileQueryKeys.userBets(user.id, "finished") },
+          (old: unknown) => {
+            if (!old || typeof old !== "object" || !("pages" in old)) return old;
+            const q = old as { pages: Array<{ bets?: UnifiedBet[] } | null> };
+            return {
+              ...q,
+              pages: q.pages.map((p) =>
+                p && Array.isArray(p.bets)
+                  ? { ...p, bets: p.bets.filter((b) => b.id !== id) }
+                  : p
+              ),
+            };
+          }
+        );
+        queryClient.setQueriesData(
+          { queryKey: mobileQueryKeys.userBets(user.id, "ongoing") },
+          (old: unknown) => {
+            if (!old || typeof old !== "object" || !("bets" in old)) return old;
+            const q = old as { bets: UnifiedBet[] };
+            if (!Array.isArray(q.bets)) return old;
+            return { ...q, bets: q.bets.filter((b) => b.id !== id) };
+          }
+        );
+      }
+      try {
+        await api.deleteBet(id);
+      } catch {
+        toast({
+          kind: "error",
+          title: "Suppression impossible",
+          description: "Le coupon n'a pas pu être supprimé. Réessayez.",
+        });
+      } finally {
+        if (user?.id != null) {
+          for (const filter of ["ongoing", "finished", "all"] as const) {
+            void queryClient.invalidateQueries({
+              queryKey: mobileQueryKeys.userBets(user.id, filter),
+            });
+          }
         }
       }
     },
-    [queryClient, user?.id]
+    [queryClient, user?.id, toast]
   );
 
 
