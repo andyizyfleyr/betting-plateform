@@ -41,7 +41,9 @@ const MATCHES_EDGE_POLICY = {
 export async function GET(req: NextRequest) {
   // Cotes live réelles du bookmaker : rafraîchies au plus toutes les 12 s, jamais bloquantes
   // (le modèle interne prend le relais en cas d'indisponibilité du flux).
-  await refreshOddsProvider();
+  // Non bloquant : la réponse part sans attendre le provider, le rafraîchissement
+  // continue en arrière-plan (aligné sur GET /api/matches/[id] qui fait déjà `void`).
+  void refreshOddsProvider().catch(() => undefined);
   enterDbEgressRoute("GET /api/matches");
   // Filet de sécurité : si la passerelle SMS ne donne plus signe de vie, les
   // alertes admin partent quand même grâce au trafic joueur (throttlé 2 min).

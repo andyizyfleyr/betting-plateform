@@ -1,7 +1,31 @@
 import type { NextConfig } from "next";
 
+/** Hôte R2 public (logos personnalisés) — origin exact, jamais affiché. */
+function r2RemotePattern(): { protocol: "https"; hostname: string; pathname: string } | null {
+  try {
+    const raw = process.env.NEXT_PUBLIC_R2_PUBLIC_ORIGIN;
+    if (!raw) return null;
+    const u = new URL(raw);
+    if (u.protocol !== "https:" || u.username || u.password) return null;
+    return { protocol: "https", hostname: u.hostname, pathname: "/**" };
+  } catch {
+    return null;
+  }
+}
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  images: {
+    // #10 : borne à 1920 — le jeu par défaut de Next inclut 2048/3840, ce qui
+    // sert des variantes géantes inutiles (hero carrousel, fonds).
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
+    // #6b : logos d'équipes servis via /_next/image (redimensionnés ~500px → taille réelle).
+    remotePatterns: [
+      { protocol: "https", hostname: "a.espncdn.com", pathname: "/**" },
+      { protocol: "https", hostname: "media.api-sports.io", pathname: "/**" },
+      ...(r2RemotePattern() ? [r2RemotePattern()!] : []),
+    ],
+  },
   experimental: {
     optimisticRouting: true,
     staleTimes: {

@@ -100,6 +100,10 @@ export async function proxy(req: NextRequest) {
 
     const unauthedAllowedApi =
       pathname === "/api/health" ||
+      // Limites de mises : nécessaires au betslip anonyme (pages publiques /betslip),
+      // sans donnée sensible. Avant cette exception le client anonyme recevait 401
+      // toutes les30 s et retombait sur les défauts.
+      pathname === "/api/betting-limits" ||
       // Sommaire public des pages d'information.
       pathname === "/api/pages" ||
       pathname === "/api/coupons" ||

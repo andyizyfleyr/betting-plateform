@@ -45,7 +45,9 @@ function safeBearerEquals(headerValue: string | null, expectedSecret: string): b
 }
 
 /**
- * Mode léger (« light ») conçu pour tourner toutes les 20 min (GitHub Actions / cron-job.org)
+ * Mode léger (« light ») conçu pour tourner toutes les ~25 min — planifié UNIQUEMENT par
+ * cron-job.org (le GitHub Actions `virtual-heartbeat.yml` n'est qu'un secours manuel,
+ * aucun `schedule:` dans les workflows — un seul scheduler automatique, cf. #8)
  * tout en préservant ~75 % du quota mensuel gratuit de calcul Neon PostgreSQL :
  *  - Zéro ré-entraînement ML lourd (réservé au cron nocturne 03h00 UTC de `vercel.json`).
  *  - Zéro requête ESPN si aucun match réel n'est en cours, en attente de fin ou à moins de 3h.
