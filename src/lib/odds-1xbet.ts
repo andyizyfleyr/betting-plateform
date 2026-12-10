@@ -1744,6 +1744,45 @@ export function getPreMatchQuote(
   return null;
 }
 
+/**
+ * True quand le flux de lignes du book contient — même périmé — une citation pour cette
+ * affiche. Sert de signal « le book couvre ce match » quand aucune quote live exploitable
+ * n'est disponible (score désaligné, cache expiré, flux en erreur) : les marchés d'état
+ * doivent alors être masqués plutôt que repris au modèle maison.
+ */
+export function hasProviderLineForTeams(home: string, away: string): boolean {
+  if (!isOddsProviderEnabled()) return false;
+  const hk = teamKey(home);
+  const ak = teamKey(away);
+  if (!hk || !ak) return false;
+  // Les trois caches du book : flux live (cotes live), flux de ligne et ligne complémentaire.
+  for (const key of [liveKey, lineKey, lineExtraKey]) {
+    const c = cacheFor(key);
+    if (
+      c.quotes.some(
+        (q) => tokensMatch(hk, q.homeKey) && tokensMatch(ak, q.awayKey),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** État du catalogue complet pour un gameId — diagnostic fiche (`oddsDebug`). */
+export function gameLinesStatus(
+  gameId: number | null | undefined,
+): { loaded: boolean; lastError: string | null; fails: number } | null {
+  if (gameId == null) return null;
+  const entry = gameLinesCache().get(gameId);
+  if (!entry) return null;
+  return {
+    loaded: entry.quote != null,
+    lastError: entry.lastError,
+    fails: entry.fails ?? 0,
+  };
+}
+
 /** Probabilités 1x2 dévigorisées du bookmaker (live), pour piloter la cotation interne. */
 export function getProviderLiveProbs(
   home: string,
