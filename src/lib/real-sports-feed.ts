@@ -342,7 +342,7 @@ export function clubsMatchCanonical(
   return false;
 }
 
-function normalizeDisplayMinute(
+export function normalizeDisplayMinute(
   rawClock: string,
   statusDetail = "",
   rawClockSeconds: number | null = null,
@@ -500,6 +500,45 @@ function parseClockMinuteInt(
     return clamp(m, 1, 90);
   }
   return periodNum === 1 ? 30 : 65;
+}
+
+/**
+ * Évidence de2e période pour la synchronisation live.
+ *
+ * Point critique : pendant le temps additionnel de la1re période, le chrono cumulé
+ * dépasse déjà45:00 («45:32 », «45+2 »). Traiter ce seuil comme une bascule en2e
+ * période réécrivait le libellé officiel «45+N » en «90+N' » et forçait la période
+ * à2 (clockSeconds décalé de +2700) — d'où un temps écoulé «90+... » affiché
+ * pendant l'arrêt de la1re mi-temps. Un libellé «45+… » / «45:… » prime toujours :
+ * la1re période reste la1re, quelle que soit la valeur du chrono.
+ */
+export function isSecondHalfByEvidence(params: {
+  /** Libellé effectif (feed.minute ?? m.minute). */
+  minuteLabel: string;
+  /** Minute précédemment stockée sur le match. */
+  prevMinute?: string | null;
+  clockPeriod?: number | null;
+  clockSeconds?: number | null;
+  htHomeScore?: number | null;
+  htAwayScore?: number | null;
+}): boolean {
+  const firstHalfLabel = (value: string | null | undefined): boolean =>
+    /^45\s*['’]?\s*(?:\+|[:.])/.test((value ?? "").trim());
+  if (firstHalfLabel(params.minuteLabel) || firstHalfLabel(params.prevMinute)) {
+    return false;
+  }
+  if (params.htHomeScore != null || params.htAwayScore != null) return true;
+  // Une période explicite prime sur le chrono cumulé (1 → jamais la2e).
+  if (params.clockPeriod != null) return params.clockPeriod >= 2;
+  // Période inconnue : le chrono cumulé reste un indice, mais jamais face à un
+  // libellé «45… » (traité ci-dessus).
+  if ((params.clockSeconds ?? 0) >= 2700) return true;
+  const prev = (params.prevMinute ?? "").trim();
+  if (prev === "MT") return true;
+  if (prev && prev !== "LIVE" && parseClockMinuteInt(prev, null, null) >= 46) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -2503,15 +2542,14 @@ export async function applyFeedUpdateToRealMatch(
 
   // Match en direct
   if (feed.status === "live") {
-    const wasAlreadySecondHalf =
-      nextHtHome != null ||
-      nextHtAway != null ||
-      (mergedStats?.clockPeriod ?? 1) >= 2 ||
-      (mergedStats?.clockSeconds ?? 0) >= 2700 ||
-      m.minute === "MT" ||
-      (m.minute != null &&
-        m.minute !== "LIVE" &&
-        parseClockMinuteInt(m.minute, null, null) >= 46);
+    const wasAlreadySecondHalf = isSecondHalfByEvidence({
+      minuteLabel: String(feed.minute ?? m.minute ?? ""),
+      prevMinute: m.minute,
+      clockPeriod: mergedStats?.clockPeriod ?? null,
+      clockSeconds: mergedStats?.clockSeconds ?? null,
+      htHomeScore: nextHtHome,
+      htAwayScore: nextHtAway,
+    });
 
     let nextMinute =
       feed.minute ?? m.minute ?? (wasAlreadySecondHalf ? "46’" : "1’");

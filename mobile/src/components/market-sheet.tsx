@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { formatOdds } from "@/lib/format";
 import { useMobileMatchDetailQuery } from "@/lib/party-realtime";
+import { useLiveMatchClockSnapshot } from "./live-match-clock";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 import { LiveMatchTracker } from "./live-match-tracker";
 import { formatGoalSummary, LiveStatusBadge } from "./match-card";
@@ -135,6 +136,10 @@ export function familyFilterItems(
 }
 
 export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
+  // Les grilles mémorisées peuvent encore porter « halftime » pour les clés
+  // `h2_*` : la clé prime (2e mi-temps) tant que l'ancienne classification
+  // traîne en base, sinon l'onglet « 2ème mi-temps » reste vide et disparaît.
+  if (g.key.startsWith("h2_")) return "secondhalf";
   const apiCategory = g.category as string | undefined;
   if (
     apiCategory === "main" ||
@@ -576,10 +581,32 @@ export function MarketSheet() {
     setOpenMap({});
   }
 
+  // En direct, un seul onglet de période : celui du temps écoulé (« regarde le
+  // temps écoulé »). Un onglet de période non courant est masqué au lieu d'être
+  // affiché à côté de son contenu (« 1ère mi-temps » pendant la 2e période).
+  const clock = useLiveMatchClockSnapshot(
+    effectiveSource,
+    effectiveSource?.minute ?? null,
+  );
+  const livePeriodKey: SheetCategory | null =
+    effectiveSource?.status !== "live"
+      ? null
+      : clock.isHalfTime
+        ? "halftime"
+        : clock.gameMinute > 45
+          ? "secondhalf"
+          : "halftime";
+  const effectiveCategory: SheetCategory =
+    livePeriodKey == null ||
+    (category !== "halftime" && category !== "secondhalf") ||
+    category === livePeriodKey
+      ? category
+      : "all";
+
   const filteredGroups = useMemo(() => {
-    if (category === "all") return groups;
-    return groups.filter((g) => inferCategory(g) === category);
-  }, [groups, category]);
+    if (effectiveCategory === "all") return groups;
+    return groups.filter((g) => inferCategory(g) === effectiveCategory);
+  }, [groups, effectiveCategory]);
 
   if (!effectiveSource) return null;
 
@@ -796,7 +823,14 @@ export function MarketSheet() {
                       : groups.filter((g) => inferCategory(g) === tab.key)
                           .length;
                   if (tab.key !== "all" && count === 0) return null;
-                  const active = category === tab.key;
+                  if (
+                    livePeriodKey != null &&
+                    (tab.key === "halftime" || tab.key === "secondhalf") &&
+                    tab.key !== livePeriodKey
+                  ) {
+                    return null;
+                  }
+                  const active = effectiveCategory === tab.key;
                   return (
                     <Pressable
                       key={tab.key}
@@ -864,7 +898,7 @@ export function MarketSheet() {
               <View style={{ gap: 10 }}>
                 {filteredGroups.map((g) => {
                   const isOpen =
-                    category !== "all"
+                    effectiveCategory !== "all"
                       ? (openMap[g.key] ?? true)
                       : Boolean(openMap[g.key]);
                   const comboSelectedKey =
@@ -893,7 +927,7 @@ export function MarketSheet() {
                       onToggle={() =>
                         setOpenMap((prev) => ({
                           ...prev,
-                          [g.key]: !(category !== "all"
+                          [g.key]: !(effectiveCategory !== "all"
                             ? (prev[g.key] ?? true)
                             : Boolean(prev[g.key])),
                         }))

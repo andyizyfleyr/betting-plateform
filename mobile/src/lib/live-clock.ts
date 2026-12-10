@@ -543,7 +543,10 @@ function computeRealLiveSnapshot(
   // même si le flux a déjà basculé sa période en 2.
   const firstHalfStoppage = /^45\s*['’]?\s*\+\s*(\d{1,2})/.exec(rawMin);
   if (firstHalfStoppage) {
-    const added = Math.min(20, Math.max(1, Number(firstHalfStoppage[1])));
+    const added = Math.min(
+      20,
+      Math.max(1, Number(firstHalfStoppage[1]), anchor?.stoppageAdded ?? 0),
+    );
     return {
       display: `45+${added}’`,
       badgeLabel: `45+${added}’`,
@@ -658,7 +661,10 @@ function computeRealLiveSnapshot(
     if (currentSec >= 2700 || forceFirstHalfStoppage) {
       const stopSec = Math.max(0, currentSec - 2700);
       const stopM = Math.max(
-        anchor?.stoppageAdded ?? 1,
+        // N officiel du libellé (« 45+N ») : il prime sur le décompte d'horloge,
+        // qui sous-estime le temps additionnel réellement accordé.
+        parsed?.phase === "1H_STOPPAGE" ? parsed.addedMin ?? 0 : 0,
+        anchor?.stoppageAdded ?? 0,
         Math.floor(stopSec / 60) + 1,
       );
       const display = `45+${stopM}’`;
@@ -692,7 +698,10 @@ function computeRealLiveSnapshot(
   if (sec2H >= 5400 || forceSecondHalfStoppage) {
     const stopSec = Math.max(0, sec2H - 5400);
     const stopM = Math.max(
-      anchor?.stoppageAdded ?? 1,
+      // N officiel du libellé (« 90+N ») : il prime sur le décompte d'horloge
+      // (sinon « 90+3 » affichait « 90+1' » tant que l'horloge n'a pas dépassé).
+      parsed?.phase === "2H_STOPPAGE" ? parsed.addedMin ?? 0 : 0,
+      anchor?.stoppageAdded ?? 0,
       Math.floor(stopSec / 60) + 1,
     );
     const display = `90+${stopM}’`;

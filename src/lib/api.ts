@@ -68,7 +68,7 @@ export interface MarketGroup {
   key: string;
   label: string;
   short: string;
-  category?: "main" | "halftime" | "goals" | "teams" | "scores";
+  category?: "main" | "halftime" | "secondhalf" | "goals" | "teams" | "scores";
   outcomes: MarketOutcome[];
   rows?: MarketRow[];
 }
