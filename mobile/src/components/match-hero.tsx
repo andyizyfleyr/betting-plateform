@@ -111,11 +111,13 @@ export function MatchHero({
   const hasScore = isLive || isFinished;
   const periodName = isFinished
     ? "Terminé"
-    : clock.isHalfTime
-      ? "Mi-temps"
-      : clock.gameMinute > 45
-        ? "2ème mi-temps"
-        : "1ère mi-temps";
+    : match.source === "virtual"
+      ? "En cours"
+      : clock.isHalfTime
+        ? "Mi-temps"
+        : clock.gameMinute > 45
+          ? "2ème mi-temps"
+          : "1ère mi-temps";
 
   const kickoff = useMemo(
     () => formatMatchDateTime(match.startsAt),

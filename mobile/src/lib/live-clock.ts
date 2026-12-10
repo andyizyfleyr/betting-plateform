@@ -634,7 +634,9 @@ function computeRealLiveSnapshot(
         Math.max(0, Math.floor((nowMs - existing.baseNowMs) / 1000));
       const drift = serverTargetSec - localSec;
       const maxSilentDrift = anchor?.exactSync ? 22 : 70;
-      if (drift > maxSilentDrift || drift < -65) {
+      // Resynchronisation uniquement en avant : un flux silencieux (plafond 180 s)
+      // ne doit ni geler le chrono ni le faire sauter en arrière en boucle.
+      if (drift > maxSilentDrift) {
         realTrackers.set(matchId, {
           baseSec: serverTargetSec,
           baseNowMs: nowMs,
@@ -734,11 +736,18 @@ export function computeLiveClockSnapshot(
     // « En pause » ne concerne qu'un match **terminé**. Un match à venir n'est pas en pause :
     // sinon l'écran match verrouille tous ses marchés (cadenas) et il devient impossible de parier.
     const finished = status === "finished";
+    // Un match virtuel terminé a duré VIRTUAL_MATCH_SECONDS (5:00), pas 90 minutes.
+    const virtualEnded =
+      finished &&
+      (input?.source === "virtual" ||
+        input?.clockAnchor?.mode === "virtual" ||
+        reg?.source === "virtual");
+    const elapsedSeconds = !finished ? 0 : virtualEnded ? VIRTUAL_MATCH_SECONDS : 5400;
     return {
       display: label,
       badgeLabel: label,
       isHalfTime: false,
-      elapsedSeconds: finished ? 5400 : 0,
+      elapsedSeconds,
       isPaused: finished,
       progressPct: finished ? 100 : 0,
       gameMinute: finished ? 90 : 0,

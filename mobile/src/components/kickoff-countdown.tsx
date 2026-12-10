@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Clock } from "lucide-react-native";
+import { getAlignedServerNow } from "@/lib/live-clock";
 import { COLORS } from "@/theme/tokens";
 
 const DAYS_SHORT = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
@@ -11,14 +12,14 @@ function pad2(n: number): string {
 
 export function KickoffCountdown({ startsAt }: { startsAt: string }) {
   const target = new Date(startsAt).getTime();
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => getAlignedServerNow());
   const diff = target - now;
   const underFiveMin = Number.isFinite(target) && diff > 0 && diff < 300_000;
   const underOneHour = Number.isFinite(target) && diff > 0 && diff < 3_600_000;
 
   useEffect(() => {
     const interval = underFiveMin ? 5_000 : underOneHour ? 15_000 : 30_000;
-    const id = setInterval(() => setNow(Date.now()), interval);
+    const id = setInterval(() => setNow(getAlignedServerNow()), interval);
     return () => clearInterval(id);
   }, [underFiveMin, underOneHour]);
 
