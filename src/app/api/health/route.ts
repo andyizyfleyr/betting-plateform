@@ -8,7 +8,7 @@ import {
   getCandidateDatabaseUrls,
 } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { matches, predictionQuestions } from "@/db/schema";
+import { adminSettings, matches, predictionQuestions } from "@/db/schema";
 import { classifyServerError } from "@/lib/db-error";
 import { ensureAdminSettingsWarm } from "@/lib/admin-settings-server";
 import { fcmStatus } from "@/lib/fcm";
@@ -97,6 +97,14 @@ export async function GET() {
       .where(and(eq(matches.source, "manual"), ne(matches.status, "finished")))
       .limit(500);
 
+    // Trace du tick cron (admin_settings) : le refresh cotes tourne dans l'isolate du
+    // cron — sans marqueur DB, son passage serait invisible depuis cette instance.
+    const [oddsRefreshRow] = await db
+      .select({ value: adminSettings.value })
+      .from(adminSettings)
+      .where(eq(adminSettings.settingKey, "cron_odds_refresh"))
+      .limit(1);
+
     return NextResponse.json({
       ok: true,
       db: "connected",
@@ -108,6 +116,8 @@ export async function GET() {
       predictionsCount: predTotal?.n ?? 0,
       liveMatch: live ?? null,
       liveOdds: oddsProviderStats(),
+      cronOddsRefresh:
+        (oddsRefreshRow?.value as Record<string, unknown> | undefined) ?? null,
       oddsCoverage: oddsCoverage(coverageRows),
       ts: new Date().toISOString(),
     });
