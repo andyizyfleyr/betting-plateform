@@ -838,6 +838,14 @@ export function resolveEffectiveRealLiveMinute(
     return { pMin: 45, remShare: clamp(1 - goalTimeCDF(45) + extra1H, 0.50, 0.58) };
   }
 
+  // Aucune preuve de chrono (ni label, ni horloge) : `minute=0` signifie « chrono absent »,
+  // pas « début de match ». Retomber sur remShare=1 (90 min restantes) produisait des prix
+  // absurdes en direct (classe « Kairat » : BTTS Oui 1,17 au lieu de 6,10 sur un 0-3/84').
+  // Prior mid-jeu borné : la cotation reste ferme mais plus jamais « plein temps restant ».
+  if (minute <= 0 && sec == null && minLabel === "") {
+    return { pMin: 0, remShare: 0.55 };
+  }
+
   // Temps réglementaire avec précision 30 s à partir de la 75e minute (`sec >= 4440`)
   let pMin = clamp(minute, 1, 90);
   if (sec != null) {
@@ -867,46 +875,26 @@ function computeGameStateMultipliers(params: {
   preShareH: number;
   events?: MatchTimelineEvent[] | null;
 }): { hMult: number; aMult: number; lastIncidentMin: number } {
-  const { homeScore, awayScore, pMin, preShareH, events } = params;
+  const { homeScore, awayScore, pMin, events } = params;
   const diff = homeScore - awayScore;
-  const progress = clamp(pMin / 90, 0, 1);
   let hMult = 1;
   let aMult = 1;
 
-  // 1) Tactique liée au score courant dès le 1er but (et amplifiée en 2e période)
-  if (diff === 0) {
-    if (homeScore >= 1) {
-      // 1-1, 2-2 : match débridé où les deux blocs sont déjà ouverts
-      hMult *= 1.07;
-      aMult *= 1.07;
-    } else if (pMin >= 55 && pMin < 78) {
-      // 0-0 fermé après l'heure de jeu : prudence tactique
-      hMult *= 0.94;
-      aMult *= 0.94;
-    } else if (pMin >= 78) {
-      // Fin de 0-0 : le favori pousse un peu plus pour éviter le partage des points
-      if (preShareH >= 0.58) hMult *= 1.06;
-      else if (preShareH <= 0.42) aMult *= 1.06;
-    }
-  } else if (diff === -1) {
-    // Domicile mené d'1 but : poussée offensive (encore plus forte si Domicile était favori)
-    const favBoost = preShareH >= 0.56 ? 0.10 : 0;
-    hMult *= 1.09 + 0.16 * progress + favBoost;
-    // Extérieur recule d'un cran mais profite d'espaces de contre-attaque en fin de match
-    aMult *= pMin >= 68 ? 0.97 : 0.90;
-  } else if (diff === 1) {
-    // Extérieur mené d'1 but : poussée visiteuse, espaces en transition pour Domicile
-    const favBoost = preShareH <= 0.44 ? 0.10 : 0;
-    aMult *= 1.08 + 0.15 * progress + favBoost;
-    hMult *= pMin >= 68 ? 0.98 : 0.91;
-  } else if (diff <= -2) {
-    // Domicile mené de 2+ buts : gestion côté visiteur, baroud d'honneur (ou découragement à -3)
-    hMult *= diff <= -3 && pMin >= 65 ? 0.92 : 1.08;
-    aMult *= pMin >= 60 ? 0.82 : 0.88;
-  } else if (diff >= 2) {
-    // Domicile mène de 2+ buts : maîtrise du ballon et baisse du tempo
-    aMult *= diff >= 3 && pMin >= 65 ? 0.92 : 1.07;
-    hMult *= pMin >= 60 ? 0.83 : 0.89;
+  // Facteur score LINÉAIRE (invariant « cotes qui gonflent ») :
+  //  - l'équipe qui MÈNE ralentit : ×(1 − 0,08 × écart) — elle joue moins agressivement,
+  //    son temps de possession se traduit en moins de occasions, le prix gonflle doucement ;
+  //  - l'équipe qui PERD pousse : ×(1 + 0,10 × écart) ;
+  //  - état d'égalité : base 1 (aucun facteur) ;
+  //  - la nul (« plafond × 0,90 ») émerge de la grille bivariée via l'écart de λ : un
+  //    écart ≥ 1 abaisse mécaniquement P(nul) sous le plafond sans facteur additionnel.
+  // Remplace l'ancienne table discrète (×0,86 à +2, « découragement à −3 » ×0,92, etc.).
+  if (diff > 0) {
+    hMult *= 1 - 0.08 * diff;
+    aMult *= 1 + 0.10 * diff;
+  } else if (diff < 0) {
+    const absDiff = Math.abs(diff);
+    aMult *= 1 - 0.08 * absDiff;
+    hMult *= 1 + 0.10 * absDiff;
   }
 
   // 2) Momentum des événements récents (but inscrit dans les 12 dernières minutes simulées)
@@ -933,6 +921,68 @@ function computeGameStateMultipliers(params: {
     aMult: clamp(aMult, 0.72, 1.42),
     lastIncidentMin,
   };
+}
+
+/**
+ * EWMA (α = 0,3) sur les probabilités du flux live — invariant « facteur EWMA » :
+ * un relevé ESPN isolé ne fait plus vaciller toute la cotation. Un BUT ou un CARTON
+ * ROUGE bascule en α = 1 (aucun lissage sur l'incident : le marché réagit immédiatement).
+ * État en RAM par isolate — déterministe entre les appels d'un même isolate ; `ewmaKey`
+ * (match réel) active le lissage, les matchs virtuels restent non lissés.
+ */
+const FEED_EWMA = new Map<
+  string,
+  {
+    pHome: number;
+    pDraw: number;
+    pAway: number;
+    hs: number;
+    as: number;
+    rh: number;
+    ra: number;
+    at: number;
+  }
+>();
+
+function ewmaFeedProbs<T extends { pHome: number; pDraw: number; pAway: number }>(
+  key: string | null | undefined,
+  raw: T | null,
+  incident: { homeScore: number; awayScore: number; redHome: number; redAway: number },
+): T | null {
+  if (!raw || !key) return raw;
+  const now = Date.now();
+  const prev = FEED_EWMA.get(key);
+  const changed =
+    prev == null ||
+    prev.hs !== incident.homeScore ||
+    prev.as !== incident.awayScore ||
+    prev.rh !== incident.redHome ||
+    prev.ra !== incident.redAway;
+  const alpha = changed ? 1 : 0.3;
+  const next: T = changed
+    ? raw
+    : ({
+        ...raw,
+        pHome: prev!.pHome + alpha * (raw.pHome - prev!.pHome),
+        pDraw: prev!.pDraw + alpha * (raw.pDraw - prev!.pDraw),
+        pAway: prev!.pAway + alpha * (raw.pAway - prev!.pAway),
+      } as T);
+  FEED_EWMA.set(key, {
+    pHome: next.pHome,
+    pDraw: next.pDraw,
+    pAway: next.pAway,
+    hs: incident.homeScore,
+    as: incident.awayScore,
+    rh: incident.redHome,
+    ra: incident.redAway,
+    at: now,
+  });
+  if (FEED_EWMA.size > 500) {
+    for (const [k, v] of FEED_EWMA) {
+      if (now - v.at > 600_000) FEED_EWMA.delete(k);
+    }
+  }
+  return next;
 }
 
 /**
@@ -1071,6 +1121,8 @@ export function realMatchScoreModel(params: {
   realStats?: RealMatchLiveStatsInput | null;
   /** Probabilités 1x2 dévigorisées d'un bookmaker (flux live externe), prioritaires sur le modèle. */
   providerProbs?: { pH: number; pD: number; pA: number } | null;
+  /** Clé d'agrégation EWMA du flux (match réel) : null = flux non lissé (matchs virtuels). */
+  ewmaKey?: string | null;
 }): LiveScoreModel {
   const homeScore = Math.max(0, Math.round(params.homeScore ?? 0));
   const awayScore = Math.max(0, Math.round(params.awayScore ?? 0));
@@ -1308,11 +1360,7 @@ export function realMatchScoreModel(params: {
     liveH *= gs.hMult;
     liveA *= gs.aMult;
 
-    if (Math.abs(homeScore - awayScore) >= 2 && pMin >= 62) {
-      // À +2 ou +3 après l'heure de jeu, le bloc qui mène gère le chrono
-      liveH *= 0.86;
-      liveA *= 0.86;
-    }
+    // (Doublon « +2 après l'heure → ×0,86 » supprimé : couvert par le facteur linéaire.)
 
     // 5) Réalité des buts inscrits vs attendus (sans double-compter l'écoulement du chrono déjà porté par `remShare`)
     if (pMin >= 20) {
@@ -1334,9 +1382,14 @@ export function realMatchScoreModel(params: {
     }
   }
 
-  // 6) Impact réaliste des cartons rouges (infériorité numérique 10 contre 11 / 9 contre 11)
-  const redFactorH = Math.pow(0.54, redHome) * Math.pow(1.48, redAway);
-  const redFactorA = Math.pow(0.54, redAway) * Math.pow(1.48, redHome);
+  // 6) Cartons rouges : pénalité (base 0,70) et boost adverse (base 1,15) à temps plein,
+  //    qui DÉCROISSENT avec le temps restant (× remShare) jusqu'à 1,00 en fin de match —
+  //    un rouge à la 88e ne doit plus écraser le prix comme à la 30e.
+  //    Remplace les constants 0,54 / 1,48 applicables quel que soit le chrono.
+  const redPenalty = 1 - 0.3 * remShare;
+  const redBoost = 1 + 0.15 * remShare;
+  const redFactorH = Math.pow(redPenalty, redHome) * Math.pow(redBoost, redAway);
+  const redFactorA = Math.pow(redPenalty, redAway) * Math.pow(redBoost, redHome);
   let remH = Math.max(0.003, liveH * remShare * redFactorH);
   let remA = Math.max(0.003, liveA * remShare * redFactorA);
 
@@ -1515,7 +1568,15 @@ export function realMatchScoreModel(params: {
           ? Math.max(0, st.clockSeconds - fp.updatedAtSec)
           : 0;
       if (ageSec <= 300) {
-        const fSum = fp.pHome + fp.pDraw + fp.pAway || 1;
+        // EWMA du flux (α = 0,3 ; α = 1 sur but/rouge) : lissage avant pondération.
+        const fpE =
+          ewmaFeedProbs(params.ewmaKey, fp, {
+            homeScore,
+            awayScore,
+            redHome,
+            redAway,
+          }) ?? fp;
+        const fSum = fpE.pHome + fpE.pDraw + fpE.pAway || 1;
         const wFeed =
           fp.source === "bookmaker_live"
             ? 0.88
@@ -1523,28 +1584,30 @@ export function realMatchScoreModel(params: {
               ? 0.72
               : 0.5;
         target = {
-          pH: refProbs.pH * (1 - wFeed) + (fp.pHome / fSum) * wFeed,
-          pD: refProbs.pD * (1 - wFeed) + (fp.pDraw / fSum) * wFeed,
-          pA: refProbs.pA * (1 - wFeed) + (fp.pAway / fSum) * wFeed,
+          pH: refProbs.pH * (1 - wFeed) + (fpE.pHome / fSum) * wFeed,
+          pD: refProbs.pD * (1 - wFeed) + (fpE.pDraw / fSum) * wFeed,
+          pA: refProbs.pA * (1 - wFeed) + (fpE.pAway / fSum) * wFeed,
         };
         wModel = 0.08;
       }
     }
 
     const tSum = target.pH + target.pD + target.pA || 1;
-    // Bornes de cotation : aucune issue n'est cotée comme acquise (prix planchérisé à ~1.02)
-    const clampProb = (ph: number, pd: number, pa: number) => {
-      const h = clamp(ph, 0.02, 0.94);
-      const a = clamp(pa, 0.02, 0.94);
-      const d = clamp(pd, 0.03, 0.7);
-      const sum = h + d + a;
-      return { pH: h / sum, pD: d / sum, pA: a / sum };
+    // Cible de fit SANS plafond : les anciens planchers (pH ≥ 0,02, pD ≥ 0,03, pA ≤ 0,94)
+    // détournaient le recalage des λ sur les fins de match quasi-acquises — un 0-3 à 84'
+    // (cible 0,996) était renvoyé en (0,02 / 0,03 / 0,95), que le solveur « expliquait » par
+    // un total restant de 3,5 buts → BTTS Oui 1,17 et Total +3,5 à 1,02 (faille Kairat).
+    // La protection « aucune issue cotée comme acquise » reste portée par les planchers de
+    // cotes à l'affichage (binaryOutcomeOdds / roundOdds ~1,01-1,02).
+    const normalize = (p: { pH: number; pD: number; pA: number }) => {
+      const s = p.pH + p.pD + p.pA || 1;
+      return { pH: p.pH / s, pD: p.pD / s, pA: p.pA / s };
     };
-    const blended = clampProb(
-      (target.pH / tSum) * (1 - wModel) + modelProbs.pH * wModel,
-      (target.pD / tSum) * (1 - wModel) + modelProbs.pD * wModel,
-      (target.pA / tSum) * (1 - wModel) + modelProbs.pA * wModel,
-    );
+    const blended = normalize({
+      pH: (target.pH / tSum) * (1 - wModel) + modelProbs.pH * wModel,
+      pD: (target.pD / tSum) * (1 - wModel) + modelProbs.pD * wModel,
+      pA: (target.pA / tSum) * (1 - wModel) + modelProbs.pA * wModel,
+    });
     const finalTarget = blended;
 
     // Recalage des λ restants pour coller exactement à la cible. Le nul n'étant pas monotone
@@ -1556,13 +1619,17 @@ export function realMatchScoreModel(params: {
       Math.pow(p.pD - finalTarget.pD, 2) +
       Math.pow(p.pA - finalTarget.pA, 2);
 
-    let bestTot = clamp(remH + remA, 0.06, 4.5);
+    // Plafond physique du total restant : temps restant × total 90 (×1,5 pour les
+    // emballements tardifs). Sans lui, le fit de cibles quasi-acquises admet une solution
+    // dégénérée à grand total (0-3/84' → ~2,9 buts « restants » → BTTS Oui 1,17).
+    const maxRemTot = clamp(realTotal90 * remShare * 1.5, 0.15, 4.5);
+    let bestTot = clamp(remH + remA, 0.06, maxRemTot);
     let bestShare = clamp(remH / Math.max(0.006, remH + remA), 0.05, 0.95);
     let bestErr = err(
       cheapProbs(bestTot * bestShare, bestTot * (1 - bestShare)),
     );
     let totLo = 0.06;
-    let totHi = 4.5;
+    let totHi = maxRemTot;
     let shLo = 0.05;
     let shHi = 0.95;
     for (let pass = 0; pass < 3; pass++) {
@@ -1595,9 +1662,12 @@ export function realMatchScoreModel(params: {
     remA = Math.max(0.003, bestTot * (1 - bestShare));
   }
 
+  // Marge maison live : plancher 5 %, rampe jusqu'à 9 % quand le temps restant se raréfie
+  // (incertitude ↑), bornée à 9 % (invariant « marge bornée »). Le dévigorement des flux
+  // (provider 95/5, feed pondéré) est appliqué AVANT cette marge.
   const liveMargin = isLive
-    ? round2(clamp(baseMargin + (1 - remShare) * 0.035, baseMargin, 1.125))
-    : baseMargin;
+    ? round2(clamp(Math.max(baseMargin, 0.05) + (1 - remShare) * 0.04, 0.05, 0.09))
+    : round2(clamp(baseMargin, 0.05, 0.09));
 
   const maxAdd = clamp(Math.ceil(Math.max(remH, remA) * 3 + 6), 7, LIVE_MAX_REMAIN);
   const dcScale = Math.pow(remShare, 0.75);

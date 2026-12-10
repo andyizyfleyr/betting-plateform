@@ -42,7 +42,9 @@ const USER_MANUAL_REFRESH_SYNC_MS = 3_000;
 /** Fréquence de vérification de fond lorsqu'il n'y a que des matchs réels à venir lointains. */
 const IDLE_FEED_SYNC_MS = 180_000;
 /** Fréquence maximale d'interrogation du résumé détaillé (`boxscore` stats + `pickcenter` + `winprobability`) par match live (10 s). */
-const SUMMARY_FETCH_INTERVAL_MS = 10_000;
+/** Fraîcheur des buts/évènements : les résumés live ESPN sont repris toutes les 2 s (au
+ * lieu de 10) pour afficher un but dans la seconde qui suit sa connaissance par le flux. */
+const SUMMARY_FETCH_INTERVAL_MS = 2_000;
 /**
  * Fenêtre courte de confirmation anti-VAR (25 s) appliquée UNIQUEMENT lorsqu'un match réel
  * était activement suivi en direct jusqu'au coup de sifflet final.
