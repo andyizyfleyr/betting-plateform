@@ -27,7 +27,7 @@ import {
   type MatchHeroTab,
 } from "@/components/match-hero";
 import {
-  hasPlayableOutcome,
+  filterStableMarkets,
   MatchMarketsList,
   type MatchMarketCell,
 } from "@/components/match-market-rows";
@@ -237,6 +237,8 @@ export default function MatchDetailPage() {
 
   // Un rafraîchissement live peut arriver sans les marchés (frame « slim ») :
   // on conserve la dernière liste connue pour que les marchés ne clignotent pas.
+  // Depuis quand chaque marché est injouable (grace period anti-clignotement).
+  const marketsUnplayableSince = useRef(new Map<string, number>()).current;
   const groups = useMemo(() => {
     const sanitized = sanitizeMatchMarkets(match?.markets);
     let live = sanitized;
@@ -244,11 +246,17 @@ export default function MatchDetailPage() {
       live = match.status === "finished" ? sanitized : cachedGroups(match.id);
     }
     if (match && live.length > 0) cacheGroups(match.id, live);
-    // Hors pause, un marché dont toutes les options sont closes disparaît :
-    // pendant la pause (mi-temps, but), on garde tout avec un cadenas.
-    if (!match || marketsLocked) return live;
-    return live.filter(hasPlayableOutcome);
-  }, [match, marketsLocked]);
+    // Hors pause, un marché sans cote jouable finit par être retiré — mais pas
+    // instantanément : une coupure de flux ne doit pas le faire clignoter ni
+    // vider la page (« Aucun marché ouvert ») pendant un match en cours.
+    return filterStableMarkets(live, {
+      locked: !match || marketsLocked,
+      keepAllWhenEmpty: match?.status === "live",
+      nowMs: Date.now(),
+      unplayableSince: marketsUnplayableSince,
+      keyPrefix: `${match?.id ?? 0}:`,
+    });
+  }, [match, marketsLocked, marketsUnplayableSince]);
 
   if (match && groups.length > 0 && initializedMatchId !== match.id) {
     setInitializedMatchId(match.id);

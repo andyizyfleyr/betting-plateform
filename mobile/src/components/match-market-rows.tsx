@@ -155,6 +155,57 @@ export function hasPlayableOutcome(group: MarketGroup): boolean {
   return list.some((o) => isPlayableOdds(o.odds));
 }
 
+/**
+ * Délai avant retrait d'un marché devenu injouable. Une coupure de flux
+ * (incident provider, suspension post-incident ~12 s) ne doit pas faire
+ * clignoter les marchés ni vider la page pendant un match en cours.
+ */
+export const UNPLAYABLE_HIDE_MS = 45_000;
+
+/**
+ * Filtre stable des marchés injouables :
+ * - grace period `UNPLAYABLE_HIDE_MS` : un marché injouable reste affiché
+ *   (dernières cotes + cadenas via `resolveOdds`) au lieu d'apparaître/disparaître sèchement ;
+ * - `keepAllWhenEmpty` (direct) : on ne vide jamais la liste complète — pas de
+ *   « Aucun marché ouvert » tant que le match est en cours ;
+ * - `locked` (pause, terminé) : la liste entière est conservée (comportement existant).
+ */
+export function filterStableMarkets(
+  groups: MarketGroup[],
+  opts: {
+    locked: boolean;
+    keepAllWhenEmpty: boolean;
+    nowMs: number;
+    unplayableSince: Map<string, number>;
+    keyPrefix?: string;
+  },
+): MarketGroup[] {
+  if (opts.locked) {
+    opts.unplayableSince.clear();
+    return groups;
+  }
+  const prefix = opts.keyPrefix ?? "";
+  const seen = new Set<string>();
+  const kept: MarketGroup[] = [];
+  for (const g of groups) {
+    const id = prefix + g.key;
+    seen.add(id);
+    if (hasPlayableOutcome(g)) {
+      opts.unplayableSince.delete(id);
+      kept.push(g);
+      continue;
+    }
+    const since = opts.unplayableSince.get(id) ?? opts.nowMs;
+    opts.unplayableSince.set(id, since);
+    if (opts.nowMs - since < UNPLAYABLE_HIDE_MS) kept.push(g);
+  }
+  for (const id of Array.from(opts.unplayableSince.keys())) {
+    if (!seen.has(id)) opts.unplayableSince.delete(id);
+  }
+  if (kept.length === 0 && opts.keepAllWhenEmpty) return groups;
+  return kept;
+}
+
 function cellsFor(
   group: MarketGroup,
   matchId: number
