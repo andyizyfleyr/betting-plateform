@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { consumeRecentEngineMilestone, runLiveEngine } from "@/db/engine";
 import { ensureSeeded } from "@/db/seed";
-import { appUser, matches, predictionQuestions } from "@/db/schema";
+import { adminSettings, appUser, matches, predictionQuestions } from "@/db/schema";
 import {
   ensureMatchStoreHydrated,
   getCachedActiveVirtualMatches,
@@ -16,7 +16,7 @@ import {
 } from "@/lib/active-state-cache";
 import { pruneExpiredIdempotencyKeys } from "@/lib/idempotency";
 import { ensureMlLoaded, retrainAllMlModels } from "@/lib/ml-engine";
-import { refreshOddsProvider } from "@/lib/odds-1xbet";
+import { oddsProviderStats, refreshOddsProvider } from "@/lib/odds-1xbet";
 import { expireStaleGatewayDeposits } from "@/lib/payments";
 import { expireStaleSmsPayments } from "@/lib/sms-payment/service";
 import { sweepAdminAlerts } from "@/lib/admin-push";
@@ -35,6 +35,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MIN_UNAUTH_CRON_INTERVAL_MS = 5 * 60_000;
+/** Dernier passage du refresh cotes lancé par ce tick — visible en prod via /api/health. */
+const ODDS_REFRESH_KEY = "cron_odds_refresh";
 let lastCronRunAtMs = 0;
 
 function safeBearerEquals(headerValue: string | null, expectedSecret: string): boolean {
@@ -80,7 +82,30 @@ async function runLightCronTick() {
   // tick cron-job.org existant (~25 min) — non bloquant : la réponse part immédiatement et
   // settlements/push ne sont jamais retardés par un timeout du provider. Le throttle interne
   // (TTL12 s /300 s) évite tout travail superflu quand du trafic vient de rafraîchir.
-  waitUntil(refreshOddsProvider().catch(() => undefined));
+  waitUntil(
+    (async () => {
+      await refreshOddsProvider().catch(() => undefined);
+      // Trace persistante AVEC l'état des flux : le refresh tourne dans l'isolate du cron
+      // (RAM par isolate) — seule la DB permet de prouver son passage et son résultat
+      // depuis /api/health (autre isolate). lineQuotes/liveQuotes >0 = flux récupérés.
+      const st = oddsProviderStats();
+      const value = {
+        at: new Date().toISOString(),
+        lineQuotes: st.line.quotes,
+        liveQuotes: st.live.quotes,
+        lineError: st.line.lastError,
+        liveError: st.live.lastError,
+      };
+      await db
+        .insert(adminSettings)
+        .values({ settingKey: ODDS_REFRESH_KEY, value, updatedAt: new Date() })
+        .onConflictDoUpdate({
+          target: adminSettings.settingKey,
+          set: { value, updatedAt: new Date() },
+        })
+        .catch(() => undefined);
+    })(),
+  );
 
   await ensureSeeded();
   await ensureMlLoaded();
