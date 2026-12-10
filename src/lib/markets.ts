@@ -19,6 +19,7 @@ import {
 } from "@/db/fixtures";
 import { getCachedMarketCalibratorMultiplier } from "./ml-weights";
 import {
+  gameLinesStatus,
   getGameLines,
   getGameMarkets,
   type GameLinesQuote,
@@ -27,6 +28,8 @@ import {
   getLiveQuote,
   getPreMatchQuote,
   getProviderLiveProbs,
+  hasProviderLineForTeams,
+  isOddsProviderEnabled,
   type ProviderQuote,
 } from "./odds-1xbet";
 import { normalizeRealLiveMinuteLabel } from "./live-clock";
@@ -5689,6 +5692,41 @@ export function buildRealMatchMarkets(
   }
 
   /**
+   * Garde-fou « faille cotes » (Kairat–Craiova0-3,84e min) : sur un match live que le book
+   * couvre, les familles dont le prix suit l'état du match (BTTS, totaux, handicaps) ne
+   * doivent jamais retomber sur le modèle maison ni sur la grille stockée (prix pré-match)
+   * quand le prix book live est absent — quote inexploitable ou catalogue gameLines en
+   * erreur. À l'état dérivé, ces cotes deviennent arbitraires (BTTS Oui1,17 au lieu de6,10 ;
+   * Total +3,5 à1,02 au lieu de4,08) et directement arbitragables contre la maison :
+   * sans prix book, le marché est masqué.
+   */
+  const bookDomain =
+    quote != null || hasProviderLineForTeams(m.homeTeam, m.awayTeam);
+  if (isLive && isOddsProviderEnabled() && !adminLockedOdds && bookDomain) {
+    const stateDrivenKeys = [
+      "btts",
+      "total_ou",
+      "home_total",
+      "away_total",
+      "handicap_asian",
+    ];
+    const rich = quote ? getGameLines(quote.gameId) : null;
+    for (const key of stateDrivenKeys) {
+      const bookPriced =
+        quote != null &&
+        (key === "btts"
+          ? rich?.btts != null
+          : generated.some((g) => g.key === key));
+      if (bookPriced) continue;
+      for (let i = generated.length - 1; i >= 0; i--) {
+        if (generated[i].key === key) generated.splice(i, 1);
+      }
+      // La grille stockée (prix pré-match) ne doit pas non plus la réintroduire.
+      providerKeys.add(key);
+    }
+  }
+
+  /**
    * Règle produit : chaque famille est publiée sur **tous les matchs**. La cote du bookmaker
    * est utilisée dès qu'elle existe (priorité absolue, y compris sur le modèle) ; sinon c'est
    * la cote du modèle house (score/Poisson calibré sur les cotes 1x2 du match) qui est servie.
@@ -5749,6 +5787,35 @@ export function buildRealMatchMarkets(
   }
 
   return finalizeGroups(generated);
+}
+
+/**
+ * Diagnostic de provenance des cotes d'une fiche (champ `oddsDebug` de
+ * `/api/matches/[id]`) : indique si le book est censé servir ce match et si ses prix
+ * sont réellement disponibles. Aucun effet sur l'affichage.
+ */
+export function oddsProviderDebug(m: RealMatchInput): {
+  providerEnabled: boolean;
+  bookDomain: boolean;
+  quote: boolean;
+  rich: boolean;
+  richBtts: boolean;
+  richError: string | null;
+} {
+  const isLive = m.status === "live";
+  const quote = isLive
+    ? getLiveQuote(m.homeTeam, m.awayTeam, m.homeScore ?? 0, m.awayScore ?? 0)
+    : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
+  const rich = quote ? getGameLines(quote.gameId) : null;
+  return {
+    providerEnabled: isOddsProviderEnabled(),
+    bookDomain:
+      quote != null || hasProviderLineForTeams(m.homeTeam, m.awayTeam),
+    quote: quote != null,
+    rich: rich != null,
+    richBtts: rich?.btts != null,
+    richError: gameLinesStatus(quote?.gameId)?.lastError ?? null,
+  };
 }
 
 export interface ScoreModelMarketsParams {

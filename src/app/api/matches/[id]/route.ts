@@ -13,6 +13,7 @@ import {
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { isMatchHeavyFresh, loadMatchHeavyRow } from "@/lib/match-heavy-cache";
 import { fullHydrationColumns } from "@/lib/match-hydration-projection";
+import { oddsProviderDebug } from "@/lib/markets";
 import { serializePublicMatch } from "@/lib/match-serializer";
 import { ensureMlLoaded } from "@/lib/ml-engine";
 import { isRealFeedSyncInFlight } from "@/lib/real-sports-feed";
@@ -113,6 +114,7 @@ export async function GET(
           match: serializePublicMatch(row, now),
           serverTime: new Date(now).toISOString(),
           catchingUp: isRealFeedSyncInFlight(),
+          oddsDebug: oddsProviderDebug(row),
         };
       }
     );
@@ -123,7 +125,11 @@ export async function GET(
 
     if (result.catchingUp) {
       return NextResponse.json(
-        { match: result.match, serverTime: result.serverTime },
+        {
+          match: result.match,
+          serverTime: result.serverTime,
+          oddsDebug: result.oddsDebug,
+        },
         {
           status: 200,
           headers: {
@@ -143,7 +149,11 @@ export async function GET(
 
     return publicJsonWithEdgeCache(
       req,
-      { match: result.match, serverTime: result.serverTime },
+      {
+        match: result.match,
+        serverTime: result.serverTime,
+        oddsDebug: result.oddsDebug,
+      },
       undefined,
       policy
     );
