@@ -38,7 +38,7 @@ import {
 } from "@/components/match-hero";
 import { useLiveMatchClockSnapshot } from "@/components/live-match-clock";
 import {
-  hasPlayableOutcome,
+  filterStableMarkets,
   MatchMarketsList,
   type MatchMarketCell,
 } from "@/components/match-market-rows";
@@ -207,13 +207,21 @@ export default function MatchDetailScreen() {
   const marketsLocked =
     Boolean(match?.suspended) || phasePaused || Boolean(isFinished);
 
+  // Depuis quand chaque marché est injouable (grace period anti-clignotement).
+  const marketsUnplayableSince = useRef(new Map<string, number>()).current;
   const groups = useMemo(() => {
     const base = sanitizeMatchMarkets(match?.markets);
-    // Hors pause, un marché dont toutes les options sont closes disparaît :
-    // plus de trous, plus de triche. Pendant la pause, on garde tout.
-    if (!match || marketsLocked) return base;
-    return base.filter(hasPlayableOutcome);
-  }, [match, marketsLocked]);
+    // Hors pause, un marché sans cote jouable finit par être retiré — mais pas
+    // instantanément : une coupure de flux ne doit pas le faire clignoter ni
+    // vider la page (« Aucun marché ouvert ») pendant un match en cours.
+    return filterStableMarkets(base, {
+      locked: !match || marketsLocked,
+      keepAllWhenEmpty: match?.status === "live",
+      nowMs: Date.now(),
+      unplayableSince: marketsUnplayableSince,
+      keyPrefix: `${match?.id ?? 0}:`,
+    });
+  }, [match, marketsLocked, marketsUnplayableSince]);
 
   if (match && match.id !== initializedMatchId && groups.length > 0) {
     setInitializedMatchId(match.id);
