@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { ClientMatch, MarketGroup, MarketOutcome } from "@/lib/api";
 import { useMatchDetailQuery } from "@/lib/party-realtime";
+import { useLiveMatchClockSnapshot } from "./live-match-clock";
 import { useLongPressOdds } from "@/lib/use-long-press-odds";
 import type { ComboSelection } from "./combo-slip";
 import {
@@ -32,6 +33,7 @@ export type SheetCategory =
   | "all"
   | "main"
   | "halftime"
+  | "secondhalf"
   | "goals"
   | "teams"
   | "scores"
@@ -42,6 +44,7 @@ export const CATEGORY_TABS: Array<{ key: SheetCategory; label: string }> = [
   { key: "all", label: "Tous" },
   { key: "main", label: "Principaux" },
   { key: "halftime", label: "1ère mi-temps" },
+  { key: "secondhalf", label: "2ème mi-temps" },
   { key: "goals", label: "Buts" },
   { key: "teams", label: "Équipes" },
   { key: "scores", label: "Scores" },
@@ -131,6 +134,10 @@ export function familyFilterItems(
 }
 
 export function inferCategory(g: MarketGroup): Exclude<SheetCategory, "all"> {
+  // Les grilles mémorisées peuvent encore porter « halftime » pour les clés
+  // `h2_*` : la clé prime (2e mi-temps) tant que l'ancienne classification
+  // traîne en base, sinon l'onglet « 2ème mi-temps » reste vide et disparaît.
+  if (g.key.startsWith("h2_")) return "secondhalf";
   if (g.category) return g.category;
   if (
     [
@@ -261,10 +268,29 @@ export function MarketSheet() {
     };
   }, [match, target]);
 
+  // En direct, un seul onglet de période : celui du temps écoulé (« regarde le
+  // temps écoulé »). Un onglet de période non courant est masqué au lieu d'être
+  // affiché à côté de son contenu (« 1ère mi-temps » pendant la 2e période).
+  const clock = useLiveMatchClockSnapshot(match, match?.minute ?? null);
+  const livePeriodKey: SheetCategory | null =
+    match?.status !== "live"
+      ? null
+      : clock.isHalfTime
+        ? "halftime"
+        : clock.gameMinute > 45
+          ? "secondhalf"
+          : "halftime";
+  const effectiveCategory: SheetCategory =
+    livePeriodKey == null ||
+    (category !== "halftime" && category !== "secondhalf") ||
+    category === livePeriodKey
+      ? category
+      : "all";
+
   const filteredGroups = useMemo(() => {
-    if (category === "all") return groups;
-    return groups.filter((g) => inferCategory(g) === category);
-  }, [groups, category]);
+    if (effectiveCategory === "all") return groups;
+    return groups.filter((g) => inferCategory(g) === effectiveCategory);
+  }, [groups, effectiveCategory]);
 
   if (!match) return null;
 
@@ -495,7 +521,14 @@ export function MarketSheet() {
                         : groups.filter((g) => inferCategory(g) === tab.key)
                             .length;
                     if (tab.key !== "all" && count === 0) return null;
-                    const active = category === tab.key;
+                    if (
+                      livePeriodKey != null &&
+                      (tab.key === "halftime" || tab.key === "secondhalf") &&
+                      tab.key !== livePeriodKey
+                    ) {
+                      return null;
+                    }
+                    const active = effectiveCategory === tab.key;
                     return (
                       <button
                         key={tab.key}
@@ -560,7 +593,7 @@ export function MarketSheet() {
                 <div className="space-y-2.5 pb-safe lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
                   {filteredGroups.map((g) => {
                     const isOpen =
-                      category !== "all"
+                      effectiveCategory !== "all"
                         ? (openMap[g.key] ?? true)
                         : Boolean(openMap[g.key]);
                     const comboSelectedKey =
@@ -587,7 +620,7 @@ export function MarketSheet() {
                         onToggle={() =>
                           setOpenMap((prev) => ({
                             ...prev,
-                            [g.key]: !(category !== "all"
+                            [g.key]: !(effectiveCategory !== "all"
                               ? (prev[g.key] ?? true)
                               : Boolean(prev[g.key])),
                           }))

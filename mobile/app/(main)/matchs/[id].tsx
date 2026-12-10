@@ -235,14 +235,38 @@ export default function MatchDetailScreen() {
     setOpenMap((prev) => ({ ...defaults, ...prev }));
   }
 
+  // En direct, un seul onglet de période : celui du temps écoulé (« regarde le
+  // temps écoulé »). L'onglet non courant est retiré de la rangée au lieu
+  // d'être affiché à côté de son contenu (« 1ère mi-temps » à la 85e minute).
+  const livePeriodKey: SheetCategory | null = !isLive
+    ? null
+    : clock.isHalfTime
+      ? "halftime"
+      : clock.gameMinute > 45
+        ? "secondhalf"
+        : "halftime";
+  const categoryItems = CATEGORY_TABS.filter(
+    (t) =>
+      t.key === "all" ||
+      (groups.some((g) => inferCategory(g) === t.key) &&
+        (livePeriodKey == null ||
+          (t.key !== "halftime" && t.key !== "secondhalf") ||
+          t.key === livePeriodKey)),
+  ).map((t) => ({ key: t.key as string, label: t.label }));
+  const effectiveCategory: SheetCategory = categoryItems.some(
+    (i) => i.key === category,
+  )
+    ? category
+    : "all";
+
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
     return groups.filter((g) => {
-      if (!matchesCategory(g, category)) return false;
+      if (!matchesCategory(g, effectiveCategory)) return false;
       if (q && !g.label.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [groups, category, search]);
+  }, [groups, effectiveCategory, search]);
 
   const cleanEvents = useMemo(
     () => (match ? sanitizeMatchEvents(match.events) : []),
@@ -308,12 +332,6 @@ export default function MatchDetailScreen() {
       </View>
     );
   }
-
-  const categoryItems = CATEGORY_TABS.filter((t) =>
-    t.key === "all"
-      ? groups.length > 0
-      : groups.some((g) => inferCategory(g) === t.key),
-  ).map((t) => ({ key: t.key as string, label: t.label }));
 
   const comboKeys = new Set(
     comboLegs
@@ -546,7 +564,7 @@ export default function MatchDetailScreen() {
               suspended={locked || isFinished}
               oddsFormat={oddsFormat}
               isOpen={(key) =>
-                category !== "all"
+                effectiveCategory !== "all"
                   ? (openMap[key] ?? true)
                   : Boolean(openMap[key])
               }
@@ -561,7 +579,7 @@ export default function MatchDetailScreen() {
               onToggle={(key) =>
                 setOpenMap((prev) => ({
                   ...prev,
-                  [key]: !(category !== "all"
+                  [key]: !(effectiveCategory !== "all"
                     ? (prev[key] ?? true)
                     : Boolean(prev[key])),
                 }))
@@ -617,7 +635,7 @@ export default function MatchDetailScreen() {
         {categoryItems.length > 1 ? (
           <MatchFilterPanel
             items={categoryItems}
-            activeKey={category}
+            activeKey={effectiveCategory}
             onSelect={(key) => setCategory(key as SheetCategory)}
             search={search}
             searchOpen={searchOpen}

@@ -41,7 +41,13 @@ import {
   type MarketMarginSettings,
 } from "@/lib/admin-settings";
 
-export type MarketCategory = "main" | "halftime" | "goals" | "teams" | "scores";
+export type MarketCategory =
+  | "main"
+  | "halftime"
+  | "secondhalf"
+  | "goals"
+  | "teams"
+  | "scores";
 
 export interface MarketOutcome {
   key: string;
@@ -2294,7 +2300,7 @@ const MARKETS: MarketDef[] = [
     key: "h2_result",
     label: "2ème mi-temps",
     short: "2ème MT",
-    category: "halftime",
+    category: "secondhalf",
     partition: true,
     outcomes: (h, a) => [
       { key: "home", label: `2ème mi-temps : V1 ${h}`, short: "V1" },
@@ -2308,7 +2314,7 @@ const MARKETS: MarketDef[] = [
     key: "h2_total_ou",
     label: "Total 2ème mi-temps",
     short: "Total 2ème MT",
-    category: "halftime",
+    category: "secondhalf",
     partition: false,
     outcomes: () =>
       H2_TOTAL_LINES.flatMap((line) => {
@@ -2533,7 +2539,7 @@ const MARKETS: MarketDef[] = [
     key: "h2_handicap",
     label: "Handicap 2ème mi-temps",
     short: "Handicap 2ème MT",
-    category: "halftime",
+    category: "secondhalf",
     partition: false,
     outcomes: () =>
       H2_HANDICAP_LINES.flatMap((line) => {
@@ -2967,7 +2973,11 @@ function halfMarketDef(spec: HalfSpec): MarketDef {
     key: spec.key,
     label: spec.label,
     short: spec.short,
-    category: (spec.category ?? "halftime") as MarketDef["category"],
+    // `h2_*` =2e mi-temps : sans distinction, les7 familles de période atterrissaient
+    // toutes dans l'onglet « 1ère mi-temps » et l'onglet « 2ème mi-temps » disparaissait
+    // (filtri de présence) — le match affichait le mauvais onglet en direct.
+    category: (spec.category ??
+      (spec.side === "h2" ? "secondhalf" : "halftime")) as MarketDef["category"],
     partition: spec.partition ?? false,
     outcomes: spec.outcomes,
     rows: spec.rows,
@@ -2997,7 +3007,7 @@ function halfMarketDef(spec: HalfSpec): MarketDef {
 }
 
 /** Les 7 familles de période publiées pour la 1ère **et** la 2ème mi-temps. */
-function halfPeriodMarkets(): MarketDef[] {
+export function halfPeriodMarkets(): MarketDef[] {
   const out: MarketDef[] = [];
   const periods: Array<{ side: HalfSide; p: string; word: string }> = [
     { side: "ht", p: "ht", word: "1ère mi-temps" },
@@ -5135,7 +5145,7 @@ export function buildBookOnlyMarkets(
           key: "h2_result",
           label: headline,
           short: headline,
-          category: "halftime",
+          category: "secondhalf",
           outcomes: [
             {
               key: "home",
@@ -5187,7 +5197,7 @@ export function buildBookOnlyMarkets(
               key: "h2_total_ou",
               label: `Total ${headline}`,
               short: `Total ${headline}`,
-              category: "halftime",
+              category: "secondhalf",
               outcomes: rows.flatMap((r2) => r2.outcomes),
               rows,
             }
@@ -5224,7 +5234,7 @@ export function buildBookOnlyMarkets(
               key: "h2_handicap",
               label: `Handicap ${headline}`,
               short: `Handicap ${headline}`,
-              category: "halftime",
+              category: "secondhalf",
               outcomes: hRows.flatMap((r2) => r2.outcomes),
               rows: hRows,
             }
