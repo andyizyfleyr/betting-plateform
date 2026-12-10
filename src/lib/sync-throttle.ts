@@ -34,7 +34,10 @@ import { recordVisitorActivity } from "@/lib/visitor-activity";
  * - N'exécute le règlement des paris que sur jalon réel ou balayage de sécurité espacé.
  * - Espace les tâches de maintenance de fond (prédictions, dépôts expirés, purge) à 5–10 min.
  */
-const SYNC_THROTTLE_MS = 3_000;
+/** Cadence de synchronisation complète :2 s (au lieu de3) pour borné la latence
+ * « but → base → push websocket » à ~2-4 s côté maison (spec affichage <1 s après
+ * connaissance du flux ; la latence ESPN propre reste en amont). */
+const SYNC_THROTTLE_MS = 2_000;
 const SETTLE_SWEEP_THROTTLE_MS = 20_000;
 const HOUSEKEEPING_THROTTLE_MS = 5 * 60_000;
 const PRUNE_THROTTLE_MS = 10 * 60_000;

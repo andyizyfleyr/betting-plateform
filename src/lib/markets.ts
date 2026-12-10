@@ -4654,7 +4654,9 @@ export interface RealMatchInput {
 }
 
 /** Fenêtre de suspension automatique des cotes live après un but / carton rouge sur match réel (25 s). */
-export const REAL_POST_INCIDENT_SUSPEND_MS = 25_000;
+/** Fenêtre post-incident (but / rouge) : bornée à 12 s (spec 10-15 s) — couvre la latence
+ * d'affichage des cotes (push < 1 s + marge) sans bloquer les paris plus que nécessaire. */
+export const REAL_POST_INCIDENT_SUSPEND_MS = 12_000;
 
 export function isRealMatchPostIncidentSuspended(
   m: Pick<RealMatchInput, "status" | "lastGoalAt">,
@@ -5514,6 +5516,8 @@ export function buildRealMatchMarkets(
     providerProbs: isLive
       ? getProviderLiveProbs(m.homeTeam, m.awayTeam, homeScore, awayScore)
       : null,
+    // EWMA du flux live par isolate : la clé réelle active le lissage (α=0,3 / α=1 sur incident).
+    ewmaKey: isLive ? `real:${m.id}` : null,
   });
 
   const hasLiveEvolution =
@@ -5726,6 +5730,17 @@ export function buildRealMatchMarkets(
       }
       // La grille stockée (prix pré-match) ne doit pas non plus la réintroduire.
       providerKeys.add(key);
+    }
+
+    // Résiduel (2) — familles exotiques & stats : sur un match live en domaine book, TOUTE
+    // famille non cotée par le book ne doit jamais être (ré)introduite par la grille stockée
+    // (prix pré-match arbitragables) : score_exact, dc_btts, result_total, combinés, h2_*,
+    // corners/cartons/tirs… Le modèle ne construit pas ces familles en direct (BOOK_ONLY) :
+    // elles disparaissent tant que le book ne les cotte pas. `result` / `double_chance`
+    // restent servis par le modèle maison (pas de prix book → prix maison dérivé), mais la
+    // grille stockée ne peut plus les écraser.
+    for (const def of MARKETS) {
+      if (!providerKeys.has(def.key)) providerKeys.add(def.key);
     }
   }
 

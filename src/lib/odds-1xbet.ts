@@ -1310,11 +1310,26 @@ async function loadGameLines(
   }
   entry.inFlight = (async () => {
     try {
-      const url =
-        `${GAME_LINES_URL}?cfView=3&countEvents=250&fcountry=25&gameId=${gameId}` +
+      const buildUrl = (base: string) =>
+        `${base}?cfView=3&countEvents=250&fcountry=25&gameId=${gameId}` +
         `&gr=285&grMode=4&lng=fr&marketType=1&ref=1&supportedSpecialType=1`;
-      const payload = await fetchFeed(url, GAME_LINES_TIMEOUT_MS);
-      const quote = parseGameLines(payload, gameId, Date.now(), preMatch);
+      // Résiduel (4) : `main-line-feed` renvoie parfois un corps vide (HTTP 204) → backoff
+      // et `rich=null` (repli modèle non reproductible, ex. Kairat). Repli immédiat sur
+      // `main-live-feed` (même parser) quand la ligne principale est vide ou illisible.
+      let payload = await fetchFeed(buildUrl(GAME_LINES_URL), GAME_LINES_TIMEOUT_MS);
+      let quote = parseGameLines(payload, gameId, Date.now(), preMatch);
+      if (!quote) {
+        try {
+          const fb = await fetchFeed(buildUrl(GAME_URL), GAME_LINES_TIMEOUT_MS);
+          const fbQuote = parseGameLines(fb, gameId, Date.now(), preMatch);
+          if (fbQuote) {
+            payload = fb;
+            quote = fbQuote;
+          }
+        } catch {
+          // repli best-effort : on conserve l'erreur de la ligne principale
+        }
+      }
       if (quote) entry!.quote = quote;
       entry!.lastError = quote ? null : describeGamePayload(payload, gameId);
       entry!.fails = quote ? 0 : (entry!.fails ?? 0) + 1;
@@ -1645,6 +1660,9 @@ function editDistanceAtMostOne(a: string, b: string): boolean {
 
 function tokenMatches(a: string, b: string): boolean {
   if (a === b) return true;
+  // Préfixe partagé (« lyon »/« lyonnais », « paris »/« parisien ») : rapproche les noms
+  // dérivés ou tronqués que l'édition seule ne relie pas (couverture book ~29 % → plus).
+  if (a.length >= 4 && b.length >= 4 && (b.startsWith(a) || a.startsWith(b))) return true;
   if (a.length >= 5 && b.length >= 5) return editDistanceAtMostOne(a, b);
   return false;
 }
