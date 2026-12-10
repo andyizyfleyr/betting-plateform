@@ -549,7 +549,13 @@ export function useMatchesFeedQuery(options?: {
         : undefined,
     // Même quand le flux WebSocket slim (1X2/score/minute) est actif, resynchronise
     // les 18 marchés secondaires toutes les 12 s (et bascule à 5 s hors WS).
-    refetchInterval: wsConnected ? wsFullSyncMs : fallbackMs,
+    refetchInterval: (q) => {
+      const base = wsConnected ? wsFullSyncMs : fallbackMs;
+      const failures = q.state.fetchFailureCount;
+      // Backoff exponentiel sur erreurs (idem Providers) : ×2 par échec,30 s max.
+      if (failures <= 0) return base;
+      return Math.min(base * 2 ** Math.min(failures, 5), 30_000);
+    },
     refetchIntervalInBackground: false,
   });
 }

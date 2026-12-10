@@ -40,7 +40,8 @@ const MATCHES_SLIM_EDGE_POLICY = {
 export async function GET(req: NextRequest) {
   // Cotes live réelles du bookmaker : rafraîchies au plus toutes les 12 s, jamais bloquantes
   // (le modèle interne prend le relais en cas d'indisponibilité du flux).
-  await refreshOddsProvider();
+  // Non bloquant : la réponse part sans attendre le provider (voir GET /api/matches).
+  void refreshOddsProvider().catch(() => undefined);
   enterDbEgressRoute("GET /api/matches/slim");
   try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {

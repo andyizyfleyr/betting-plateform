@@ -1,16 +1,18 @@
 "use client";
 
+import Image from "next/image";
 import { useMemo, useState } from "react";
 import { teamLogoCandidates } from "@/lib/team-logos";
+import { isOptimizableLogoUrl } from "@/lib/logo-optimize";
 import { cn, initials, teamHue } from "@/lib/format";
 
 const SIZES = {
-  "2xs": { box: "h-6 w-6 rounded-md text-[8.5px]", pad: "p-0.5" },
-  xs: { box: "h-7 w-7 rounded-lg text-[9.5px]", pad: "p-1" },
-  sm: { box: "h-8 w-8 rounded-[10px] text-[11px]", pad: "p-[3px]" },
-  md: { box: "h-11 w-11 rounded-xl text-[10.5px]", pad: "p-1.5" },
-  hero: { box: "h-12 w-12 rounded-[14px] text-[13px]", pad: "p-[5px]" },
-  lg: { box: "h-13 w-13 rounded-2xl text-[11.5px]", pad: "p-1.5" },
+  "2xs": { box: "h-6 w-6 rounded-md text-[8.5px]", pad: "p-0.5", px: 24 },
+  xs: { box: "h-7 w-7 rounded-lg text-[9.5px]", pad: "p-1", px: 28 },
+  sm: { box: "h-8 w-8 rounded-[10px] text-[11px]", pad: "p-[3px]", px: 32 },
+  md: { box: "h-11 w-11 rounded-xl text-[10.5px]", pad: "p-1.5", px: 44 },
+  hero: { box: "h-12 w-12 rounded-[14px] text-[13px]", pad: "p-[5px]", px: 48 },
+  lg: { box: "h-13 w-13 rounded-2xl text-[11.5px]", pad: "p-1.5", px: 52 },
 } as const;
 
 export type TeamAvatarSize = keyof typeof SIZES;
@@ -43,6 +45,13 @@ export function TeamAvatar({
   const activeUrl = candidates[idx] ?? null;
 
   if (activeUrl) {
+    const optimize = isOptimizableLogoUrl(activeUrl);
+    const imgClass = cn("h-full w-full object-contain", s.pad);
+    const onImgError = () =>
+      setAttempt((prev) => ({
+        key: sourcesKey,
+        idx: (prev.key === sourcesKey ? prev.idx : 0) + 1,
+      }));
     return (
       <span
         className={cn(
@@ -52,22 +61,30 @@ export function TeamAvatar({
         )}
         aria-hidden
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          key={activeUrl}
-          src={activeUrl}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() =>
-            setAttempt((prev) => ({
-              key: sourcesKey,
-              idx: (prev.key === sourcesKey ? prev.idx : 0) + 1,
-            }))
-          }
-          className={cn("h-full w-full object-contain", s.pad)}
-        />
+        {optimize ? (
+          <Image
+            key={activeUrl}
+            src={activeUrl}
+            alt=""
+            width={s.px}
+            height={s.px}
+            referrerPolicy="no-referrer"
+            onError={onImgError}
+            className={imgClass}
+          />
+        ) : (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            key={activeUrl}
+            src={activeUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={onImgError}
+            className={imgClass}
+          />
+        )}
       </span>
     );
   }

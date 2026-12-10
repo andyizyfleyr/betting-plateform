@@ -618,7 +618,15 @@ async function fetchFeed(
     },
   });
   if (!res.ok) throw new Error(`1xbet feed ${res.status}`);
-  return res.json();
+  // Corps vide : `res.json()` lèverait « Unexpected end of JSON input » (message
+  // trompeur constaté en prod sur gameLines). Erreur explicite + JSON.parse sûr.
+  const text = await res.text();
+  if (!text.trim()) throw new Error(`1xbet feed: corps vide (HTTP ${res.status})`);
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error(`1xbet feed: JSON invalide (${text.slice(0, 80)})`);
+  }
 }
 
 async function refresh(
@@ -817,14 +825,21 @@ export type CoverageRow = {
 export function oddsCoverage(rows: CoverageRow[]) {
   let live = 0;
   let preMatch = 0;
+  const uncoveredSample: string[] = [];
   for (const r of rows) {
-    if (r.status === "live") {
-      if (
-        getLiveQuote(r.homeTeam, r.awayTeam, r.homeScore ?? 0, r.awayScore ?? 0)
-      )
-        live++;
-    } else if (getPreMatchQuote(r.homeTeam, r.awayTeam, r.startsAt)) {
-      preMatch++;
+    const isLive = r.status === "live";
+    const coveredRow = isLive
+      ? Boolean(
+          getLiveQuote(r.homeTeam, r.awayTeam, r.homeScore ?? 0, r.awayScore ?? 0),
+        )
+      : Boolean(getPreMatchQuote(r.homeTeam, r.awayTeam, r.startsAt));
+    if (coveredRow) {
+      if (isLive) live++;
+      else preMatch++;
+    } else if (uncoveredSample.length < 5) {
+      // Diagnostic « monter la couverture » : premières affiches non cotées par le
+      // book — à rapprocher de la normalisation d'équipes (teamKey/tokensMatch).
+      uncoveredSample.push(`${r.homeTeam} – ${r.awayTeam}`);
     }
   }
   const covered = live + preMatch;
@@ -834,6 +849,7 @@ export function oddsCoverage(rows: CoverageRow[]) {
     live,
     preMatch,
     uncovered: rows.length - covered,
+    uncoveredSample,
     pct: rows.length ? Math.round((covered / rows.length) * 100) : null,
   };
 }
@@ -899,7 +915,9 @@ const GAME_CACHE_KEY = "__pulse1xbetGameMarkets";
  * et repli silencieux sur les flux de liste quand il n'est pas encore chaud.
  * ---------------------------------------------------------------------------------------- */
 
-const GAME_LINES_URL = "https://1xbet.com/service-api/main-line-feed/v3/gameEvents";
+const GAME_LINES_URL =
+  process.env.ODDS_GAME_LINES_URL?.trim() ||
+  "https://1xbet.com/service-api/main-line-feed/v3/gameEvents";
 const GAME_LINES_LIVE_TTL_MS = 60_000;
 const GAME_LINES_PREMATCH_TTL_MS = 300_000;
 const GAME_LINES_TIMEOUT_MS = 9_000;
@@ -964,6 +982,8 @@ type GameLinesEntry = {
   quote: GameLinesQuote | null;
   inFlight: Promise<void> | null;
   lastError: string | null;
+  /** Nombre consécutif d'échecs — pilote le backoff de re-tentative. */
+  fails?: number;
 };
 
 const GAME_LINES_CACHE_KEY = "__pulse1xbetGameLines";
@@ -1278,6 +1298,16 @@ async function loadGameLines(
     cache.set(gameId, entry);
   }
   if (entry.inFlight) return entry.inFlight;
+  // Backoff sur échec : un flux déjà en erreur (corps vide, timeout) n'est re-tenté
+  // qu'après un délai croissant (30 s → 300 s). Sans cela, chaque vue de fiche et
+  // chaque cycle de rafraîchissement rejoue une requête connue pour échouer.
+  if (entry.lastError) {
+    const cooldownMs = Math.min(
+      30_000 * 2 ** Math.min((entry.fails ?? 1) - 1, 5),
+      300_000,
+    );
+    if (Date.now() - entry.at < cooldownMs) return;
+  }
   entry.inFlight = (async () => {
     try {
       const url =
@@ -1287,8 +1317,10 @@ async function loadGameLines(
       const quote = parseGameLines(payload, gameId, Date.now(), preMatch);
       if (quote) entry!.quote = quote;
       entry!.lastError = quote ? null : describeGamePayload(payload, gameId);
+      entry!.fails = quote ? 0 : (entry!.fails ?? 0) + 1;
     } catch (err) {
       entry!.lastError = err instanceof Error ? err.message : String(err);
+      entry!.fails = (entry!.fails ?? 0) + 1;
     } finally {
       entry!.at = Date.now();
       entry!.inFlight = null;

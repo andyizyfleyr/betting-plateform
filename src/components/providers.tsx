@@ -380,7 +380,16 @@ function ProvidersRealtimeQueries({
     queryKey: pulseQueryKeys.matches,
     queryFn: () => api.matches(),
     enabled: shouldSyncBgMatches,
-    refetchInterval: wsConnected ? bgWsFullSyncMs : bgMatchesIntervalMs,
+    refetchInterval: (q) => {
+      const base = wsConnected ? bgWsFullSyncMs : bgMatchesIntervalMs;
+      const failures = q.state.fetchFailureCount;
+      // Backoff exponentiel sur erreurs (réseau coupé,5xx) : le rythme double à chaque
+      // échec jusqu'à30 s max, puis revient au rythme normal dès le premier succès.
+      // Évite de marteler le serveur quand il est en difficulté (constaté :8×503
+      // d'affilée à cadence constante avant correction).
+      if (failures <= 0) return base;
+      return Math.min(base * 2 ** Math.min(failures, 5), 30_000);
+    },
     refetchIntervalInBackground: false,
   });
 
@@ -399,11 +408,17 @@ function ProvidersRealtimeQueries({
     queryFn: () => api.pulse(),
     enabled: loggedIn && !isOffline,
     staleTime: 5_000,
-    refetchInterval: isParisRoute
-      ? bgBetsIdleMs
-      : hasPending
-        ? bgBetsActiveMs
-        : bgBetsIdleMs,
+    refetchInterval: (q) => {
+      const base = isParisRoute
+        ? bgBetsIdleMs
+        : hasPending
+          ? bgBetsActiveMs
+          : bgBetsIdleMs;
+      const failures = q.state.fetchFailureCount;
+      // Backoff exponentiel sur erreurs (idem flux matchs) : ×2 par échec,30 s max.
+      if (failures <= 0) return base;
+      return Math.min(base * 2 ** Math.min(failures, 5), 30_000);
+    },
     refetchIntervalInBackground: false,
   });
 
@@ -502,8 +517,11 @@ function ProvidersInner({
       if (!value) throw new Error("Limites invalides");
       return value;
     },
-    refetchInterval: 30_000,
-    staleTime: 10_000,
+    // Limites quasi statiques (réglées par l'admin) : poll30 s →5 min = ×10 moins de
+    // requêtes ; le serveur sert en plus la réponse90 s depuis le CDN Edge.
+    refetchInterval: 300_000,
+    staleTime: 300_000,
+    refetchIntervalInBackground: false,
   });
   const bettingLimits = limitsQuery.data ?? DEFAULT_BETTING_LIMITS;
   const bettingLimitsReady = Boolean(limitsQuery.data) && !limitsQuery.isError;
