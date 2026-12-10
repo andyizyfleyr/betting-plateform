@@ -1745,28 +1745,38 @@ export function getPreMatchQuote(
 }
 
 /**
- * True quand le flux de lignes du book contient — même périmé — une citation pour cette
- * affiche. Sert de signal « le book couvre ce match » quand aucune quote live exploitable
- * n'est disponible (score désaligné, cache expiré, flux en erreur) : les marchés d'état
- * doivent alors être masqués plutôt que repris au modèle maison.
+ * Couverture book d'une affiche, même sans quote exploitable :
+ * - `covered`   : une citation existe dans l'un des trois caches (live, ligne, ligne extra) ;
+ * - `uncovered` : les flux ont chargé au moins une fois sans cette affiche (hors book) ;
+ * - `unknown`   : isolate frais ou flux en erreur — on ne peut rien conclure.
+ * `unknown` pilote le repli prudentiel : sur un match tracé (`externalId`), les marchés
+ * d'état sont masqués tant que le book n'a pas prouvé son avis, plutôt que d'afficher
+ * les cotes du modèle (fenêtre « isolate frais » de la faille Kairat–Craiova).
  */
-export function hasProviderLineForTeams(home: string, away: string): boolean {
-  if (!isOddsProviderEnabled()) return false;
+export type ProviderCoverageState = "covered" | "uncovered" | "unknown";
+
+export function providerCoverage(
+  home: string,
+  away: string,
+): ProviderCoverageState {
+  if (!isOddsProviderEnabled()) return "uncovered";
   const hk = teamKey(home);
   const ak = teamKey(away);
-  if (!hk || !ak) return false;
+  if (!hk || !ak) return "uncovered";
+  let loaded = false;
   // Les trois caches du book : flux live (cotes live), flux de ligne et ligne complémentaire.
   for (const key of [liveKey, lineKey, lineExtraKey]) {
     const c = cacheFor(key);
+    if (c.at > 0 && c.lastError == null && c.quotes.length > 0) loaded = true;
     if (
       c.quotes.some(
         (q) => tokensMatch(hk, q.homeKey) && tokensMatch(ak, q.awayKey),
       )
     ) {
-      return true;
+      return "covered";
     }
   }
-  return false;
+  return loaded ? "uncovered" : "unknown";
 }
 
 /** État du catalogue complet pour un gameId — diagnostic fiche (`oddsDebug`). */

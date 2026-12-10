@@ -28,9 +28,9 @@ import {
   getLiveQuote,
   getPreMatchQuote,
   getProviderLiveProbs,
-  hasProviderLineForTeams,
   isOddsProviderEnabled,
   type ProviderQuote,
+  providerCoverage,
 } from "./odds-1xbet";
 import { normalizeRealLiveMinuteLabel } from "./live-clock";
 import { marginOverround, type BetLike } from "./risk";
@@ -5693,15 +5693,18 @@ export function buildRealMatchMarkets(
 
   /**
    * Garde-fou « faille cotes » (Kairat–Craiova0-3,84e min) : sur un match live que le book
-   * couvre, les familles dont le prix suit l'état du match (BTTS, totaux, handicaps) ne
-   * doivent jamais retomber sur le modèle maison ni sur la grille stockée (prix pré-match)
-   * quand le prix book live est absent — quote inexploitable ou catalogue gameLines en
-   * erreur. À l'état dérivé, ces cotes deviennent arbitraires (BTTS Oui1,17 au lieu de6,10 ;
-   * Total +3,5 à1,02 au lieu de4,08) et directement arbitragables contre la maison :
-   * sans prix book, le marché est masqué.
+   * couvre — ou qu'il n'a pas encore pu aviser (isolate frais / flux en erreur, `unknown`)
+   * quand le match est tracé — les familles dont le prix suit l'état du match (BTTS, totaux,
+   * handicaps) ne doivent jamais retomber sur le modèle maison ni sur la grille stockée
+   * (prix pré-match) quand le prix book live est absent. À l'état dérivé, ces cotes deviennent
+   * arbitraires (BTTS Oui1,17 au lieu de6,10 ; Total +3,5 à1,02 au lieu de4,08) et
+   * directement arbitragables contre la maison : sans prix book, le marché est masqué.
    */
+  const coverageState = providerCoverage(m.homeTeam, m.awayTeam);
   const bookDomain =
-    quote != null || hasProviderLineForTeams(m.homeTeam, m.awayTeam);
+    quote != null ||
+    coverageState === "covered" ||
+    (coverageState === "unknown" && m.externalId != null);
   if (isLive && isOddsProviderEnabled() && !adminLockedOdds && bookDomain) {
     const stateDrivenKeys = [
       "btts",
@@ -5796,6 +5799,7 @@ export function buildRealMatchMarkets(
  */
 export function oddsProviderDebug(m: RealMatchInput): {
   providerEnabled: boolean;
+  coverage: string;
   bookDomain: boolean;
   quote: boolean;
   rich: boolean;
@@ -5807,10 +5811,14 @@ export function oddsProviderDebug(m: RealMatchInput): {
     ? getLiveQuote(m.homeTeam, m.awayTeam, m.homeScore ?? 0, m.awayScore ?? 0)
     : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
   const rich = quote ? getGameLines(quote.gameId) : null;
+  const coverage = providerCoverage(m.homeTeam, m.awayTeam);
   return {
     providerEnabled: isOddsProviderEnabled(),
+    coverage,
     bookDomain:
-      quote != null || hasProviderLineForTeams(m.homeTeam, m.awayTeam),
+      quote != null ||
+      coverage === "covered" ||
+      (coverage === "unknown" && m.externalId != null),
     quote: quote != null,
     rich: rich != null,
     richBtts: rich?.btts != null,
