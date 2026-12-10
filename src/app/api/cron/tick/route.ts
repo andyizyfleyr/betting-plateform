@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "crypto";
+import { waitUntil } from "@vercel/functions";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { flushPushNotifications } from "@/lib/push-notifications";
 import { count, eq } from "drizzle-orm";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/active-state-cache";
 import { pruneExpiredIdempotencyKeys } from "@/lib/idempotency";
 import { ensureMlLoaded, retrainAllMlModels } from "@/lib/ml-engine";
+import { refreshOddsProvider } from "@/lib/odds-1xbet";
 import { expireStaleGatewayDeposits } from "@/lib/payments";
 import { expireStaleSmsPayments } from "@/lib/sms-payment/service";
 import { sweepAdminAlerts } from "@/lib/admin-push";
@@ -72,6 +74,13 @@ async function runLightCronTick() {
       syncedAt: new Date(now).toISOString(),
     };
   }
+
+  // Cotes bookmaker : sans visiteur, aucune route de trafic ne rafraîchit les flux1xbet
+  // (au-delà d1 h, oddsCoverage et les cotes book retombent à0). On les repousse depuis ce
+  // tick cron-job.org existant (~25 min) — non bloquant : la réponse part immédiatement et
+  // settlements/push ne sont jamais retardés par un timeout du provider. Le throttle interne
+  // (TTL12 s /300 s) évite tout travail superflu quand du trafic vient de rafraîchir.
+  waitUntil(refreshOddsProvider().catch(() => undefined));
 
   await ensureSeeded();
   await ensureMlLoaded();
