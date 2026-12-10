@@ -54,7 +54,7 @@ function settledOrPlacedIso(b: ClientBet): string {
 
 export default function ParisPage() {
   const queryClient = useQueryClient();
-  const { betsVersion, user, setBalance } = useApp();
+  const { betsVersion, user, setBalance, toast } = useApp();
   const { isOffline, isConstrained } = useNetworkQuality();
   const livePollMs = getAdaptiveIntervalMs(POLL_LIVE_MS, isConstrained);
   const pendingPollMs = getAdaptiveIntervalMs(POLL_PENDING_MS, isConstrained);
@@ -263,17 +263,53 @@ export default function ParisPage() {
   const filteredHistory = tab === "finished" && (Boolean(query.trim()) || kindFilter !== "all" || outcomeFilter !== "all");
   const handleDeleteBet = useCallback(
     async (id: number) => {
-      await api.deleteBet(id);
-      // rafraîchir toutes les listes de paris de l'utilisateur
+      // Retrait optimiste : la carte disparaît immédiatement (façon grandes plateformes).
       if (user?.id != null) {
-        for (const filter of ["ongoing", "finished", "all"] as const) {
-          void queryClient.invalidateQueries({
-            queryKey: pulseQueryKeys.userBets(user.id, filter),
-          });
+        queryClient.setQueriesData(
+          { queryKey: pulseQueryKeys.userBets(user.id, "finished") },
+          (old: unknown) => {
+            if (!old || typeof old !== "object" || !("pages" in old)) return old;
+            const q = old as { pages: Array<{ bets?: ClientBet[] } | null> };
+            return {
+              ...q,
+              pages: q.pages.map((p) =>
+                p && Array.isArray(p.bets)
+                  ? { ...p, bets: p.bets.filter((b) => b.id !== id) }
+                  : p
+              ),
+            };
+          }
+        );
+        queryClient.setQueriesData(
+          { queryKey: pulseQueryKeys.userBets(user.id, "ongoing") },
+          (old: unknown) => {
+            if (!old || typeof old !== "object" || !("bets" in old)) return old;
+            const q = old as { bets: ClientBet[] };
+            if (!Array.isArray(q.bets)) return old;
+            return { ...q, bets: q.bets.filter((b) => b.id !== id) };
+          }
+        );
+      }
+      try {
+        await api.deleteBet(id);
+      } catch {
+        toast({
+          kind: "error",
+          title: "Suppression impossible",
+          description: "Le coupon n'a pas pu être supprimé. Réessayez.",
+        });
+      } finally {
+        // rafraîchir toutes les listes de paris de l'utilisateur
+        if (user?.id != null) {
+          for (const filter of ["ongoing", "finished", "all"] as const) {
+            void queryClient.invalidateQueries({
+              queryKey: pulseQueryKeys.userBets(user.id, filter),
+            });
+          }
         }
       }
     },
-    [queryClient, user?.id]
+    [queryClient, user?.id, toast]
   );
 
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = finishedQuery;
