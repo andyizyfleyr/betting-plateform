@@ -2249,6 +2249,53 @@ export async function setRealMatchSettlementMode(
 
 const lastSummaryFetchByExtId = new Map<string, number>();
 
+/**
+ * EWMA (α = 0,3) sur les probabilités du flux live, appliquée À L'INGESTION
+ * (une fois par synchronisation ESPN) et non à chaque build de cotes :
+ * le stockage devient la source de vérité → même requête, même isolat,
+ * mêmes cotes entre deux pollings (le lissage par appel faisait bouger
+ * toutes les cotes ~chaque seconde et divergeait entre isolats Vercel).
+ * Un incident (but/rouge, `incidentChanged`) bascule en α = 1 : aucune
+ * lissage, le marché réagit immédiatement.
+ */
+export function smoothLiveFeedProbs(
+  prev: RealLiveFeedProbs | null | undefined,
+  next: RealLiveFeedProbs,
+  incidentChanged: boolean,
+): RealLiveFeedProbs {
+  if (!prev || incidentChanged) return next;
+  return {
+    ...next,
+    pHome: prev.pHome + 0.3 * (next.pHome - prev.pHome),
+    pDraw: prev.pDraw + 0.3 * (next.pDraw - prev.pDraw),
+    pAway: prev.pAway + 0.3 * (next.pAway - prev.pAway),
+  };
+}
+
+/**
+ * Anti-régression de score : un relevé ESPN retardé (scoreboard vs summary, cache
+ * CDN en décalage, deux endpoints en course) pendant le direct ne doit jamais
+ * annuler un but déjà synchronisé — c'est le « flash » d'un but qui disparaît puis
+ * réapparaît. Les rectifications descendantes (but annulé par la VAR) sont
+ * acceptées au coup de sifflet final (feed finished), pas pendant le direct.
+ */
+export function resolveLiveFeedScores(
+  prev: { home: number; away: number; status: string },
+  feed: {
+    status: string;
+    homeScore: number | null;
+    awayScore: number | null;
+  },
+): { home: number; away: number; regressed: boolean } {
+  const fh = feed.homeScore ?? prev.home;
+  const fa = feed.awayScore ?? prev.away;
+  const bothLive = feed.status === "live" && prev.status === "live";
+  const regressed = bothLive && (fh < prev.home || fa < prev.away);
+  return regressed
+    ? { home: prev.home, away: prev.away, regressed: true }
+    : { home: fh, away: fa, regressed: false };
+}
+
 function mergeRealStatsForLiveOrFinished(
   prevStats: RealMatchStats | null | undefined,
   incomingStats: RealMatchStats | null | undefined,
@@ -2478,10 +2525,27 @@ export async function applyFeedUpdateToRealMatch(
     return "upcoming_unchanged";
   }
 
-  const nextHome = feed.homeScore ?? prevHome;
-  const nextAway = feed.awayScore ?? prevAway;
+  // Anti-régression (voir resolveLiveFeedScores) : un relevé ESPN retardé ne doit
+  // jamais annuler un but déjà synchronisé pendant le direct.
+  const liveScores = resolveLiveFeedScores(
+    { home: prevHome, away: prevAway, status: m.status },
+    feed,
+  );
+  const nextHome = liveScores.home;
+  const nextAway = liveScores.away;
+  // Idem pour la timeline : un relevé retardé qui perd des buts par rapport aux
+  // événements déjà affichés conserve la timeline existante (sanitizeMatchEvents
+  // ne fait que rogner un excès, il ne réinjecte jamais un but manquant).
+  const prevGoalCount = (m.events ?? []).filter((e) => e.type === "goal").length;
+  const feedGoalCount = feed.events.filter((e) => e.type === "goal").length;
+  const staleEvents =
+    feed.events.length > 0 &&
+    feedGoalCount < prevGoalCount &&
+    prevGoalCount <= nextHome + nextAway;
   const rawCandidateEvents =
-    feed.events.length > 0 ? feed.events : (m.events ?? []);
+    feed.events.length > 0 && !staleEvents
+      ? feed.events
+      : (m.events ?? feed.events);
   const mergedEvents = sanitizeMatchEvents(
     rawCandidateEvents,
     nextHome,
@@ -2523,6 +2587,15 @@ export async function applyFeedUpdateToRealMatch(
     feed,
     nowIso,
   );
+  // EWMA à l'ingestion (voir smoothLiveFeedProbs) : le build de cotes ne
+  // mute plus l'état → cotes déterministes et stables entre deux pollings.
+  if (mergedStats?.liveFeedProbs) {
+    mergedStats.liveFeedProbs = smoothLiveFeedProbs(
+      m.realStats?.liveFeedProbs ?? null,
+      mergedStats.liveFeedProbs,
+      incidentChanged,
+    );
+  }
   const nextHtHome = feed.htHomeScore ?? m.htHomeScore ?? null;
   const nextHtAway = feed.htAwayScore ?? m.htAwayScore ?? null;
 

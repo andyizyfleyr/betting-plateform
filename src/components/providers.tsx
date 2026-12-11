@@ -56,6 +56,7 @@ import {
 } from "@/lib/party-realtime";
 import {
   getBrowserQueryClient,
+  preferNewerServerTime,
   pulseQueryKeys,
 } from "@/lib/query-client";
 import { BetModal } from "./bet-modal";
@@ -376,9 +377,20 @@ function ProvidersRealtimeQueries({
     (isDesktop || needsBackgroundMatchFeed) &&
     !isOffline;
 
+  const queryClient = useQueryClient();
+
   const bgMatchesQuery = useQuery({
     queryKey: pulseQueryKeys.matches,
-    queryFn: () => api.matches(),
+    // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
+    // plus récent ne doit pas écraser le cache (course → flash de score).
+    queryFn: async () =>
+      preferNewerServerTime(
+        queryClient.getQueryData<{
+          matches: ClientMatch[];
+          serverTime?: string;
+        }>(pulseQueryKeys.matches),
+        await api.matches(),
+      ),
     enabled: shouldSyncBgMatches,
     refetchInterval: (q) => {
       const base = wsConnected ? bgWsFullSyncMs : bgMatchesIntervalMs;

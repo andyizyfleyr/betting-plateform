@@ -32,6 +32,7 @@ import {
   mergeSlimIntoMobileMatch,
   mergeSlimIntoMobileMatches,
   mobileQueryKeys,
+  preferNewerServerTime,
 } from "@/lib/query-client";
 
 interface MobileRealtimeContextValue {
@@ -244,6 +245,23 @@ export function MobilePartyRealtimeBridge({
           const prevCache = queryClient.getQueryData<MatchesCacheData>(
             mobileQueryKeys.matchesSlim
           );
+
+          // Garde de fraîcheur anti-flash : ce snapshot est construit depuis le
+          // response-cache (TTL 4 s) et peut arriver APRÈS une réponse HTTP plus
+          // récente. On n'écrase jamais une donnée plus neuve (score qui régresse
+          // → but qui disparaît 1 s), et on n'applique jamais une liste vide
+          // par-dessus une liste peuplée (cartes qui disparaissent).
+          const snapMs = msg.serverTime ? Date.parse(msg.serverTime) : NaN;
+          const isOlderThanCache = (cachedServerTime?: string): boolean => {
+            if (!Number.isFinite(snapMs) || !cachedServerTime) return false;
+            const cachedMs = Date.parse(cachedServerTime);
+            return Number.isFinite(cachedMs) && cachedMs > snapMs;
+          };
+          const emptyWipe =
+            msg.matches.length === 0 && (prevCache?.matches.length ?? 0) > 0;
+          const listFresh =
+            !emptyWipe && !isOlderThanCache(prevCache?.serverTime);
+
           const prevById = new Map(
             (prevCache?.matches ?? []).map((m: ClientMatch) => [m.id, m])
           );
@@ -277,21 +295,23 @@ export function MobilePartyRealtimeBridge({
             }
           }
 
-          const mergedMatches = mergeSlimIntoMobileMatches(
-            prevCache?.matches,
-            msg.matches
-          );
+          if (listFresh) {
+            const mergedMatches = mergeSlimIntoMobileMatches(
+              prevCache?.matches,
+              msg.matches
+            );
 
-          queryClient.setQueryData<MatchesCacheData>(
-            mobileQueryKeys.matchesSlim,
-            {
-              matches: mergedMatches,
-              serverTime: msg.serverTime ?? prevCache?.serverTime,
-            }
-          );
+            queryClient.setQueryData<MatchesCacheData>(
+              mobileQueryKeys.matchesSlim,
+              {
+                matches: mergedMatches,
+                serverTime: msg.serverTime ?? prevCache?.serverTime,
+              }
+            );
 
-          seedMatchesSnapshot(mergedMatches, false);
-          onMatchesUpdatedRef.current?.(mergedMatches);
+            seedMatchesSnapshot(mergedMatches, false);
+            onMatchesUpdatedRef.current?.(mergedMatches);
+          }
 
           // Met aussi à jour toute fiche détail `/matchs/[id]` en mémoire
           type MatchDetailCacheData = {
@@ -303,6 +323,8 @@ export function MobilePartyRealtimeBridge({
               mobileQueryKeys.matchDetail(slim.id),
               (prevDetail: MatchDetailCacheData | undefined) => {
                 if (!prevDetail) return prevDetail;
+                // Snapshot plus ancien que la fiche détail (HTTP fraîche) : ne pas écraser.
+                if (isOlderThanCache(prevDetail.serverTime)) return prevDetail;
                 return {
                   match: mergeSlimIntoMobileMatch(prevDetail.match, slim),
                   serverTime: msg.serverTime ?? prevDetail.serverTime,
@@ -311,24 +333,26 @@ export function MobilePartyRealtimeBridge({
             );
           }
 
-          for (const mid of secondaryMarketDeltaIds) {
-            void queryClient.invalidateQueries({
-              queryKey: mobileQueryKeys.matchDetail(mid),
-              refetchType: "active",
-            });
-          }
+          if (listFresh) {
+            for (const mid of secondaryMarketDeltaIds) {
+              void queryClient.invalidateQueries({
+                queryKey: mobileQueryKeys.matchDetail(mid),
+                refetchType: "active",
+              });
+            }
 
-          if (liveTicketsImpacted && userId) {
-            void queryClient.invalidateQueries({
-              queryKey: ["bets", userId],
-              refetchType: "active",
-            });
-          }
+            if (liveTicketsImpacted && userId) {
+              void queryClient.invalidateQueries({
+                queryKey: ["bets", userId],
+                refetchType: "active",
+              });
+            }
 
-          if (newlyFinished) {
-            void queryClient.invalidateQueries({
-              queryKey: mobileQueryKeys.matchHistory,
-            });
+            if (newlyFinished) {
+              void queryClient.invalidateQueries({
+                queryKey: mobileQueryKeys.matchHistory,
+              });
+            }
           }
           return;
         }
@@ -493,13 +517,23 @@ export function useMobileMatchesSlimQuery(options?: {
   initialMatches?: ClientMatch[] | null;
 }) {
   const { wsConnected } = useMobileRealtimeStatus();
+  const queryClient = useQueryClient();
   const baseMs = options?.baseIntervalMs ?? 5_000;
   const fallbackMs = Math.round(baseMs * (options?.dataSaver ? 2.2 : 1));
   const wsSafetyMs = Math.round(15_000 * (options?.dataSaver ? 2 : 1));
 
   return useQuery({
     queryKey: mobileQueryKeys.matchesSlim,
-    queryFn: () => api.matchesSlim(),
+    // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
+    // plus récent ne doit pas écraser le cache (course → flash de score).
+    queryFn: async () =>
+      preferNewerServerTime(
+        queryClient.getQueryData<{
+          matches: ClientMatch[];
+          serverTime?: string;
+        }>(mobileQueryKeys.matchesSlim),
+        await api.matchesSlim(),
+      ),
     enabled: options?.enabled ?? true,
     initialData:
       options?.initialMatches && options.initialMatches.length > 0
@@ -588,6 +622,7 @@ export function useMobileMatchDetailQuery(
   }
 ) {
   const detailMs = Math.round(5_000 * (options?.dataSaver ? 2.2 : 1));
+  const queryClient = useQueryClient();
   const initialIsSlim =
     Boolean(options?.initialMatch) &&
     options?.initialMatch?.status !== "finished" &&
@@ -595,7 +630,15 @@ export function useMobileMatchDetailQuery(
 
   return useQuery({
     queryKey: mobileQueryKeys.matchDetail(matchId),
-    queryFn: () => api.matchById(matchId),
+    // Garde `serverTime` : ne jamais écraser une fiche plus récente (anti-flash but).
+    queryFn: async () =>
+      preferNewerServerTime(
+        queryClient.getQueryData<{
+          match: ClientMatch;
+          serverTime?: string;
+        }>(mobileQueryKeys.matchDetail(matchId)),
+        await api.matchById(matchId),
+      ),
     enabled:
       (options?.enabled ?? true) && Number.isInteger(matchId) && matchId > 0,
     initialData: options?.initialMatch

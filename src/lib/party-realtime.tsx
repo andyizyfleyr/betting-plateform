@@ -27,6 +27,7 @@ import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import {
   mergeSingleSlimIntoFullMatch,
   mergeSlimIntoFullMatches,
+  preferNewerServerTime,
   pulseQueryKeys,
 } from "@/lib/query-client";
 
@@ -189,15 +190,38 @@ export function PartyRealtimeBridge({
           }
           registerLiveClockMatches(msg.matches);
 
-          queryClient.setQueryData(pulseQueryKeys.matchesSlim, {
-            matches: msg.matches,
-            serverTime: msg.serverTime,
-          });
+          // Garde de fraîcheur anti-flash : ce snapshot est construit depuis le
+          // response-cache (TTL 4 s) et peut arriver APRÈS une réponse HTTP plus
+          // récente. On n'écrase jamais une donnée plus neuve (score qui régresse
+          // → but qui disparaît 1 s), et on n'applique jamais une liste vide ou
+          // réduite par-dessus une liste peuplée (cartes qui disparaissent).
+          const snapMs = msg.serverTime ? Date.parse(msg.serverTime) : NaN;
+          const isOlderThanCache = (cachedServerTime?: string): boolean => {
+            if (!Number.isFinite(snapMs) || !cachedServerTime) return false;
+            const cachedMs = Date.parse(cachedServerTime);
+            return Number.isFinite(cachedMs) && cachedMs > snapMs;
+          };
+
+          const prevSlim = queryClient.getQueryData<{
+            matches: ClientMatch[];
+            serverTime?: string;
+          }>(pulseQueryKeys.matchesSlim);
+          const emptyWipe =
+            msg.matches.length === 0 && (prevSlim?.matches.length ?? 0) > 0;
+
+          if (!emptyWipe && !isOlderThanCache(prevSlim?.serverTime)) {
+            queryClient.setQueryData(pulseQueryKeys.matchesSlim, {
+              matches: msg.matches,
+              serverTime: msg.serverTime,
+            });
+          }
 
           const prevData = queryClient.getQueryData<{
             matches: ClientMatch[];
             serverTime?: string;
           }>(pulseQueryKeys.matches);
+          const listFresh =
+            !emptyWipe && !isOlderThanCache(prevData?.serverTime);
 
           const hasActiveMatchesObserver =
             (queryClient
@@ -208,7 +232,7 @@ export function PartyRealtimeBridge({
           const { merged, hasNewMatch, needsFullMarkets, newlyFinishedIds } =
             mergeSlimIntoFullMatches(prevData?.matches, msg.matches);
 
-          if (prevData || hasActiveMatchesObserver) {
+          if ((prevData || hasActiveMatchesObserver) && listFresh) {
             queryClient.setQueryData<{
               matches: ClientMatch[];
               serverTime?: string;
@@ -220,10 +244,12 @@ export function PartyRealtimeBridge({
 
           // Synchronise toujours `feedMatches` (mobile `< lg` et desktop `>= lg`) pour les modales,
           // le panier `/betslip`, le tiroir combiné et la feuille de marchés.
-          onMatchesUpdatedRef.current?.(merged);
-          rememberMatches(merged);
+          if (listFresh) {
+            onMatchesUpdatedRef.current?.(merged);
+            rememberMatches(merged);
+          }
 
-          let anyLiveSignalChanged = newlyFinishedIds.length > 0;
+          let anyLiveSignalChanged = listFresh && newlyFinishedIds.length > 0;
 
           // Met aussi à jour instantanément toute fiche détail `/matchs/[id]` en cache
           // et relance immédiatement `/api/matches/[id]` si une cote/score bouge pendant qu'elle est ouverte
@@ -235,6 +261,8 @@ export function PartyRealtimeBridge({
             }>(detailKey);
 
             if (!prevDetail) continue;
+            // Snapshot plus ancien que la fiche détail (HTTP fraîche) : ne pas écraser.
+            if (isOlderThanCache(prevDetail.serverTime)) continue;
             const prevM = prevDetail.match;
             const detailChanged =
               prevM.status !== slim.status ||
@@ -284,6 +312,7 @@ export function PartyRealtimeBridge({
 
           if (
             hasActiveMatchesObserver &&
+            listFresh &&
             (!prevData || hasNewMatch || needsFullMarkets)
           ) {
             void queryClient.invalidateQueries({
@@ -299,7 +328,14 @@ export function PartyRealtimeBridge({
               void queryClient
                 .fetchQuery({
                   queryKey: pulseQueryKeys.matches,
-                  queryFn: () => api.matches(),
+                  queryFn: async () =>
+                    preferNewerServerTime(
+                      queryClient.getQueryData<{
+                        matches: ClientMatch[];
+                        serverTime?: string;
+                      }>(pulseQueryKeys.matches),
+                      await api.matches(),
+                    ),
                   staleTime: 2_000,
                 })
                 .then((fullRes) => {
@@ -531,13 +567,23 @@ export function useMatchesFeedQuery(options?: {
 }) {
   const { wsConnected } = useRealtimeStatus();
   const { isConstrained, isOffline } = useNetworkQuality();
+  const queryClient = useQueryClient();
   const baseMs = options?.baseFallbackIntervalMs ?? 5_000;
   const fallbackMs = getAdaptiveIntervalMs(baseMs, isConstrained);
   const wsFullSyncMs = getAdaptiveIntervalMs(12_000, isConstrained);
 
   return useQuery({
     queryKey: pulseQueryKeys.matches,
-    queryFn: () => api.matches(),
+    // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
+    // plus récent ne doit pas écraser le cache (course → flash de score).
+    queryFn: async () =>
+      preferNewerServerTime(
+        queryClient.getQueryData<{
+          matches: ClientMatch[];
+          serverTime?: string;
+        }>(pulseQueryKeys.matches),
+        await api.matches(),
+      ),
     enabled: (options?.enabled ?? true) && !isOffline,
     initialData:
       options?.initialMatches && options.initialMatches.length > 0
@@ -569,6 +615,7 @@ export function useMatchDetailQuery(
   }
 ) {
   const { isConstrained, isOffline } = useNetworkQuality();
+  const queryClient = useQueryClient();
   const detailIntervalMs = getAdaptiveIntervalMs(5_000, isConstrained);
   const initialIsSlim =
     Boolean(options?.initialMatch) &&
@@ -577,7 +624,15 @@ export function useMatchDetailQuery(
 
   return useQuery({
     queryKey: pulseQueryKeys.matchDetail(matchId),
-    queryFn: () => api.matchById(matchId),
+    // Garde `serverTime` : ne jamais écraser une fiche plus récente (anti-flash but).
+    queryFn: async () =>
+      preferNewerServerTime(
+        queryClient.getQueryData<{
+          match: ClientMatch;
+          serverTime?: string;
+        }>(pulseQueryKeys.matchDetail(matchId)),
+        await api.matchById(matchId),
+      ),
     enabled:
       (options?.enabled ?? true) &&
       Number.isInteger(matchId) &&
