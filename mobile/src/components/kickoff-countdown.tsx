@@ -46,7 +46,7 @@ export function KickoffCountdown({ startsAt }: { startsAt: string }) {
     const mins = Math.max(1, Math.round(diff / 60_000));
     return (
       <View style={styles.soonPill}>
-        <Clock size={12} color="rgba(255,255,255,0.7)" strokeWidth={2.2} />
+        <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
         <Text style={styles.soonText}>dans {mins} min</Text>
       </View>
     );
@@ -75,7 +75,7 @@ export function KickoffCountdown({ startsAt }: { startsAt: string }) {
 
   return (
     <View style={styles.datePill}>
-      <Clock size={12} color="rgba(255,255,255,0.7)" strokeWidth={2.2} />
+      <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
       <Text style={styles.soonText}>{label}</Text>
     </View>
   );
@@ -114,9 +114,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     borderRadius: 999,
-    backgroundColor: COLORS.ink,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    backgroundColor: "transparent",
+    paddingHorizontal: 0,
+    paddingVertical: 0,
     flexShrink: 0,
   },
   datePill: {
@@ -124,15 +124,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     borderRadius: 999,
-    backgroundColor: COLORS.ink,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    backgroundColor: "transparent",
+    paddingHorizontal: 0,
+    paddingVertical: 0,
     flexShrink: 0,
   },
   soonText: {
     fontSize: 10,
     fontWeight: "600",
-    color: "#ffffff",
+    color: COLORS.dim,
     fontVariant: ["tabular-nums"],
   },
 });

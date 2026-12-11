@@ -142,7 +142,7 @@ function OddsCell({
         suspended && { opacity: 0.5 },
       ]}
     >
-      {selected ? (
+      {active ? (
         <LinearGradient
           colors={["#e10014", "#c40011"]}
           style={StyleSheet.absoluteFill}
@@ -627,14 +627,14 @@ const styles = StyleSheet.create({
   },
   kickoffPill: {
     borderRadius: 999,
-    backgroundColor: COLORS.ink,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
   },
   kickoffText: {
     fontSize: 10,
     fontWeight: "600",
-    color: "#ffffff",
+    color: COLORS.dim,
+    fontVariant: ["tabular-nums"],
   },
   nextUpPill: {
     borderRadius: 999,
@@ -729,10 +729,10 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   oddsBtnCombo: {
-    backgroundColor: COLORS.ink,
-    borderColor: COLORS.ink,
-    shadowColor: "#111827",
-    shadowOpacity: 0.3,
+    backgroundColor: "#c40011",
+    borderColor: "#c40011",
+    shadowColor: "#e10014",
+    shadowOpacity: 0.35,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 5,

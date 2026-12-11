@@ -607,7 +607,7 @@ function BetModalSheet({
                     className={cn(
                       "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 font-display text-[10.5px] font-semibold transition-colors active:scale-[0.99]",
                       inComboExact
-                        ? "border-ink bg-ink text-white shadow-[0_4px_12px_rgba(17,24,39,0.3)]"
+                        ? "border-[#c40011] bg-gradient-to-b from-[#e10014] to-[#c40011] text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
                         : "border-[#e1e4ea] bg-white text-ink shadow-[0_1px_2px_rgba(17,24,39,0.05)] active:bg-[#f7f8fa]"
                     )}
                   >
