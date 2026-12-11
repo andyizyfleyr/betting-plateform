@@ -9,6 +9,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -146,31 +147,28 @@ export default function DepositScreen() {
   const inFlightRef = useRef(false);
   const idempotencySlotRef = useRef<{ key: string; sig: string } | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    api.payments
-      .providers()
-      .then((r) => {
-        if (!active) return;
-        setProviders(r.providers);
-        const smsOn = Boolean(r.manualMethods?.sms);
-        smsRemoteConfirmedRef.current = true;
-        smsRemoteMemoryCache = smsOn;
-        setSmsRemoteEnabled(smsOn);
-        void AsyncStorage.setItem(
-          "pulse.smsRemoteEnabled",
-          smsOn ? "1" : "0",
-        ).catch(() => {});
-        const autoOnline = r.providers.find((p) => p.enabled);
-        if (autoOnline) setMethod(autoOnline.id);
-      })
-      .catch(() => {
-        if (active) setProviders([]);
-      });
-    return () => {
-      active = false;
-    };
+  const loadProviders = useCallback(async () => {
+    try {
+      const r = await api.payments.providers();
+      setProviders(r.providers);
+      const smsOn = Boolean(r.manualMethods?.sms);
+      smsRemoteConfirmedRef.current = true;
+      smsRemoteMemoryCache = smsOn;
+      setSmsRemoteEnabled(smsOn);
+      void AsyncStorage.setItem(
+        "pulse.smsRemoteEnabled",
+        smsOn ? "1" : "0",
+      ).catch(() => {});
+      const autoOnline = r.providers.find((p) => p.enabled);
+      if (autoOnline) setMethod(autoOnline.id);
+    } catch {
+      /* conserve l'affichage en cours (jamais de retour à vide) */
+    }
   }, []);
+
+  useEffect(() => {
+    void loadProviders();
+  }, [loadProviders]);
 
   /**
    * Configuration du canal SMS avec réessais : au premier montage l'instance
@@ -197,6 +195,16 @@ export default function DepositScreen() {
   useEffect(() => {
     void loadSmsConfig();
   }, [loadSmsConfig]);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([loadProviders(), loadSmsConfig()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadProviders, loadSmsConfig]);
 
   if ((!authReady || sessionRestoring) && !user) {
     return (
@@ -443,6 +451,14 @@ export default function DepositScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[COLORS.betclicRed]}
+            tintColor={COLORS.betclicRed}
+          />
+        }
       >
         {/* En-tête compact en ligne identique à src/app/(main)/parametres/depot/page.tsx */}
         <View style={styles.headerRow}>

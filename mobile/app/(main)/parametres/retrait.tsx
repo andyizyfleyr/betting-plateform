@@ -1,9 +1,10 @@
 import { PaymentMethodMark } from "@/components/payment-method-mark";
 import { MobileMoneyBrandStrip } from "@/components/mobile-money-brand-strip";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -119,13 +120,11 @@ export default function WithdrawScreen() {
     };
   });
 
-  useEffect(() => {
-    if (!user && !sessionRestoring) return;
-    let active = true;
-    api
-      .wallet()
-      .then((w) => {
-        if (!active) return;
+  const syncEligibility = useCallback(
+    async (force = false) => {
+      if (!user && !sessionRestoring) return;
+      try {
+        const w = await api.wallet({ forceRefresh: force });
         if (typeof w.balance === "number") setBalance(w.balance);
         setEligibility({
           withdrawable: w.summary.withdrawable ?? w.balance,
@@ -135,12 +134,26 @@ export default function WithdrawScreen() {
           wagerRequired: w.summary.wagerRequired ?? 0,
           wagerRemaining: w.summary.wagerRemaining ?? 0,
         });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [sessionRestoring, setBalance, user]);
+      } catch {
+        /* silencieux */
+      }
+    },
+    [sessionRestoring, setBalance, user],
+  );
+
+  useEffect(() => {
+    void syncEligibility();
+  }, [syncEligibility]);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await syncEligibility(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [syncEligibility]);
 
   if ((!authReady || sessionRestoring) && !user) {
     return (
@@ -274,6 +287,14 @@ export default function WithdrawScreen() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          colors={[COLORS.betclicRed]}
+          tintColor={COLORS.betclicRed}
+        />
+      }
     >
       {/* En-tête compact identique à src/app/(main)/parametres/retrait/page.tsx */}
       <View style={styles.headerRow}>

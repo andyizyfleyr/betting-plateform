@@ -53,7 +53,7 @@ export default function AllMatchesScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
-  const { setFeedMatches, dataSaverMode } = useApp();
+  const { setFeedMatches, dataSaverMode, toast } = useApp();
 
   const initialStatusParam = searchParams.get("status");
   const initialLeagueParam = searchParams.get("league");
@@ -103,12 +103,13 @@ export default function AllMatchesScreen() {
     try {
       const r = await forceRefreshMobileMatchesFeed(queryClient);
       setFeedMatches(r.matches);
+      toast({ kind: "success", title: "Actualisé" });
     } catch {
       /* conserve l'affichage en cours */
     } finally {
       setRefreshing(false);
     }
-  }, [queryClient, setFeedMatches]);
+  }, [queryClient, setFeedMatches, toast]);
 
   const realMatchesAll = useMemo(
     () =>
