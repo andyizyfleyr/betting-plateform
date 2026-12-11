@@ -14,7 +14,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
-  Clock,
   Flame,
   Layers,
   Lock,
@@ -540,7 +539,6 @@ function ComboLegCard({
 
           {leg.matchStatus === "live" && leg.status === "pending" ? (
             <View style={styles.liveBadge}>
-              <View style={styles.liveDot} />
               <LiveMatchClock
                 match={{
                   matchId: leg.matchId,
@@ -556,45 +554,40 @@ function ComboLegCard({
             </View>
           ) : null}
 
-          <View
-            style={[
-              styles.legStatusBadge,
-              leg.status === "won"
-                ? styles.legStatusWon
-                : leg.status === "lost"
-                  ? styles.legStatusLost
-                  : styles.legStatusPending,
-            ]}
-          >
-            {leg.status === "won" ? (
-              <>
-                <Check size={11} color={COLORS.win} strokeWidth={2.8} />
-                <Text style={[styles.legStatusText, { color: COLORS.win }]}>
-                  Gagné
-                </Text>
-              </>
-            ) : leg.status === "lost" ? (
-              <>
-                <X size={11} color={COLORS.betclicRed} strokeWidth={2.8} />
-                <Text
-                  style={[styles.legStatusText, { color: COLORS.betclicRed }]}
-                >
-                  Perdu
-                </Text>
-              </>
-            ) : leg.status === "void" ? (
-              <Text style={[styles.legStatusText, { color: COLORS.mist }]}>
-                Remboursé
-              </Text>
-            ) : (
-              <>
-                <Clock size={11} color={COLORS.mist} strokeWidth={2.2} />
+          {leg.status !== "pending" ? (
+            <View
+              style={[
+                styles.legStatusBadge,
+                leg.status === "won"
+                  ? styles.legStatusWon
+                  : leg.status === "lost"
+                    ? styles.legStatusLost
+                    : styles.legStatusPending,
+              ]}
+            >
+              {leg.status === "won" ? (
+                <>
+                  <Check size={11} color={COLORS.win} strokeWidth={2.8} />
+                  <Text style={[styles.legStatusText, { color: COLORS.win }]}>
+                    Gagné
+                  </Text>
+                </>
+              ) : leg.status === "lost" ? (
+                <>
+                  <X size={11} color={COLORS.betclicRed} strokeWidth={2.8} />
+                  <Text
+                    style={[styles.legStatusText, { color: COLORS.betclicRed }]}
+                  >
+                    Perdu
+                  </Text>
+                </>
+              ) : (
                 <Text style={[styles.legStatusText, { color: COLORS.mist }]}>
-                  En cours
+                  Remboursé
                 </Text>
-              </>
-            )}
-          </View>
+              )}
+            </View>
+          ) : null}
         </View>
       </View>
 

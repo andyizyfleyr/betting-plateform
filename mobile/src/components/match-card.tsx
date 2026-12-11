@@ -33,11 +33,10 @@ export function LiveStatusBadge({
     clockLabel === "Mi-temps" || clockLabel === "MT" || clockLabel === "HT";
 
   if (suspended) {
-    // Marché suspendu : le cadenas **et** un mot, pour que la carte grisée s'explique toute seule.
+    // Marché suspendu : icône cadenas seule (sans texte), sur la carte grisée.
     return (
       <View accessibilityLabel="Marché suspendu" style={styles.suspendedPill}>
-        <Lock size={10} color="#b45309" strokeWidth={2.4} />
-        <Text style={styles.suspendedText}>Suspendu</Text>
+        <Lock size={12} color="#b45309" strokeWidth={2.4} />
       </View>
     );
   }
@@ -52,7 +51,6 @@ export function LiveStatusBadge({
 
   return (
     <View style={styles.livePill}>
-      <View style={styles.liveDot} />
       <Text style={[styles.liveText, { fontVariant: ["tabular-nums"] }]}>
         {clockLabel || "LIVE"}
       </Text>

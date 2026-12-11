@@ -870,7 +870,6 @@ export function DesktopBetslipSidebar() {
                           </span>
                           {leg.liveMatch?.status === "live" && (
                             <span className="inline-flex items-center gap-1 font-display font-medium tabular-nums text-betclic-red">
-                              <span className="live-dot !h-1.5 !w-1.5" />
                               <LiveMatchClock
                                 match={leg.liveMatch}
                                 fallback={leg.liveMatch.minute ?? "LIVE"}

@@ -119,7 +119,6 @@ function MatchHistoryCard({
         <div className="flex shrink-0 items-center gap-1.5">
           {isLive ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display text-[9.5px] font-semibold tabular-nums text-betclic-red">
-              <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
               <LiveMatchClock
                 match={match}
                 fallback={match.minute ?? "LIVE"}

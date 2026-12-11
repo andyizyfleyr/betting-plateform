@@ -662,8 +662,6 @@ export function StatusPill({
   if (live) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-betclic-red/15 px-2.5 py-0.5 font-display text-[10px] font-semibold tabular-nums text-betclic-red-deep">
-        <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
-        Direct{" "}
         <LiveMatchClock
           match={clockSource}
           fallback={minute ?? "LIVE"}
@@ -671,11 +669,7 @@ export function StatusPill({
       </span>
     );
   }
-  return (
-    <span className="shrink-0 rounded-full bg-elev px-2.5 py-0.5 font-display text-[10px] font-semibold text-ink">
-      En cours
-    </span>
-  );
+  return null;
 }
 
 function Amount({

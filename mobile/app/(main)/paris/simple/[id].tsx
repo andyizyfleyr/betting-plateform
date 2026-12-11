@@ -425,7 +425,6 @@ export default function SingleBetDetailScreen() {
                   <View style={styles.eventBadgesRow}>
                     {bet.matchStatus === "live" ? (
                       <View style={styles.liveBadge}>
-                        <View style={styles.liveDot} />
                         <LiveMatchClock
                           match={{
                             matchId: bet.matchId,
