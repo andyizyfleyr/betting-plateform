@@ -23,7 +23,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilterDropdownRow } from "@/components/filter-dropdown-row";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { PredictionSkeleton } from "@/components/pulse-skeleton";
 import {
   forceRefreshMobilePredictionsCatalog,
   useMobilePredictionsCatalogQuery,
@@ -452,7 +452,7 @@ export default function PredictionsScreen() {
 
         {/* 2 : Liste des questions */}
         {questions === null ? (
-          <PulseSkeleton />
+          <PredictionSkeleton />
         ) : loadError && questions.length === 0 ? (
           <View style={styles.errorCard}>
             <View style={styles.errorIconCircle}>

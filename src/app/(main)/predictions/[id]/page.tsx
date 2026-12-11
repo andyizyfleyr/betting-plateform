@@ -29,7 +29,7 @@ import {
   usePredictionsCatalogQuery,
 } from "@/lib/party-realtime";
 import { cn, formatKickoff, formatOdds } from "@/lib/format";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { PredictionSkeleton } from "@/components/pulse-skeleton";
 
 const POLL_MS = 6_000;
 
@@ -176,7 +176,7 @@ export default function PredictionDetailPage() {
   };
 
   if (question === undefined && !loadError) {
-    return <PulseSkeleton />;
+    return <PredictionSkeleton count={1} />;
   }
 
   return (
@@ -234,7 +234,7 @@ export default function PredictionDetailPage() {
 
       <div className="mt-2.5 lg:mt-4">
         {question === undefined ? (
-          <PulseSkeleton rows={4} className="min-h-0" />
+          <PredictionSkeleton count={1} />
         ) : question === null ? (
           <div className="rounded-xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-4 text-center">
             <AlertTriangle className="mx-auto h-5 w-5 text-betclic-red" />

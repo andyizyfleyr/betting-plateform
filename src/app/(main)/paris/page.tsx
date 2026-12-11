@@ -14,7 +14,7 @@ import {
 } from "@/components/infinite-scroll-loader";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { TicketSkeleton } from "@/components/pulse-skeleton";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/components/providers";
 import { pulseQueryKeys } from "@/lib/query-client";
@@ -391,7 +391,7 @@ export default function ParisPage() {
   };
 
   if (bets === null && !loadError) {
-    return <PulseSkeleton />;
+    return <TicketSkeleton />;
   }
 
   return (
@@ -536,7 +536,7 @@ export default function ParisPage() {
 
       {/* Liste des tickets */}
       {bets === null ? (
-        <PulseSkeleton rows={4} className="min-h-0" />
+        <TicketSkeleton count={1} />
       ) : loadError ? (
         <div className="mt-8 flex flex-col items-center rounded-2xl border border-amber-500/30 bg-white p-5 text-center shadow-xs">
           <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/12 text-amber-600">

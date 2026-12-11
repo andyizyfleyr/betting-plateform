@@ -29,7 +29,7 @@ import {
   triggerRouteLoader,
 } from "@/components/pulse-flash-loader";
 import { cn, formatKickoff, formatOdds } from "@/lib/format";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { MatchDetailSkeleton } from "@/components/pulse-skeleton";
 
 export default function ResultDetailPage() {
   const params = useParams<{ id: string }>();
@@ -182,7 +182,7 @@ export default function ResultDetailPage() {
   }, [item]);
 
   if (item === undefined && !loadError) {
-    return <PulseSkeleton />;
+    return <MatchDetailSkeleton />;
   }
 
   const dateLabel = item

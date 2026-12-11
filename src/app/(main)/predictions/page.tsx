@@ -13,7 +13,7 @@ import {
 } from "@/components/infinite-scroll-loader";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { PredictionSkeleton } from "@/components/pulse-skeleton";
 import type { ComboSelection } from "@/components/combo-slip";
 import {
   OddsTrendCorner,
@@ -295,7 +295,7 @@ export default function PredictionsPage() {
   };
 
   if (questions === null && !loadError) {
-    return <PulseSkeleton />;
+    return <PredictionSkeleton />;
   }
 
   return (
@@ -438,7 +438,7 @@ export default function PredictionsPage() {
 
       {/* Liste des questions */}
       {questions === null ? (
-        <PulseSkeleton rows={4} className="min-h-0" />
+        <PredictionSkeleton count={1} />
       ) : loadError && (questions?.length ?? 0) === 0 ? (
         <div className="mt-8 flex flex-col items-center rounded-2xl border border-amber-500/30 bg-white p-5 text-center shadow-xs">
           <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/12 text-amber-600">
