@@ -251,9 +251,11 @@ export function MatchHero({
           }}
         >
           <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.comp}>
-            {hasScore
-              ? `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`
-              : kickoff}
+            {isFinished
+              ? "Terminé"
+              : hasScore
+                ? `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`
+                : kickoff}
           </Text>
         </Animated.View>
 
@@ -290,7 +292,7 @@ export function MatchHero({
           style={{
             height: p.interpolate({
               inputRange: [0, 1],
-              outputRange: [dateLabel ? 126 : 104, 0],
+              outputRange: [isFinished ? 48 : dateLabel ? 126 : 104, 0],
             }),
             opacity: p.interpolate({
               inputRange: [0, 0.66],
@@ -301,10 +303,14 @@ export function MatchHero({
           }}
         >
           <Text maxFontSizeMultiplier={1} style={styles.elapsedLabel}>
-            {hasScore ? "temps écoulé :" : "Coup d'envoi :"}
+            {isFinished
+              ? null
+              : hasScore
+                ? "temps écoulé :"
+                : "Coup d'envoi :"}
           </Text>
 
-          {hasScore ? (
+          {hasScore && !isFinished ? (
             <View style={styles.chrono}>
               <View style={styles.clockBox}>
                 <LinearGradient
@@ -338,7 +344,7 @@ export function MatchHero({
             {hasScore ? periodName : kickoff}
           </Text>
 
-          {dateLabel ? (
+          {dateLabel && !isFinished ? (
             <Text maxFontSizeMultiplier={1} style={styles.dateLabel}>
               {dateLabel}
             </Text>
