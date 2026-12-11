@@ -127,11 +127,6 @@ function MatchCardInner({
           <span className="truncate text-[11px] font-semibold text-outer-space">
             {match.league}
           </span>
-          {match.source === "virtual" && (
-            <span className="shrink-0 rounded-[5px] bg-emerald-600/15 px-1.5 py-0.5 text-[9px] font-semibold text-win">
-              FIFA
-            </span>
-          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -194,14 +189,7 @@ function MatchCardInner({
               {formatKickoff(match.startsAt)}
             </span>
           ) : (
-            <>
-              {nextUp && (
-                <span className="rounded-full bg-ink/8 px-2 py-[2.5px] font-display text-[9.5px] font-semibold text-ink">
-                  Suivant
-                </span>
-              )}
-              <KickoffCountdown startsAt={match.startsAt} />
-            </>
+            <KickoffCountdown startsAt={match.startsAt} />
           )}
         </div>
       </div>

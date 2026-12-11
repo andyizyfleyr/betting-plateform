@@ -647,11 +647,6 @@ export function MarketSheet() {
                 <Text numberOfLines={1} style={styles.leagueText}>
                   {effectiveSource.league}
                 </Text>
-                {effectiveSource.source === "virtual" && (
-                  <View style={styles.virtuBadge}>
-                    <Text style={styles.virtuText}>FIFA</Text>
-                  </View>
-                )}
               </View>
 
               <View style={styles.topActions}>

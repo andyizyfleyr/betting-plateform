@@ -422,10 +422,7 @@ export default function ComboDetailPage() {
           <div className="mt-3.5 space-y-4">
             {/* Carte synthèse financière + progression + Cash Out */}
             <section
-              className={cn(
-                "rounded-2xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-4",
-                bet.status === "won" && "ticket-won"
-              )}
+              className="rounded-2xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
@@ -624,9 +621,7 @@ export default function ComboDetailPage() {
                       key={`${leg.kind}-${leg.matchId ?? leg.questionId ?? idx}`}
                       className={cn(
                         "relative overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3.5 transition-colors",
-                        legHref && "cursor-pointer hover:bg-elev/25 active:bg-elev/45",
-                        leg.status === "won" && "ticket-won",
-                        leg.status === "lost" && "border-betclic-red/25"
+                        legHref && "cursor-pointer hover:bg-elev/25 active:bg-elev/45"
                       )}
                     >
                       {legHref && (

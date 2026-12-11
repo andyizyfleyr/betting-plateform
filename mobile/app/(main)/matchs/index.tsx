@@ -133,11 +133,7 @@ function RealMatchCarouselRow({
             ]}
           >
             <Text style={styles.seeAllText}>{trailingLabel}</Text>
-            <ChevronRight
-              size={12}
-              color={COLORS.betclicRed}
-              strokeWidth={2.5}
-            />
+            <ChevronRight size={12} color={COLORS.ink} strokeWidth={2.5} />
           </Pressable>
         ) : null}
       </View>
@@ -593,7 +589,7 @@ const styles = StyleSheet.create({
   seeAllPill: {
     height: 22,
     borderRadius: 999,
-    backgroundColor: "rgba(225, 0, 20, 0.12)",
+    backgroundColor: "rgba(17, 24, 39, 0.08)",
     paddingLeft: 7.5,
     paddingRight: 4,
     flexDirection: "row",
@@ -603,7 +599,7 @@ const styles = StyleSheet.create({
   seeAllText: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.betclicRedDeep,
+    color: COLORS.ink,
   },
   emptyCarouselBox: {
     marginTop: 6,
