@@ -13,6 +13,7 @@ import {
   ChevronRight,
   History,
   Loader2,
+  LogOut,
   Pencil,
   Plus,
   ShieldCheck,
@@ -41,6 +42,7 @@ export default function ParametresPage() {
     authReady,
     user,
     applyUser,
+    clearCombo,
     setBalance,
     toast,
     betsVersion,
@@ -55,6 +57,22 @@ export default function ParametresPage() {
   const [profilEmail, setProfilEmail] = useState("");
   const [profilSaving, setProfilSaving] = useState(false);
   const [profilEditing, setProfilEditing] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await api.auth.logout();
+      clearCombo();
+      applyUser(null);
+      router.replace("/auth");
+    } catch {
+      toast({ kind: "error", title: "Impossible de se déconnecter" });
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
   const toggleProfilEditing = () => {
     if (!profilEditing) {
@@ -408,6 +426,27 @@ export default function ParametresPage() {
             </p>
             <ChevronRight className="h-4 w-4 shrink-0 text-dim" strokeWidth={2.2} />
           </Link>
+        </section>
+
+        {/* Déconnexion (même action que l'app mobile) */}
+        <section className="glass-card mt-3 overflow-hidden rounded-2xl">
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="flex w-full items-center gap-3 p-3.5 transition-colors hover:bg-white disabled:opacity-60"
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-betclic-red/10 text-betclic-red">
+              {loggingOut ? (
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.1} />
+              ) : (
+                <LogOut className="h-4 w-4" strokeWidth={2.1} />
+              )}
+            </span>
+            <p className="min-w-0 flex-1 font-display text-[11.5px] font-medium text-betclic-red">
+              Se déconnecter
+            </p>
+          </button>
         </section>
       </div>
 
