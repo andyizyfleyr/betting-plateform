@@ -940,7 +940,7 @@ function OutcomeCell({
         selected
           ? "border-betclic-red bg-betclic-red text-white shadow-xs"
           : inCombo
-            ? "border-ink bg-ink text-white shadow-xs ring-2 ring-betclic-red/35"
+            ? "border-betclic-red bg-betclic-red text-white shadow-xs"
             : "border-[#e0e3e8] bg-[#eceef2] active:border-betclic-red/50 active:bg-betclic-red/8",
         pressing && !suspended && "ring-2 ring-betclic-red/50",
         suspended && "cursor-not-allowed opacity-50",

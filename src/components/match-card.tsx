@@ -192,7 +192,7 @@ function MatchCardInner({
               Coup d&apos;envoi atteint
             </span>
           ) : isReal ? (
-            <span className="rounded-full bg-ink px-2 py-[2.5px] font-display text-[10px] font-semibold text-white">
+            <span className="font-display text-[10px] font-semibold tabular-nums text-dim">
               {formatKickoff(match.startsAt)}
             </span>
           ) : (
@@ -557,7 +557,7 @@ function OddsCell({
         selected
           ? "border-[#c40011] bg-gradient-to-b from-[#e10014] to-[#c40011] text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
           : inCombo
-            ? "border-ink bg-ink text-white shadow-[0_4px_12px_rgba(17,24,39,0.3)] ring-2 ring-betclic-red/35"
+            ? "border-[#c40011] bg-gradient-to-b from-[#e10014] to-[#c40011] text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
             : "border-[#e1e4ea] bg-[#eef1f5] hover:border-ink/20 active:border-betclic-red/50 active:bg-betclic-red/8",
         pressing && !suspended && "ring-2 ring-betclic-red/50",
         suspended && "cursor-not-allowed opacity-50",
