@@ -24,7 +24,7 @@ import { BetTicket } from "@/components/bet-ticket";
 import { SwipeToDelete } from "@/components/swipe-to-delete";
 import { FilterDropdownRow } from "@/components/filter-dropdown-row";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { TicketSkeleton } from "@/components/pulse-skeleton";
 import {
   InfiniteScrollLoader,
   useInfiniteBatch,
@@ -402,7 +402,7 @@ export default function ParisScreen() {
   if ((!authReady || sessionRestoring) && !user) {
     return (
       <View style={styles.page}>
-        <PulseSkeleton />
+        <TicketSkeleton />
       </View>
     );
   }
@@ -569,7 +569,7 @@ export default function ParisScreen() {
 
         {/* 2 : Liste des tickets */}
         {bets === null ? (
-          <PulseSkeleton />
+          <TicketSkeleton />
         ) : loadError ? (
           <View style={styles.errorCard}>
             <View style={styles.errorIconCircle}>
@@ -591,7 +591,7 @@ export default function ParisScreen() {
             </Pressable>
           </View>
         ) : visibleBets.length === 0 && filteredHistory && finishedQuery.hasNextPage && !finishedQuery.isFetchNextPageError ? (
-          <PulseSkeleton rows={4} />
+          <TicketSkeleton count={1} />
         ) : visibleBets.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyCircle}>

@@ -26,7 +26,7 @@ import {
   RealMatchStatsCard,
 } from "@/components/real-match-stats-card";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { MatchDetailSkeleton } from "@/components/pulse-skeleton";
 import { useApp } from "@/context/app-context";
 import { api, type ClientMatch, type ClientMatchHistoryItem } from "@/lib/api";
 import { getCachedMatchHistoryItem } from "@/lib/entity-cache";
@@ -190,7 +190,7 @@ export default function ResultDetailScreen() {
   }, [item]);
 
   if (item === undefined && !loadError) {
-    return <PulseSkeleton />;
+    return <MatchDetailSkeleton />;
   }
 
   const fullyFinished = item?.status === "finished";

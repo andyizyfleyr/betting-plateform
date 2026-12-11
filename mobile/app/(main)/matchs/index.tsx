@@ -23,7 +23,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { MatchCard } from "@/components/match-card";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { MatchCardSkeleton } from "@/components/pulse-skeleton";
 import {
   MobileHeroCarousel,
   type HeroPromoAction,
@@ -368,7 +368,7 @@ export default function MatchsHomeScreen() {
       </View>
 
       {activeMatches === null ? (
-        <PulseSkeleton />
+        <MatchCardSkeleton />
       ) : loadError ? (
         <View style={styles.errorCard}>
           <View style={styles.errorIconCircle}>

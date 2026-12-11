@@ -17,7 +17,7 @@ import { api, type ClientMatchHistoryItem } from "@/lib/api";
 import { rememberMatchHistory } from "@/lib/client-entity-cache";
 import { CardOverlayLink } from "@/components/card-overlay-link";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { HistoryCardSkeleton } from "@/components/pulse-skeleton";
 import { FilterDropdownRow } from "@/components/filter-dropdown-row";
 import {
   InfiniteScrollSentinel,
@@ -425,7 +425,7 @@ function ResultatsContent() {
   };
 
   if (history === null) {
-    return <PulseSkeleton />;
+    return <HistoryCardSkeleton />;
   }
 
   return (

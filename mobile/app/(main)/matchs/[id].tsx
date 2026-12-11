@@ -20,7 +20,7 @@ import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { LiveMatchTracker } from "@/components/live-match-tracker";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { PulseSkeleton } from "@/components/pulse-skeleton";
+import { MatchDetailSkeleton } from "@/components/pulse-skeleton";
 import {
   forceRefreshMobileMatchDetail,
   useMobileMatchDetailQuery,
@@ -302,7 +302,7 @@ export default function MatchDetailScreen() {
   if (match === undefined) {
     return (
       <View style={styles.page}>
-        <PulseSkeleton />
+        <MatchDetailSkeleton />
       </View>
     );
   }
