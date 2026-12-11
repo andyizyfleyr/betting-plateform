@@ -292,7 +292,6 @@ export function BetModal() {
               </Text>
               {liveMatch.status === "live" ? (
                 <View style={styles.liveBadge}>
-                  <View style={styles.liveDot} />
                   <LiveMatchClock
                     match={liveMatch}
                     fallback={liveMatch.minute ?? "LIVE"}

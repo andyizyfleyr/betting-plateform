@@ -88,16 +88,11 @@ function LegStatusBadge({
   if (live) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/12 px-2 py-0.5 font-display text-[9.5px] font-semibold tabular-nums text-betclic-red">
-        <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red" />
         <LiveMatchClock match={clockSource} fallback={minute ?? "LIVE"} />
       </span>
     );
   }
-  return (
-    <span className="shrink-0 rounded-full bg-elev px-2 py-0.5 font-display text-[9.5px] font-semibold text-dim">
-      En attente
-    </span>
-  );
+  return null;
 }
 
 export default function ComboDetailPage() {

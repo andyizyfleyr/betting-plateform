@@ -769,7 +769,6 @@ export default function BetslipScreen() {
                         </Text>
                         {leg.isLive ? (
                           <View style={styles.livePill}>
-                            <View style={styles.liveDot} />
                             <LiveMatchClock
                               match={
                                 leg.matchObj ?? {

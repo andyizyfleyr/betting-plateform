@@ -115,7 +115,6 @@ function MatchHistoryCard({
         <View style={styles.cardTopRight}>
           {isLive ? (
             <View style={styles.liveBadge}>
-              <View style={styles.liveDot} />
               <LiveMatchClock
                 match={match}
                 fallback={match.minute ?? "LIVE"}

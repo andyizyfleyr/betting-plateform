@@ -450,7 +450,6 @@ function BetModalSheet({
                   <div className="mb-1 flex items-center justify-between gap-2 text-[10px]">
                     <span className="truncate font-medium text-mist">{target.match.league}</span>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-betclic-red/15 px-2 py-0.5 font-display font-semibold tabular-nums text-betclic-red-deep">
-                      <span className="live-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
                       <LiveMatchClock
                         match={{
                           ...(sharedFreshMatch ?? target.match),
@@ -645,7 +644,7 @@ function BetModalSheet({
                   ) : marketClosed ? (
                     "Clôturée"
                   ) : marketSuspended ? (
-                    "Suspendu…"
+                    <Lock className="h-4 w-4" strokeWidth={2.4} />
                   ) : oddsChanged ? (
                     <>
                       <span className="truncate">

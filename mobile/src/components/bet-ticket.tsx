@@ -142,7 +142,6 @@ export function StatusPill({
   if (live) {
     return (
       <View style={[styles.statusPill, styles.statusLost]}>
-        <View style={styles.liveDot} />
         <LiveMatchClock
           match={clockSource}
           fallback={minute ?? "LIVE"}
@@ -152,11 +151,7 @@ export function StatusPill({
       </View>
     );
   }
-  return (
-    <View style={[styles.statusPill, styles.statusPending]}>
-      <Text style={[styles.statusText, { color: COLORS.ink }]}>En cours</Text>
-    </View>
-  );
+  return null;
 }
 
 export const BetStatusBadge = StatusPill;
