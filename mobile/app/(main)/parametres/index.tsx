@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -48,6 +49,11 @@ import {
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 import { API_BASE_URL } from "@/lib/http";
+
+const TRANSFER_CODES_STORAGE_KEY = "transferCodesEnabled";
+// Cache mémoire de session : le bouton « Transférer » ne clignote plus quand
+// l'écran Compte est remonté (valeur conservée d'une visite à l'autre).
+let transferCodesMemoryCache: boolean | null = null;
 
 function walletSignature(w: ClientWalletData | null): string {
   if (!w) return "";
@@ -119,7 +125,9 @@ export default function ParametresScreen() {
       setPromoBusy(false);
     }
   };
-  const [transferCodesEnabled, setTransferCodesEnabled] = useState(false);
+  const [transferCodesEnabled, setTransferCodesEnabled] = useState(
+    () => transferCodesMemoryCache ?? false
+  );
   const balanceVisible = !useBalanceHidden();
   const [checkingOta, setCheckingOta] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -127,8 +135,25 @@ export default function ParametresScreen() {
   useEffect(() => { void isBiometricLoginEnabled().then(setBiometricEnabled); }, []);
   useEffect(() => {
     let alive = true;
+    // 1) Cache disque : affichage instantané (y compris après relance de l'app).
+    if (transferCodesMemoryCache === null) {
+      void AsyncStorage.getItem(TRANSFER_CODES_STORAGE_KEY)
+        .then((raw) => {
+          if (!alive || raw === null || transferCodesMemoryCache !== null) return;
+          const v = raw === "1";
+          transferCodesMemoryCache = v;
+          setTransferCodesEnabled(v);
+        })
+        .catch(() => {});
+    }
+    // 2) Réseau : valeur authoritative → mémoire + disque, sans clignotement.
     void api.config()
-      .then((cfg) => { if (alive) setTransferCodesEnabled(Boolean(cfg.transferCodesEnabled)); })
+      .then((cfg) => {
+        const v = Boolean(cfg.transferCodesEnabled);
+        transferCodesMemoryCache = v;
+        if (alive) setTransferCodesEnabled(v);
+        void AsyncStorage.setItem(TRANSFER_CODES_STORAGE_KEY, v ? "1" : "0").catch(() => {});
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, []);

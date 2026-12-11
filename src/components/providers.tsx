@@ -291,9 +291,24 @@ function updateWebAuthBalance(cleanBalance: number): void {
   notifyAuthStore();
 }
 
+const TRANSFER_CODES_STORAGE_KEY = "pulse.transferCodesEnabled";
+
+function readTransferCodesCache(): boolean | null {
+  try {
+    const raw = localStorage.getItem(TRANSFER_CODES_STORAGE_KEY);
+    return raw === null ? null : raw === "1";
+  } catch {
+    return null;
+  }
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => getBrowserQueryClient());
-  const [transferCodesEnabled, setTransferCodesEnabled] = useState(false);
+  // Cache local : le bouton « Transférer » s'affiche instantanément et ne clignote plus
+  // à chaque rechargement (la valeur réseau ne fait que confirmer/mettre à jour).
+  const [transferCodesEnabled, setTransferCodesEnabled] = useState(
+    () => readTransferCodesCache() ?? false
+  );
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
       void navigator.serviceWorker.register("/sw-static.js").catch(() => {});
@@ -308,7 +323,16 @@ export function Providers({ children }: { children: ReactNode }) {
         setCurrencyPresetOverrides(
           (r.currencyPresets ?? {}) as Record<string, never>
         );
-        setTransferCodesEnabled(r.transferCodesEnabled === true);
+        const transferEnabled = r.transferCodesEnabled === true;
+        setTransferCodesEnabled(transferEnabled);
+        try {
+          localStorage.setItem(
+            TRANSFER_CODES_STORAGE_KEY,
+            transferEnabled ? "1" : "0"
+          );
+        } catch {
+          /* stockage indisponible : on garde l'état en mémoire */
+        }
       })
       .catch(() => {});
     return () => {
