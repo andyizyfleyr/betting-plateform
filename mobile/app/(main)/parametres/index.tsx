@@ -554,64 +554,6 @@ export default function ParametresScreen() {
               <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
             </Pressable>
 
-            {/* Code promo */}
-            <View style={[styles.prefRow, styles.rowBottomDivider, { alignItems: "flex-start" }]}>
-              <View style={[styles.grayIconBox, { marginTop: 2 }]}>
-                <Ticket size={16} color={COLORS.ink} strokeWidth={2.1} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.navRowTitle}>J&apos;ai un code promo</Text>
-                <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
-                  <TextInput
-                    value={promoCode}
-                    onChangeText={(v) => setPromoCode(v.toUpperCase())}
-                    placeholder="BONUS123"
-                    placeholderTextColor={COLORS.dim}
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    maxLength={32}
-                    style={styles.promoInput}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={promoBusy || !promoCode.trim()}
-                    onPress={() => void redeemPromo()}
-                    style={({ pressed }) => [
-                      styles.promoBtn,
-                      (promoBusy || !promoCode.trim()) && { opacity: 0.5 },
-                      pressed && { transform: [{ scale: 0.98 }] },
-                    ]}
-                  >
-                    {promoBusy ? (
-                      <ActivityIndicator size="small" color="#ffffff" />
-                    ) : (
-                      <Text style={styles.promoBtnText}>Utiliser</Text>
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-
-            {/* Pages d'information rédigées par l'administrateur (règles, CGU, FAQ…) */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Ouvrir les informations, règles et aide"
-              onPress={() => router.push(`${API_BASE_URL}/info`)}
-              style={({ pressed }) => [
-                styles.navRow,
-                styles.rowBottomDivider,
-                pressed && { backgroundColor: COLORS.elev },
-              ]}
-            >
-              <View style={styles.grayIconBox}>
-                <Info size={16} color={COLORS.ink} strokeWidth={2.1} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.navRowTitle}>Informations, règles et aide</Text>
-              </View>
-              <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
-            </Pressable>
-
             {/* Format des cotes */}
             <View style={[styles.prefRow, styles.rowBottomDivider]}>
               <View style={styles.prefLeft}>

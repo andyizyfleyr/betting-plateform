@@ -30,7 +30,6 @@ import {
 } from "@/components/pulse-flash-loader";
 import { AnimatedNumber } from "@/components/animated-number";
 import { Toggle } from "@/components/toggle";
-import { RedeemPromoBox } from "@/components/redeem-promo-box";
 import { TransferCodeSheet } from "@/components/transfer-code-sheet";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { writeUserPreferences } from "@/lib/user-preferences";
@@ -410,22 +409,6 @@ export default function ParametresPage() {
               <ChevronRight className="h-4 w-4 shrink-0 text-dim" strokeWidth={2.2} />
             </button>
           )}
-        </section>
-
-        {/* Code promo : crédit immédiat, une seule fois par code */}
-        <section className="glass-card mt-3 overflow-hidden rounded-2xl">
-          <RedeemPromoBox />
-        </section>
-
-        {/* Pages d'information rédigées par l'administrateur (règles, CGU, FAQ…) */}
-        <section className="glass-card mt-3 divide-y divide-edge overflow-hidden rounded-2xl">
-          <Link href="/info" className="flex items-center gap-3 p-3.5 transition-colors hover:bg-white">
-            <IconBox><Info className="h-4 w-4" strokeWidth={2.1} /></IconBox>
-            <p className="min-w-0 flex-1 font-display text-[11.5px] font-medium text-ink">
-              Informations, règles et aide
-            </p>
-            <ChevronRight className="h-4 w-4 shrink-0 text-dim" strokeWidth={2.2} />
-          </Link>
         </section>
 
         {/* Déconnexion (même action que l'app mobile) */}
