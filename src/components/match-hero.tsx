@@ -425,7 +425,9 @@ export function MatchHero({
           ? "2ème mi-temps"
           : "1ère mi-temps";
 
-  const compactLine = `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`;
+  const compactLine = isFinished
+    ? "Terminé"
+    : `${periodName}. temps écoulé : ${pad2(clockMinutes)}:${pad2(seconds)}`;
   const kickoff = useMemo(
     () => formatMatchDateTime(match.startsAt),
     [match.startsAt],
@@ -611,26 +613,30 @@ export function MatchHero({
           {/* Temps écoulé : se replie au défilement */}
           <div
             style={{
-              height: dateLabel
-                ? "calc((1 - var(--p, 0)) * 102px)"
-                : "calc((1 - var(--p, 0)) * 80px)",
+              height: isFinished
+                ? "calc((1 - var(--p, 0)) * 44px)"
+                : dateLabel
+                  ? "calc((1 - var(--p, 0)) * 102px)"
+                  : "calc((1 - var(--p, 0)) * 80px)",
               overflow: "hidden",
               opacity: "calc(1 - var(--p, 0) * 1.5)",
             }}
           >
-            <div
-              style={{
-                marginTop: 12,
-                fontSize: 12,
-                lineHeight: "14px",
-                textAlign: "center",
-                color: "#aab3b8",
-              }}
-            >
-              {hasScore ? "temps écoulé :" : "Coup d'envoi :"}
-            </div>
+            {!isFinished && (
+              <div
+                style={{
+                  marginTop: 12,
+                  fontSize: 12,
+                  lineHeight: "14px",
+                  textAlign: "center",
+                  color: "#aab3b8",
+                }}
+              >
+                {hasScore ? "temps écoulé :" : "Coup d'envoi :"}
+              </div>
+            )}
 
-            {hasScore && (
+            {hasScore && !isFinished && (
               <div className="mt-[6px] flex items-center justify-center gap-[6px] text-[15px]">
                 <b
                   className="grid place-items-center font-normal"
@@ -672,7 +678,7 @@ export function MatchHero({
               {hasScore ? periodName : kickoff}
             </div>
 
-            {dateLabel ? (
+            {dateLabel && !isFinished ? (
               <div
                 style={{
                   marginTop: 6,
