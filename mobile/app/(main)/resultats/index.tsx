@@ -233,7 +233,7 @@ export default function ResultatsScreen() {
   const searchParams = useSearchParams();
   const matchParam = searchParams.get("match");
   const universeParam = searchParams.get("universe");
-  const { dataSaverMode } = useApp();
+  const { dataSaverMode, toast } = useApp();
   const requestedMatchId = matchParam ? Number(matchParam) : undefined;
   const validRequestedId =
     requestedMatchId && Number.isInteger(requestedMatchId) && requestedMatchId > 0
@@ -303,6 +303,7 @@ export default function ResultatsScreen() {
           validRequestedId
         ).catch(() => focusedFallbackQuery.refetch());
       }
+      toast({ kind: "success", title: "Actualisé" });
     } finally {
       setRefreshing(false);
     }
@@ -311,6 +312,7 @@ export default function ResultatsScreen() {
     focusedInBase,
     historyQuery,
     queryClient,
+    toast,
     validRequestedId,
   ]);
 

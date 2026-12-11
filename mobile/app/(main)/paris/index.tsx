@@ -190,10 +190,13 @@ export default function ParisScreen() {
       if (finished.status === "fulfilled") {
         queryClient.setQueryData([...mobileQueryKeys.userBets(user?.id, "finished"), betsVersion, "paged"], { pages: [finished.value], pageParams: [null] });
       }
+      if (active.status === "fulfilled" || finished.status === "fulfilled") {
+        toast({ kind: "success", title: "Actualisé" });
+      }
     } finally {
       setRefreshing(false);
     }
-  }, [betsVersion, queryClient, setBalance, user?.id]);
+  }, [betsVersion, queryClient, setBalance, toast, user?.id]);
 
   const handleDeleteBet = useCallback(
     async (id: number) => {
