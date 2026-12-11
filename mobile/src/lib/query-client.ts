@@ -54,6 +54,24 @@ export const mobileQueryKeys = {
   ) => ["bets", userId ?? "guest", filter] as const,
 };
 
+/**
+ * Garde de fraîcheur `serverTime` (ISO UTC) : conserve la donnée la plus récente.
+ * Empêche une réponse HTTP ancienne résolue après un snapshot WS plus récent
+ * (ou l'inverse) d'écraser un score déjà à jour — source du « flash » de but.
+ */
+export function preferNewerServerTime<
+  T extends { serverTime?: string | null },
+>(cached: T | undefined, incoming: T): T {
+  if (!cached?.serverTime || !incoming.serverTime) return incoming;
+  const cachedMs = Date.parse(cached.serverTime);
+  const incomingMs = Date.parse(incoming.serverTime);
+  return Number.isFinite(cachedMs) &&
+    Number.isFinite(incomingMs) &&
+    cachedMs > incomingMs
+    ? cached
+    : incoming;
+}
+
 export function mergeSlimIntoMobileMatch(
   existing: ClientMatch,
   slim: ClientMatch

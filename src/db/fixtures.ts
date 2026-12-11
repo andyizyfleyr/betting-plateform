@@ -924,68 +924,6 @@ function computeGameStateMultipliers(params: {
 }
 
 /**
- * EWMA (α = 0,3) sur les probabilités du flux live — invariant « facteur EWMA » :
- * un relevé ESPN isolé ne fait plus vaciller toute la cotation. Un BUT ou un CARTON
- * ROUGE bascule en α = 1 (aucun lissage sur l'incident : le marché réagit immédiatement).
- * État en RAM par isolate — déterministe entre les appels d'un même isolate ; `ewmaKey`
- * (match réel) active le lissage, les matchs virtuels restent non lissés.
- */
-const FEED_EWMA = new Map<
-  string,
-  {
-    pHome: number;
-    pDraw: number;
-    pAway: number;
-    hs: number;
-    as: number;
-    rh: number;
-    ra: number;
-    at: number;
-  }
->();
-
-function ewmaFeedProbs<T extends { pHome: number; pDraw: number; pAway: number }>(
-  key: string | null | undefined,
-  raw: T | null,
-  incident: { homeScore: number; awayScore: number; redHome: number; redAway: number },
-): T | null {
-  if (!raw || !key) return raw;
-  const now = Date.now();
-  const prev = FEED_EWMA.get(key);
-  const changed =
-    prev == null ||
-    prev.hs !== incident.homeScore ||
-    prev.as !== incident.awayScore ||
-    prev.rh !== incident.redHome ||
-    prev.ra !== incident.redAway;
-  const alpha = changed ? 1 : 0.3;
-  const next: T = changed
-    ? raw
-    : ({
-        ...raw,
-        pHome: prev!.pHome + alpha * (raw.pHome - prev!.pHome),
-        pDraw: prev!.pDraw + alpha * (raw.pDraw - prev!.pDraw),
-        pAway: prev!.pAway + alpha * (raw.pAway - prev!.pAway),
-      } as T);
-  FEED_EWMA.set(key, {
-    pHome: next.pHome,
-    pDraw: next.pDraw,
-    pAway: next.pAway,
-    hs: incident.homeScore,
-    as: incident.awayScore,
-    rh: incident.redHome,
-    ra: incident.redAway,
-    at: now,
-  });
-  if (FEED_EWMA.size > 500) {
-    for (const [k, v] of FEED_EWMA) {
-      if (now - v.at > 600_000) FEED_EWMA.delete(k);
-    }
-  }
-  return next;
-}
-
-/**
  * Modèle joint unifié du SCORE FINAL conditionnellement à (homeScore, awayScore, minute, events, regime).
  * Fonctionne aussi bien en avant-match (0, 0, 0) qu'en plein direct (score courant, minute).
  */
@@ -1121,8 +1059,6 @@ export function realMatchScoreModel(params: {
   realStats?: RealMatchLiveStatsInput | null;
   /** Probabilités 1x2 dévigorisées d'un bookmaker (flux live externe), prioritaires sur le modèle. */
   providerProbs?: { pH: number; pD: number; pA: number } | null;
-  /** Clé d'agrégation EWMA du flux (match réel) : null = flux non lissé (matchs virtuels). */
-  ewmaKey?: string | null;
 }): LiveScoreModel {
   const homeScore = Math.max(0, Math.round(params.homeScore ?? 0));
   const awayScore = Math.max(0, Math.round(params.awayScore ?? 0));
@@ -1568,15 +1504,11 @@ export function realMatchScoreModel(params: {
           ? Math.max(0, st.clockSeconds - fp.updatedAtSec)
           : 0;
       if (ageSec <= 300) {
-        // EWMA du flux (α = 0,3 ; α = 1 sur but/rouge) : lissage avant pondération.
-        const fpE =
-          ewmaFeedProbs(params.ewmaKey, fp, {
-            homeScore,
-            awayScore,
-            redHome,
-            redAway,
-          }) ?? fp;
-        const fSum = fpE.pHome + fpE.pDraw + fpE.pAway || 1;
+        // Les probabilités du flux sont lissées À L'INGESTION
+        // (applyFeedUpdateToRealMatch → smoothLiveFeedProbs, α = 0,3 / α = 1 sur
+        // incident) : lecture pure ici, aucune mutation par build de cotes →
+        // mêmes cotes entre deux pollings et sur tous les isolats.
+        const fSum = fp.pHome + fp.pDraw + fp.pAway || 1;
         const wFeed =
           fp.source === "bookmaker_live"
             ? 0.88
@@ -1584,9 +1516,9 @@ export function realMatchScoreModel(params: {
               ? 0.72
               : 0.5;
         target = {
-          pH: refProbs.pH * (1 - wFeed) + (fpE.pHome / fSum) * wFeed,
-          pD: refProbs.pD * (1 - wFeed) + (fpE.pDraw / fSum) * wFeed,
-          pA: refProbs.pA * (1 - wFeed) + (fpE.pAway / fSum) * wFeed,
+          pH: refProbs.pH * (1 - wFeed) + (fp.pHome / fSum) * wFeed,
+          pD: refProbs.pD * (1 - wFeed) + (fp.pDraw / fSum) * wFeed,
+          pA: refProbs.pA * (1 - wFeed) + (fp.pAway / fSum) * wFeed,
         };
         wModel = 0.08;
       }

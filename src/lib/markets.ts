@@ -5526,8 +5526,6 @@ export function buildRealMatchMarkets(
     providerProbs: isLive
       ? getProviderLiveProbs(m.homeTeam, m.awayTeam, homeScore, awayScore)
       : null,
-    // EWMA du flux live par isolate : la clé réelle active le lissage (α=0,3 / α=1 sur incident).
-    ewmaKey: isLive ? `real:${m.id}` : null,
   });
 
   const hasLiveEvolution =
