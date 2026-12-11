@@ -44,6 +44,7 @@ import {
   RealMatchStatsCard,
 } from "@/components/real-match-stats-card";
 import { cn } from "@/lib/format";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 
 const GROUPS_CACHE_MAX = 24;
 const groupsCache = new Map<number, MarketGroup[]>();
@@ -308,7 +309,7 @@ export default function MatchDetailPage() {
   );
 
   if (match === undefined) {
-    return <PulseFlashLoader />;
+    return <PulseSkeleton />;
   }
 
   if (match === null) {

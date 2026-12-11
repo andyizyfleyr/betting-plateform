@@ -44,7 +44,17 @@ export default function TransactionsPage() {
       if (!user && authReady) return;
       try {
         const w = await api.wallet({ forceRefresh });
-        setWallet(w);
+        // Fusion non destructive : un refresh qui revient sans entrées ne
+        // vide jamais la liste déjà affichée (transaction en traitement).
+        setWallet((prev) => {
+          if (!prev) return w;
+          const prevEntries = prev.entries ?? [];
+          const nextEntries = w.entries ?? [];
+          if (prevEntries.length > 0 && nextEntries.length === 0) {
+            return { ...w, entries: prevEntries };
+          }
+          return w;
+        });
         if (typeof w.balance === "number") setBalance(w.balance);
       } catch {
         /* silencieux */

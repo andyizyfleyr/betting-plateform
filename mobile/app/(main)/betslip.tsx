@@ -19,6 +19,7 @@ import {
   Lock,
   X,
 } from "lucide-react-native";
+import { AnimatedNumber } from "@/components/animated-number";
 import { BetslipCouponActions } from "@/components/betslip-coupon-actions";
 import { LiveMatchClock } from "@/components/live-match-clock";
 import { OddsLockControls } from "@/components/odds-lock-controls";
@@ -929,9 +930,11 @@ export default function BetslipScreen() {
               <Text style={styles.summaryMuted}>
                 {isCombo ? "Cote totale" : "Cote"}
               </Text>
-              <Text style={styles.summaryOddsVal}>
-                {formatOdds(quote.totalOdds, oddsFormat)}
-              </Text>
+              <AnimatedNumber
+                value={quote.totalOdds}
+                format={(n) => formatOdds(n, oddsFormat)}
+                style={styles.summaryOddsVal}
+              />
             </View>
 
             {quote.boostAmount > 0 ? (

@@ -24,6 +24,7 @@ import { BetTicket } from "@/components/bet-ticket";
 import { SwipeToDelete } from "@/components/swipe-to-delete";
 import { FilterDropdownRow } from "@/components/filter-dropdown-row";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 import {
   InfiniteScrollLoader,
   useInfiniteBatch,
@@ -173,6 +174,9 @@ export default function ParisScreen() {
       : null;
 
   const onRefresh = useCallback(async () => {
+    // Refresh manuel : purge des ghosts (le serveur fait foi).
+    ongoingGhostRef.current = [];
+    ongoingPrevRef.current = [];
     setRefreshing(true);
     try {
       const [active, finished] = await Promise.allSettled([
@@ -249,6 +253,10 @@ export default function ParisScreen() {
     [bets, qNorm]
   );
 
+  // Ghost-keep : un ticket réglé reste affiché sur l'onglet « En cours »
+  // jusqu'au changement d'onglet ou au rafraîchissement manuel.
+  const ongoingGhostRef = useRef<UnifiedBet[]>([]);
+  const ongoingPrevRef = useRef<UnifiedBet[]>([]);
   const ongoingAll = useMemo(
     () =>
       [...searchedBets.filter((b) => b.status === "pending")].sort(
@@ -271,7 +279,30 @@ export default function ParisScreen() {
       : "ongoing";
   const tab: Tab = tabChoice ?? smartDefaultTab;
 
-  const statusPool = tab === "ongoing" ? ongoingAll : finishedAll;
+  const statusPool = useMemo(() => {
+    if (tab !== "ongoing") {
+      ongoingGhostRef.current = [];
+      ongoingPrevRef.current = [];
+      return finishedAll;
+    }
+    const key = (b: UnifiedBet) => `${b.kind}:${b.id}`;
+    const currentIds = new Set(ongoingAll.map(key));
+    ongoingGhostRef.current = ongoingGhostRef.current.filter(
+      (g) => !currentIds.has(key(g)),
+    );
+    for (const b of ongoingPrevRef.current) {
+      if (
+        !currentIds.has(key(b)) &&
+        !ongoingGhostRef.current.some((g) => key(g) === key(b))
+      ) {
+        ongoingGhostRef.current.push(b);
+      }
+    }
+    ongoingPrevRef.current = ongoingAll;
+    return ongoingGhostRef.current.length > 0
+      ? [...ongoingAll, ...ongoingGhostRef.current]
+      : ongoingAll;
+  }, [tab, ongoingAll, finishedAll]);
 
   const kindCounts = useMemo(
     () => ({
@@ -371,7 +402,7 @@ export default function ParisScreen() {
   if ((!authReady || sessionRestoring) && !user) {
     return (
       <View style={styles.page}>
-        <PulseFlashLoader />
+        <PulseSkeleton />
       </View>
     );
   }
@@ -538,7 +569,7 @@ export default function ParisScreen() {
 
         {/* 2 : Liste des tickets */}
         {bets === null ? (
-          <PulseFlashLoader />
+          <PulseSkeleton />
         ) : loadError ? (
           <View style={styles.errorCard}>
             <View style={styles.errorIconCircle}>
@@ -560,7 +591,7 @@ export default function ParisScreen() {
             </Pressable>
           </View>
         ) : visibleBets.length === 0 && filteredHistory && finishedQuery.hasNextPage && !finishedQuery.isFetchNextPageError ? (
-          <PulseFlashLoader compact />
+          <PulseSkeleton rows={4} />
         ) : visibleBets.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyCircle}>

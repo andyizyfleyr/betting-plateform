@@ -25,6 +25,7 @@ import {
 } from "@/components/infinite-scroll-loader";
 import { MatchCard } from "@/components/match-card";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/context/app-context";
 import { api, type ClientMatch } from "@/lib/api";
@@ -94,13 +95,20 @@ export default function VirtualMatchesScreen() {
     }
   }, [queryClient, setFeedMatches]);
 
-  const virtualMatchesAll = useMemo(
-    () =>
-      (matches ?? []).filter(
-        (m) => m.source !== "manual" && isWithinDisplayWindow(m)
-      ),
-    [matches]
-  );
+  // Manche figée : la ronde en cours est conservée telle quelle jusqu'à sa
+  // fin — la manche suivante apparaît d'un seul coup au prochain swap.
+  const mancheRef = useRef<NonNullable<typeof matches> | null>(null);
+  const virtualMatchesAll = useMemo(() => {
+    const fresh = (matches ?? []).filter(
+      (m) => m.source !== "manual" && isWithinDisplayWindow(m),
+    );
+    const cur = mancheRef.current;
+    if (!cur || cur.length === 0 || cur.every((m) => m.status === "finished")) {
+      mancheRef.current = fresh;
+      return fresh;
+    }
+    return cur;
+  }, [matches]);
 
   const qNorm = query.trim().toLowerCase();
 
@@ -402,7 +410,7 @@ export default function VirtualMatchesScreen() {
 
       {/* 3 : Contenu */}
       {matches === null ? (
-        <PulseFlashLoader />
+        <PulseSkeleton />
       ) : loadError && matches.length === 0 ? (
         <View style={styles.errorCard}>
           <View style={styles.errorIconCircle}>

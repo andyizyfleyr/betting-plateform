@@ -2,6 +2,7 @@ import { PaymentMethodMark } from "@/components/payment-method-mark";
 import { MobileMoneyBrandStrip } from "@/components/mobile-money-brand-strip";
 import { GiftCardMark } from "@/components/gift-card-mark";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -62,6 +63,9 @@ type DepositMethod =
   | "stripe"
   | "paypal";
 
+// Cache mémoire de la disponibilité SMS (hydratation synchrone entre montages).
+let smsRemoteMemoryCache: boolean | null = null;
+
 export default function DepositScreen() {
   const router = useRouter();
   const {
@@ -85,6 +89,24 @@ export default function DepositScreen() {
   // Canal ouvert d'après `/api/payments` (source déjà chargée par l'écran) et
   // état de chargement détaillé de `/api/payments/sms`.
   const [smsRemoteEnabled, setSmsRemoteEnabled] = useState(false);
+  const smsRemoteConfirmedRef = useRef(false);
+  // Hydratation depuis le cache : le bouton SMS ne « flip » plus de
+  // indisponible à disponible à chaque montage.
+  useEffect(() => {
+    if (smsRemoteMemoryCache !== null) {
+      setSmsRemoteEnabled(smsRemoteMemoryCache);
+      return;
+    }
+    if (smsRemoteConfirmedRef.current) return;
+    void AsyncStorage.getItem("pulse.smsRemoteEnabled")
+      .then((v) => {
+        if (v === null || smsRemoteConfirmedRef.current) return;
+        const b = v === "1";
+        smsRemoteMemoryCache = b;
+        setSmsRemoteEnabled(b);
+      })
+      .catch(() => {});
+  }, []);
   const [smsConfigState, setSmsConfigState] = useState<"loading" | "ready" | "error">(
     "loading"
   );
@@ -131,7 +153,14 @@ export default function DepositScreen() {
       .then((r) => {
         if (!active) return;
         setProviders(r.providers);
-        setSmsRemoteEnabled(Boolean(r.manualMethods?.sms));
+        const smsOn = Boolean(r.manualMethods?.sms);
+        smsRemoteConfirmedRef.current = true;
+        smsRemoteMemoryCache = smsOn;
+        setSmsRemoteEnabled(smsOn);
+        void AsyncStorage.setItem(
+          "pulse.smsRemoteEnabled",
+          smsOn ? "1" : "0",
+        ).catch(() => {});
         const autoOnline = r.providers.find((p) => p.enabled);
         if (autoOnline) setMethod(autoOnline.id);
       })

@@ -292,7 +292,9 @@ export function MatchHero({
           style={{
             height: p.interpolate({
               inputRange: [0, 1],
-              outputRange: [isFinished ? 40 : dateLabel ? 126 : 104, 0],
+              // Match fini : même hauteur que le direct (104) — la bascule
+              // live → terminé ne fait plus sauter la carte.
+              outputRange: [isFinished ? 104 : dateLabel ? 126 : 104, 0],
             }),
             opacity: p.interpolate({
               inputRange: [0, 0.66],
@@ -300,6 +302,7 @@ export function MatchHero({
               extrapolate: "clamp",
             }),
             overflow: "hidden",
+            justifyContent: isFinished ? "center" : "flex-start",
           }}
         >
           {!isFinished ? (

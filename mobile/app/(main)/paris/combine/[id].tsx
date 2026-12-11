@@ -61,7 +61,19 @@ function legSortTimestamp(leg: ComboLegClient): number {
 
 function ProgressSegment({ leg }: { leg: ComboLegClient }) {
   const pulse = useRef(new Animated.Value(1)).current;
+  // Fondu à l'instant du règlement : le segment ne bascule plus d'un coup.
+  const settle = useRef(new Animated.Value(1)).current;
   const live = leg.status === "pending" && leg.matchStatus === "live";
+  useEffect(() => {
+    if (leg.status !== "won" && leg.status !== "lost") return;
+    settle.setValue(0.35);
+    Animated.timing(settle, {
+      toValue: 1,
+      duration: 450,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  }, [leg.status, settle]);
   useEffect(() => {
     if (!live) return;
     const animation = Animated.loop(Animated.sequence([
@@ -72,7 +84,14 @@ function ProgressSegment({ leg }: { leg: ComboLegClient }) {
     return () => { animation.stop(); pulse.setValue(1); };
   }, [live, pulse]);
   const color = leg.status === "won" ? COLORS.win : leg.status === "lost" ? COLORS.betclicRed : live ? "#f59e0b" : COLORS.elev;
-  return <Animated.View style={[styles.progressSegment, { backgroundColor: color, opacity: live ? pulse : 1 }]} />;
+  return (
+    <Animated.View
+      style={[
+        styles.progressSegment,
+        { backgroundColor: color, opacity: Animated.multiply(live ? pulse : settle, settle) },
+      ]}
+    />
+  );
 }
 
 export default function ComboDetailScreen() {

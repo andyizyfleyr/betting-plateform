@@ -13,6 +13,7 @@ import {
 } from "@/components/infinite-scroll-loader";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 import type { ComboSelection } from "@/components/combo-slip";
 import {
   OddsTrendCorner,
@@ -107,6 +108,9 @@ export default function PredictionsPage() {
   );
 
   const handlePullRefresh = useCallback(async () => {
+    // Refresh manuel : purge des ghosts (le serveur fait foi).
+    openGhostRef.current = [];
+    openPrevRef.current = [];
     await Promise.all([
       forceRefreshPredictionsCatalog(queryClient).catch(() =>
         catalogQuery.refetch()
@@ -163,7 +167,35 @@ export default function PredictionsPage() {
     [searchedQuestions]
   );
 
-  const baseByStatus = statusTab === "open" ? openList : resolvedList;
+  // Ghost-keep : une question qui passe de « Ouvertes » à « Résolues » reste
+  // affichée sur l'onglet en cours jusqu'au changement d'onglet ou au
+  // rafraîchissement manuel — pas de disparition brutale.
+  const openGhostRef = useRef<(typeof openList)>([]);
+  const openPrevRef = useRef<(typeof openList)>([]);
+  const baseByStatus = useMemo(() => {
+    if (statusTab !== "open") {
+      openGhostRef.current = [];
+      openPrevRef.current = [];
+      return resolvedList;
+    }
+    const key = (q: (typeof openList)[number]) => String(q.id);
+    const currentIds = new Set(openList.map(key));
+    openGhostRef.current = openGhostRef.current.filter(
+      (g) => !currentIds.has(key(g)),
+    );
+    for (const q of openPrevRef.current) {
+      if (
+        !currentIds.has(key(q)) &&
+        !openGhostRef.current.some((g) => key(g) === key(q))
+      ) {
+        openGhostRef.current.push(q);
+      }
+    }
+    openPrevRef.current = openList;
+    return openGhostRef.current.length > 0
+      ? [...openList, ...openGhostRef.current]
+      : openList;
+  }, [statusTab, openList, resolvedList]);
 
   const counts = useMemo(() => {
     const map: Record<Category, number> = {
@@ -263,7 +295,7 @@ export default function PredictionsPage() {
   };
 
   if (questions === null && !loadError) {
-    return <PulseFlashLoader />;
+    return <PulseSkeleton />;
   }
 
   return (
@@ -406,7 +438,7 @@ export default function PredictionsPage() {
 
       {/* Liste des questions */}
       {questions === null ? (
-        <PulseFlashLoader compact />
+        <PulseSkeleton rows={4} className="min-h-0" />
       ) : loadError && (questions?.length ?? 0) === 0 ? (
         <div className="mt-8 flex flex-col items-center rounded-2xl border border-amber-500/30 bg-white p-5 text-center shadow-xs">
           <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/12 text-amber-600">

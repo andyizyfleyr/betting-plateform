@@ -28,6 +28,7 @@ import {
 } from "@/components/infinite-scroll-loader";
 import { LiveMatchClock } from "@/components/live-match-clock";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 import { SportIcon } from "@/components/sport-icon";
 import { TeamAvatar } from "@/components/team-avatar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -722,7 +723,7 @@ export default function ResultatsScreen() {
 
       {/* 5 : Liste groupée par journée */}
       {history === null ? (
-        <PulseFlashLoader />
+        <PulseSkeleton />
       ) : loadError && history.length === 0 ? (
         <View style={styles.emptyState}>
           <View style={styles.emptyCircle}>

@@ -65,7 +65,34 @@ export default function DepositPage() {
     sepa: boolean;
     gift_card: boolean;
     sms: boolean;
-  }>({ mobile_money: true, sepa: true, gift_card: true, sms: false });
+  }>(() => {
+    // Hydratation synchrone depuis le cache : la disponibilité SMS ne passe
+    // plus de false à true à chaque montage (« flip » du bouton).
+    const base = {
+      mobile_money: true,
+      sepa: true,
+      gift_card: true,
+      sms: false,
+    };
+    if (typeof localStorage === "undefined") return base;
+    try {
+      const raw = localStorage.getItem("pulse.depositManualMethods");
+      if (raw) return { ...base, ...JSON.parse(raw) };
+    } catch {
+      /* ignore */
+    }
+    return base;
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "pulse.depositManualMethods",
+        JSON.stringify(manualMethods),
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [manualMethods]);
   const [smsAccounts, setSmsAccounts] = useState<SmsPaymentAccount[]>([]);
   const [smsWindowMinutes, setSmsWindowMinutes] = useState(30);
   const [smsSession, setSmsSession] = useState<SmsPaymentSession | null>(null);
