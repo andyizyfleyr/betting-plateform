@@ -7,10 +7,9 @@ import { cn } from "@/lib/format";
  * Chaque bloc gris pulse doucement (animate-pulse).
  */
 
-function MatchCardSkeletonItem({ keySuffix }: { keySuffix: number }) {
+function MatchCardSkeletonItem() {
   return (
     <div
-      key={keySuffix}
       className="flex min-h-[156px] flex-col rounded-2xl border border-[#e6e8ee] bg-white px-3 py-3 animate-pulse"
     >
       {/* En-tête : ligue + heure */}
@@ -44,7 +43,7 @@ export function MatchCardSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div aria-busy="true" aria-label="Chargement" className="space-y-2.5">
       {Array.from({ length: count }).map((_, i) => (
-        <MatchCardSkeletonItem keySuffix={i} />
+        <MatchCardSkeletonItem key={i} />
       ))}
     </div>
   );
