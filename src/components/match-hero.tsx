@@ -614,7 +614,7 @@ export function MatchHero({
           <div
             style={{
               height: isFinished
-                ? "calc((1 - var(--p, 0)) * 44px)"
+                ? "calc((1 - var(--p, 0)) * 50px)"
                 : dateLabel
                   ? "calc((1 - var(--p, 0)) * 102px)"
                   : "calc((1 - var(--p, 0)) * 80px)",
@@ -669,10 +669,15 @@ export function MatchHero({
             <div
               style={{
                 marginTop: 14,
-                fontSize: 13,
-                lineHeight: "15px",
+                fontSize: isFinished ? 26 : 13,
+                lineHeight: isFinished ? "30px" : "15px",
+                fontWeight: isFinished ? 700 : 400,
                 textAlign: "center",
-                color: "#aab3b8",
+                color: isFinished ? "#ffffff" : "#aab3b8",
+                textShadow: isFinished
+                  ? "0 2px 8px rgba(0,0,0,0.55)"
+                  : undefined,
+                letterSpacing: isFinished ? 1 : undefined,
               }}
             >
               {hasScore ? periodName : kickoff}

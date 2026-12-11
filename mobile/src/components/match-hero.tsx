@@ -338,7 +338,10 @@ export function MatchHero({
             </View>
           ) : null}
 
-          <Text maxFontSizeMultiplier={1} style={styles.period}>
+          <Text
+            maxFontSizeMultiplier={1}
+            style={isFinished ? styles.periodDone : styles.period}
+          >
             {hasScore ? periodName : kickoff}
           </Text>
 
@@ -688,6 +691,18 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 15,
     color: "rgba(255,255,255,0.85)",
+  },
+  periodDone: {
+    marginTop: 14,
+    textAlign: "center",
+    fontSize: 24,
+    lineHeight: 28,
+    fontWeight: "700",
+    color: "#ffffff",
+    letterSpacing: 0.5,
+    textShadowColor: "rgba(0,0,0,0.55)",
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 6,
   },
   menuBackdrop: {
     flex: 1,
