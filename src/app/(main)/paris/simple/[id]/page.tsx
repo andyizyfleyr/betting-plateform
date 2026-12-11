@@ -352,11 +352,7 @@ export default function SingleBetDetailPage() {
           <div className="space-y-2.5 lg:space-y-4">
             {/* Carte compacte : sélection verrouillée + montants en ligne + Cash Out */}
             <section
-              className={cn(
-                "overflow-hidden rounded-xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3 lg:rounded-2xl lg:p-4",
-                won && "ticket-won",
-                lost && "border-betclic-red/25"
-              )}
+              className="overflow-hidden rounded-xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3 lg:rounded-2xl lg:p-4"
             >
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-semibold text-mist">

@@ -130,7 +130,7 @@ export function formatKickoff(iso: string | Date): string {
   if (diffDays === 0) return `Aujourd'hui · ${time}`;
   if (diffDays === 1) return `Demain · ${time}`;
   if (diffDays === -1) return `Hier · ${time}`;
-  return `${DAYS_SHORT[date.getDay()]} ${date.getDate()} ${MONTHS_SHORT[date.getMonth()]} · ${time}`;
+  return `${DAYS_LONG[date.getDay()]} ${date.getDate()} ${MONTHS_SHORT[date.getMonth()]} · ${time}`;
 }
 
 export function formatMatchDateTimeShort(iso: string | Date | null | undefined): string {

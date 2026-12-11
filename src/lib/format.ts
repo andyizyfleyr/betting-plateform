@@ -97,7 +97,7 @@ export function formatKickoff(iso: string | Date) {
   if (diffDays === 1) return `Demain · ${time}`;
   if (diffDays === -1) return `Hier · ${time}`;
   const day = new Intl.DateTimeFormat("fr-FR", {
-    weekday: "short",
+    weekday: "long",
     day: "numeric",
     month: "short",
   }).format(date);

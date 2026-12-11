@@ -411,11 +411,6 @@ function MatchCardInner({
             <Text numberOfLines={1} style={styles.leagueText}>
               {match.league}
             </Text>
-            {match.source === "virtual" && (
-              <View style={styles.virtuBadge}>
-                <Text style={styles.virtuText}>FIFA</Text>
-              </View>
-            )}
           </View>
 
           <View style={styles.headerRight}>
@@ -449,14 +444,7 @@ function MatchCardInner({
                 </Text>
               </View>
             ) : (
-              <>
-                {nextUp ? (
-                  <View style={styles.nextUpPill}>
-                    <Text style={styles.nextUpText}>Suivant</Text>
-                  </View>
-                ) : null}
-                <KickoffCountdown startsAt={match.startsAt} />
-              </>
+              <KickoffCountdown startsAt={match.startsAt} />
             )}
           </View>
         </View>

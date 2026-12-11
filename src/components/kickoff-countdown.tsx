@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Clock } from "lucide-react";
 import { cn } from "@/lib/format";
 import { getAlignedServerNow } from "@/lib/live-clock";
 
@@ -48,7 +47,7 @@ export function KickoffCountdown({
         )}
       >
         <span className="countdown-dot h-1.5 w-1.5 rounded-full bg-betclic-red shadow-[0_0_6px_rgba(225,0,20,0.85)]" />
-        dans {secs} s
+        Dans {secs} s
       </span>
     );
   }
@@ -62,8 +61,7 @@ export function KickoffCountdown({
           className
         )}
       >
-        <Clock className="h-3 w-3 text-dim" strokeWidth={2.2} />
-        dans {mins} min
+        Dans {mins} min
       </span>
     );
   }
@@ -90,12 +88,12 @@ export function KickoffCountdown({
 
   let label: string;
   if (sameDay) {
-    label = `Auj. ${timeStr}`;
+    label = `Aujourd'hui ${timeStr}`;
   } else if (isTomorrow) {
     label = `Demain ${timeStr}`;
   } else {
     const dayStr = new Intl.DateTimeFormat("fr-FR", {
-      weekday: "short",
+      weekday: "long",
       day: "numeric",
     }).format(kickoffDate);
     label = `${dayStr} · ${timeStr}`;
@@ -108,7 +106,6 @@ export function KickoffCountdown({
         className
       )}
     >
-      <Clock className="h-3 w-3 text-dim" strokeWidth={2.2} />
       {label}
     </span>
   );

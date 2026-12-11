@@ -501,11 +501,6 @@ function ComboLegCard({
       onPress={() => legHref && router.push(legHref)}
       style={({ pressed }) => [
         styles.legCard,
-        leg.status === "won"
-          ? styles.legCardWon
-          : leg.status === "lost"
-            ? styles.legCardLost
-            : undefined,
         pressed && legHref ? { opacity: 0.96 } : undefined,
       ]}
     >
@@ -907,12 +902,6 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
-  },
-  legCardWon: {
-    borderColor: "rgba(21,128,61,0.35)",
-  },
-  legCardLost: {
-    borderColor: "rgba(225,0,20,0.40)",
   },
   legTopRow: {
     flexDirection: "row",

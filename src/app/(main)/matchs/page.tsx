@@ -903,7 +903,7 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
         {trailingHref && trailingLabel && (
           <Link
             href={trailingHref}
-            className="inline-flex h-[22px] shrink-0 items-center gap-[1.5px] rounded-full bg-betclic-red/12 pl-[7.5px] pr-1 font-display text-[10px] font-semibold text-betclic-red-deep transition-transform active:scale-95"
+            className="inline-flex h-[22px] shrink-0 items-center gap-[1.5px] rounded-full bg-ink/8 pl-[7.5px] pr-1 font-display text-[10px] font-semibold text-ink transition-transform active:scale-95"
           >
             <span>{trailingLabel}</span>
             <ChevronRight className="h-3 w-3" strokeWidth={2.5} />

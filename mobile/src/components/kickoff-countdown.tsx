@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Clock } from "lucide-react-native";
 import { getAlignedServerNow } from "@/lib/live-clock";
 import { COLORS } from "@/theme/tokens";
 
-const DAYS_SHORT = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const DAYS_FULL = [
+  "dimanche",
+  "lundi",
+  "mardi",
+  "mercredi",
+  "jeudi",
+  "vendredi",
+  "samedi",
+];
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
@@ -37,7 +44,7 @@ export function KickoffCountdown({ startsAt }: { startsAt: string }) {
     return (
       <View style={styles.urgentPill}>
         <View style={styles.urgentDot} />
-        <Text style={styles.urgentText}>dans {secs} s</Text>
+        <Text style={styles.urgentText}>Dans {secs} s</Text>
       </View>
     );
   }
@@ -46,8 +53,7 @@ export function KickoffCountdown({ startsAt }: { startsAt: string }) {
     const mins = Math.max(1, Math.round(diff / 60_000));
     return (
       <View style={styles.soonPill}>
-        <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
-        <Text style={styles.soonText}>dans {mins} min</Text>
+        <Text style={styles.soonText}>Dans {mins} min</Text>
       </View>
     );
   }
@@ -68,14 +74,13 @@ export function KickoffCountdown({ startsAt }: { startsAt: string }) {
 
   const timeStr = `${pad2(kickoffDate.getHours())}:${pad2(kickoffDate.getMinutes())}`;
   const label = sameDay
-    ? `Auj. ${timeStr}`
+    ? `Aujourd'hui ${timeStr}`
     : isTomorrow
       ? `Demain ${timeStr}`
-      : `${DAYS_SHORT[kickoffDate.getDay()]} ${kickoffDate.getDate()} · ${timeStr}`;
+      : `${DAYS_FULL[kickoffDate.getDay()]} ${kickoffDate.getDate()} · ${timeStr}`;
 
   return (
     <View style={styles.datePill}>
-      <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
       <Text style={styles.soonText}>{label}</Text>
     </View>
   );
