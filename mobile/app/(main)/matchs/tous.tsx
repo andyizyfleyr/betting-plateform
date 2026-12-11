@@ -26,6 +26,7 @@ import {
 } from "@/components/infinite-scroll-loader";
 import { MatchCard } from "@/components/match-card";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/context/app-context";
 import { api, type ClientMatch } from "@/lib/api";
@@ -418,7 +419,7 @@ export default function AllMatchesScreen() {
 
       {/* 3 : Contenu */}
       {matches === null ? (
-        <PulseFlashLoader />
+        <PulseSkeleton />
       ) : loadError && matches.length === 0 ? (
         <View style={styles.errorCard}>
           <View style={styles.errorIconCircle}>

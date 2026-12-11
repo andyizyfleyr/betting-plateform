@@ -613,13 +613,18 @@ export function MatchHero({
           {/* Temps écoulé : se replie au défilement */}
           <div
             style={{
+              // Match fini : même hauteur que le direct (80px) — pas de saut
+              // de mise en page quand le match bascule sur « Terminé ».
               height: isFinished
-                ? "calc((1 - var(--p, 0)) * 44px)"
+                ? "calc((1 - var(--p, 0)) * 80px)"
                 : dateLabel
                   ? "calc((1 - var(--p, 0)) * 102px)"
                   : "calc((1 - var(--p, 0)) * 80px)",
               overflow: "hidden",
               opacity: "calc(1 - var(--p, 0) * 1.5)",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: isFinished ? "center" : "flex-start",
             }}
           >
             {!isFinished && (

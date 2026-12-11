@@ -23,6 +23,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilterDropdownRow } from "@/components/filter-dropdown-row";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 import {
   forceRefreshMobilePredictionsCatalog,
   useMobilePredictionsCatalogQuery,
@@ -135,6 +136,9 @@ export default function PredictionsScreen() {
   );
 
   const onRefresh = useCallback(async () => {
+    // Refresh manuel : purge des ghosts (le serveur fait foi).
+    openGhostRef.current = [];
+    openPrevRef.current = [];
     setRefreshing(true);
     try {
       await Promise.all([
@@ -199,7 +203,34 @@ export default function PredictionsScreen() {
     [searchedList]
   );
 
-  const statusPool = statusTab === "open" ? openList : resolvedList;
+  // Ghost-keep : une question clôturée reste sur l'onglet « Ouvertes » jusqu'au
+  // changement d'onglet ou au rafraîchissement manuel.
+  const openGhostRef = useRef<(typeof openList)>([]);
+  const openPrevRef = useRef<(typeof openList)>([]);
+  const statusPool = useMemo(() => {
+    if (statusTab !== "open") {
+      openGhostRef.current = [];
+      openPrevRef.current = [];
+      return resolvedList;
+    }
+    const key = (q: (typeof openList)[number]) => String(q.id);
+    const currentIds = new Set(openList.map(key));
+    openGhostRef.current = openGhostRef.current.filter(
+      (g) => !currentIds.has(key(g)),
+    );
+    for (const q of openPrevRef.current) {
+      if (
+        !currentIds.has(key(q)) &&
+        !openGhostRef.current.some((g) => key(g) === key(q))
+      ) {
+        openGhostRef.current.push(q);
+      }
+    }
+    openPrevRef.current = openList;
+    return openGhostRef.current.length > 0
+      ? [...openList, ...openGhostRef.current]
+      : openList;
+  }, [statusTab, openList, resolvedList]);
 
   const counts = useMemo(() => {
     const map: Record<Category, number> = {
@@ -421,7 +452,7 @@ export default function PredictionsScreen() {
 
         {/* 2 : Liste des questions */}
         {questions === null ? (
-          <PulseFlashLoader />
+          <PulseSkeleton />
         ) : loadError && questions.length === 0 ? (
           <View style={styles.errorCard}>
             <View style={styles.errorIconCircle}>

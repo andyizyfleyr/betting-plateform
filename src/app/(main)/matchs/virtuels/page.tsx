@@ -50,6 +50,7 @@ import {
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn } from "@/lib/format";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 
 const POLL_INTERVAL = 5_000;
 const MAX_RETRIES = 3;
@@ -101,10 +102,19 @@ export default function VirtualMatchesPage() {
     }
   }, [queryClient, setFeedMatches]);
 
-  const virtualMatchesAll = useMemo(
-    () => (matches ?? []).filter((m) => m.source !== "manual"),
-    [matches]
-  );
+  // Manche figée : on conserve la ronde en cours (matchs + cotes) jusqu'à ce
+  // qu'elle soit terminée — la manche suivante apparaît d'un seul coup, sans
+  // mélange progressif des deux rondes pendant les rafraîchissements.
+  const mancheRef = useRef<NonNullable<typeof matches> | null>(null);
+  const virtualMatchesAll = useMemo(() => {
+    const fresh = (matches ?? []).filter((m) => m.source !== "manual");
+    const cur = mancheRef.current;
+    if (!cur || cur.length === 0 || cur.every((m) => m.status === "finished")) {
+      mancheRef.current = fresh;
+      return fresh;
+    }
+    return cur;
+  }, [matches]);
 
   const qNorm = query.trim().toLowerCase();
   const selectedSlug = useMemo(
@@ -232,7 +242,7 @@ export default function VirtualMatchesPage() {
   };
 
   if (matches === null && !loadError) {
-    return <PulseFlashLoader />;
+    return <PulseSkeleton />;
   }
 
   return (
@@ -406,7 +416,7 @@ export default function VirtualMatchesPage() {
 
         {/* Liste verticale fluide au pouce */}
         {matches === null ? (
-          <PulseFlashLoader compact />
+          <PulseSkeleton rows={4} className="min-h-0" />
         ) : loadError && (matches?.length ?? 0) === 0 ? (
           <div className="mt-8 flex flex-col items-center rounded-2xl border border-amber-500/30 bg-white p-5 text-center shadow-xs">
             <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/12 text-amber-600">

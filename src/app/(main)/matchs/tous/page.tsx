@@ -53,6 +53,7 @@ import {
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn } from "@/lib/format";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 
 const POLL_INTERVAL = 5_000;
 const MAX_RETRIES = 3;
@@ -238,7 +239,7 @@ function AllMatchesContent() {
   };
 
   if (matches === null && !loadError) {
-    return <PulseFlashLoader />;
+    return <PulseSkeleton />;
   }
 
   return (
@@ -412,7 +413,7 @@ function AllMatchesContent() {
 
         {/* Liste verticale fluide au pouce */}
         {matches === null ? (
-          <PulseFlashLoader compact />
+          <PulseSkeleton rows={4} className="min-h-0" />
         ) : loadError && (matches?.length ?? 0) === 0 ? (
           <div className="mt-8 flex flex-col items-center rounded-2xl border border-amber-500/30 bg-white p-5 text-center shadow-xs">
             <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/12 text-amber-600">

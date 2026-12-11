@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -543,10 +543,26 @@ export function MarketSheet() {
     return sharedFromFeed ?? marketMatch;
   }, [detailQuery.data?.match, marketMatch, sharedFromFeed]);
 
-  const groups = useMemo(
-    () => sanitizeMatchMarkets(effectiveSource?.markets),
-    [effectiveSource],
-  );
+  // Anti-vidage : on conserve le dernier groupe connu pour ce match si la
+  // source revient momentanément sans marchés (rafraîchissement).
+  const lastGroupsRef = useRef<MarketGroup[]>([]);
+  const lastGroupsMatchIdRef = useRef<number | null>(null);
+  const groups = useMemo(() => {
+    const next = sanitizeMatchMarkets(effectiveSource?.markets);
+    if (next.length > 0) {
+      lastGroupsRef.current = next;
+      lastGroupsMatchIdRef.current = effectiveSource?.id ?? null;
+      return next;
+    }
+    if (
+      effectiveSource &&
+      effectiveSource.id === lastGroupsMatchIdRef.current &&
+      lastGroupsRef.current.length > 0
+    ) {
+      return lastGroupsRef.current;
+    }
+    return next;
+  }, [effectiveSource]);
 
   if (effectiveSource && effectiveSource.id !== prevMatchId) {
     setPrevMatchId(effectiveSource.id);

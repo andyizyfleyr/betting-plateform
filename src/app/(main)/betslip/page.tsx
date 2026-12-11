@@ -884,7 +884,10 @@ export default function BetslipPage() {
               <div className="flex items-center justify-between text-mist">
                 <span>{isCombo ? "Cote totale" : "Cote"}</span>
                 <span className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
-                  {formatOdds(quote.totalOdds, oddsFormat)}
+                  <AnimatedNumber
+                    value={quote.totalOdds}
+                    format={(n) => formatOdds(n, oddsFormat)}
+                  />
                 </span>
               </div>
               {quote.boostAmount > 0 && (

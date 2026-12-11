@@ -139,9 +139,17 @@ export default function TransactionsScreen() {
       if (userId == null && !sessionRestoring) return;
       try {
         const w = await api.wallet({ forceRefresh });
-        setWallet((prev) =>
-          walletTxSignature(prev) === walletTxSignature(w) ? prev : w
-        );
+        // Fusion non destructive : on ne vide jamais la liste connue si un
+        // refresh revient sans entrées (transaction en cours de traitement).
+        setWallet((prev) => {
+          if (walletTxSignature(prev) === walletTxSignature(w)) return prev;
+          const prevEntries = prev?.entries ?? [];
+          const nextEntries = w.entries ?? [];
+          if (prevEntries.length > 0 && nextEntries.length === 0) {
+            return { ...w, entries: prevEntries };
+          }
+          return w;
+        });
         if (
           typeof w.balance === "number" &&
           Math.abs(userBalanceRef.current - w.balance) > 1e-5

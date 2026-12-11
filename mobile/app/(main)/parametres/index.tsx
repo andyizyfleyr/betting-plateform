@@ -131,8 +131,18 @@ export default function ParametresScreen() {
   const balanceVisible = !useBalanceHidden();
   const [checkingOta, setCheckingOta] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
+  // La clé est lue en asynchrone : on n'affiche le switch qu'une fois
+  // chargé pour éviter le flip faux → vrai au montage.
+  const [bioLoaded, setBioLoaded] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
-  useEffect(() => { void isBiometricLoginEnabled().then(setBiometricEnabled); }, []);
+  useEffect(() => {
+    void isBiometricLoginEnabled()
+      .then((v) => {
+        setBiometricEnabled(v);
+        setBioLoaded(true);
+      })
+      .catch(() => setBioLoaded(true));
+  }, []);
   useEffect(() => {
     let alive = true;
     // 1) Cache disque : affichage instantané (y compris après relance de l'app).
@@ -603,12 +613,24 @@ export default function ParametresScreen() {
 
             {user.role === "admin" ? (
               <>
-                <SwitchRow
-                  icon={<ShieldCheck size={16} color={COLORS.ink} strokeWidth={2.1} />}
-                  label="Connexion biométrique"
-                  checked={biometricEnabled}
-                  onChange={(v) => void changeBiometrics(v)}
-                />
+                {bioLoaded ? (
+                  <SwitchRow
+                    icon={<ShieldCheck size={16} color={COLORS.ink} strokeWidth={2.1} />}
+                    label="Connexion biométrique"
+                    checked={biometricEnabled}
+                    onChange={(v) => void changeBiometrics(v)}
+                  />
+                ) : (
+                  <View style={[styles.prefRow, styles.rowBottomDivider]}>
+                    <View style={styles.prefLeft}>
+                      <View style={styles.grayIconBox}>
+                        <ShieldCheck size={16} color={COLORS.ink} strokeWidth={2.1} />
+                      </View>
+                      <Text style={styles.prefLabel}>Connexion biométrique</Text>
+                    </View>
+                    <View style={{ width: 40, height: 22, borderRadius: 11, backgroundColor: "#e8eaee" }} />
+                  </View>
+                )}
                 <Pressable
                   disabled={checkingOta}
                   onPress={() => void handleManualOtaCheck()}
@@ -658,15 +680,25 @@ export default function ParametresScreen() {
                   <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
                 </Pressable>
               </>
-            ) : (
-              <SwitchRow
-                icon={<ShieldCheck size={16} color={COLORS.ink} strokeWidth={2.1} />}
-                label="Connexion biométrique"
-                checked={biometricEnabled}
-                onChange={(v) => void changeBiometrics(v)}
-                last
-              />
-            )}
+            ) : bioLoaded ? (
+                <SwitchRow
+                  icon={<ShieldCheck size={16} color={COLORS.ink} strokeWidth={2.1} />}
+                  label="Connexion biométrique"
+                  checked={biometricEnabled}
+                  onChange={(v) => void changeBiometrics(v)}
+                  last
+                />
+              ) : (
+                <View style={styles.prefRow}>
+                  <View style={styles.prefLeft}>
+                    <View style={styles.grayIconBox}>
+                      <ShieldCheck size={16} color={COLORS.ink} strokeWidth={2.1} />
+                    </View>
+                    <Text style={styles.prefLabel}>Connexion biométrique</Text>
+                  </View>
+                  <View style={{ width: 40, height: 22, borderRadius: 11, backgroundColor: "#e8eaee" }} />
+                </View>
+              )}
           </View>
 
           <Pressable

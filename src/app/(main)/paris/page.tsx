@@ -14,6 +14,7 @@ import {
 } from "@/components/infinite-scroll-loader";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/components/providers";
 import { pulseQueryKeys } from "@/lib/query-client";
@@ -141,6 +142,9 @@ export default function ParisPage() {
 
   const currentUserId = user?.id;
   const handlePullRefresh = useCallback(async () => {
+    // Refresh manuel : purge des ghosts (le serveur fait foi).
+    ongoingGhostRef.current = [];
+    ongoingPrevRef.current = [];
     const [active, finished] = await Promise.allSettled([
       api.bets("ongoing", { forceRefresh: true }),
       api.finishedBetsPage(null, { forceRefresh: true }),
@@ -205,6 +209,11 @@ export default function ParisPage() {
     );
   }, [allBets, query]);
 
+  // Ghost-keep : un ticket qui bascule de « En cours » à « Terminé » reste
+  // affiché sur l'onglet en cours jusqu'au changement d'onglet ou au
+  // rafraîchissement manuel — plus de disparition brutale en plein direct.
+  const ongoingGhostRef = useRef<ClientBet[]>([]);
+  const ongoingPrevRef = useRef<ClientBet[]>([]);
   const ongoingAll = useMemo(
     () =>
       searchedBets
@@ -222,7 +231,32 @@ export default function ParisPage() {
     [searchedBets]
   );
 
-  const baseByStatus = tab === "ongoing" ? ongoingAll : finishedAll;
+  const baseByStatus = useMemo(() => {
+    if (tab !== "ongoing") {
+      ongoingGhostRef.current = [];
+      ongoingPrevRef.current = [];
+      return finishedAll;
+    }
+    const key = (b: ClientBet) => `${b.kind}:${b.id}`;
+    const currentIds = new Set(ongoingAll.map(key));
+    // Purge les ghosts de nouveau présents (retour à « pending »).
+    ongoingGhostRef.current = ongoingGhostRef.current.filter(
+      (g) => !currentIds.has(key(g)),
+    );
+    // Conserve les tickets sortis de la liste (règlement entre deux polls).
+    for (const b of ongoingPrevRef.current) {
+      if (
+        !currentIds.has(key(b)) &&
+        !ongoingGhostRef.current.some((g) => key(g) === key(b))
+      ) {
+        ongoingGhostRef.current.push(b);
+      }
+    }
+    ongoingPrevRef.current = ongoingAll;
+    return ongoingGhostRef.current.length > 0
+      ? [...ongoingAll, ...ongoingGhostRef.current]
+      : ongoingAll;
+  }, [tab, ongoingAll, finishedAll]);
 
   const kindCounts = useMemo(() => {
     return {
@@ -357,7 +391,7 @@ export default function ParisPage() {
   };
 
   if (bets === null && !loadError) {
-    return <PulseFlashLoader />;
+    return <PulseSkeleton />;
   }
 
   return (
@@ -502,7 +536,7 @@ export default function ParisPage() {
 
       {/* Liste des tickets */}
       {bets === null ? (
-        <PulseFlashLoader compact />
+        <PulseSkeleton rows={4} className="min-h-0" />
       ) : loadError ? (
         <div className="mt-8 flex flex-col items-center rounded-2xl border border-amber-500/30 bg-white p-5 text-center shadow-xs">
           <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/12 text-amber-600">

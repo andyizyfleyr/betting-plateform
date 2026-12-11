@@ -23,6 +23,7 @@ import {
 } from "@/components/odds-trend-corner";
 import { PredictionBetModal } from "@/components/prediction-bet-modal";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { PulseSkeleton } from "@/components/pulse-skeleton";
 import { useApp, type ComboSelection } from "@/context/app-context";
 import { api, type ClientPrediction } from "@/lib/api";
 import { getCachedClientPrediction } from "@/lib/entity-cache";
@@ -279,7 +280,7 @@ export default function PredictionDetailScreen() {
 
         <View style={{ marginTop: 10 }}>
           {mergedQuestion === undefined ? (
-            <PulseFlashLoader compact />
+            <PulseSkeleton rows={4} />
           ) : mergedQuestion === null ? (
             <View style={styles.notFoundCard}>
               <AlertTriangle

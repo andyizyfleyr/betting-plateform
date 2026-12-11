@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import {
   BarChart3,
@@ -229,7 +229,27 @@ export function MarketSheet() {
     return sharedFromFeed ?? marketMatch;
   }, [detailQuery.data?.match, marketMatch, sharedFromFeed]);
 
-  const groups = useMemo(() => sanitizeMatchMarkets(match?.markets), [match]);
+  // Anti-vidage : pendant un rafraîchissement, `match` peut momentanément
+  // revenir sans marchés — on conserve le dernier groupe connu pour ce match
+  // au lieu de vider le sheet à chaque poll.
+  const lastGroupsRef = useRef<MarketGroup[]>([]);
+  const lastGroupsMatchIdRef = useRef<number | null>(null);
+  const groups = useMemo(() => {
+    const next = sanitizeMatchMarkets(match?.markets);
+    if (next.length > 0) {
+      lastGroupsRef.current = next;
+      lastGroupsMatchIdRef.current = match?.id ?? null;
+      return next;
+    }
+    if (
+      match &&
+      match.id === lastGroupsMatchIdRef.current &&
+      lastGroupsRef.current.length > 0
+    ) {
+      return lastGroupsRef.current;
+    }
+    return next;
+  }, [match]);
 
   if (match && match.id !== prevMatchId) {
     setPrevMatchId(match.id);
