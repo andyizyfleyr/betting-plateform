@@ -292,7 +292,7 @@ export function MatchHero({
           style={{
             height: p.interpolate({
               inputRange: [0, 1],
-              outputRange: [isFinished ? 48 : dateLabel ? 126 : 104, 0],
+              outputRange: [isFinished ? 40 : dateLabel ? 126 : 104, 0],
             }),
             opacity: p.interpolate({
               inputRange: [0, 0.66],
@@ -302,13 +302,11 @@ export function MatchHero({
             overflow: "hidden",
           }}
         >
-          <Text maxFontSizeMultiplier={1} style={styles.elapsedLabel}>
-            {isFinished
-              ? null
-              : hasScore
-                ? "temps écoulé :"
-                : "Coup d'envoi :"}
-          </Text>
+          {!isFinished ? (
+            <Text maxFontSizeMultiplier={1} style={styles.elapsedLabel}>
+              {hasScore ? "temps écoulé :" : "Coup d'envoi :"}
+            </Text>
+          ) : null}
 
           {hasScore && !isFinished ? (
             <View style={styles.chrono}>
