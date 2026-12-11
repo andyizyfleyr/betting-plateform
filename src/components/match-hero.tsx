@@ -614,7 +614,7 @@ export function MatchHero({
           <div
             style={{
               height: isFinished
-                ? "calc((1 - var(--p, 0)) * 50px)"
+                ? "calc((1 - var(--p, 0)) * 44px)"
                 : dateLabel
                   ? "calc((1 - var(--p, 0)) * 102px)"
                   : "calc((1 - var(--p, 0)) * 80px)",
@@ -669,8 +669,8 @@ export function MatchHero({
             <div
               style={{
                 marginTop: 14,
-                fontSize: isFinished ? 26 : 13,
-                lineHeight: isFinished ? "30px" : "15px",
+                fontSize: isFinished ? 20 : 13,
+                lineHeight: isFinished ? "24px" : "15px",
                 fontWeight: isFinished ? 700 : 400,
                 textAlign: "center",
                 color: isFinished ? "#ffffff" : "#aab3b8",
