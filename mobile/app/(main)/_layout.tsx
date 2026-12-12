@@ -6,6 +6,7 @@ import { AppHeader } from "@/components/app-header";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { BetModal } from "@/components/bet-modal";
 import { BottomNav } from "@/components/bottom-nav";
+import { PtrIndicator } from "@/components/ptr-indicator";
 import { ComboSheet } from "@/components/combo-slip";
 import { InAppBrowserSheet } from "@/components/in-app-browser-sheet";
 import { MarketSheet } from "@/components/market-sheet";
@@ -48,6 +49,9 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
       ) : null}
       <View style={styles.body}>{children}</View>
       <BottomNav />
+
+      {/* Indicateur du pull-to-refresh, dans la rangée de la topbar */}
+      <PtrIndicator />
 
       <BetModal />
       <MarketSheet />

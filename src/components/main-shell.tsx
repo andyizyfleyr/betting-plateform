@@ -10,6 +10,7 @@ import { DesktopSidebar } from "@/components/desktop-sidebar";
 import { NavigationTransitionLayer } from "@/components/pulse-flash-loader";
 import { RouteWarmup } from "@/components/route-warmup";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
+import { PtrIndicator } from "@/components/ptr-indicator";
 import { useApp } from "@/components/providers";
 import { cn } from "@/lib/format";
 
@@ -58,10 +59,12 @@ export function MainShell({ children }: { children: ReactNode }) {
   return (
     <div
       className={cn(
-        "flex min-h-dvh w-full flex-col",
+        "relative flex min-h-dvh w-full flex-col",
         isMatchDetail ? "bg-[#f2f4f7]" : "bg-deep",
       )}
     >
+      {/* Indicateur du pull-to-refresh, dans la rangée de la topbar */}
+      <PtrIndicator />
       {isMatchDetail ? null : (
         <div
           key="support"
