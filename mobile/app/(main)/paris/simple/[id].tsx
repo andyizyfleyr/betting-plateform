@@ -23,6 +23,7 @@ import {
 import { LiveMatchClock } from "@/components/live-match-clock";
 import { CouponCelebration } from "@/components/coupon-celebration";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { SimpleBetSkeleton } from "@/components/pulse-skeleton";
 import { ShareTicketModal } from "@/components/share-ticket-modal";
 import { SportIcon } from "@/components/sport-icon";
 import { useApp } from "@/context/app-context";
@@ -237,6 +238,12 @@ export default function SingleBetDetailScreen() {
           />
         }
       >
+        {/* Pendant le refresh : skeleton moulé DANS le ScrollView (le
+            RefreshControl reste monté → le spinner tourne). */}
+        {refreshing ? (
+          <SimpleBetSkeleton />
+        ) : (
+          <>
         {/* En-tête identique à src/app/(main)/paris/simple/[id]/page.tsx */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
@@ -492,6 +499,8 @@ export default function SingleBetDetailScreen() {
             </View>
           )}
         </View>
+          </>
+        )}
       </ScrollView>
 
       <ShareTicketModal

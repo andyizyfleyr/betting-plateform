@@ -33,6 +33,7 @@ import { StatusPill } from "@/components/bet-ticket";
 import { CardOverlayLink } from "@/components/card-overlay-link";
 import { LiveStatusBadge } from "@/components/match-card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
+import { SimpleBetSkeleton } from "@/components/pulse-skeleton";
 import { useApp, useFeedMatches } from "@/components/providers";
 import { mergeSingleSlimIntoFullMatch } from "@/lib/query-client";
 import { ShareTicketModal } from "@/components/share-ticket-modal";
@@ -249,7 +250,10 @@ export default function SingleBetDetailPage() {
   }
 
   return (
-    <PullToRefresh onRefresh={handlePullRefresh}>
+    <PullToRefresh
+      onRefresh={handlePullRefresh}
+      skeleton={<SimpleBetSkeleton />}
+    >
     <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
       {/* En-tête compact en ligne */}
       <div className="flex items-center justify-between gap-2">

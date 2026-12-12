@@ -30,6 +30,7 @@ import {
 import { LiveMatchClock } from "@/components/live-match-clock";
 import { CouponCelebration } from "@/components/coupon-celebration";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { CombineBetSkeleton } from "@/components/pulse-skeleton";
 import { ShareTicketModal } from "@/components/share-ticket-modal";
 import { SportIcon } from "@/components/sport-icon";
 import { useApp } from "@/context/app-context";
@@ -261,6 +262,15 @@ export default function ComboDetailScreen() {
           />
         }
       >
+        {/* Pendant le refresh : skeleton moulé DANS le ScrollView (le
+            RefreshControl reste monté → le spinner tourne). */}
+        {refreshing ? (
+          <CombineBetSkeleton
+            segments={orderedLegs.length}
+            selections={orderedLegs.length}
+          />
+        ) : (
+          <>
         {/* En-tête identique à src/app/(main)/paris/combine/[id]/page.tsx */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
@@ -479,6 +489,8 @@ export default function ComboDetailScreen() {
             </View>
           )}
         </View>
+          </>
+        )}
       </ScrollView>
 
       <ShareTicketModal

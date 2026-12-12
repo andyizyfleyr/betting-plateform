@@ -35,6 +35,7 @@ import {
   useInfiniteBatch,
 } from "@/components/infinite-scroll-loader";
 import { PullToRefresh } from "@/components/pull-to-refresh";
+import { CombineBetSkeleton } from "@/components/pulse-skeleton";
 import { ShareTicketModal } from "@/components/share-ticket-modal";
 import { SportIcon } from "@/components/sport-icon";
 import { useApp, useFeedMatches } from "@/components/providers";
@@ -308,7 +309,16 @@ export default function ComboDetailPage() {
   }
 
   return (
-    <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics}>
+    <PullToRefresh
+      onRefresh={handlePullRefresh}
+      haptics={user?.haptics}
+      skeleton={
+        <CombineBetSkeleton
+          segments={Math.max(1, totalLegs)}
+          selections={Math.max(1, Math.min(totalLegs, legsBatch.visibleCount))}
+        />
+      }
+    >
       <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2.5 lg:px-0 lg:py-0">
         {/* En-tête avec retour vers Mes paris */}
         <div className="flex items-center justify-between gap-2">

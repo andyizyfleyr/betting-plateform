@@ -57,7 +57,7 @@ import { isWithinDisplayWindow } from "@/lib/match-visibility";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn, todayLabel } from "@/lib/format";
-import { MatchCardSkeleton } from "@/components/pulse-skeleton";
+import { HomeFeedSkeleton, MatchCardSkeleton } from "@/components/pulse-skeleton";
 
 type Universe = "real" | "virtual";
 
@@ -396,11 +396,20 @@ export default function MatchsPage() {
   };
 
   if (matches === null && !loadError) {
-    return <MatchCardSkeleton />;
+    return <HomeFeedSkeleton chrome rows={2} />;
   }
 
   return (
-    <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics} skeleton={<MatchCardSkeleton />}>
+    <PullToRefresh
+      onRefresh={handlePullRefresh}
+      haptics={user?.haptics}
+      skeleton={
+        <HomeFeedSkeleton
+          chrome
+          rows={(mobileRows.liveRowItems.length > 0 ? 1 : 0) + 1}
+        />
+      }
+    >
       <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
         {/* En-tête desktop uniquement (masqué sur mobile) */}
         <div className="hidden items-baseline justify-between gap-2 lg:flex">

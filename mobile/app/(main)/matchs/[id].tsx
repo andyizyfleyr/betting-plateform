@@ -299,7 +299,7 @@ export default function MatchDetailScreen() {
   const suspended = Boolean(match?.suspended);
   const locked = marketsLocked;
 
-  if (match === undefined || refreshing) {
+  if (match === undefined) {
     return (
       <View style={styles.page}>
         <MatchDetailSkeleton />
@@ -461,6 +461,12 @@ export default function MatchDetailScreen() {
         {/* Espaceur : hauteur du bloc collant au repos */}
         <View style={{ height: headerHeight }} />
 
+        {/* Pendant le refresh : skeleton DANS le ScrollView pour que le
+            RefreshControl (spinner) reste monté et tourne. */}
+        {refreshing ? (
+          <MatchDetailSkeleton />
+        ) : (
+          <>
         {topTab === "diffusion" ? (
           <View style={{ gap: 8, paddingHorizontal: 8, paddingTop: 8 }}>
             {!isReal && isLive ? <LiveMatchTracker match={match} /> : null}
@@ -614,6 +620,8 @@ export default function MatchDetailScreen() {
             </Pressable>
           </View>
         ) : null}
+          </>
+        )}
       </Animated.ScrollView>
 
       {/* Bloc collant : stade + filtres */}
