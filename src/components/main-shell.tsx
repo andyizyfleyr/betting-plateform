@@ -41,19 +41,13 @@ export function MainShell({ children }: { children: ReactNode }) {
   const isBetslipRoute =
     pathname === "/betslip" || pathname.startsWith("/betslip/");
 
-  // Fiche match et page résultat : mêmes pages plein écran (hero maison, pas de barre du haut).
+  // Fiche match et page résultat : mêmes pages plein écran (hero maison, pas
+  // de barre du haut). Fusionnée dans l'arbre commun avec des clés stables :
+  // la couche de navigation — et donc les écrans montés pour le retour —
+  // survit au changement de branche (scroll restoration au retour).
   const isMatchDetail =
     /^\/matchs\/\d+\/?$/.test(pathname) ||
     /^\/resultats\/\d+\/?$/.test(pathname);
-  if (isMatchDetail) {
-    return (
-      <div className="min-h-dvh w-full bg-[#f2f4f7]">
-        <main className="min-h-dvh w-full">
-          <NavigationTransitionLayer>{children}</NavigationTransitionLayer>
-        </main>
-      </div>
-    );
-  }
 
   // Topbar masquée sur web mobile pour les pages qui gèrent leur propre haut de page :
   // Prédictions, Betslip, Mes paris (y compris détails de coupons), Compte, Résultats.
@@ -62,42 +56,64 @@ export function MainShell({ children }: { children: ReactNode }) {
     /^\/(predictions|betslip|paris|parametres|resultats)(\/|$)/.test(pathname);
 
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-deep">
-      <div className={pathname === "/parametres" ? "" : "hidden lg:block"}>
-        <SupportChat />
-      </div>
-      <RouteWarmup />
-      <MaintenanceBanner />
-      {hideTopbarMobile ? (
-        <>
+    <div
+      className={cn(
+        "flex min-h-dvh w-full flex-col",
+        isMatchDetail ? "bg-[#f2f4f7]" : "bg-deep",
+      )}
+    >
+      {isMatchDetail ? null : (
+        <div
+          key="support"
+          className={pathname === "/parametres" ? "" : "hidden lg:block"}
+        >
+          <SupportChat />
+        </div>
+      )}
+      <RouteWarmup key="warmup" />
+      {isMatchDetail ? null : <MaintenanceBanner key="banner" />}
+      {isMatchDetail ? null : hideTopbarMobile ? (
+        <div key="topbar" className="shrink-0">
           {/* Bandeau blanc pleine largeur (12px) à la place de la topbar sur mobile */}
-          <div className="h-[calc(12px+env(safe-area-inset-top,0px))] w-full shrink-0 bg-white lg:hidden" />
+          <div className="h-[calc(12px+env(safe-area-inset-top,0px))] w-full bg-white lg:hidden" />
           <div className="hidden lg:block">
             <AppHeader />
           </div>
-        </>
+        </div>
       ) : (
-        <AppHeader />
+        <div key="topbar" className="shrink-0">
+          <AppHeader />
+        </div>
       )}
 
-      {/* Disposition 3 colonnes sur desktop (Ligues | Matchs / Contenu | Betslip), 1 colonne sur mobile */}
+      {/* Disposition 3 colonnes sur desktop (Ligues | Matchs / Contenu | Betslip),
+          1 colonne sur mobile — plein écran (sans colonnes) sur les fiches. */}
       <div
+        key="content"
         className={cn(
-          "mx-auto flex w-full max-w-[1680px] flex-1 flex-col lg:grid lg:items-start lg:gap-3 lg:px-2.5 lg:py-3",
-          isBetslipRoute
-            ? "lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[252px_minmax(0,1fr)]"
-            : "lg:grid-cols-[240px_minmax(0,1fr)_308px] xl:grid-cols-[252px_minmax(0,1fr)_324px]",
+          "flex w-full flex-1 flex-col",
+          isMatchDetail
+            ? ""
+            : "mx-auto max-w-[1680px] lg:grid lg:items-start lg:gap-3 lg:px-2.5 lg:py-3 " +
+                (isBetslipRoute
+                  ? "lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[252px_minmax(0,1fr)]"
+                  : "lg:grid-cols-[240px_minmax(0,1fr)_308px] xl:grid-cols-[252px_minmax(0,1fr)_324px]"),
         )}
       >
-        <DesktopLeaguesSidebar />
+        {isMatchDetail ? null : <DesktopLeaguesSidebar key="leagues" />}
         <main
+          key="page"
           className={cn(
-            "min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom,0px))] lg:pb-0",
+            isMatchDetail
+              ? "min-h-dvh w-full"
+              : "min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom,0px))] lg:pb-0",
           )}
         >
           <NavigationTransitionLayer>{children}</NavigationTransitionLayer>
         </main>
-        {!isBetslipRoute && <DesktopBetslipSidebar />}
+        {isMatchDetail || isBetslipRoute ? null : (
+          <DesktopBetslipSidebar key="betslip" />
+        )}
       </div>
     </div>
   );

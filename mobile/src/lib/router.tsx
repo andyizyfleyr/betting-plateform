@@ -67,6 +67,28 @@ interface RouterContextValue {
 
 const RouterContext = createContext<RouterContextValue | null>(null);
 
+/**
+ * Entré de route fournie par couche d'écran : chaque écran monté (pile de
+ * navigation) lit SON pathname/ses params au lieu du routeur global —
+ * indispensable quand plusieurs écrans restent montés en même temps.
+ */
+const RouteEntryContext = createContext<RouteEntry | null>(null);
+
+export function RouteEntryProvider({
+  entry,
+  children,
+}: {
+  entry: RouteEntry;
+  children: React.ReactNode;
+}) {
+  const value = useMemo(() => entry, [entry]);
+  return (
+    <RouteEntryContext.Provider value={value}>
+      {children}
+    </RouteEntryContext.Provider>
+  );
+}
+
 export function RouterProvider({
   initialHref = "/",
   children,
@@ -191,7 +213,11 @@ export function RouterProvider({
   );
 
   return (
-    <RouterContext.Provider value={value}>{children}</RouterContext.Provider>
+    <RouterContext.Provider value={value}>
+      <RouteEntryContext.Provider value={current}>
+        {children}
+      </RouteEntryContext.Provider>
+    </RouterContext.Provider>
   );
 }
 
@@ -211,15 +237,24 @@ export function useRouter() {
 }
 
 export function usePathname(): string {
+  const entry = useContext(RouteEntryContext);
   const ctx = useContext(RouterContext);
-  return ctx?.current.pathname ?? "/matchs";
+  return entry?.pathname ?? ctx?.current.pathname ?? "/matchs";
+}
+
+/** Entrée de route de l'écran courant (fournie par RouteEntryProvider). */
+export function useRouteEntry(): RouteEntry {
+  const entry = useContext(RouteEntryContext);
+  const ctx = useContext(RouterContext);
+  return entry ?? ctx?.current ?? { pathname: "/matchs", params: {} };
 }
 
 export function useLocalSearchParams<
   T extends Record<string, string | undefined> = Record<string, string | undefined>,
 >(): T {
+  const entry = useContext(RouteEntryContext);
   const ctx = useContext(RouterContext);
-  return (ctx?.current.params ?? {}) as unknown as T;
+  return (entry?.params ?? ctx?.current.params ?? {}) as unknown as T;
 }
 
 export const useParams = useLocalSearchParams;
@@ -227,8 +262,9 @@ export const useParams = useLocalSearchParams;
 export function useSearchParams(): {
   get: (key: string) => string | null;
 } {
+  const entry = useContext(RouteEntryContext);
   const ctx = useContext(RouterContext);
-  const params = ctx?.current.params ?? {};
+  const params = entry?.params ?? ctx?.current.params ?? {};
   return useMemo(
     () => ({
       get: (key: string): string | null =>
