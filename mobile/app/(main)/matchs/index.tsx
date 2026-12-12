@@ -23,7 +23,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { MatchCard } from "@/components/match-card";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { MatchCardSkeleton } from "@/components/pulse-skeleton";
+import { HomeFeedSkeleton } from "@/components/pulse-skeleton";
 import {
   MobileHeroCarousel,
   type HeroPromoAction,
@@ -367,8 +367,16 @@ export default function MatchsHomeScreen() {
         ) : null}
       </View>
 
-      {activeMatches === null || refreshing ? (
-        <MatchCardSkeleton />
+      {activeMatches === null ? (
+        <HomeFeedSkeleton rows={2} />
+      ) : refreshing ? (
+        // Au refresh, les données sont connues : autant de lignes que le réel
+        // (ligne EN DIRECT conditionnelle + ligne avant-match toujours là).
+        <HomeFeedSkeleton
+          rows={
+            (mobileRows.liveRowItems.length > 0 ? 1 : 0) + 1
+          }
+        />
       ) : loadError ? (
         <View style={styles.errorCard}>
           <View style={styles.errorIconCircle}>
