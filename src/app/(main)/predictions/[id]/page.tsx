@@ -180,7 +180,7 @@ export default function PredictionDetailPage() {
   }
 
   return (
-    <PullToRefresh onRefresh={handlePullRefresh}>
+    <PullToRefresh onRefresh={handlePullRefresh} skeleton={<PredictionSkeleton count={1} />}>
     <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
       {/* En-tête compact en ligne */}
       <div className="flex items-center justify-between gap-2">

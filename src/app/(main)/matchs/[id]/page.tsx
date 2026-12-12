@@ -464,7 +464,7 @@ export default function MatchDetailPage() {
   };
 
   return (
-    <PullToRefresh onRefresh={fetchMatch}>
+    <PullToRefresh onRefresh={fetchMatch} skeleton={<MatchDetailSkeleton />}>
       <div className="min-h-dvh w-full bg-[#f2f4f7]">
         <div className="relative mx-auto w-full max-w-[430px]">
           <MatchStickyHeader

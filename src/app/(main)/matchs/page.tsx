@@ -400,7 +400,7 @@ export default function MatchsPage() {
   }
 
   return (
-    <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics}>
+    <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics} skeleton={<MatchCardSkeleton />}>
       <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
         {/* En-tête desktop uniquement (masqué sur mobile) */}
         <div className="hidden items-baseline justify-between gap-2 lg:flex">

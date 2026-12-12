@@ -409,7 +409,7 @@ export default function VirtualMatchesScreen() {
       </View>
 
       {/* 3 : Contenu */}
-      {matches === null ? (
+      {matches === null || refreshing ? (
         <MatchCardSkeleton />
       ) : loadError && matches.length === 0 ? (
         <View style={styles.errorCard}>

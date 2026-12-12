@@ -279,7 +279,7 @@ export default function PredictionDetailScreen() {
         </View>
 
         <View style={{ marginTop: 10 }}>
-          {mergedQuestion === undefined ? (
+          {mergedQuestion === undefined || refreshing ? (
             <PredictionSkeleton count={1} />
           ) : mergedQuestion === null ? (
             <View style={styles.notFoundCard}>

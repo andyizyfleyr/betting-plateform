@@ -246,7 +246,7 @@ export default function VirtualMatchesPage() {
   }
 
   return (
-    <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics}>
+    <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics} skeleton={<MatchCardSkeleton />}>
       <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2.5 lg:px-0 lg:py-0">
         {/* Barre de recherche mobile dépliable à la demande */}
         {(mobileSearchOpen || query) && (

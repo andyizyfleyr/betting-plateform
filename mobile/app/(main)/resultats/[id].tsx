@@ -189,7 +189,7 @@ export default function ResultDetailScreen() {
     ];
   }, [item]);
 
-  if (item === undefined && !loadError) {
+  if ((item === undefined || refreshing) && !loadError) {
     return <MatchDetailSkeleton />;
   }
 

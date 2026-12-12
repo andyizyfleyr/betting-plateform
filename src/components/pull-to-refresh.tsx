@@ -13,6 +13,8 @@ interface PullToRefreshProps {
   onRefresh: () => Promise<void> | void;
   haptics?: boolean;
   children: ReactNode;
+  /** Skeleton animé affiché pendant l'actualisation (sensation de page rechargée). */
+  skeleton?: ReactNode;
 }
 
 /**
@@ -25,6 +27,7 @@ export function PullToRefresh({
   onRefresh,
   haptics = true,
   children,
+  skeleton,
 }: PullToRefreshProps) {
   const { isOffline, isConstrained } = useNetworkQuality();
   const startRef = useRef<{ x: number; y: number } | null>(null);
@@ -178,7 +181,7 @@ export function PullToRefresh({
         </div>
       </div>
 
-      {children}
+      {refreshing && skeleton ? skeleton : children}
     </div>
   );
 }

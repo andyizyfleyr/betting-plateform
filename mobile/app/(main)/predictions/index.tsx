@@ -451,7 +451,7 @@ export default function PredictionsScreen() {
         </View>
 
         {/* 2 : Liste des questions */}
-        {questions === null ? (
+        {questions === null || refreshing ? (
           <PredictionSkeleton />
         ) : loadError && questions.length === 0 ? (
           <View style={styles.errorCard}>
