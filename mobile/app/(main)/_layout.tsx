@@ -9,9 +9,7 @@ import { BottomNav } from "@/components/bottom-nav";
 import { ComboSheet } from "@/components/combo-slip";
 import { InAppBrowserSheet } from "@/components/in-app-browser-sheet";
 import { MarketSheet } from "@/components/market-sheet";
-import { PredictionBetModal } from "@/components/prediction-bet-modal";
 import { RechargeModal } from "@/components/recharge-modal";
-import { ShareTicketModal } from "@/components/share-ticket-modal";
 import { usePathname } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
@@ -52,11 +50,9 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
       <BottomNav />
 
       <BetModal />
-      <PredictionBetModal />
       <MarketSheet />
       <ComboSheet />
       <RechargeModal />
-      <ShareTicketModal />
       <InAppBrowserSheet />
       <SupportChat />
     </View>

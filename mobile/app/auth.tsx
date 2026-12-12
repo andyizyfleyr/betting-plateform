@@ -264,19 +264,9 @@ export default function AuthScreen() {
       applyUser(loggedUser);
       triggerHaptic("success", hapticsEnabled);
       const isAdminUser = loggedUser.role === "admin";
-      toast({
-        kind: "success",
-        title: isAdminUser
-          ? "Connexion administrateur"
-          : kind === "register"
-            ? `Bienvenue sur Pulse Bet, ${loggedUser.name}`
-            : kind === "reset"
-              ? "Mot de passe mis à jour"
-              : `Bon retour, ${loggedUser.name}`,
-      });
       router.replace(isAdminUser ? "/admin" : safeDest);
     },
-    [applyUser, hapticsEnabled, router, safeDest, toast]
+    [applyUser, hapticsEnabled, router, safeDest]
   );
 
   const submitLogin = async () => {

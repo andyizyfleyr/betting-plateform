@@ -35,14 +35,12 @@ export function PredictionBetModal({
   selection: selectionProp,
   onClose,
 }: {
-  question?: ClientPrediction | null;
-  selection?: string | null;
-  onClose?: () => void;
-} = {}) {
+  question: ClientPrediction | null;
+  selection: string | null;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const {
-    predictionTarget: ctxTarget,
-    closePredictionBet: ctxClose,
     authReady,
     sessionRestoring,
     user,
@@ -67,12 +65,10 @@ export function PredictionBetModal({
   const authPending = !authReady || sessionRestoring;
 
   const predictionTarget =
-    questionProp !== undefined
-      ? questionProp && selectionProp
-        ? { question: questionProp, selection: selectionProp }
-        : null
-      : ctxTarget;
-  const closePredictionBet = onClose ?? ctxClose;
+    questionProp && selectionProp
+      ? { question: questionProp, selection: selectionProp }
+      : null;
+  const closePredictionBet = onClose;
 
   const [prevCur, setPrevCur] = useState(currency);
   const [stake, setStake] = useState(() =>

@@ -12,7 +12,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   api,
   roundOdds2,
-  type ClientBet,
   type ClientMatch,
   type ClientPrediction,
   type ClientUser,
@@ -71,11 +70,6 @@ export interface BetTarget {
 }
 
 export type BetModalTarget = BetTarget;
-
-export interface PredictionModalTarget {
-  question: ClientPrediction;
-  selection: string;
-}
 
 export interface ComboSelection {
   uid: string; // "sport-12" ou "pred-5" (1 seule par événement, identique à Next.js)
@@ -169,18 +163,12 @@ interface AppContextValue {
   target: BetTarget | null;
   openBet: (target: BetTarget) => void;
   closeBet: () => void;
-  predictionTarget: PredictionModalTarget | null;
-  openPredictionBet: (target: PredictionModalTarget) => void;
-  closePredictionBet: () => void;
   marketMatch: ClientMatch | null;
   openMarkets: (match: ClientMatch) => void;
   closeMarkets: () => void;
   rechargeOpen: boolean;
   openRecharge: () => void;
   closeRecharge: () => void;
-  shareTicketBet: ClientBet | null;
-  openShareTicket: (bet: ClientBet) => void;
-  closeShareTicket: () => void;
   toast: (t: Omit<ToastItem, "id">) => void;
 }
 
@@ -281,11 +269,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [paymentProviders, setPaymentProviders] = useState<PaymentProvider[]>([]);
 
   const [target, setTarget] = useState<BetTarget | null>(null);
-  const [predictionTarget, setPredictionTarget] =
-    useState<PredictionModalTarget | null>(null);
   const [marketMatch, setMarketMatch] = useState<ClientMatch | null>(null);
   const [rechargeOpen, setRechargeOpen] = useState(false);
-  const [shareTicketBet, setShareTicketBet] = useState<ClientBet | null>(null);
 
   const comboLegsRef = useRef<ComboSelection[]>([]);
   comboLegsRef.current = comboLegs;
@@ -798,15 +783,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
   const closeBet = useCallback(() => setTarget(null), []);
 
-  const openPredictionBet = useCallback(
-    (nextTarget: PredictionModalTarget) => {
-      triggerHaptic("light", hapticsEnabled);
-      setPredictionTarget(nextTarget);
-    },
-    [hapticsEnabled]
-  );
-  const closePredictionBet = useCallback(() => setPredictionTarget(null), []);
-
   const openMarkets = useCallback(
     (match: ClientMatch) => {
       triggerHaptic("light", hapticsEnabled);
@@ -833,15 +809,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hapticsEnabled, paymentProviders.length]);
   const closeRecharge = useCallback(() => setRechargeOpen(false), []);
-
-  const openShareTicket = useCallback(
-    (bet: ClientBet) => {
-      triggerHaptic("light", hapticsEnabled);
-      setShareTicketBet(bet);
-    },
-    [hapticsEnabled]
-  );
-  const closeShareTicket = useCallback(() => setShareTicketBet(null), []);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -894,18 +861,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       target,
       openBet,
       closeBet,
-      predictionTarget,
-      openPredictionBet,
-      closePredictionBet,
       marketMatch,
       openMarkets,
       closeMarkets,
       rechargeOpen,
       openRecharge,
       closeRecharge,
-      shareTicketBet,
-      openShareTicket,
-      closeShareTicket,
       toast,
     }),
     [
@@ -928,9 +889,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       closeBet,
       closeCombo,
       closeMarkets,
-      closePredictionBet,
       closeRecharge,
-      closeShareTicket,
       comboLegs,
       comboOpen,
       comboQuickMode,
@@ -946,12 +905,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       openBet,
       openCombo,
       openMarkets,
-      openPredictionBet,
       openRecharge,
-      openShareTicket,
       paymentProviders,
       pendingCount,
-      predictionTarget,
       rechargeOpen,
       refreshFeedMatches,
       refreshPulseNow,
@@ -960,7 +916,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setDataSaverMode,
       setFeedMatches,
       setOddsPolicy,
-      shareTicketBet,
       soundEnabled,
       target,
       toast,
