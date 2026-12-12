@@ -21,16 +21,17 @@ interface PullToRefreshProps {
 }
 
 /**
- * Indicateur compact (26 px) : un simple arc qui tourne doucement (1 s/tour).
- * Calme, lisible, collé au tout haut de la page — pas d'agitation.
+ * Anneau `CupertinoActivityIndicator` (rayon 22,12 points) — le widget
+ * demandé initialement, tel quel : la couronne tourne en continu (900 ms),
+ * opacité des points en dégradé.
  */
-function ArcSpinner() {
+function RingSpinner() {
   const rot = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(
       Animated.timing(rot, {
         toValue: 1,
-        duration: 1000,
+        duration: 900,
         useNativeDriver: true,
       }),
     );
@@ -41,14 +42,30 @@ function ArcSpinner() {
     inputRange: [0, 1],
     outputRange: ["0deg", "360deg"],
   });
-  return <Animated.View style={[styles.arc, { transform: [{ rotate }] }]} />;
+  return (
+    <Animated.View style={[styles.ring, { transform: [{ rotate }] }]}>
+      {Array.from({ length: 12 }).map((_, i) => (
+        <View
+          key={i}
+          style={[
+            styles.tick,
+            {
+              opacity: 0.18 + (i / 12) * 0.82,
+              transform: [{ rotate: `${i * 30}deg` }, { translateY: -19 }],
+            },
+          ]}
+        />
+      ))}
+    </Animated.View>
+  );
 }
 
 /**
  * Pull-to-refresh synchronisé :
  * - Le contenu suit le doigt **1:1** (`translateY = tirage amorti` en px) :
  *   aucun doublement, aucun figement avant le lâcher.
- * - L'indicateur est en haut totalement (`top:0`), petit (26 px), calme.
+ * - L'indicateur — l'anneau Cupertino demandé — est en haut totalement
+ *   (`top:0`), centré.
  * - Pendant l'actualisation le contenu se repose à `REST_PULL` (52 px) en
  *   douceur — le doigt lâche pile à cette valeur, zéro saut.
  * - Actif uniquement tout en haut de la liste et sur un geste vertical franc.
@@ -180,7 +197,7 @@ export function PullToRefresh({
           },
         ]}
       >
-        <ArcSpinner />
+        <RingSpinner />
       </Animated.View>
     </View>
   );
@@ -201,13 +218,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     zIndex: 10,
   },
-  arc: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 3,
-    borderColor: "rgba(225,0,20,0.22)",
-    borderTopColor: "#e10014",
-    backgroundColor: "transparent",
+  ring: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tick: {
+    position: "absolute",
+    left: "50%",
+    top: "50%",
+    width: 3.5,
+    height: 3.5,
+    marginLeft: -1.75,
+    marginTop: -1.75,
+    borderRadius: 2,
+    backgroundColor: "#8e8e93",
   },
 });
