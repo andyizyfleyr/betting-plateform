@@ -1,19 +1,14 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { WifiOff } from "lucide-react";
 import { triggerHaptic } from "@/lib/feedback";
 import { useNetworkQuality } from "@/lib/network-saver";
 import { cn } from "@/lib/format";
+import { setPtr } from "@/lib/ptr-store";
 
-/** Seuil de déclenchement — aussi la position de repos pendant le refresh. */
 const PULL_THRESHOLD = 52;
-/** Amorti maximum du tirage (px). */
 const MAX_PULL = 76;
-/** Repos du contenu pendant l'actualisation : le doigt lâche à ~52, pas de saut. */
-const REST_PULL = 52;
-/** Opacité du spinner pleine à partir de ce tirage (fondu progressif). */
-const SPINNER_FULL_AT = 40;
 
 interface PullToRefreshProps {
   onRefresh: () => Promise<void> | void;
@@ -24,40 +19,11 @@ interface PullToRefreshProps {
 }
 
 /**
- * Anneau `CupertinoActivityIndicator` (rayon 16,12 points rouges de la
- * marque) : la couronne tourne en continu (900 ms), opacité en dégradé.
- */
-function CupertinoSpinner() {
-  return (
-    <div
-      className="relative h-8 w-8 animate-spin"
-      style={{ animationDuration: "900ms" }}
-      aria-hidden="true"
-    >
-      {Array.from({ length: 12 }).map((_, i) => (
-        <span
-          key={i}
-          className="absolute left-1/2 top-1/2 block h-[3px] w-[3px] rounded-full bg-[#e10014]"
-          style={{
-            transform: `translate(-50%, -50%) rotate(${i * 30}deg) translateY(-13px)`,
-            opacity: 0.18 + (i / 12) * 0.82,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-/**
- * Pull-to-refresh synchronisé :
- * - Le contenu suit le doigt **1:1** (`translateY = tirage amorti` en px) :
- *   aucun doublement de vitesse, aucun figement avant le lâcher.
- * - L'indicateur — l'anneau Cupertino demandé — est en haut totalement
- *   (`top-0`), centré.
- * - Pendant l'actualisation le contenu se repose à `REST_PULL` (52 px) en
- *   douceur — le doigt lâche pile à cette valeur, zéro saut.
- * - Ne s'active que tout en haut de la page (`window.scrollY <= 2`) et sur un
- *   geste vertical franc (carrousels/défilement intouchés).
+ * Pull-to-refresh sans poussée de page :
+ * - la page ne bouge **jamais** (pas de translation du contenu) ;
+ * - le geste écrit dans le store partagé → l'indicateur s'affiche dans la
+ *   **topbar** du shell (statique en tirage, rotation pendant le refresh) ;
+ * - seuil52 px amorti, haptiques, actif uniquement tout en haut de la page.
  */
 export function PullToRefresh({
   onRefresh,
@@ -69,10 +35,21 @@ export function PullToRefresh({
   const startRef = useRef<{ x: number; y: number } | null>(null);
   const pullingRef = useRef(false);
   const armedRef = useRef(false);
+  const pullPxRef = useRef(0);
 
-  const [pullPx, setPullPx] = useState(0);
-  const [isPulling, setIsPulling] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  // L'état du store suit le prop `refreshing` local (skeleton + indicateur).
+  useEffect(() => {
+    setPtr(
+      refreshing
+        ? { refreshing: true, progress: 1 }
+        : { refreshing: false, progress: 0 },
+    );
+    return () => {
+      setPtr({ refreshing: false, progress: 0 });
+    };
+  }, [refreshing]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (refreshing || typeof window === "undefined") return;
@@ -85,6 +62,7 @@ export function PullToRefresh({
     startRef.current = { x: t.clientX, y: t.clientY };
     pullingRef.current = false;
     armedRef.current = false;
+    pullPxRef.current = 0;
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -93,9 +71,8 @@ export function PullToRefresh({
       startRef.current = null;
       if (pullingRef.current) {
         pullingRef.current = false;
-        setIsPulling(false);
+        setPtr({ progress: 0 });
       }
-      if (pullPx !== 0) setPullPx(0);
       return;
     }
     const t = e.touches[0];
@@ -111,20 +88,21 @@ export function PullToRefresh({
       }
       if (dy > 10 && dy > Math.abs(dx) * 1.35) {
         pullingRef.current = true;
-        setIsPulling(true);
       } else {
         return;
       }
     }
 
     if (dy <= 0) {
-      setPullPx(0);
+      pullPxRef.current = 0;
+      setPtr({ progress: 0 });
       return;
     }
 
-    // Amorti doux : le contenu descend exactement avec le doigt (1:1 en px).
+    // Amorti doux : feedback proportionnel au doigt, seuil à52.
     const damped = Math.min(MAX_PULL, Math.round(Math.pow(dy, 0.84) * 1.35));
-    setPullPx(damped);
+    pullPxRef.current = damped;
+    setPtr({ progress: Math.min(1, damped / PULL_THRESHOLD) });
 
     if (damped >= PULL_THRESHOLD && !armedRef.current) {
       armedRef.current = true;
@@ -138,33 +116,24 @@ export function PullToRefresh({
     startRef.current = null;
     if (pullingRef.current) {
       pullingRef.current = false;
-      setIsPulling(false);
     }
 
     if (refreshing) return;
 
-    if (pullPx >= PULL_THRESHOLD) {
+    if (pullPxRef.current >= PULL_THRESHOLD) {
       setRefreshing(true);
-      // Repos pile là où le doigt a lâché (~52) : transition douce, pas de saut.
-      setPullPx(REST_PULL);
       triggerHaptic(haptics, [12, 20]);
       void Promise.resolve(onRefresh()).finally(() => {
         setTimeout(() => {
           setRefreshing(false);
-          setPullPx(0);
           armedRef.current = false;
         }, 220);
       });
     } else {
-      setPullPx(0);
+      setPtr({ progress: 0 });
       armedRef.current = false;
     }
   };
-
-  // Contenu = tirage amorti en px, 1:1 avec le doigt ; repos à52 pendant le
-  // refresh puis retour à0 (transition douce à la fin).
-  const offset = refreshing ? REST_PULL : pullPx;
-  const spinnerOpacity = refreshing ? 1 : Math.min(1, pullPx / SPINNER_FULL_AT);
 
   return (
     <div
@@ -174,11 +143,8 @@ export function PullToRefresh({
       onTouchCancel={handleTouchEnd}
       className="relative"
     >
-      {/* Contenu qui descend avec le doigt */}
-      <div
-        className={cn(!isPulling && "transition-transform duration-200")}
-        style={{ transform: `translateY(${offset}px)` }}
-      >
+      {/* Page immobile — seul l'indicateur (topbar) réagit au geste */}
+      <div data-ptr-content>
         {/* Bandeau ultra-léger uniquement si hors-ligne */}
         {isOffline && (
           <div className="mb-2 flex items-center justify-center gap-1.5 rounded-xl bg-amber-500/12 px-3 py-1.5 text-[10.5px] font-medium text-amber-800 lg:hidden">
@@ -188,19 +154,6 @@ export function PullToRefresh({
         )}
 
         {refreshing && skeleton ? skeleton : children}
-      </div>
-
-      {/* Indicateur en haut totalement, fondu progressif avec le tirage */}
-      <div
-        aria-live="polite"
-        aria-label={refreshing ? "Actualisation…" : "Tirer pour actualiser"}
-        className={cn(
-          "pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 lg:hidden",
-          !isPulling && "transition-opacity duration-200",
-        )}
-        style={{ opacity: spinnerOpacity }}
-      >
-        <CupertinoSpinner />
       </div>
     </div>
   );
