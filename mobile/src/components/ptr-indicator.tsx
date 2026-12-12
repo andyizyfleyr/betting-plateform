@@ -36,14 +36,21 @@ export function PtrIndicator() {
     inputRange: [0, 1],
     outputRange: ["0deg", "360deg"],
   });
-  const opacity = refreshing ? 1 : progress;
+  // Spéc utilisateur (standard Material moderne) :
+  // - tirage : anneau STATIQUE, opacité réduite (max55 %), qui descend avec le
+  //   doigt (suit le geste) ;
+  // - lâcher au-delà du seuil : opacité100 % + rotation jusqu'à la fin du
+  //   rechargement ; sous le seuil : il s'efface.
+  const clamped = Math.min(Math.max(progress, 0), 1);
+  const opacity = refreshing ? 1 : clamped * 0.55;
+  const translateY = (clamped - 1) * 14;
 
   return (
     <Animated.View
       pointerEvents="none"
       style={[
         styles.layer,
-        { top: insets.top + 8, opacity },
+        { top: insets.top + 8, opacity, transform: [{ translateY }] },
       ]}
     >
       {/* rot vaut0 au repos → anneau immobile,12 points rouges de la marque */}

@@ -12,16 +12,24 @@ import { usePtr } from "@/lib/ptr-store";
  */
 export function PtrIndicator() {
   const { progress, refreshing } = usePtr();
-  const opacity = refreshing ? 1 : progress;
+  // Spéc utilisateur (standard Material moderne) :
+  // - tirage : anneau STATIQUE, opacité réduite (max55 %), qui descend avec le
+  //   doigt (suit le geste) ;
+  // - lâcher au-delà du seuil : opacité100 % + rotation jusqu'à la fin du
+  //   rechargement ; sous le seuil : il s'efface.
+  const clamped = Math.min(Math.max(progress, 0), 1);
+  const opacity = refreshing ? 1 : clamped * 0.55;
+  const translateY = (clamped - 1) * 14;
 
   return (
     <div
       aria-live="polite"
       aria-label={refreshing ? "Actualisation…" : "Tirer pour actualiser"}
-      className={cn(
-        "pointer-events-none absolute left-1/2 top-[calc(env(safe-area-inset-top,0px)+8px)] z-40 -translate-x-1/2 transition-opacity duration-200",
-      )}
-      style={{ opacity }}
+      className="pointer-events-none absolute left-1/2 top-[calc(env(safe-area-inset-top,0px)+8px)] z-40 transition-opacity duration-200"
+      style={{
+        opacity,
+        transform: `translateX(-50%) translateY(${translateY}px)`,
+      }}
     >
       <div
         className={cn("relative h-8 w-8", refreshing && "animate-spin")}

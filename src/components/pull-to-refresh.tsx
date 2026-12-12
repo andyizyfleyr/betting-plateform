@@ -135,12 +135,22 @@ export function PullToRefresh({
     }
   };
 
+  // Annulation (navigateur qui reprend le geste, doigt hors zone) : on
+  // RESET uniquement — le refresh ne se déclenche QUE sur relâcher volontaire.
+  const handleTouchCancel = () => {
+    startRef.current = null;
+    pullingRef.current = false;
+    armedRef.current = false;
+    pullPxRef.current = 0;
+    setPtr({ progress: 0 });
+  };
+
   return (
     <div
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       className="relative"
     >
       {/* Page immobile — seul l'indicateur (topbar) réagit au geste */}

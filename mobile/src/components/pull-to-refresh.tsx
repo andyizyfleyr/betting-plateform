@@ -60,7 +60,11 @@ export function PullToRefresh({
     if (Math.abs(g.dx) > 10 && Math.abs(g.dx) >= Math.abs(g.dy)) {
       return false;
     }
-    return g.dy > 10 && g.dy > Math.abs(g.dx) * 1.35;
+    // Seuil BAS (5 px) : il faut réclamer le geste AVANT que la ScrollView
+    // native (interception ~8 dp Android) n'annule la séquence tactile —
+    // sinon le swipe meurt sur tous les écrans sauf ceux où le doigt démarre
+    // sur un carrousel horizontal (l'accueil).5 px > gigue de tap (<3 px).
+    return g.dy > 5 && g.dy > Math.abs(g.dx) * 1.35;
   };
 
   const pan = useMemo(
@@ -70,6 +74,8 @@ export function PullToRefresh({
         // qu'il s'agit d'un tirage vertical franc en haut de liste.
         onMoveShouldSetPanResponderCapture: shouldStart,
         onMoveShouldSetPanResponder: shouldStart,
+        // L'utilisateur remonte le doigt → on rend la main à la ScrollView.
+        onPanResponderTerminationRequest: (_evt, g) => g.dy <= 0,
         onPanResponderMove: (_evt, g) => {
           if (g.dy <= 0) {
             armedRef.current = false;
