@@ -4,8 +4,8 @@ import { triggerHaptic } from "@/theme/tokens";
 import { setPtr } from "@/lib/ptr-store";
 
 const PULL_THRESHOLD = 52;
-/** Délai au-delà duquel un signal de tirage sans refresh est consideré fini. */
-const DRAG_GONE_MS = 1000;
+/** Si le doigt se lève sans refresh, l'anneau doit retomber rapidement. */
+const TOUCH_END_RESET_MS = 400;
 
 interface PullToRefreshProps {
   /** État piloté par l'écran (setRefreshing). */
@@ -29,9 +29,16 @@ interface PullToRefreshProps {
  *   topbar** (store partagé), jamais dans la page.
  * - `refreshing` → store : anneau plein + rotation pendant le rechargement.
  * - Feedback de tirage (opacité réduite, statique) :
- *   - iOS : l'offset négatif du scroll pendant l'élastique (onScroll y<0) ;
- *   - Android : l'annulation native du touch (interception du swipe) →
- *   anneau attéru jusqu'au seuil ou disparition après DRAG_GONE_MS.
+ *   - uniquement quand le **doigt est posé** (`touchingRef`) ET que le scroll
+ *     part en négatif (élastique iOS) → anneau proportionnel au tirage ;
+ *   - Android : aucun aperçu pendant le geste — le `SwipeRefreshLayout` natif
+ *     tire le contenu en translation (aucun `onScroll` exploitable) et le
+ *     signal `touchcancel` arrive aussi à **chaque début de scroll/fling**
+ *     (`NativeGestureUtil.notifyNativeGestureStarted`) → l'utiliser pour
+ *     afficher l'anneau le faisait apparaître « sans tirer » (plainte t35).
+ *     L'anneau apparaît au lâcher, comme demandé.
+ * - `touchcancel` ne sert **plus** qu'à terminer l'état du geste, jamais à
+ *   déclencher l'anneau.
  * - Aucune translation pilotée par nos soins : le comportement élastique est
  *   celui du système (identique à avant la tâche28).
  */
@@ -47,10 +54,21 @@ export function PullToRefresh({
   onRefreshRef.current = onRefresh;
   const hapticsRef = useRef(haptics);
   hapticsRef.current = haptics;
-  const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Doigt posé sur l'écran (le seul moment où un aperçu de tirage a un sens). */
+  const touchingRef = useRef(false);
+  const progressRef = useRef(0);
+  const endTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** Écrit l'anneau dans le store (topbar) sans réécritures inutiles. */
+  const writePtr = (progress: number) => {
+    if (progressRef.current === progress) return;
+    progressRef.current = progress;
+    setPtr({ progress });
+  };
 
   // État du store = source de vérité de l'indicateur (topbar).
   useEffect(() => {
+    progressRef.current = refreshing ? 1 : 0;
     setPtr(
       refreshing
         ? { refreshing: true, progress: 1 }
@@ -60,28 +78,20 @@ export function PullToRefresh({
 
   useEffect(
     () => () => {
-      if (dragTimerRef.current) clearTimeout(dragTimerRef.current);
+      if (endTimerRef.current) clearTimeout(endTimerRef.current);
       setPtr({ refreshing: false, progress: 0 });
     },
     [],
   );
 
-  const clearDragTimer = () => {
-    if (dragTimerRef.current) {
-      clearTimeout(dragTimerRef.current);
-      dragTimerRef.current = null;
-    }
-  };
-
-  /** Tirage détecté (iOS élastique / Android intercepté) → anneau atténué. */
-  const showDragHint = () => {
-    if (refreshingRef.current) return;
-    setPtr({ progress: 0.4 });
-    clearDragTimer();
-    dragTimerRef.current = setTimeout(() => {
-      dragTimerRef.current = null;
-      if (!refreshingRef.current) setPtr({ progress: 0 });
-    }, DRAG_GONE_MS);
+  /** Fin de contact (leve/cancel) : plus d'aperçu, et si pas de refresh → masque. */
+  const endTouch = () => {
+    touchingRef.current = false;
+    if (endTimerRef.current) clearTimeout(endTimerRef.current);
+    endTimerRef.current = setTimeout(() => {
+      endTimerRef.current = null;
+      if (!refreshingRef.current) writePtr(0);
+    }, TOUCH_END_RESET_MS);
   };
 
   const child = React.Children.only(children) as React.ReactElement<{
@@ -99,7 +109,10 @@ export function PullToRefresh({
       <RefreshControl
         refreshing={refreshing}
         onRefresh={() => {
-          clearDragTimer();
+          if (endTimerRef.current) {
+            clearTimeout(endTimerRef.current);
+            endTimerRef.current = null;
+          }
           triggerHaptic("medium", hapticsRef.current);
           void onRefreshRef.current();
         }}
@@ -113,11 +126,14 @@ export function PullToRefresh({
     onScroll: (evt: unknown) => {
       const e = evt as { nativeEvent: { contentOffset: { y: number } } };
       const y = e.nativeEvent.contentOffset.y;
-      // iOS : pendant l'élastique le scroll part en négatif → progression.
-      if (y < -2 && !refreshingRef.current) {
-        setPtr({
-          progress: Math.min(1, -y / PULL_THRESHOLD),
-        });
+      if (!refreshingRef.current) {
+        if (touchingRef.current && y < -2) {
+          // Doigt posé + élastique iOS → anneau atténué, proportionnel.
+          writePtr(Math.min(1, -y / PULL_THRESHOLD));
+        } else if (progressRef.current > 0) {
+          // Défilement normal, rebond sans doigt ou tirage relâché → masque.
+          writePtr(0);
+        }
       }
       childProps.onScroll?.(evt);
     },
@@ -126,9 +142,12 @@ export function PullToRefresh({
   return (
     <View
       style={styles.container}
-      // Android : l'interception native annule le touch JS → c'est le signal
-      // « l'utilisateur tire » (le reste du tirage est géré par la native).
-      onTouchCancel={() => showDragHint()}
+      onTouchStart={() => {
+        touchingRef.current = true;
+      }}
+      onTouchEnd={endTouch}
+      // Ne déclenche JAMAIS l'anneau : ce signal arrive à chaque scroll natif.
+      onTouchCancel={endTouch}
     >
       {cloned}
     </View>
