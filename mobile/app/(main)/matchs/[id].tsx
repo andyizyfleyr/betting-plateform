@@ -9,12 +9,12 @@ import React, {
 import {
   Animated,
   Pressable,
-  RefreshControl,
   Share,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
@@ -434,6 +434,7 @@ export default function MatchDetailScreen() {
 
   return (
     <View style={styles.page}>
+            <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
       <Animated.ScrollView
         showsVerticalScrollIndicator={false}
         onScroll={Animated.event(
@@ -449,14 +450,7 @@ export default function MatchDetailScreen() {
         )}
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: 12 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[COLORS.betclicRed]}
-            tintColor={COLORS.betclicRed}
-          />
-        }
+        
       >
         {/* Espaceur : hauteur du bloc collant au repos */}
         <View style={{ height: headerHeight }} />
@@ -623,6 +617,7 @@ export default function MatchDetailScreen() {
           </>
         )}
       </Animated.ScrollView>
+      </PullToRefresh>
 
       {/* Bloc collant : stade + filtres */}
       <View

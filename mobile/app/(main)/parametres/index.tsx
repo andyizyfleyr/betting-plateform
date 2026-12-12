@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ArrowLeftRight,
@@ -409,19 +409,13 @@ export default function ParametresScreen() {
 
 
   return (
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       overScrollMode="never"
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={[COLORS.betclicRed]}
-          tintColor={COLORS.betclicRed}
-        />
-      }
+      
     >
       {/* Carte Solde disponible — fond blanc, tout en haut */}
       <View style={styles.topBlock}>
@@ -729,6 +723,7 @@ export default function ParametresScreen() {
         18+ · Jouer comporte des risques: endettement, isolement, dépendance.
       </Text>
     </ScrollView>
+    </PullToRefresh>
   );
 }
 

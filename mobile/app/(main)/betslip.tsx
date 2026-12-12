@@ -4,12 +4,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   AlertTriangle,
   ArrowRight,
@@ -628,19 +628,13 @@ export default function BetslipScreen() {
       style={styles.page}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
+            <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={COLORS.betclicRed}
-            colors={[COLORS.betclicRed]}
-          />
-        }
+        
       >
         {/* En-tête identique à src/app/(main)/betslip/page.tsx */}
         <View style={styles.headerRow}>
@@ -905,6 +899,7 @@ export default function BetslipScreen() {
           </View>
         )}
       </ScrollView>
+      </PullToRefresh>
 
       {/* Barre collante juste au-dessus de la BottomNav (identique à src/app/(main)/betslip/page.tsx) */}
       {enrichedLegs.length > 0 ? (

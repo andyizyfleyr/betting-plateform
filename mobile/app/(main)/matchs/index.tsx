@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Dimensions,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +11,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   AlertTriangle,
   ChevronRight,
@@ -328,6 +328,7 @@ export default function MatchsHomeScreen() {
   }, [realMatchesAll, virtualMatchesAll, query]);
 
   return (
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
     <ScrollView
       style={styles.page}
       contentContainerStyle={[
@@ -337,14 +338,7 @@ export default function MatchsHomeScreen() {
           : null,
       ]}
       showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={[COLORS.betclicRed]}
-          tintColor={COLORS.betclicRed}
-        />
-      }
+      
     >
       {/* Hero publicitaire mobile */}
       <MobileHeroCarousel onAction={handleHeroAction} />
@@ -449,6 +443,7 @@ export default function MatchsHomeScreen() {
         </>
       )}
     </ScrollView>
+    </PullToRefresh>
   );
 }
 

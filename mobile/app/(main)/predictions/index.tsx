@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   AlertTriangle,
   Check,
@@ -318,6 +318,7 @@ export default function PredictionsScreen() {
 
   return (
     <>
+            <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
@@ -325,14 +326,7 @@ export default function PredictionsScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onScrollCheck}
         scrollEventThrottle={16}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[COLORS.betclicRed]}
-            tintColor={COLORS.betclicRed}
-          />
-        }
+        
       >
         {/* 0 : Barre de recherche mobile dépliable (loupe sur la rangée de filtres) */}
         <View>
@@ -526,6 +520,7 @@ export default function PredictionsScreen() {
           </View>
         )}
       </ScrollView>
+      </PullToRefresh>
 
       <PredictionBetModal
         question={target?.question ?? null}

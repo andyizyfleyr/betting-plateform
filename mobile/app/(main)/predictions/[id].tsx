@@ -2,12 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -222,18 +222,12 @@ export default function PredictionDetailScreen() {
 
   return (
     <>
+            <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[COLORS.betclicRed]}
-            tintColor={COLORS.betclicRed}
-          />
-        }
+        
       >
         {/* En-tête compact identique à src/app/(main)/predictions/[id]/page.tsx */}
         <View style={styles.headerRow}>
@@ -413,6 +407,7 @@ export default function PredictionDetailScreen() {
           )}
         </View>
       </ScrollView>
+      </PullToRefresh>
 
       <PredictionBetModal
         question={target?.question ?? null}
