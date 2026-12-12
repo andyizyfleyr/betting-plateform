@@ -1,5 +1,5 @@
 import "./src/lib/rn-polyfills";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -15,7 +15,14 @@ import {
   ensureMobileFocusManagerBound,
   mobileQueryClient,
 } from "@/lib/query-client";
-import { RouterProvider, usePathname, useRouter } from "@/lib/router";
+import {
+  RouteEntryProvider,
+  RouterProvider,
+  usePathname,
+  useRouteEntry,
+  useRouter,
+  type RouteEntry,
+} from "@/lib/router";
 import { isBiometricModeActive, persistAuthToken, verifyBiometricUnlock } from "@/lib/http";
 import { COLORS } from "@/theme/tokens";
 import { InAppBrowserSheet } from "@/components/in-app-browser-sheet";
@@ -47,68 +54,163 @@ import AdminScreen from "./app/(main)/admin";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 ensureMobileFocusManagerBound();
 
-function ActiveScreenSwitch() {
-  const pathname = usePathname();
+const MAX_MOUNTED_SCREENS = 8;
 
+function isAuthRoute(pathname: string): boolean {
+  return pathname === "/auth" || pathname.startsWith("/auth/");
+}
+
+/** Rendu d'un écran pour un chemin donné (sans dépendre du routeur global). */
+function screenForPathname(pathname: string): React.ReactNode {
   if (pathname === "/" || pathname === "") {
+    return <IndexRedirect />;
+  }
+  if (isAuthRoute(pathname)) {
     return (
       <>
-        <StatusBar style="light" backgroundColor="#090D16" />
-        <IndexRedirect />
+        <AuthScreen />
+        <InAppBrowserSheet />
       </>
     );
   }
 
-  if (pathname === "/auth" || pathname.startsWith("/auth/")) {
-    return (
-      <View style={styles.authRoot}>
-        <StatusBar style="dark" backgroundColor={COLORS.deep} />
-        <AuthScreen />
-        <InAppBrowserSheet />
-      </View>
-    );
-  }
-
-  let screen: React.ReactNode = null;
-
   if (pathname === "/matchs") {
-    screen = <MatchsHomeScreen />;
-  } else if (pathname === "/matchs/tous") {
-    screen = <TousMatchsScreen />;
-  } else if (pathname === "/matchs/virtuels") {
-    screen = <VirtuelsMatchsScreen />;
-  } else if (pathname.startsWith("/matchs/")) {
-    screen = <MatchDetailScreen />;
-  } else if (pathname === "/predictions") {
-    screen = <PredictionsListScreen />;
-  } else if (pathname.startsWith("/predictions/")) {
-    screen = <PredictionDetailScreen />;
-  } else if (pathname === "/betslip") {
-    screen = <BetslipScreen />;
-  } else if (pathname === "/paris") {
-    screen = <ParisScreen />;
-  } else if (pathname.startsWith("/paris/simple/")) {
-    screen = <SimpleBetDetailScreen />;
-  } else if (pathname.startsWith("/paris/combine/")) {
-    screen = <ComboBetDetailScreen />;
-  } else if (pathname === "/resultats") {
-    screen = <ResultatsListScreen />;
-  } else if (pathname.startsWith("/resultats/")) {
-    screen = <ResultatDetailScreen />;
-  } else if (pathname === "/parametres") {
-    screen = <ParametresScreen />;
-  } else if (pathname === "/parametres/depot") {
-    screen = <DepotScreen />;
-  } else if (pathname === "/parametres/retrait") {
-    screen = <RetraitScreen />;
-  } else if (pathname === "/parametres/transactions") {
-    screen = <TransactionsScreen />;
-  } else if (pathname === "/admin") {
-    screen = <AdminScreen />;
-  } else {
-    screen = <MatchsHomeScreen />;
+    return <MatchsHomeScreen />;
+  }
+  if (pathname === "/matchs/tous") {
+    return <TousMatchsScreen />;
+  }
+  if (pathname === "/matchs/virtuels") {
+    return <VirtuelsMatchsScreen />;
+  }
+  if (pathname.startsWith("/matchs/")) {
+    return <MatchDetailScreen />;
+  }
+  if (pathname === "/predictions") {
+    return <PredictionsListScreen />;
+  }
+  if (pathname.startsWith("/predictions/")) {
+    return <PredictionDetailScreen />;
+  }
+  if (pathname === "/betslip") {
+    return <BetslipScreen />;
+  }
+  if (pathname === "/paris") {
+    return <ParisScreen />;
+  }
+  if (pathname.startsWith("/paris/simple/")) {
+    return <SimpleBetDetailScreen />;
+  }
+  if (pathname.startsWith("/paris/combine/")) {
+    return <ComboBetDetailScreen />;
+  }
+  if (pathname === "/resultats") {
+    return <ResultatsListScreen />;
+  }
+  if (pathname.startsWith("/resultats/")) {
+    return <ResultatDetailScreen />;
+  }
+  if (pathname === "/parametres") {
+    return <ParametresScreen />;
+  }
+  if (pathname === "/parametres/depot") {
+    return <DepotScreen />;
+  }
+  if (pathname === "/parametres/retrait") {
+    return <RetraitScreen />;
+  }
+  if (pathname === "/parametres/transactions") {
+    return <TransactionsScreen />;
+  }
+  if (pathname === "/admin") {
+    return <AdminScreen />;
+  }
+  return <MatchsHomeScreen />;
+}
+
+/**
+ * Couche d'écran montée : les écrans visités restent montés (masqués) pour
+ * préserver scroll + état local au retour (scroll restoration). Seul l'écran
+ * actif est visible et interactif.
+ */
+const ScreenLayer = memo(function ScreenLayer({
+  entry,
+  visible,
+}: {
+  entry: RouteEntry;
+  visible: boolean;
+}) {
+  const screen = useMemo(
+    () => screenForPathname(entry.pathname),
+    [entry.pathname],
+  );
+  return (
+    <RouteEntryProvider entry={entry}>
+      <View
+        style={[
+          StyleSheet.absoluteFillObject,
+          visible ? styles.screenLayerVisible : styles.screenLayerHidden,
+        ]}
+        pointerEvents={visible ? "auto" : "none"}
+        accessibilityElementsHidden={!visible}
+        importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
+        collapsable={false}
+      >
+        <ScreenErrorBoundary key={entry.pathname}>{screen}</ScreenErrorBoundary>
+      </View>
+    </RouteEntryProvider>
+  );
+});
+
+function ActiveScreenSwitch() {
+  const pathname = usePathname();
+  const entry = useRouteEntry();
+  const { user } = useApp();
+
+  // Pile d'écrans montés (LRU) : on n'ajoute que les routes « normales » ;
+  // l'index et l'authentification vivent dans un overlay plein écran.
+  const isSpecialRoute = (p: string) => p === "/" || p === "" || isAuthRoute(p);
+  const [cachedPaths, setCachedPaths] = useState<string[]>(() =>
+    isSpecialRoute(pathname) ? [] : [pathname],
+  );
+  const [prevPath, setPrevPath] = useState(pathname);
+  if (pathname !== prevPath) {
+    setPrevPath(pathname);
+    if (!isSpecialRoute(pathname) && !cachedPaths.includes(pathname)) {
+      setCachedPaths(
+        [...cachedPaths, pathname].slice(-MAX_MOUNTED_SCREENS),
+      );
+    }
   }
 
+  // À la déconnexion, on purge les écrans montés (aucun état de l'utilisateur
+  // précédent ne doit survivre sous l'écran d'authentification).
+  const userId = user?.id ?? null;
+  const bootClearRef = useRef(true);
+  const prevUserIdRef = useRef(userId);
+  useEffect(() => {
+    if (bootClearRef.current) {
+      bootClearRef.current = false;
+      prevUserIdRef.current = userId;
+      return;
+    }
+    if (userId !== prevUserIdRef.current) {
+      prevUserIdRef.current = userId;
+      if (userId === null) setCachedPaths([]);
+    }
+  }, [userId]);
+
+  // Dernière entrée connue par chemin : un écran caché conserve ses props
+  // d'origine (params) jusqu'à son activation suivante.
+  const entriesRef = useRef<Record<string, RouteEntry>>({});
+  entriesRef.current[pathname] = entry;
+  const entryFor = (path: string): RouteEntry =>
+    path === pathname
+      ? entry
+      : (entriesRef.current[path] ?? { pathname: path, params: {} });
+
+  const topIsAuth = isAuthRoute(pathname);
+  const topIsIndex = pathname === "/" || pathname === "";
   const matchSegments = (pathname ?? "").split("/").filter(Boolean);
   const isMatchDetail =
     matchSegments.length === 2 &&
@@ -116,18 +218,41 @@ function ActiveScreenSwitch() {
     matchSegments[1] !== "tous" &&
     matchSegments[1] !== "virtuels";
 
+  const layers = cachedPaths
+    // Le top spécial (index/auth) est rendu par l'overlay ci-dessous.
+    .filter((path) => !(path === pathname && (topIsAuth || topIsIndex)))
+    .map((path) => (
+      <ScreenLayer
+        key={path}
+        entry={entryFor(path)}
+        visible={path === pathname}
+      />
+    ));
+
   return (
     <>
       <StatusBar
-        style={isMatchDetail ? "light" : "dark"}
+        style={
+          topIsIndex ? "light" : topIsAuth ? "dark" : isMatchDetail ? "light" : "dark"
+        }
         translucent={isMatchDetail}
-        backgroundColor={isMatchDetail ? "transparent" : COLORS.white}
+        backgroundColor={
+          topIsIndex
+            ? "#090D16"
+            : topIsAuth
+              ? COLORS.deep
+              : isMatchDetail
+                ? "transparent"
+                : COLORS.white
+        }
       />
-      <MainShellLayout>
-        <ScreenErrorBoundary key={pathname ?? "/"}>
-          {screen}
-        </ScreenErrorBoundary>
-      </MainShellLayout>
+      <MainShellLayout>{layers}</MainShellLayout>
+      {topIsAuth || topIsIndex ? (
+        <View style={styles.screenOverlay}>
+          {topIsIndex ? <IndexRedirect /> : <AuthScreen />}
+          {topIsAuth ? <InAppBrowserSheet /> : null}
+        </View>
+      ) : null}
     </>
   );
 }
@@ -335,9 +460,21 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.deep,
   },
-  authRoot: {
-    flex: 1,
+  screenLayerVisible: {
+    zIndex: 1,
+  },
+  screenLayerHidden: {
+    opacity: 0,
+    zIndex: 0,
+  },
+  screenOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: COLORS.deep,
+    zIndex: 10,
   },
   errorBoundaryRoot: {
     flex: 1,

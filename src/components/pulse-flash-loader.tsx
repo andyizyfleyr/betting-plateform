@@ -4,6 +4,7 @@ import {
   Suspense,
   useEffect,
   useId,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -191,6 +192,31 @@ export function clearRouteLoader(): void {
   listeners.forEach((fn) => fn(null));
 }
 
+const MAX_CACHED_SCREENS = 8;
+
+type ScreenEntry = { route: string; el: ReactNode };
+
+/** Ajoute/rafraîchit l'écran d'une route dans le cache monté (LRU borné). */
+function upsertScreenEntry(
+  prev: ScreenEntry[],
+  route: string,
+  el: ReactNode,
+): ScreenEntry[] {
+  const idx = prev.findIndex((e) => e.route === route);
+  let next: ScreenEntry[];
+  if (idx === -1) {
+    next = [...prev, { route, el }];
+  } else {
+    next = prev.slice();
+    next[idx] = { route, el };
+  }
+  // La route fraîchement ajoutée est en fin : la fenêtre glissante la garde.
+  if (next.length > MAX_CACHED_SCREENS) {
+    next = next.slice(next.length - MAX_CACHED_SCREENS);
+  }
+  return next;
+}
+
 function NavigationTransitionInner({
   children,
 }: {
@@ -207,6 +233,20 @@ function NavigationTransitionInner({
     fromRoute: string;
     toRoute: string;
   } | null>(null);
+  // Écrans visités qui restent montés (masqués) : état + DOM préservés au retour.
+  const [screens, setScreens] = useState<ScreenEntry[]>(() => [
+    { route: currentRoute, el: children },
+  ]);
+  // Route à restaurer (scroll) s'il s'agit d'un retour/avant dans l'historique.
+  const [restoreRoute, setRestoreRoute] = useState<string | null>(null);
+
+  const currentRouteRef = useRef(currentRoute);
+  currentRouteRef.current = currentRoute;
+  const scrollStoreRef = useRef<Record<string, number>>({});
+  // Vrai pendant une navigation : on n'écrase pas la position sauvegardée
+  // quand le masquage du contenu fait glisser le scroll à 0.
+  const blockSaveRef = useRef(false);
+  const isPopRef = useRef(false);
 
   // Dès que l'URL courante change (vers la destination ou une redirection),
   // nettoie immédiatement `pending` afin qu'aucun retour arrière ultérieur ne fige la page.
@@ -215,22 +255,42 @@ function NavigationTransitionInner({
     if (pending !== null) {
       setPending(null);
     }
+    // Un écran déjà monté garde SON élément figé : remplacer par les children
+    // frais de Next changerait l'arbre (types/suspense) et remonterait la page,
+    // ce qui détruirait scroll + DOM conservés. Les données restent vivantes
+    // via react-query (abonnements internes).
+    setScreens((prev) =>
+      prev.some((e) => e.route === currentRoute)
+        ? prev
+        : upsertScreenEntry(prev, currentRoute, children),
+    );
+    if (isPopRef.current) {
+      // Retour/avant : on réaffiche l'écran monté et on restaure son scroll.
+      isPopRef.current = false;
+      setRestoreRoute(currentRoute);
+    } else {
+      setRestoreRoute(null);
+    }
+    blockSaveRef.current = false;
   } else if (
     pending !== null &&
     (!areEquivalentRoutes(pending.fromRoute, currentRoute) ||
       areEquivalentRoutes(pending.toRoute, currentRoute))
   ) {
     setPending(null);
+    blockSaveRef.current = false;
   }
 
   useEffect(() => {
     const onTrigger: RouteTransitionListener = (targetRoute) => {
       if (!targetRoute) {
         setPending(null);
+        blockSaveRef.current = false;
         return;
       }
       const from = getCurrentBrowserRoute();
       if (areEquivalentRoutes(targetRoute, from)) return;
+      blockSaveRef.current = true;
       setPending({ fromRoute: from, toRoute: targetRoute });
     };
     listeners.add(onTrigger);
@@ -261,19 +321,34 @@ function NavigationTransitionInner({
       const nowRoute = getCurrentBrowserRoute();
       if (areEquivalentRoutes(dest, nowRoute)) return;
 
+      blockSaveRef.current = true;
       setPending({ fromRoute: nowRoute, toRoute: dest });
     };
 
     const onPopState = () => {
+      blockSaveRef.current = true;
+      isPopRef.current = true;
       setPending(null);
+      // Next peut déjà avoir basculé la route AVANT ce listener (ordre des
+      // événements constaté) : on restaure immédiatement sur la route courante.
+      // Si la route n'est pas encore mise à jour, le prochain changement de
+      // route consommera isPopRef et corrigera la cible.
+      setRestoreRoute(currentRouteRef.current);
+    };
+
+    const onScroll = () => {
+      if (blockSaveRef.current) return;
+      scrollStoreRef.current[currentRouteRef.current] = window.scrollY;
     };
 
     document.addEventListener("click", onDocumentClick);
     window.addEventListener("popstate", onPopState);
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       listeners.delete(onTrigger);
       document.removeEventListener("click", onDocumentClick);
       window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("scroll", onScroll);
     };
   }, []);
 
@@ -299,6 +374,7 @@ function NavigationTransitionInner({
 
     const clearTimer = window.setTimeout(() => {
       setPending(null);
+      blockSaveRef.current = false;
     }, 3_200);
 
     return () => {
@@ -307,11 +383,65 @@ function NavigationTransitionInner({
     };
   }, [isNavigating, pending, router]);
 
+  // Restauration du scroll au retour : au retour la page est souvent encore en
+  // squelette (hauteur faible → offset clampé), le contenu arrive ensuite. On
+  // réapplique jusqu'à succès avec un plafond de 8 s, et au resize.
+  useEffect(() => {
+    if (restoreRoute == null) return;
+    const saved = scrollStoreRef.current[restoreRoute];
+    if (saved == null || saved <= 0) return;
+    let cancelled = false;
+    let raf = 0;
+    let timer = 0;
+    const startedAt = performance.now();
+    const attempt = () => {
+      if (cancelled) return;
+      window.scrollTo(0, saved);
+      const done = window.scrollY >= saved - 1;
+      if (!done || performance.now() - startedAt < 8_000) {
+        // Réapplique tant que le contenu peut encore grandir (squelette → liste).
+        raf = window.requestAnimationFrame(() => {
+          timer = window.setTimeout(attempt, done ? 250 : 100);
+        });
+      }
+    };
+    raf = window.requestAnimationFrame(() => {
+      timer = window.setTimeout(attempt, 40);
+    });
+    const onResize = () => {
+      window.clearTimeout(timer);
+      raf = window.requestAnimationFrame(attempt);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [restoreRoute]);
+
+  // Structure à EMPLACEMENTS STABLES : le loader vit dans son propre slot
+  // (toujours monté) et les écrans dans le leur — aucun enfant conditionnel de
+  // plus au niveau du fragment, sinon la réconciliation décale les positions à
+  // chaque navigation et reconstruit (remonte) tous les écrans montés.
   return (
-    <>
-      {isNavigating && <PulseFlashLoader />}
-      <div className={isNavigating ? "hidden" : undefined}>{children}</div>
-    </>
+    <div data-transition="1">
+      <div data-loader-slot="1">
+        {isNavigating ? <PulseFlashLoader /> : null}
+      </div>
+      <div data-entries="1" className={isNavigating ? "hidden" : undefined}>
+        {screens.map((screen) => (
+          <div
+            key={screen.route}
+            data-screen-route={screen.route}
+            className={screen.route === currentRoute ? undefined : "hidden"}
+          >
+            {screen.el}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
