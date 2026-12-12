@@ -21,9 +21,8 @@ interface PullToRefreshProps {
 }
 
 /**
- * Anneau `CupertinoActivityIndicator` (rayon 22,12 points) — le widget
- * demandé initialement, tel quel : la couronne tourne en continu (900 ms),
- * opacité des points en dégradé.
+ * Anneau `CupertinoActivityIndicator` (rayon 16,12 points rouges de la
+ * marque) : la couronne tourne en continu (900 ms), opacité en dégradé.
  */
 function RingSpinner() {
   const rot = useRef(new Animated.Value(0)).current;
@@ -51,7 +50,7 @@ function RingSpinner() {
             styles.tick,
             {
               opacity: 0.18 + (i / 12) * 0.82,
-              transform: [{ rotate: `${i * 30}deg` }, { translateY: -19 }],
+              transform: [{ rotate: `${i * 30}deg` }, { translateY: -13 }],
             },
           ]}
         />
@@ -219,8 +218,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   ring: {
-    width: 44,
-    height: 44,
+    width: 32,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -228,11 +227,11 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: "50%",
     top: "50%",
-    width: 3.5,
-    height: 3.5,
-    marginLeft: -1.75,
-    marginTop: -1.75,
-    borderRadius: 2,
-    backgroundColor: "#8e8e93",
+    width: 3,
+    height: 3,
+    marginLeft: -1.5,
+    marginTop: -1.5,
+    borderRadius: 1.5,
+    backgroundColor: "#e10014",
   },
 });

@@ -24,23 +24,22 @@ interface PullToRefreshProps {
 }
 
 /**
- * Anneau `CupertinoActivityIndicator` (rayon 22,12 points) — le widget
- * demandé initialement, tel quel : la couronne tourne en continu (900 ms),
- * opacité des points en dégradé.
+ * Anneau `CupertinoActivityIndicator` (rayon 16,12 points rouges de la
+ * marque) : la couronne tourne en continu (900 ms), opacité en dégradé.
  */
 function CupertinoSpinner() {
   return (
     <div
-      className="relative h-11 w-11 animate-spin"
+      className="relative h-8 w-8 animate-spin"
       style={{ animationDuration: "900ms" }}
       aria-hidden="true"
     >
       {Array.from({ length: 12 }).map((_, i) => (
         <span
           key={i}
-          className="absolute left-1/2 top-1/2 block h-[3.5px] w-[3.5px] rounded-full bg-[#8e8e93]"
+          className="absolute left-1/2 top-1/2 block h-[3px] w-[3px] rounded-full bg-[#e10014]"
           style={{
-            transform: `translate(-50%, -50%) rotate(${i * 30}deg) translateY(-19px)`,
+            transform: `translate(-50%, -50%) rotate(${i * 30}deg) translateY(-13px)`,
             opacity: 0.18 + (i / 12) * 0.82,
           }}
         />
