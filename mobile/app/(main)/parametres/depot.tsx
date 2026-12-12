@@ -9,13 +9,13 @@ import {
   Modal,
   Platform,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   ArrowLeft,
   Building2,
@@ -446,19 +446,13 @@ export default function DepositScreen() {
 
   return (
     <>
+            <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[COLORS.betclicRed]}
-            tintColor={COLORS.betclicRed}
-          />
-        }
+        
       >
         {/* En-tête compact en ligne identique à src/app/(main)/parametres/depot/page.tsx */}
         <View style={styles.headerRow}>
@@ -678,6 +672,7 @@ export default function DepositScreen() {
           </View>
         </View>
       </ScrollView>
+      </PullToRefresh>
 
       {/* BottomSheet intégré sur la page Déposer des fonds pour Mobile Money & Virement */}
       <Modal

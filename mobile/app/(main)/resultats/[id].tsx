@@ -8,11 +8,11 @@ import React, {
 import {
   Animated,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AlertTriangle,
@@ -304,6 +304,7 @@ export default function ResultDetailScreen() {
 
   return (
     <View style={styles.page}>
+            <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
       <Animated.ScrollView
         showsVerticalScrollIndicator={false}
         onScroll={Animated.event(
@@ -319,14 +320,7 @@ export default function ResultDetailScreen() {
         )}
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: 12 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[COLORS.betclicRed]}
-            tintColor={COLORS.betclicRed}
-          />
-        }
+        
       >
         {heroMatch ? <View style={{ height: headerHeight }} /> : null}
 
@@ -436,6 +430,7 @@ export default function ResultDetailScreen() {
           </View>
         )}
       </Animated.ScrollView>
+      </PullToRefresh>
 
       {/* Bloc collant : hero identique à la fiche match */}
       {heroMatch ? (

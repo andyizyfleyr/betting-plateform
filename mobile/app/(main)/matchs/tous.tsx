@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -247,6 +247,7 @@ export default function AllMatchesScreen() {
   };
 
   return (
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
@@ -254,14 +255,7 @@ export default function AllMatchesScreen() {
       showsVerticalScrollIndicator={false}
       onScroll={onScrollCheck}
       scrollEventThrottle={16}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={[COLORS.betclicRed]}
-          tintColor={COLORS.betclicRed}
-        />
-      }
+      
     >
       {/* 1 : Barre de recherche mobile dépliable */}
       <View>
@@ -543,6 +537,7 @@ export default function AllMatchesScreen() {
         </View>
       )}
     </ScrollView>
+    </PullToRefresh>
   );
 }
 

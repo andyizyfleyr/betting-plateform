@@ -4,12 +4,12 @@ import {
   Animated,
   Easing,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -249,18 +249,12 @@ export default function ComboDetailScreen() {
         bet={bet}
         onRetry={() => router.push("/matchs")}
       />
+            <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[COLORS.betclicRed]}
-            tintColor={COLORS.betclicRed}
-          />
-        }
+        
       >
         {/* Pendant le refresh : skeleton moulé DANS le ScrollView (le
             RefreshControl reste monté → le spinner tourne). */}
@@ -492,6 +486,7 @@ export default function ComboDetailScreen() {
           </>
         )}
       </ScrollView>
+      </PullToRefresh>
 
       <ShareTicketModal
         bet={sharingBet}

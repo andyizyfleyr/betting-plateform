@@ -4,13 +4,13 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -282,19 +282,13 @@ export default function WithdrawScreen() {
 
   return (
     <>
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={[COLORS.betclicRed]}
-          tintColor={COLORS.betclicRed}
-        />
-      }
+      
     >
       {/* En-tête compact identique à src/app/(main)/parametres/retrait/page.tsx */}
       <View style={styles.headerRow}>
@@ -569,6 +563,7 @@ export default function WithdrawScreen() {
         )}
       </View>
     </ScrollView>
+    </PullToRefresh>
       <ConfirmDialog
         visible={confirmForfeit}
         title="Retirer annule ton bonus"

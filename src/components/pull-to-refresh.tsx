@@ -1,13 +1,15 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { RefreshCw, WifiOff, Zap } from "lucide-react";
+import { WifiOff } from "lucide-react";
 import { triggerHaptic } from "@/lib/feedback";
 import { useNetworkQuality } from "@/lib/network-saver";
 import { cn } from "@/lib/format";
 
 const PULL_THRESHOLD = 52;
 const MAX_PULL = 76;
+/** Port exact du widget Flutter : le contenu descend de `progress * 100` px. */
+const TRANSLATE_MAX = 100;
 
 interface PullToRefreshProps {
   onRefresh: () => Promise<void> | void;
@@ -18,18 +20,43 @@ interface PullToRefreshProps {
 }
 
 /**
- * Conteneur « Tirer pour actualiser » (Pull-to-Refresh) natif sur mobile :
- * - Ne s'active que tout en haut de la page (`window.scrollY <= 2`) et sur un geste vertical franc
- *   (n'interfère jamais avec les carrousels horizontaux ni avec le défilement normal).
- * - Affiche discrètement l'état hors-ligne ou économie de données 3G lors du geste.
+ * Pull-to-Refresh façon « ModernPullToRefresh » (Flutter, port exact) :
+ * - Le contenu descend avec le doigt (`translateY = progression * 100` px).
+ * - Un gros spinner style Cupertino (rayon 22) centré à `top: 20` apparaît en
+ *   fondu (opacité = progression) pendant le tirage, reste visible pendant
+ *   l'actualisation puis le contenu remonte.
+ * - Ne s'active que tout en haut de la page (`window.scrollY <= 2`) et sur un
+ *   geste vertical franc (carrousels/défilement intouchés).
  */
+/** Gros spinner type `CupertinoActivityIndicator` (rayon 22,12 points). */
+function CupertinoSpinner() {
+  return (
+    <div
+      className="relative h-11 w-11 animate-spin"
+      style={{ animationDuration: "900ms" }}
+      aria-hidden="true"
+    >
+      {Array.from({ length: 12 }).map((_, i) => (
+        <span
+          key={i}
+          className="absolute left-1/2 top-1/2 block h-[3.5px] w-[3.5px] rounded-full bg-[#8e8e93]"
+          style={{
+            transform: `translate(-50%, -50%) rotate(${i * 30}deg) translateY(-19px)`,
+            opacity: 0.18 + (i / 12) * 0.82,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function PullToRefresh({
   onRefresh,
   haptics = true,
   children,
   skeleton,
 }: PullToRefreshProps) {
-  const { isOffline, isConstrained } = useNetworkQuality();
+  const { isOffline } = useNetworkQuality();
   const startRef = useRef<{ x: number; y: number } | null>(null);
   const pullingRef = useRef(false);
   const armedRef = useRef(false);
@@ -124,7 +151,10 @@ export function PullToRefresh({
   };
 
   const progress = Math.min(1, pullPx / PULL_THRESHOLD);
-  const showIndicator = pullPx > 4 || refreshing;
+  // Port exact du Flutter : translation du contenu = progression × 100 px,
+  // maintenue à 100 pendant l'actualisation puis retour à 0 (transition).
+  const offset = refreshing ? TRANSLATE_MAX : Math.round(progress * TRANSLATE_MAX);
+  const spinnerOpacity = refreshing ? 1 : progress;
 
   return (
     <div
@@ -134,54 +164,34 @@ export function PullToRefresh({
       onTouchCancel={handleTouchEnd}
       className="relative"
     >
-      {/* Bandeau ultra-léger uniquement si hors-ligne */}
-      {isOffline && (
-        <div className="mb-2 flex items-center justify-center gap-1.5 rounded-xl bg-amber-500/12 px-3 py-1.5 text-[10.5px] font-medium text-amber-800 lg:hidden">
-          <WifiOff className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
-          <span>Connexion interrompue · Actualisation dès le retour du réseau</span>
-        </div>
-      )}
-
-      {/* Indicateur élastique Pull-to-Refresh */}
+      {/* Contenu qui descend avec le doigt */}
       <div
-        aria-live="polite"
-        style={{
-          height: showIndicator ? `${pullPx}px` : "0px",
-          opacity: showIndicator ? Math.min(1, Math.max(0.25, progress)) : 0,
-        }}
-        className={cn(
-          "pointer-events-none flex items-center justify-center overflow-hidden lg:hidden",
-          !isPulling && "transition-all duration-200"
-        )}
+        className={cn(!isPulling && "transition-transform duration-200")}
+        style={{ transform: `translateY(${offset}px)` }}
       >
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-white px-3 py-1 shadow-xs">
-          <RefreshCw
-            style={{
-              transform: refreshing ? undefined : `rotate(${Math.round(progress * 260)}deg)`,
-            }}
-            className={cn(
-              "h-3.5 w-3.5 text-betclic-red",
-              refreshing && "animate-spin"
-            )}
-            strokeWidth={2.5}
-          />
-          <span className="font-display text-[10px] font-medium text-ink">
-            {refreshing
-              ? "Actualisation…"
-              : progress >= 1
-                ? "Relâcher pour actualiser"
-                : "Tirer pour actualiser"}
-          </span>
-          {isConstrained && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-elev px-1.5 py-0.5 font-display text-[9.5px] font-medium text-mist">
-              <Zap className="h-2.5 w-2.5 text-amber-600" strokeWidth={2.4} />
-              Éco 3G
-            </span>
-          )}
-        </div>
+        {/* Bandeau ultra-léger uniquement si hors-ligne */}
+        {isOffline && (
+          <div className="mb-2 flex items-center justify-center gap-1.5 rounded-xl bg-amber-500/12 px-3 py-1.5 text-[10.5px] font-medium text-amber-800 lg:hidden">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+            <span>Connexion interrompue · Actualisation dès le retour du réseau</span>
+          </div>
+        )}
+
+        {refreshing && skeleton ? skeleton : children}
       </div>
 
-      {refreshing && skeleton ? skeleton : children}
+      {/* Gros spinner Cupertino fixe (top-20), en fondu avec la progression */}
+      <div
+        aria-live="polite"
+        aria-label={refreshing ? "Actualisation…" : "Tirer pour actualiser"}
+        className={cn(
+          "pointer-events-none absolute left-1/2 top-5 z-10 -translate-x-1/2 lg:hidden",
+          !isPulling && "transition-opacity duration-200",
+        )}
+        style={{ opacity: spinnerOpacity }}
+      >
+        <CupertinoSpinner />
+      </div>
     </div>
   );
 }

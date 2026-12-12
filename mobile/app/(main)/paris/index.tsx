@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   AlertTriangle,
   ArrowRight,
@@ -432,6 +432,7 @@ export default function ParisScreen() {
 
   return (
     <>
+            <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
@@ -439,14 +440,7 @@ export default function ParisScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onPageScroll}
         scrollEventThrottle={16}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[COLORS.betclicRed]}
-            tintColor={COLORS.betclicRed}
-          />
-        }
+        
       >
         {/* 0 : Barre de recherche dépliable */}
         <View>
@@ -645,6 +639,7 @@ export default function ParisScreen() {
           </View>
         )}
       </ScrollView>
+      </PullToRefresh>
     </>
   );
 }

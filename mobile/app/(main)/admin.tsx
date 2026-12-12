@@ -3,13 +3,13 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   BarChart3,
   Brain,
@@ -395,19 +395,13 @@ export default function AdminScreen() {
   );
 
   return (
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
       stickyHeaderIndices={[2]}
       showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={[COLORS.betclicRed]}
-          tintColor={COLORS.betclicRed}
-        />
-      }
+      
     >
       {/* 0 : En-tête identique à src/app/(main)/admin/page.tsx */}
       <View style={styles.headerRow}>
@@ -1439,6 +1433,7 @@ export default function AdminScreen() {
         </View>
       )}
     </ScrollView>
+    </PullToRefresh>
   );
 }
 

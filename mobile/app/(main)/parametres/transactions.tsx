@@ -10,12 +10,12 @@ import {
   ActivityIndicator,
   InteractionManager,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -272,6 +272,7 @@ export default function TransactionsScreen() {
   }
 
   return (
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
@@ -280,14 +281,7 @@ export default function TransactionsScreen() {
       overScrollMode="never"
       onScroll={onScrollCheck}
       scrollEventThrottle={16}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={[COLORS.betclicRed]}
-          tintColor={COLORS.betclicRed}
-        />
-      }
+      
     >
       {/* 0 : En-tête compact identique à src/app/(main)/parametres/transactions/page.tsx */}
       <View style={styles.headerRow}>
@@ -330,6 +324,7 @@ export default function TransactionsScreen() {
         </View>
       )}
     </ScrollView>
+    </PullToRefresh>
   );
 }
 
