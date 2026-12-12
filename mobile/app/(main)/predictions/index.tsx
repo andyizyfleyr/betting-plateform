@@ -157,12 +157,11 @@ export default function PredictionsScreen() {
               .catch(() => myBetsQuery.refetch())
           : Promise.resolve(),
       ]);
-      toast({ kind: "success", title: "Actualisé" });
       setNowMs(Date.now());
     } finally {
       setRefreshing(false);
     }
-  }, [betsVersion, catalogQuery, myBetsQuery, queryClient, toast, user]);
+  }, [betsVersion, catalogQuery, myBetsQuery, queryClient, user]);
 
   const questions = useMemo(() => {
     if (!catalogQuestions) return null;

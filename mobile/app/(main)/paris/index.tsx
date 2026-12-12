@@ -30,7 +30,6 @@ import {
   useInfiniteBatch,
 } from "@/components/infinite-scroll-loader";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShareTicketModal } from "@/components/share-ticket-modal";
 import { useApp } from "@/context/app-context";
 import { api, type UnifiedBet } from "@/lib/api";
 import { eur, formatDayHeading } from "@/lib/format";
@@ -190,13 +189,10 @@ export default function ParisScreen() {
       if (finished.status === "fulfilled") {
         queryClient.setQueryData([...mobileQueryKeys.userBets(user?.id, "finished"), betsVersion, "paged"], { pages: [finished.value], pageParams: [null] });
       }
-      if (active.status === "fulfilled" || finished.status === "fulfilled") {
-        toast({ kind: "success", title: "Actualisé" });
-      }
     } finally {
       setRefreshing(false);
     }
-  }, [betsVersion, queryClient, setBalance, toast, user?.id]);
+  }, [betsVersion, queryClient, setBalance, user?.id]);
 
   const handleDeleteBet = useCallback(
     async (id: number) => {

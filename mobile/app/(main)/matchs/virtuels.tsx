@@ -49,7 +49,7 @@ const POLL_INTERVAL = 7_000;
 export default function VirtualMatchesScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { setFeedMatches, dataSaverMode, toast } = useApp();
+  const { setFeedMatches, dataSaverMode } = useApp();
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -88,13 +88,12 @@ export default function VirtualMatchesScreen() {
     try {
       const r = await forceRefreshMobileMatchesFeed(queryClient);
       setFeedMatches(r.matches);
-      toast({ kind: "success", title: "Actualisé" });
     } catch {
       /* conserve l'affichage en cours */
     } finally {
       setRefreshing(false);
     }
-  }, [queryClient, setFeedMatches, toast]);
+  }, [queryClient, setFeedMatches]);
 
   // Manche figée : la ronde en cours est conservée telle quelle jusqu'à sa
   // fin — la manche suivante apparaît d'un seul coup au prochain swap.

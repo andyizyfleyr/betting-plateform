@@ -12,12 +12,12 @@ export function ShareTicketModal({
   bet: betProp,
   onClose,
 }: {
-  bet?: ClientBet | null;
-  onClose?: () => void;
-} = {}) {
-  const { shareTicketBet, closeShareTicket, oddsFormat, user } = useApp();
-  const activeBet = betProp !== undefined ? betProp : shareTicketBet;
-  const handleClose = onClose ?? closeShareTicket;
+  bet: ClientBet | null;
+  onClose: () => void;
+}) {
+  const { oddsFormat, user } = useApp();
+  const activeBet = betProp;
+  const handleClose = onClose;
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const [couponSaving, setCouponSaving] = useState(false);
   const [couponCopied, setCouponCopied] = useState(false);

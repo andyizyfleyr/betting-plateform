@@ -191,7 +191,7 @@ function AuthShellInner({
   initialView: AuthView;
   autoResolveFromQuery: boolean;
 }) {
-  const { user, applyUser, toast, countryCode, setGuestCountryCode } = useApp();
+  const { user, applyUser, countryCode, setGuestCountryCode } = useApp();
   const router = useRouter();
   const params = useSearchParams();
 
@@ -286,23 +286,13 @@ function AuthShellInner({
     (loggedUser: ClientUser, kind: "login" | "register" | "reset") => {
       applyUser(loggedUser);
       const isAdminUser = loggedUser.role === "admin";
-      toast({
-        kind: "success",
-        title: isAdminUser
-          ? "Connexion administrateur"
-          : kind === "register"
-            ? `Bienvenue sur Pulse Bet, ${loggedUser.name}`
-            : kind === "reset"
-              ? "Mot de passe mis à jour"
-              : `Bon retour, ${loggedUser.name}`,
-      });
       if (isAdminUser) {
         router.replace("/admin");
         return;
       }
       router.replace(safeDest);
     },
-    [applyUser, router, safeDest, toast]
+    [applyUser, router, safeDest]
   );
 
   const handleLoginSubmit = async (e: FormEvent) => {

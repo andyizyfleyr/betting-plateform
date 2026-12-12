@@ -183,7 +183,6 @@ export default function MatchsHomeScreen() {
     setFeedMatches,
     dataSaverMode,
     openRecharge,
-    toast,
   } = useApp();
 
   const [query, setQuery] = useState("");
@@ -223,13 +222,12 @@ export default function MatchsHomeScreen() {
     try {
       const r = await forceRefreshMobileMatchesFeed(queryClient);
       setFeedMatches(r.matches);
-      toast({ kind: "success", title: "Actualisé" });
     } catch {
       await matchesQuery.refetch();
     } finally {
       setRefreshing(false);
     }
-  }, [matchesQuery, queryClient, setFeedMatches, toast]);
+  }, [matchesQuery, queryClient, setFeedMatches]);
 
   const realMatchesAll = useMemo(
     () =>
