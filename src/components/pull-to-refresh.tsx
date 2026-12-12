@@ -6,10 +6,14 @@ import { triggerHaptic } from "@/lib/feedback";
 import { useNetworkQuality } from "@/lib/network-saver";
 import { cn } from "@/lib/format";
 
+/** Seuil de déclenchement — aussi la position de repos pendant le refresh. */
 const PULL_THRESHOLD = 52;
+/** Amorti maximum du tirage (px). */
 const MAX_PULL = 76;
-/** Port exact du widget Flutter : le contenu descend de `progress * 100` px. */
-const TRANSLATE_MAX = 100;
+/** Repos du contenu pendant l'actualisation : le doigt lâche à ~52, pas de saut. */
+const REST_PULL = 52;
+/** Opacité du spinner pleine à partir de ce tirage (fondu progressif). */
+const SPINNER_FULL_AT = 40;
 
 interface PullToRefreshProps {
   onRefresh: () => Promise<void> | void;
@@ -20,36 +24,33 @@ interface PullToRefreshProps {
 }
 
 /**
- * Pull-to-Refresh façon « ModernPullToRefresh » (Flutter, port exact) :
- * - Le contenu descend avec le doigt (`translateY = progression * 100` px).
- * - Un gros spinner style Cupertino (rayon 22) centré à `top: 20` apparaît en
- *   fondu (opacité = progression) pendant le tirage, reste visible pendant
- *   l'actualisation puis le contenu remonte.
- * - Ne s'active que tout en haut de la page (`window.scrollY <= 2`) et sur un
- *   geste vertical franc (carrousels/défilement intouchés).
+ * Indicateur compact (26 px) : un simple arc qui tourne doucement (1 s/tour).
+ * Calme, lisible, collé au tout haut de la page — pas d'agitation.
  */
-/** Gros spinner type `CupertinoActivityIndicator` (rayon 22,12 points). */
-function CupertinoSpinner() {
+function ArcSpinner() {
   return (
     <div
-      className="relative h-11 w-11 animate-spin"
-      style={{ animationDuration: "900ms" }}
+      className="h-[26px] w-[26px] animate-spin rounded-full border-[3px]"
+      style={{
+        animationDuration: "1000ms",
+        borderColor: "rgba(225,0,20,0.22)",
+        borderTopColor: "#e10014",
+      }}
       aria-hidden="true"
-    >
-      {Array.from({ length: 12 }).map((_, i) => (
-        <span
-          key={i}
-          className="absolute left-1/2 top-1/2 block h-[3.5px] w-[3.5px] rounded-full bg-[#8e8e93]"
-          style={{
-            transform: `translate(-50%, -50%) rotate(${i * 30}deg) translateY(-19px)`,
-            opacity: 0.18 + (i / 12) * 0.82,
-          }}
-        />
-      ))}
-    </div>
+    />
   );
 }
 
+/**
+ * Pull-to-refresh synchronisé :
+ * - Le contenu suit le doigt **1:1** (`translateY = tirage amorti` en px) :
+ *   aucun doublement de vitesse, aucun figement avant le lâcher.
+ * - L'indicateur est en haut totalement (`top-0`), petit (26 px), calme.
+ * - Pendant l'actualisation le contenu se repose à `REST_PULL` (52 px) en
+ *   douceur — le doigt lâche pile à cette valeur, zéro saut.
+ * - Ne s'active que tout en haut de la page (`window.scrollY <= 2`) et sur un
+ *   geste vertical franc (carrousels/défilement intouchés).
+ */
 export function PullToRefresh({
   onRefresh,
   haptics = true,
@@ -113,6 +114,7 @@ export function PullToRefresh({
       return;
     }
 
+    // Amorti doux : le contenu descend exactement avec le doigt (1:1 en px).
     const damped = Math.min(MAX_PULL, Math.round(Math.pow(dy, 0.84) * 1.35));
     setPullPx(damped);
 
@@ -135,7 +137,8 @@ export function PullToRefresh({
 
     if (pullPx >= PULL_THRESHOLD) {
       setRefreshing(true);
-      setPullPx(44);
+      // Repos pile là où le doigt a lâché (~52) : transition douce, pas de saut.
+      setPullPx(REST_PULL);
       triggerHaptic(haptics, [12, 20]);
       void Promise.resolve(onRefresh()).finally(() => {
         setTimeout(() => {
@@ -150,11 +153,10 @@ export function PullToRefresh({
     }
   };
 
-  const progress = Math.min(1, pullPx / PULL_THRESHOLD);
-  // Port exact du Flutter : translation du contenu = progression × 100 px,
-  // maintenue à 100 pendant l'actualisation puis retour à 0 (transition).
-  const offset = refreshing ? TRANSLATE_MAX : Math.round(progress * TRANSLATE_MAX);
-  const spinnerOpacity = refreshing ? 1 : progress;
+  // Contenu = tirage amorti en px, 1:1 avec le doigt ; repos à52 pendant le
+  // refresh puis retour à0 (transition douce à la fin).
+  const offset = refreshing ? REST_PULL : pullPx;
+  const spinnerOpacity = refreshing ? 1 : Math.min(1, pullPx / SPINNER_FULL_AT);
 
   return (
     <div
@@ -180,17 +182,17 @@ export function PullToRefresh({
         {refreshing && skeleton ? skeleton : children}
       </div>
 
-      {/* Gros spinner Cupertino fixe (top-20), en fondu avec la progression */}
+      {/* Indicateur en haut totalement, fondu progressif avec le tirage */}
       <div
         aria-live="polite"
         aria-label={refreshing ? "Actualisation…" : "Tirer pour actualiser"}
         className={cn(
-          "pointer-events-none absolute left-1/2 top-5 z-10 -translate-x-1/2 lg:hidden",
+          "pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 lg:hidden",
           !isPulling && "transition-opacity duration-200",
         )}
         style={{ opacity: spinnerOpacity }}
       >
-        <CupertinoSpinner />
+        <ArcSpinner />
       </div>
     </div>
   );
