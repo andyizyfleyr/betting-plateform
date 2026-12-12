@@ -153,6 +153,10 @@ export function PullToRefresh({
   }>;
   const childProps = child.props;
 
+/** On ne JAMAIS injecter de style Animated dans un composant « plain » :
+ *  en production RN la validation est désactivée et l'objet part tel quel vers
+ *  le natif → crash (« You passed an Animated.Value to a normal component »).
+ *  La translation vit donc dans cet Animated.View englobant. */
   const cloned = React.cloneElement(child, {
     scrollEventThrottle: childProps.scrollEventThrottle ?? 16,
     onScroll: (evt: unknown) => {
@@ -160,24 +164,27 @@ export function PullToRefresh({
       scrollYRef.current = e.nativeEvent.contentOffset.y;
       childProps.onScroll?.(evt);
     },
-    style: [
-      childProps.style,
-      {
-        transform: [
-          {
-            translateY: progress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0, TRANSLATE_MAX],
-            }),
-          },
-        ],
-      },
-    ],
   });
 
   return (
     <View style={styles.container} {...pan.panHandlers}>
-      {cloned}
+      <Animated.View
+        style={[
+          styles.fill,
+          {
+            transform: [
+              {
+                translateY: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, TRANSLATE_MAX],
+                }),
+              },
+            ],
+          },
+        ]}
+      >
+        {cloned}
+      </Animated.View>
       {/* Spinner fixe (ne suit pas la translation du contenu) */}
       <Animated.View
         pointerEvents="none"
@@ -191,6 +198,9 @@ export function PullToRefresh({
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  fill: {
     flex: 1,
   },
   spinnerLayer: {
