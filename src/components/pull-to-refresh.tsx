@@ -24,20 +24,28 @@ interface PullToRefreshProps {
 }
 
 /**
- * Indicateur compact (26 px) : un simple arc qui tourne doucement (1 s/tour).
- * Calme, lisible, collé au tout haut de la page — pas d'agitation.
+ * Anneau `CupertinoActivityIndicator` (rayon 22,12 points) — le widget
+ * demandé initialement, tel quel : la couronne tourne en continu (900 ms),
+ * opacité des points en dégradé.
  */
-function ArcSpinner() {
+function CupertinoSpinner() {
   return (
     <div
-      className="h-[26px] w-[26px] animate-spin rounded-full border-[3px]"
-      style={{
-        animationDuration: "1000ms",
-        borderColor: "rgba(225,0,20,0.22)",
-        borderTopColor: "#e10014",
-      }}
+      className="relative h-11 w-11 animate-spin"
+      style={{ animationDuration: "900ms" }}
       aria-hidden="true"
-    />
+    >
+      {Array.from({ length: 12 }).map((_, i) => (
+        <span
+          key={i}
+          className="absolute left-1/2 top-1/2 block h-[3.5px] w-[3.5px] rounded-full bg-[#8e8e93]"
+          style={{
+            transform: `translate(-50%, -50%) rotate(${i * 30}deg) translateY(-19px)`,
+            opacity: 0.18 + (i / 12) * 0.82,
+          }}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -45,7 +53,8 @@ function ArcSpinner() {
  * Pull-to-refresh synchronisé :
  * - Le contenu suit le doigt **1:1** (`translateY = tirage amorti` en px) :
  *   aucun doublement de vitesse, aucun figement avant le lâcher.
- * - L'indicateur est en haut totalement (`top-0`), petit (26 px), calme.
+ * - L'indicateur — l'anneau Cupertino demandé — est en haut totalement
+ *   (`top-0`), centré.
  * - Pendant l'actualisation le contenu se repose à `REST_PULL` (52 px) en
  *   douceur — le doigt lâche pile à cette valeur, zéro saut.
  * - Ne s'active que tout en haut de la page (`window.scrollY <= 2`) et sur un
@@ -192,7 +201,7 @@ export function PullToRefresh({
         )}
         style={{ opacity: spinnerOpacity }}
       >
-        <ArcSpinner />
+        <CupertinoSpinner />
       </div>
     </div>
   );
