@@ -308,7 +308,7 @@ export default function ResultDetailPage() {
   ) : null;
 
   return (
-    <PullToRefresh onRefresh={handlePullRefresh}>
+    <PullToRefresh onRefresh={handlePullRefresh} skeleton={<MatchDetailSkeleton />}>
       <div
         className="min-h-dvh w-full bg-[#f2f4f7]"
         style={{ fontFamily: 'Roboto, "Segoe UI", Arial, sans-serif' }}

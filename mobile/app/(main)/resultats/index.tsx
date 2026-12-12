@@ -722,7 +722,7 @@ export default function ResultatsScreen() {
       </View>
 
       {/* 5 : Liste groupée par journée */}
-      {history === null ? (
+      {history === null || refreshing ? (
         <HistoryCardSkeleton />
       ) : loadError && history.length === 0 ? (
         <View style={styles.emptyState}>

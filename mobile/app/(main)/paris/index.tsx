@@ -567,7 +567,7 @@ export default function ParisScreen() {
         </View>
 
         {/* 2 : Liste des tickets */}
-        {bets === null ? (
+        {bets === null || refreshing ? (
           <TicketSkeleton />
         ) : loadError ? (
           <View style={styles.errorCard}>

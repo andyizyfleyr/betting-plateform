@@ -299,7 +299,7 @@ export default function MatchDetailScreen() {
   const suspended = Boolean(match?.suspended);
   const locked = marketsLocked;
 
-  if (match === undefined) {
+  if (match === undefined || refreshing) {
     return (
       <View style={styles.page}>
         <MatchDetailSkeleton />

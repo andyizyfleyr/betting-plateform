@@ -367,7 +367,7 @@ export default function MatchsHomeScreen() {
         ) : null}
       </View>
 
-      {activeMatches === null ? (
+      {activeMatches === null || refreshing ? (
         <MatchCardSkeleton />
       ) : loadError ? (
         <View style={styles.errorCard}>
