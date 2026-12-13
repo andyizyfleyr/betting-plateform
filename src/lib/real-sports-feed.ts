@@ -2412,9 +2412,122 @@ function mergeRealStatsForLiveOrFinished(
   return base;
 }
 
+/**
+ * Inverse domicile/extérieur d'une probabilité live (pHome ↔ pAway, scores associés).
+ */
+function swapProbsSides(p: RealLiveFeedProbs): RealLiveFeedProbs {
+  return {
+    ...p,
+    pHome: p.pAway,
+    pAway: p.pHome,
+    scoreHome: p.scoreAway,
+    scoreAway: p.scoreHome,
+  };
+}
+
+/** Inverse domicile/extérieur de toutes les statistiques (paires Home/Away). */
+function swapStatsSides(s: RealMatchStats): RealMatchStats {
+  return {
+    ...s,
+    possessionHome: s.possessionAway,
+    possessionAway: s.possessionHome,
+    shotsTotalHome: s.shotsTotalAway,
+    shotsTotalAway: s.shotsTotalHome,
+    shotsOnTargetHome: s.shotsOnTargetAway,
+    shotsOnTargetAway: s.shotsOnTargetHome,
+    cornersHome: s.cornersAway,
+    cornersAway: s.cornersHome,
+    foulsHome: s.foulsAway,
+    foulsAway: s.foulsHome,
+    offsidesHome: s.offsidesAway,
+    offsidesAway: s.offsidesHome,
+    savesHome: s.savesAway,
+    savesAway: s.savesHome,
+    yellowCardsHome: s.yellowCardsAway,
+    yellowCardsAway: s.yellowCardsHome,
+    htHomeScore: s.htAwayScore,
+    htAwayScore: s.htHomeScore,
+    ...(s.statSnapshots
+      ? {
+          statSnapshots: s.statSnapshots.map((sn) => ({
+            ...sn,
+            sotH: sn.sotA,
+            sotA: sn.sotH,
+            shH: sn.shA,
+            shA: sn.shH,
+            corH: sn.corA,
+            corA: sn.corH,
+          })),
+        }
+      : {}),
+    liveFeedProbs: s.liveFeedProbs ? swapProbsSides(s.liveFeedProbs) : s.liveFeedProbs,
+  };
+}
+
+/**
+ * Inverse domicile/extérieur d'un flux interprété : noms, aliases, logos,
+ * scores, mi-temps, cartons rouges, équipes des buts, statistiques, cotes
+ * suggérées et probabilités live.
+ *
+ * Nécessaire quand l'ordre du flux diffère de la ligne DB — ESPN fournit
+ * parfois les competitors sans marqueur `homeAway` (fallback = ordre du
+ * tableau) : sans correction, le but du vrai domicile serait crédité à
+ * l'extérieur (rapport utilisateur : Deportivo affiché 0-1 au lieu de 1-0).
+ */
+export function swapFeedSides(feed: ParsedFeedMatch): ParsedFeedMatch {
+  return {
+    ...feed,
+    homeTeam: feed.awayTeam,
+    awayTeam: feed.homeTeam,
+    homeAliases: feed.awayAliases,
+    awayAliases: feed.homeAliases,
+    homeLogo: feed.awayLogo,
+    awayLogo: feed.homeLogo,
+    homeScore: feed.awayScore,
+    awayScore: feed.homeScore,
+    htHomeScore: feed.htAwayScore,
+    htAwayScore: feed.htHomeScore,
+    redHome: feed.redAway,
+    redAway: feed.redHome,
+    events: feed.events.map((ev) => ({
+      ...ev,
+      team: ev.team === "home" ? "away" : ev.team === "away" ? "home" : ev.team,
+    })),
+    realStats: feed.realStats ? swapStatsSides(feed.realStats) : null,
+    suggestedOdds: {
+      ...feed.suggestedOdds,
+      oddsHome: feed.suggestedOdds.oddsAway,
+      oddsAway: feed.suggestedOdds.oddsHome,
+    },
+    liveFeedProbs: feed.liveFeedProbs ? swapProbsSides(feed.liveFeedProbs) : null,
+  };
+}
+
+/**
+ * Aligne l'ordre du flux sur celui de la ligne DB avant application :
+ * droit (normal) → tel quel ; inversé (home du flux ≈ away de la ligne et
+ * inversement) → `swapFeedSides` ; noms non résolus → tel quel (aucune
+ * devinette).
+ */
+export function normalizeFeedSidesForRow(
+  rowHome: string,
+  rowAway: string,
+  feed: ParsedFeedMatch,
+): ParsedFeedMatch {
+  const straight =
+    clubsMatchCanonical(rowHome, feed.homeAliases) &&
+    clubsMatchCanonical(rowAway, feed.awayAliases);
+  if (straight) return feed;
+  const flipped =
+    clubsMatchCanonical(rowHome, feed.awayAliases) &&
+    clubsMatchCanonical(rowAway, feed.homeAliases);
+  if (flipped) return swapFeedSides(feed);
+  return feed;
+}
+
 export async function applyFeedUpdateToRealMatch(
   m: MatchRow,
-  feed: ParsedFeedMatch,
+  feedIn: ParsedFeedMatch,
   settlementMode: RealMatchSettlementMode,
   nowMs = Date.now(),
 ): Promise<
@@ -2427,6 +2540,9 @@ export async function applyFeedUpdateToRealMatch(
   | "ignored"
 > {
   if (m.source !== "manual") return "ignored"; // Garde-fou absolu : ne touche jamais aux matchs virtuels
+
+  // Ordre domicile/extérieur aligné sur la ligne (cf. normalizeFeedSidesForRow).
+  const feed = normalizeFeedSidesForRow(m.homeTeam, m.awayTeam, feedIn);
 
   const now = new Date(nowMs);
   const nowIso = now.toISOString();
@@ -3107,8 +3223,11 @@ export async function syncRealMatchesThrottled(
             (cand) =>
               Math.abs(cand.startsAt.getTime() - m.startsAt.getTime()) <=
                 48 * 3600_000 &&
-              clubsMatchCanonical(m.homeTeam, cand.homeAliases) &&
-              clubsMatchCanonical(m.awayTeam, cand.awayAliases),
+              // Ordre droit, ou inverse (le flux sera réaligné à l'application).
+              ((clubsMatchCanonical(m.homeTeam, cand.homeAliases) &&
+                clubsMatchCanonical(m.awayTeam, cand.awayAliases)) ||
+                (clubsMatchCanonical(m.homeTeam, cand.awayAliases) &&
+                  clubsMatchCanonical(m.awayTeam, cand.homeAliases))),
           );
           if (hit) feedMatch = hit;
         }

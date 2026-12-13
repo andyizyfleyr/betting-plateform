@@ -187,6 +187,154 @@ async function main(): Promise<void> {
     );
   }
 
+  console.log("5. Ordre domicile/extérieur du flux (inversion home/away)");
+  {
+    const { normalizeFeedSidesForRow, swapFeedSides } = await import(
+      "./src/lib/real-sports-feed"
+    );
+    const baseFeed = {
+      externalId: "600001",
+      externalLeague: "esp.1",
+      leagueLabel: "LaLiga",
+      homeTeam: "Athletic Club",
+      awayTeam: "Deportivo de La Coruña",
+      homeAliases: ["Athletic Club", "Athletic"],
+      awayAliases: ["Deportivo de La Coruña", "Deportivo"],
+      homeLogo: null,
+      awayLogo: null,
+      startsAt: new Date("2026-12-13T14:15:00Z"),
+      status: "live" as const,
+      minute: "72'",
+      homeScore: 0,
+      awayScore: 1,
+      htHomeScore: 0,
+      htAwayScore: 1,
+      redHome: 0,
+      redAway: 1,
+      events: [
+        { type: "goal", team: "away", minute: 38, player: "Aubameyang" },
+        { type: "red", team: "away", minute: 55, player: "Joueur X" },
+      ],
+      realStats: {
+        possessionHome: 68,
+        possessionAway: 32,
+        shotsTotalHome: 9,
+        shotsTotalAway: 4,
+        shotsOnTargetHome: 1,
+        shotsOnTargetAway: 3,
+        cornersHome: 3,
+        cornersAway: 2,
+        foulsHome: 12,
+        foulsAway: 14,
+        offsidesHome: 1,
+        offsidesAway: 2,
+        savesHome: 2,
+        savesAway: 4,
+        yellowCardsHome: 1,
+        yellowCardsAway: 0,
+        htHomeScore: 0,
+        htAwayScore: 1,
+        statSnapshots: [{ sec: 60, sotH: 1, sotA: 3, shH: 9, shA: 4, corH: 3, corA: 2 }],
+        liveFeedProbs: {
+          pHome: 0.3,
+          pDraw: 0.25,
+          pAway: 0.45,
+          source: "espn_live" as const,
+          updatedAtSec: 3600,
+          scoreHome: 0,
+          scoreAway: 1,
+        },
+        updatedAt: "2026-12-13T16:47:00Z",
+      },
+      venue: "Riazor",
+      suggestedOdds: {
+        oddsHome: 3.22,
+        oddsDraw: 2.42,
+        oddsAway: 2.35,
+        source: "bookmaker" as const,
+        expectedTotalGoals: 2.6,
+      },
+      liveFeedProbs: {
+        pHome: 0.3,
+        pDraw: 0.25,
+        pAway: 0.45,
+        source: "espn_live" as const,
+        updatedAtSec: 3600,
+        scoreHome: 0,
+        scoreAway: 1,
+      },
+    };
+
+    // (a) Ligne DB « Deportivo domicile » vs flux inversé → réaligné.
+    const fixed = normalizeFeedSidesForRow(
+      "Deportivo",
+      "Athletic Club",
+      baseFeed,
+    );
+    ok(
+      fixed.homeTeam === "Deportivo de La Coruña" &&
+        fixed.awayTeam === "Athletic Club",
+      "flux inversé : noms réalignés sur la ligne",
+    );
+    ok(
+      fixed.homeScore === 1 && fixed.awayScore === 0,
+      `flux inversé : score 0-1 du flux → 1-0 pour le domicile (got ${fixed.homeScore}-${fixed.awayScore})`,
+    );
+    ok(
+      fixed.htHomeScore === 1 && fixed.htAwayScore === 0,
+      "flux inversé : score MT réaligné",
+    );
+    ok(
+      fixed.redHome === 1 && fixed.redAway === 0,
+      "flux inversé : cartons rouges réalignés",
+    );
+    const goal = fixed.events.find((e) => e.type === "goal");
+    ok(
+      goal?.team === "home" && goal.player === "Aubameyang",
+      "flux inversé : but crédité au DOMICILE (team=home)",
+    );
+    ok(
+      fixed.realStats?.possessionHome === 32 &&
+        fixed.realStats?.possessionAway === 68 &&
+        fixed.realStats?.htHomeScore === 1 &&
+        fixed.realStats?.statSnapshots?.[0].sotH === 3,
+      "flux inversé : statistiques réalignées",
+    );
+    ok(
+      fixed.realStats?.liveFeedProbs?.pHome === 0.45 &&
+        fixed.realStats?.liveFeedProbs?.pAway === 0.3,
+      "flux inversé : probabilités live réalignées",
+    );
+    ok(
+      fixed.suggestedOdds.oddsHome === 2.35 &&
+        fixed.suggestedOdds.oddsAway === 3.22,
+      "flux inversé : cotes 1X2 réalignées",
+    );
+    ok(
+      fixed.liveFeedProbs?.pHome === 0.45 &&
+        fixed.liveFeedProbs?.scoreHome === 1,
+      "flux inversé : probabilités top-level réalignées",
+    );
+
+    // (b) Ligne déjà alignée → aucune modification.
+    const straight = normalizeFeedSidesForRow(
+      "Athletic Club",
+      "Deportivo de La Coruña",
+      baseFeed,
+    );
+    ok(
+      straight === baseFeed,
+      "flux déjà aligné → tel quel (aucun swap)",
+    );
+
+    // (c) Swap idempotent : deux swaps = original.
+    const twice = swapFeedSides(swapFeedSides(baseFeed));
+    ok(
+      JSON.stringify(twice) === JSON.stringify(baseFeed),
+      "swapFeedSides appliqué deux fois → identique à l'original",
+    );
+  }
+
   console.log(`\n${passed}/${passed + failed} réussis`);
   if (failed > 0) process.exitCode = 1;
 }
