@@ -1,3 +1,4 @@
+import { selectionOddsStore } from "@/lib/selection-odds-store";
 import {
   seedBetsSnapshot,
   seedFinishedMatchSnapshot,
@@ -726,7 +727,8 @@ export const api = {
       }>("/api/matches/slim", { forceRefresh: opts?.forceRefresh });
       // Un match reporté ne doit jamais apparaître dans l'app.
       const matches = withoutPostponedMatches(data.matches);
-      seedMatchesSnapshot(matches);
+      selectionOddsStore.ingest(matches, data.serverTime);
+      seedMatchesSnapshot(matches, true, data.serverTime);
       return { ...data, matches };
     } catch (err) {
       if (err instanceof ApiHttpError && err.status === 404) {
@@ -735,7 +737,8 @@ export const api = {
           serverTime?: string;
         }>("/api/matches", { forceRefresh: opts?.forceRefresh });
         const matches = withoutPostponedMatches(fallback.matches);
-        seedMatchesSnapshot(matches);
+        selectionOddsStore.ingest(matches, fallback.serverTime);
+        seedMatchesSnapshot(matches, true, fallback.serverTime);
         return { ...fallback, matches };
       }
       throw err;
@@ -756,7 +759,8 @@ export const api = {
       `/api/matches/${encodeURIComponent(String(id))}`,
       { forceRefresh: opts?.forceRefresh },
     );
-    seedMatchSnapshot(data.match);
+    selectionOddsStore.ingest([data.match], data.serverTime);
+    seedMatchSnapshot(data.match, data.serverTime);
     return data;
   },
 

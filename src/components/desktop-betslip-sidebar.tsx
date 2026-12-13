@@ -1,5 +1,7 @@
 "use client";
 
+import { selectionId, selectionOddsStore } from "@/lib/selection-odds-store";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -153,7 +155,7 @@ function resolveLiveMatchSelectionOdds(
             : null;
     return {
       odds,
-      closed: grp ? true : odds == null,
+      closed: Boolean(grp) || match.status === "live" || odds == null,
       suspended: false,
     };
   }
@@ -421,7 +423,7 @@ export function DesktopBetslipSidebar() {
           awayTeam: m.awayTeam,
           homeLogo: m.homeLogo,
           awayLogo: m.awayLogo,
-          liveOdds: roundOdds2(overrideOdds ?? resolved.odds ?? leg.odds),
+          liveOdds: roundOdds2(overrideOdds ?? selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection)) ?? resolved.odds ?? leg.odds),
           isLive: m.status === "live",
           closed: resolved.closed,
           suspended: resolved.suspended,

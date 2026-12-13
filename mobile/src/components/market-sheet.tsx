@@ -1,3 +1,4 @@
+import { useSelectionOdds } from "@/lib/use-selection-odds";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
@@ -230,16 +231,17 @@ function OutcomeCell({
   inCombo?: boolean;
   oddsFormat: "decimal" | "fractional";
   comboSelection: ComboSelection;
-  onPick: () => void;
+  onPick: (odds: number) => void;
 }) {
   const { toggleComboLeg, toast, hapticsEnabled } = useApp();
   const active = Boolean(selected || inCombo);
-  const { shown, trend } = useOddsDisplay(o.odds);
+  const currentOdds = useSelectionOdds(comboSelection.matchId ?? 0, comboSelection.market, comboSelection.selection, o.odds);
+  const { shown, trend } = useOddsDisplay(currentOdds);
 
   const handleLongPress = () => {
     if (suspended) return;
 
-    const res = toggleComboLeg(comboSelection);
+    const res = toggleComboLeg({ ...comboSelection, odds: currentOdds });
     if (res === "full") {
       toast({ kind: "error", title: "Betslip complet" });
     } else if (res === "source_conflict") {
@@ -268,7 +270,7 @@ function OutcomeCell({
       onPress={() => {
         if (suspended) return;
         triggerHaptic("light", hapticsEnabled);
-        onPick();
+        onPick(currentOdds);
       }}
       onLongPress={handleLongPress}
       delayLongPress={260}
@@ -452,7 +454,7 @@ export function AccordionItem({
                         inCombo={comboSelectedKey === o.key}
                         oddsFormat={oddsFormat}
                         comboSelection={makeComboSelection(o)}
-                        onPick={() => onPick(o)}
+                        onPick={(odds) => onPick({ ...o, odds })}
                       />
                     </View>
                   ))}
@@ -472,7 +474,7 @@ export function AccordionItem({
                         inCombo={comboSelectedKey === o.key}
                         oddsFormat={oddsFormat}
                         comboSelection={makeComboSelection(o)}
-                        onPick={() => onPick(o)}
+                        onPick={(odds) => onPick({ ...o, odds })}
                       />
                     </View>
                   ))}

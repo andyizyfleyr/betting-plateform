@@ -1,6 +1,7 @@
 import { AppState, type AppStateStatus } from "react-native";
-import { focusManager, QueryClient } from "@tanstack/react-query";
+import { focusManager, QueryClient, replaceEqualDeep } from "@tanstack/react-query";
 import type { ClientMatch } from "@/lib/api";
+import { shareNewestMatchPayload } from "@/lib/stable-match-cache";
 
 // Synchronise nativement TanStack Query avec l'état de l'application Android (`AppState`) :
 // - Coupe 100 % des requêtes périodiques dès que l'écran est verrouillé ou que l'app passe en arrière-plan.
@@ -33,6 +34,9 @@ export const mobileQueryClient = new QueryClient({
     },
   },
 });
+for (const key of [["matches", "full"], ["matches", "slim"], ["matches", "detail"]]) {
+  mobileQueryClient.setQueryDefaults(key, { structuralSharing: shareNewestMatchPayload });
+}
 
 export const mobileQueryKeys = {
   realtime: (userId: number | null | undefined) =>
@@ -62,12 +66,11 @@ export const mobileQueryKeys = {
 export function preferNewerServerTime<
   T extends { serverTime?: string | null },
 >(cached: T | undefined, incoming: T): T {
-  if (!cached?.serverTime || !incoming.serverTime) return incoming;
-  const cachedMs = Date.parse(cached.serverTime);
-  const incomingMs = Date.parse(incoming.serverTime);
-  return Number.isFinite(cachedMs) &&
-    Number.isFinite(incomingMs) &&
-    cachedMs > incomingMs
+  const cachedMs = cached?.serverTime ? Date.parse(cached.serverTime) : NaN;
+  const incomingMs = incoming.serverTime ? Date.parse(incoming.serverTime) : NaN;
+  // Une donnée sans version vérifiable ne remplace jamais une donnée versionnée.
+  return cached && Number.isFinite(cachedMs) &&
+    (!Number.isFinite(incomingMs) || cachedMs > incomingMs)
     ? cached
     : incoming;
 }
@@ -98,10 +101,7 @@ export function mergeSlimIntoMobileMatch(
     if (slimResultGroup) {
       nextMarkets = existing.markets.map((group) => {
         if (group.key !== "result" && group.key !== "1x2") return group;
-        return {
-          ...group,
-          outcomes: slimResultGroup.outcomes,
-        };
+        return replaceEqualDeep(group, slimResultGroup);
       });
     } else if (slim.status === "live" && Array.isArray(slim.markets)) {
       nextMarkets = existing.markets.filter(

@@ -1,3 +1,5 @@
+import { selectionOddsStore } from "@/lib/selection-odds-store";
+import { reconcileDetailFeed, reconcileFeedDetails } from "@/lib/match-cache-sync";
 import "@/lib/rn-polyfills";
 import React, {
   createContext,
@@ -85,10 +87,8 @@ export function MobilePartyRealtimeBridge({
       setIsForeground((prev) => {
         if (!prev && active) {
           // Retour au premier plan sur Android : force une lecture fraîche immédiate
-          void api
-            .matchesSlim({ forceRefresh: true })
+          void forceRefreshMobileMatchesFeed(queryClient)
             .then((fresh) => {
-              queryClient.setQueryData(mobileQueryKeys.matchesSlim, fresh);
               onMatchesUpdatedRef.current?.(fresh.matches);
             })
             .catch(() => undefined);
@@ -237,6 +237,7 @@ export function MobilePartyRealtimeBridge({
             calibrateServerClockOffset({ serverTimeIso: msg.serverTime });
           }
           registerLiveClockMatches(msg.matches);
+          selectionOddsStore.ingest(msg.matches, msg.serverTime);
 
           type MatchesCacheData = {
             matches: ClientMatch[];
@@ -253,9 +254,9 @@ export function MobilePartyRealtimeBridge({
           // par-dessus une liste peuplée (cartes qui disparaissent).
           const snapMs = msg.serverTime ? Date.parse(msg.serverTime) : NaN;
           const isOlderThanCache = (cachedServerTime?: string): boolean => {
-            if (!Number.isFinite(snapMs) || !cachedServerTime) return false;
+            if (!cachedServerTime) return false;
             const cachedMs = Date.parse(cachedServerTime);
-            return Number.isFinite(cachedMs) && cachedMs > snapMs;
+            return Number.isFinite(cachedMs) && (!Number.isFinite(snapMs) || cachedMs > snapMs);
           };
           const emptyWipe =
             msg.matches.length === 0 && (prevCache?.matches.length ?? 0) > 0;
@@ -296,9 +297,11 @@ export function MobilePartyRealtimeBridge({
           }
 
           if (listFresh) {
+            const reconciled = reconcileFeedDetails(queryClient, mobileQueryKeys.matchDetail,
+              { matches: msg.matches, serverTime: msg.serverTime }, mergeSlimIntoMobileMatch, false);
             const mergedMatches = mergeSlimIntoMobileMatches(
               prevCache?.matches,
-              msg.matches
+              reconciled.matches
             );
 
             queryClient.setQueryData<MatchesCacheData>(
@@ -309,7 +312,7 @@ export function MobilePartyRealtimeBridge({
               }
             );
 
-            seedMatchesSnapshot(mergedMatches, false);
+            seedMatchesSnapshot(mergedMatches, false, msg.serverTime);
             onMatchesUpdatedRef.current?.(mergedMatches);
           }
 
@@ -526,14 +529,14 @@ export function useMobileMatchesSlimQuery(options?: {
     queryKey: mobileQueryKeys.matchesSlim,
     // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
     // plus récent ne doit pas écraser le cache (course → flash de score).
-    queryFn: async () =>
-      preferNewerServerTime(
-        queryClient.getQueryData<{
+    queryFn: async () => {
+      const incoming = await api.matchesSlim();
+      const accepted = preferNewerServerTime(queryClient.getQueryData<{
           matches: ClientMatch[];
           serverTime?: string;
-        }>(mobileQueryKeys.matchesSlim),
-        await api.matchesSlim(),
-      ),
+        }>(mobileQueryKeys.matchesSlim), incoming);
+      return reconcileFeedDetails(queryClient, mobileQueryKeys.matchDetail, accepted, mergeSlimIntoMobileMatch);
+    },
     enabled: options?.enabled ?? true,
     initialData:
       options?.initialMatches && options.initialMatches.length > 0
@@ -556,7 +559,9 @@ export async function forceRefreshMobileMatchesFeed(
   const prev = queryClient.getQueryData<MatchesCacheData>(
     mobileQueryKeys.matchesSlim
   );
-  const merged = mergeSlimIntoMobileMatches(prev?.matches, fresh.matches);
+  if (preferNewerServerTime(prev, fresh) === prev && prev) return prev;
+  const reconciled = reconcileFeedDetails(queryClient, mobileQueryKeys.matchDetail, fresh, mergeSlimIntoMobileMatch);
+  const merged = mergeSlimIntoMobileMatches(prev?.matches, reconciled.matches);
   const payload = { matches: merged, serverTime: fresh.serverTime };
   queryClient.setQueryData(mobileQueryKeys.matchesSlim, payload);
   return payload;
@@ -567,21 +572,11 @@ export async function forceRefreshMobileMatchDetail(
   matchId: number
 ): Promise<{ match: ClientMatch; serverTime?: string }> {
   const fresh = await api.matchById(matchId, { forceRefresh: true });
-  queryClient.setQueryData(mobileQueryKeys.matchDetail(matchId), fresh);
-  type MatchesCacheData = { matches: ClientMatch[]; serverTime?: string };
-  queryClient.setQueryData<MatchesCacheData>(
-    mobileQueryKeys.matchesSlim,
-    (prev: MatchesCacheData | undefined) => {
-      if (!prev) return prev;
-      return {
-        matches: prev.matches.map((m: ClientMatch) =>
-          m.id === fresh.match.id ? fresh.match : m
-        ),
-        serverTime: fresh.serverTime ?? prev.serverTime,
-      };
-    }
-  );
-  return fresh;
+  const previousDetail = queryClient.getQueryData<typeof fresh>(mobileQueryKeys.matchDetail(matchId));
+  const accepted = preferNewerServerTime(previousDetail, fresh);
+  const reconciled = reconcileDetailFeed(queryClient, mobileQueryKeys.matchesSlim, accepted, mergeSlimIntoMobileMatch);
+  queryClient.setQueryData(mobileQueryKeys.matchDetail(matchId), reconciled);
+  return reconciled;
 }
 
 export async function forceRefreshMobileMatchHistory(
@@ -631,14 +626,14 @@ export function useMobileMatchDetailQuery(
   return useQuery({
     queryKey: mobileQueryKeys.matchDetail(matchId),
     // Garde `serverTime` : ne jamais écraser une fiche plus récente (anti-flash but).
-    queryFn: async () =>
-      preferNewerServerTime(
-        queryClient.getQueryData<{
-          match: ClientMatch;
-          serverTime?: string;
-        }>(mobileQueryKeys.matchDetail(matchId)),
-        await api.matchById(matchId),
-      ),
+    queryFn: async () => {
+      const incoming = await api.matchById(matchId);
+      const accepted = preferNewerServerTime(
+        queryClient.getQueryData<{ match: ClientMatch; serverTime?: string }>(mobileQueryKeys.matchDetail(matchId)),
+        incoming,
+      );
+      return reconcileDetailFeed(queryClient, mobileQueryKeys.matchesSlim, accepted, mergeSlimIntoMobileMatch);
+    },
     enabled:
       (options?.enabled ?? true) && Number.isInteger(matchId) && matchId > 0,
     initialData: options?.initialMatch

@@ -1,5 +1,7 @@
 "use client";
 
+import { useSelectionOdds } from "@/lib/use-selection-odds";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import {
@@ -791,7 +793,7 @@ export function AccordionItem({
                   inCombo={comboSelectedKey === o.key}
                   oddsFormat={oddsFormat}
                   comboSelection={makeComboSelection(o)}
-                  onPick={() => onPick(o)}
+                  onPick={(odds) => onPick({ ...o, odds })}
                 />
               ))}
             </div>
@@ -808,7 +810,7 @@ export function AccordionItem({
               inCombo={comboSelectedKey === o.key}
               oddsFormat={oddsFormat}
               comboSelection={makeComboSelection(o)}
-              onPick={() => onPick(o)}
+              onPick={(odds) => onPick({ ...o, odds })}
             />
           ))}
         </div>
@@ -836,7 +838,7 @@ export function AccordionItem({
                 oddsFormat={oddsFormat}
                 className={spanFull ? "col-span-2" : undefined}
                 comboSelection={makeComboSelection(o)}
-                onPick={() => onPick(o)}
+                onPick={(odds) => onPick({ ...o, odds })}
               />
             );
           })}
@@ -936,14 +938,15 @@ function OutcomeCell({
   oddsFormat: "decimal" | "fractional";
   className?: string;
   comboSelection: ComboSelection;
-  onPick: () => void;
+  onPick: (odds: number) => void;
 }) {
   const active = selected || inCombo;
-  const { shown, trend } = useOddsDisplay(o.odds);
+  const currentOdds = useSelectionOdds(comboSelection.matchId ?? 0, comboSelection.market, comboSelection.selection, o.odds);
+  const { shown, trend } = useOddsDisplay(currentOdds);
   const { pressing, handlers, style } = useLongPressOdds({
     disabled: suspended,
-    comboSelection,
-    onTap: () => onPick(),
+    comboSelection: { ...comboSelection, odds: currentOdds },
+    onTap: () => onPick(currentOdds),
   });
   return (
     <button

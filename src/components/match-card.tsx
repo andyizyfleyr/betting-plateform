@@ -1,5 +1,7 @@
 "use client";
 
+import { useSelectionOdds } from "@/lib/use-selection-odds";
+
 import { memo, useState } from "react";
 import { BarChart3, ChevronRight, Lock, Radio } from "lucide-react";
 import type { ClientMatch, ClientMatchEvent } from "@/lib/api";
@@ -476,9 +478,9 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
             selected={isSelected}
             inCombo={inCombo}
             comboSelection={comboSel}
-            onPick={() => {
+            onPick={(currentOdds) => {
               if (comboQuickMode) {
-                const res = toggleComboLeg(comboSel);
+                const res = toggleComboLeg({ ...comboSel, odds: currentOdds });
                 if (res === "full") {
                   toast({ kind: "error", title: "Betslip complet" });
                 } else if (res === "source_conflict") {
@@ -494,7 +496,7 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
               openBet({
                 match,
                 selection: c.key,
-                odds: c.odds,
+                odds: currentOdds,
                 label: c.label,
                 market: "result",
                 marketLabel: "1x2",
@@ -522,15 +524,16 @@ function OddsCell({
   selected?: boolean;
   inCombo?: boolean;
   comboSelection: ComboSelection;
-  onPick: () => void;
+  onPick: (odds: number) => void;
 }) {
   const { oddsFormat } = useApp();
-  const { shown, trend } = useOddsDisplay(odds);
+  const currentOdds = useSelectionOdds(comboSelection.matchId ?? 0, comboSelection.market, comboSelection.selection, odds);
+  const { shown, trend } = useOddsDisplay(currentOdds);
   const active = selected || inCombo;
   const { pressing, handlers, style } = useLongPressOdds({
     disabled: suspended,
-    comboSelection,
-    onTap: () => onPick(),
+    comboSelection: { ...comboSelection, odds: currentOdds },
+    onTap: () => onPick(currentOdds),
   });
 
   return (

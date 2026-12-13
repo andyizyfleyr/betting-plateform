@@ -1,3 +1,4 @@
+import { selectionOddsStore } from "@/lib/selection-odds-store";
 import type { LiveMatchTelemetry } from "@/lib/live-telemetry";
 import {
   calibrateServerClockOffset,
@@ -733,12 +734,11 @@ export const api = {
       "/api/matches/slim",
       undefined,
       opts,
-    ).then((res) => ({
-      // Ceinture et bretelles : même si un cache edge sert une liste ancienne,
-      // un match reporté n'apparaît jamais dans l'interface.
-      ...res,
-      matches: withoutPostponedMatches(res.matches),
-    })),
+    ).then((res) => {
+      const matches = withoutPostponedMatches(res.matches);
+      selectionOddsStore.ingest(matches, res.serverTime);
+      return { ...res, matches };
+    }),
   matches: (opts?: RequestExtraOptions) =>
     request<{ matches: ClientMatch[]; serverTime?: string }>(
       "/api/matches",
@@ -746,7 +746,8 @@ export const api = {
       opts,
     ).then((res) => {
       const matches = withoutPostponedMatches(res.matches);
-      rememberMatches(matches);
+      selectionOddsStore.ingest(matches, res.serverTime);
+      rememberMatches(matches, res.serverTime);
       return { ...res, matches };
     }),
   matchById: (id: number, opts?: RequestExtraOptions) =>
@@ -755,7 +756,8 @@ export const api = {
       undefined,
       opts,
     ).then((res) => {
-      rememberSingleMatch(res.match);
+      selectionOddsStore.ingest([res.match], res.serverTime);
+      rememberSingleMatch(res.match, res.serverTime);
       return res;
     }),
   matchHistory: (matchId?: number, opts?: RequestExtraOptions) =>

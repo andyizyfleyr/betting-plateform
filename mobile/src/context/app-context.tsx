@@ -1,3 +1,5 @@
+import { selectionId, selectionOddsStore } from "@/lib/selection-odds-store";
+import { reconcileFeedDetails } from "@/lib/match-cache-sync";
 import React, {
   createContext,
   useCallback,
@@ -57,7 +59,7 @@ import {
   MobilePartyRealtimeBridge,
   useMobileMatchesSlimQuery,
 } from "@/lib/party-realtime";
-import { mobileQueryKeys } from "@/lib/query-client";
+import { mobileQueryKeys, preferNewerServerTime, mergeSlimIntoMobileMatch } from "@/lib/query-client";
 import { triggerHaptic } from "@/theme/tokens";
 
 export interface BetTarget {
@@ -257,6 +259,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     getCachedMatchesList()
   );
   const [comboLegs, setComboLegs] = useState<ComboSelection[]>([]);
+  // Les sélections du combiné suivent le même prix que les cartes et les fiches.
+  // L'abonnement porte uniquement sur les sélections présentes dans le combiné.
+  const comboSelectionKeys = JSON.stringify(comboLegs
+    .filter((leg) => leg.kind === "sport" && leg.matchId != null)
+    .map((leg) => selectionId(leg.matchId!, leg.market, leg.selection)));
+  useEffect(() => {
+    const ids = JSON.parse(comboSelectionKeys) as string[];
+    const update = () => {
+      setComboLegs((previous) => {
+        let changed = false;
+        const next = previous.map((leg) => {
+          if (leg.kind !== "sport" || leg.matchId == null) return leg;
+          const odds = selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection));
+          if (odds == null || odds === leg.odds) return leg;
+          changed = true;
+          return { ...leg, odds };
+        });
+        return changed ? next : previous;
+      });
+    };
+    const unsubscribe = ids.map((id) => selectionOddsStore.subscribe(id, update));
+    update();
+    return () => unsubscribe.forEach((stop) => stop());
+  }, [comboSelectionKeys]);
+
   const [comboOpen, setComboOpen] = useState(false);
   const [comboQuickMode, setComboQuickMode] = useState(false);
   // Mode par défaut : aucun écran de confirmation de cote. Sur du live, les
@@ -410,7 +437,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           }
         }
-        if (liveOdds == null && (leg.market === "result" || leg.market === "1x2")) {
+        if (liveOdds == null && m.status !== "live" && (leg.market === "result" || leg.market === "1x2")) {
           if (
             (leg.selection === "V1" || leg.selection === "home") &&
             m.oddsHome > 1
@@ -430,7 +457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
         const nextIsLive = m.status === "live";
-        const nextOdds = liveOdds ?? leg.odds;
+        const nextOdds = selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection)) ?? liveOdds ?? leg.odds;
         if (Math.abs(nextOdds - leg.odds) >= 0.005 || Boolean(leg.isLive) !== nextIsLive) {
           changed = true;
           return { ...leg, odds: nextOdds, isLive: nextIsLive };
@@ -534,10 +561,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (mounted) {
         const diskMatches = getCachedMatchesList();
         if (diskMatches && diskMatches.length > 0) {
-          setFeedMatchesState(diskMatches);
-          queryClient.setQueryData(mobileQueryKeys.matchesSlim, {
-            matches: diskMatches,
-          });
+          // Le disque n'est qu'une amorce : ne jamais écraser une réponse réseau
+          // arrivée pendant la restauration asynchrone.
+          if (!queryClient.getQueryData(mobileQueryKeys.matchesSlim)) {
+            setFeedMatchesState(diskMatches);
+            queryClient.setQueryData(mobileQueryKeys.matchesSlim, {
+              matches: diskMatches,
+            });
+          }
         }
       }
 
@@ -627,7 +658,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         const res = await queryClient.fetchQuery({
           queryKey: mobileQueryKeys.matchesSlim,
-          queryFn: () => api.matchesSlim(),
+          queryFn: async () => {
+            const incoming = await api.matchesSlim();
+            const accepted = preferNewerServerTime(
+              queryClient.getQueryData<{ matches: ClientMatch[]; serverTime?: string }>(mobileQueryKeys.matchesSlim),
+              incoming,
+            );
+            return reconcileFeedDetails(queryClient, mobileQueryKeys.matchDetail, accepted, mergeSlimIntoMobileMatch);
+          },
           staleTime: 0,
         });
         setFeedMatches(res.matches);

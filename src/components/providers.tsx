@@ -1,5 +1,8 @@
 "use client";
 
+import { selectionId, selectionOddsStore } from "@/lib/selection-odds-store";
+
+
 import {
   createContext,
   useCallback,
@@ -56,9 +59,11 @@ import {
 } from "@/lib/party-realtime";
 import {
   getBrowserQueryClient,
+  mergeSingleSlimIntoFullMatch,
   preferNewerServerTime,
   pulseQueryKeys,
 } from "@/lib/query-client";
+import { reconcileFeedDetails } from "@/lib/match-cache-sync";
 import { BetModal } from "./bet-modal";
 import { ComboSheet, type ComboSelection } from "./combo-slip";
 import { MarketSheet } from "./market-sheet";
@@ -407,14 +412,14 @@ function ProvidersRealtimeQueries({
     queryKey: pulseQueryKeys.matches,
     // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
     // plus récent ne doit pas écraser le cache (course → flash de score).
-    queryFn: async () =>
-      preferNewerServerTime(
-        queryClient.getQueryData<{
-          matches: ClientMatch[];
-          serverTime?: string;
-        }>(pulseQueryKeys.matches),
-        await api.matches(),
-      ),
+    queryFn: async () => {
+      const incoming = await api.matches();
+      const accepted = preferNewerServerTime(
+        queryClient.getQueryData<{ matches: ClientMatch[]; serverTime?: string }>(pulseQueryKeys.matches),
+        incoming,
+      );
+      return reconcileFeedDetails(queryClient, pulseQueryKeys.matchDetail, accepted, mergeSingleSlimIntoFullMatch);
+    },
     enabled: shouldSyncBgMatches,
     refetchInterval: (q) => {
       const base = wsConnected ? bgWsFullSyncMs : bgMatchesIntervalMs;
@@ -499,6 +504,31 @@ function ProvidersInner({
   const [sportStatusFilter, setSportStatusFilter] = useState<SportStatusFilter>("all");
   const [rechargeOpen, setRechargeOpen] = useState(false);
   const [comboLegs, setComboLegs] = useState<ComboSelection[]>([]);
+  // Les sélections du combiné suivent le même prix que les cartes et les fiches.
+  // L'abonnement porte uniquement sur les sélections présentes dans le combiné.
+  const comboSelectionKeys = JSON.stringify(comboLegs
+    .filter((leg) => leg.kind === "sport" && leg.matchId != null)
+    .map((leg) => selectionId(leg.matchId!, leg.market, leg.selection)));
+  useEffect(() => {
+    const ids = JSON.parse(comboSelectionKeys) as string[];
+    const update = () => {
+      setComboLegs((previous) => {
+        let changed = false;
+        const next = previous.map((leg) => {
+          if (leg.kind !== "sport" || leg.matchId == null) return leg;
+          const odds = selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection));
+          if (odds == null || odds === leg.odds) return leg;
+          changed = true;
+          return { ...leg, odds };
+        });
+        return changed ? next : previous;
+      });
+    };
+    const unsubscribe = ids.map((id) => selectionOddsStore.subscribe(id, update));
+    update();
+    return () => unsubscribe.forEach((stop) => stop());
+  }, [comboSelectionKeys]);
+
   const [comboOpen, setComboOpen] = useState(false);
   const [comboQuickMode, setComboQuickMode] = useState(false);
   const [oddsPolicy, setOddsPolicyState] = useState<OddsChangePolicy>("confirm_all");
@@ -861,7 +891,7 @@ function ProvidersInner({
             }
           }
         }
-        if (liveOdds == null && (leg.market === "result" || leg.market === "1x2")) {
+        if (liveOdds == null && m.status !== "live" && (leg.market === "result" || leg.market === "1x2")) {
           if ((leg.selection === "home" || leg.selection === "V1") && m.oddsHome > 1) {
             liveOdds = Math.round(m.oddsHome * 100) / 100;
           } else if (
@@ -875,7 +905,7 @@ function ProvidersInner({
           }
         }
         const nextIsLive = m.status === "live";
-        const nextOdds = liveOdds ?? leg.odds;
+        const nextOdds = selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection)) ?? liveOdds ?? leg.odds;
         if (Math.abs(nextOdds - leg.odds) >= 0.005 || Boolean(leg.isLive) !== nextIsLive) {
           changed = true;
           return { ...leg, odds: nextOdds, isLive: nextIsLive };

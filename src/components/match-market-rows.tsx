@@ -1,5 +1,7 @@
 "use client";
 
+import { useSelectionOdds } from "@/lib/use-selection-odds";
+
 import { useRef, useState } from "react";
 import { ChevronDown, Lock } from "lucide-react";
 import type { MarketGroup, MarketOutcome } from "@/lib/api";
@@ -128,6 +130,9 @@ function resolveOdds(
 const LONG_PRESS_MS = 420;
 
 function OddsCell({
+  matchId,
+  market,
+  selection,
   label,
   odds,
   active,
@@ -137,16 +142,20 @@ function OddsCell({
   onPick,
   onLongPick,
 }: {
+  matchId: number;
+  market: string;
+  selection: string;
   label: string;
   odds: number | null;
   active: boolean;
   suspended: boolean;
   locked: boolean;
   oddsFormat: "decimal" | "fractional";
-  onPick: () => void;
-  onLongPick?: () => void;
+  onPick: (odds: number) => void;
+  onLongPick?: (odds: number) => void;
 }) {
-  const shown = useStableOdds(odds ?? 0);
+  const canonicalOdds = useSelectionOdds(matchId, market, selection, odds ?? 0);
+  const shown = useStableOdds(canonicalOdds);
   const trend = useOddsTrend(shown);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longFired = useRef(false);
@@ -165,7 +174,7 @@ function OddsCell({
           longFired.current = false;
           return;
         }
-        onPick();
+        onPick(canonicalOdds);
       }}
       onPointerDown={() => {
         if (isLocked || !onLongPick) return;
@@ -173,7 +182,7 @@ function OddsCell({
         clear();
         timer.current = setTimeout(() => {
           longFired.current = true;
-          onLongPick();
+          onLongPick(canonicalOdds);
         }, LONG_PRESS_MS);
       }}
       onPointerUp={clear}
@@ -183,7 +192,7 @@ function OddsCell({
         if (!onLongPick) return;
         e.preventDefault();
         longFired.current = true;
-        onLongPick();
+        onLongPick(canonicalOdds);
       }}
       className={cn(
         "flex h-9 items-center justify-between gap-1 rounded-[12px] border px-2.5 text-[13px] transition-transform",
@@ -430,14 +439,17 @@ function MarketRow({
           return (
             <OddsCell
               key={cell.key}
+              matchId={matchId}
+              market={group.key}
+              selection={cell.outcome.key}
               label={cell.label}
               odds={cell.odds}
               active={active}
               suspended={suspended}
               locked={cell.locked}
               oddsFormat={oddsFormat}
-              onPick={() => onPick(cell)}
-              onLongPick={() => onLongPick(cell)}
+              onPick={(odds) => onPick({ ...cell, odds, outcome: { ...cell.outcome, odds } })}
+              onLongPick={(odds) => onLongPick({ ...cell, odds, outcome: { ...cell.outcome, odds } })}
             />
           );
         })}

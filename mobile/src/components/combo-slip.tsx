@@ -1,3 +1,4 @@
+import { selectionId, selectionOddsStore } from "@/lib/selection-odds-store";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -156,10 +157,10 @@ export function ComboSheet() {
                 }
               }
             }
+            nextOdds = selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection)) ?? nextOdds;
             if (
               nextOdds != null &&
-              Math.abs(roundOdds2(nextOdds) - leg.odds) >=
-                oddsStableThreshold(leg.odds)
+              Math.abs(roundOdds2(nextOdds) - roundOdds2(leg.odds)) >= 0.005
             ) {
               updates.push({
                 kind: "sport",

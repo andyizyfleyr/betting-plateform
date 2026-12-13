@@ -1,3 +1,4 @@
+import { useSelectionOdds } from "@/lib/use-selection-odds";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -24,7 +25,6 @@ import {
   formatLocalInputString,
   localToEur,
 } from "@/lib/countries";
-import { oddsStableThreshold } from "@/components/odds-trend-corner";
 import { eur, formatOdds } from "@/lib/format";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
@@ -73,7 +73,9 @@ export function BetModal() {
       formatLocalInputString(currencyConfig.defaultStakeLocal, currency, ",")
     );
   }
-  const [lockedOdds, setLockedOdds] = useState<number>(1.8);
+  const [serverOverrideOdds, setServerOverrideOdds] = useState<number | null>(null);
+  const canonicalOdds = useSelectionOdds(target?.match.id ?? 0, target?.market ?? "", target?.selection ?? "", target?.odds ?? 0);
+  const lockedOdds = roundOdds2(serverOverrideOdds ?? canonicalOdds);
   const [oddsChanged, setOddsChanged] = useState<OddsChangedDetails | null>(
     null
   );
@@ -98,7 +100,7 @@ export function BetModal() {
     setStake(
       formatLocalInputString(currencyConfig.defaultStakeLocal, currency, ",")
     );
-    setLockedOdds(roundOdds2(target.odds));
+    setServerOverrideOdds(null);
     setOddsChanged(null);
     setErrorMsg(null);
     setSubmitting(false);
@@ -114,33 +116,6 @@ export function BetModal() {
         const r = await api.matchById(target.match.id);
         if (!active || !r.match) return;
         setPolledMatch(r.match);
-        const groups = r.match.markets ?? [];
-        const grp = groups.find(
-          (g) =>
-            g.key === target.market ||
-            (target.market === "result" && g.key === "1x2")
-        );
-        let nextOdds: number | null =
-          grp?.outcomes.find((o) => o.key === target.selection)?.odds ?? null;
-        if (nextOdds == null && grp?.rows) {
-          for (const row of grp.rows) {
-            const hit = row.outcomes.find((o) => o.key === target.selection);
-            if (hit) {
-              nextOdds = hit.odds;
-              break;
-            }
-          }
-        }
-        if (nextOdds != null && Number.isFinite(nextOdds) && nextOdds > 1) {
-          const rounded = roundOdds2(nextOdds);
-          // Deadband bookmaker : la cote affichée ne bouge que sur un
-          // mouvement significatif (voir oddsStableThreshold).
-          setLockedOdds((prev) =>
-            Math.abs(prev - rounded) >= oddsStableThreshold(prev)
-              ? rounded
-              : prev
-          );
-        }
       } catch {
         /* silencieux */
       }
@@ -266,7 +241,7 @@ export function BetModal() {
             direction: nextOdds > lockedOdds ? "up" : "down",
           }
         );
-        setLockedOdds(nextOdds);
+        setServerOverrideOdds(nextOdds);
       } else if (err instanceof ApiHttpError) {
         setErrorMsg(err.message);
       } else {

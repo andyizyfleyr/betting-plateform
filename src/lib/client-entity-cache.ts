@@ -16,6 +16,7 @@ import type {
  */
 
 const matchMap = new Map<number, ClientMatch>();
+const matchVersions = new Map<number, number>();
 const historyMap = new Map<number, ClientMatchHistoryItem>();
 const betMap = new Map<string, ClientBet>();
 const predictionMap = new Map<number, ClientPrediction>();
@@ -25,7 +26,11 @@ function betCacheKey(kind: BetKind, id: number): string {
   return `${kind}:${id}`;
 }
 
-export function rememberSingleMatch(m: ClientMatch): void {
+export function rememberSingleMatch(m: ClientMatch, serverTime?: string): void {
+  const version = serverTime ? Date.parse(serverTime) : NaN;
+  const priorVersion = matchVersions.get(m.id);
+  if (priorVersion !== undefined && (!Number.isFinite(version) || version < priorVersion)) return;
+  if (Number.isFinite(version)) matchVersions.set(m.id, version);
   const prev = matchMap.get(m.id);
   if (
     prev &&
@@ -58,9 +63,9 @@ export function rememberSingleMatch(m: ClientMatch): void {
   matchMap.set(m.id, m);
 }
 
-export function rememberMatches(list: readonly ClientMatch[]): void {
+export function rememberMatches(list: readonly ClientMatch[], serverTime?: string): void {
   for (const m of list) {
-    rememberSingleMatch(m);
+    rememberSingleMatch(m, serverTime);
   }
 }
 

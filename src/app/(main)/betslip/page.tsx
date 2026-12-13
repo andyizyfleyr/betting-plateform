@@ -1,5 +1,7 @@
 "use client";
 
+import { selectionId, selectionOddsStore } from "@/lib/selection-odds-store";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -299,12 +301,14 @@ export default function BetslipPage() {
         const isClosed =
           grp != null
             ? !out
-            : leg.market !== "result" && leg.market !== "1x2" && !isSlimSnapshot;
+            : (leg.market === "result" || leg.market === "1x2")
+              ? m.status === "live"
+              : !isSlimSnapshot;
 
         return {
           ...leg,
           resolvedSource: m.source,
-          liveOdds: roundOdds2(overrideOdds ?? liveOdds ?? leg.odds),
+          liveOdds: roundOdds2(overrideOdds ?? selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection)) ?? liveOdds ?? leg.odds),
           isLive: m.status === "live",
           closed: isClosed,
           suspended: Boolean(m.suspended || m.kickoffReached),

@@ -8,6 +8,8 @@ import type {
 } from "./api";
 
 const matchCache = new Map<number, ClientMatch>();
+const matchVersions = new Map<number, number>();
+let latestMatchesVersion: number | undefined;
 const finishedCache = new Map<number, ClientMatchHistoryItem>();
 const betCache = new Map<string, ClientBet>();
 const predictionCache = new Map<number, ClientPrediction>();
@@ -62,11 +64,16 @@ export async function hydrateEntityCacheFromDisk(): Promise<void> {
   }
 }
 
-export function seedMatchSnapshot(m: ClientMatch | null | undefined) {
+export function seedMatchSnapshot(m: ClientMatch | null | undefined, serverTime?: string) {
   if (!m || typeof m.id !== "number") return;
+  const version = serverTime ? Date.parse(serverTime) : NaN;
+  const priorVersion = matchVersions.get(m.id);
+  if (priorVersion !== undefined && (!Number.isFinite(version) || version < priorVersion)) return;
+  if (Number.isFinite(version)) matchVersions.set(m.id, version);
   const prev = matchCache.get(m.id);
   if (
     prev &&
+    m.status !== "finished" && m.marketCount !== 0 &&
     (prev.markets?.length ?? 0) > 1 &&
     (m.markets?.length ?? 0) <= 1
   ) {
@@ -92,8 +99,11 @@ export function seedMatchSnapshot(m: ClientMatch | null | undefined) {
   matchCache.set(m.id, m);
 }
 
-export function seedMatchesSnapshot(list: ClientMatch[], persist = true) {
-  for (const m of list) seedMatchSnapshot(m);
+export function seedMatchesSnapshot(list: ClientMatch[], persist = true, serverTime?: string) {
+  const version = serverTime ? Date.parse(serverTime) : NaN;
+  if (latestMatchesVersion !== undefined && (!Number.isFinite(version) || version < latestMatchesVersion)) return;
+  if (Number.isFinite(version)) latestMatchesVersion = version;
+  for (const m of list) seedMatchSnapshot(m, serverTime);
   latestMatchesList = list.map((m) => matchCache.get(m.id) ?? m);
   void persist; // Flux live uniquement en mémoire.
 }

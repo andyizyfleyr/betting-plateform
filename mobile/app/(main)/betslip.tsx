@@ -1,3 +1,4 @@
+import { selectionId, selectionOddsStore } from "@/lib/selection-odds-store";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -280,6 +281,7 @@ export default function BetslipScreen() {
                 ? (m.oddsDraw ?? leg.odds)
                 : m.oddsAway;
         }
+        liveOdds = selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection)) ?? liveOdds;
         if (activeOverrides?.[leg.uid] != null) {
           liveOdds = activeOverrides[leg.uid];
         }
@@ -287,7 +289,7 @@ export default function BetslipScreen() {
           ...leg,
           liveOdds,
           suspended,
-          closed,
+          closed: closed || Boolean(grp && !out) || (m.status === "live" && (leg.market === "result" || leg.market === "1x2") && !grp),
           isLive: m.status === "live",
           startsAt: m.startsAt,
           matchObj: m,

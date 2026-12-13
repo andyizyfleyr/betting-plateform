@@ -1,5 +1,9 @@
 "use client";
 
+import { selectionOddsStore } from "@/lib/selection-odds-store";
+
+import { reconcileDetailFeed, reconcileFeedDetails } from "@/lib/match-cache-sync";
+
 import {
   createContext,
   useContext,
@@ -189,6 +193,7 @@ export function PartyRealtimeBridge({
             calibrateServerClockOffset({ serverTimeIso: msg.serverTime });
           }
           registerLiveClockMatches(msg.matches);
+          selectionOddsStore.ingest(msg.matches, msg.serverTime);
 
           // Garde de fraîcheur anti-flash : ce snapshot est construit depuis le
           // response-cache (TTL 4 s) et peut arriver APRÈS une réponse HTTP plus
@@ -197,9 +202,9 @@ export function PartyRealtimeBridge({
           // réduite par-dessus une liste peuplée (cartes qui disparaissent).
           const snapMs = msg.serverTime ? Date.parse(msg.serverTime) : NaN;
           const isOlderThanCache = (cachedServerTime?: string): boolean => {
-            if (!Number.isFinite(snapMs) || !cachedServerTime) return false;
+            if (!cachedServerTime) return false;
             const cachedMs = Date.parse(cachedServerTime);
-            return Number.isFinite(cachedMs) && cachedMs > snapMs;
+            return Number.isFinite(cachedMs) && (!Number.isFinite(snapMs) || cachedMs > snapMs);
           };
 
           const prevSlim = queryClient.getQueryData<{
@@ -229,8 +234,12 @@ export function PartyRealtimeBridge({
               .find({ queryKey: pulseQueryKeys.matches })
               ?.getObserversCount() ?? 0) > 0;
 
+          const reconciled = listFresh
+            ? reconcileFeedDetails(queryClient, pulseQueryKeys.matchDetail,
+                { matches: msg.matches, serverTime: msg.serverTime }, mergeSingleSlimIntoFullMatch, false)
+            : { matches: msg.matches };
           const { merged, hasNewMatch, needsFullMarkets, newlyFinishedIds } =
-            mergeSlimIntoFullMatches(prevData?.matches, msg.matches);
+            mergeSlimIntoFullMatches(prevData?.matches, reconciled.matches);
 
           if ((prevData || hasActiveMatchesObserver) && listFresh) {
             queryClient.setQueryData<{
@@ -246,7 +255,7 @@ export function PartyRealtimeBridge({
           // le panier `/betslip`, le tiroir combiné et la feuille de marchés.
           if (listFresh) {
             onMatchesUpdatedRef.current?.(merged);
-            rememberMatches(merged);
+            rememberMatches(merged, msg.serverTime);
           }
 
           let anyLiveSignalChanged = listFresh && newlyFinishedIds.length > 0;
@@ -328,19 +337,19 @@ export function PartyRealtimeBridge({
               void queryClient
                 .fetchQuery({
                   queryKey: pulseQueryKeys.matches,
-                  queryFn: async () =>
-                    preferNewerServerTime(
-                      queryClient.getQueryData<{
-                        matches: ClientMatch[];
-                        serverTime?: string;
-                      }>(pulseQueryKeys.matches),
-                      await api.matches(),
-                    ),
+                  queryFn: async () => {
+                    const incoming = await api.matches();
+                    const accepted = preferNewerServerTime(
+                      queryClient.getQueryData<{ matches: ClientMatch[]; serverTime?: string }>(pulseQueryKeys.matches),
+                      incoming,
+                    );
+                    return reconcileFeedDetails(queryClient, pulseQueryKeys.matchDetail, accepted, mergeSingleSlimIntoFullMatch);
+                  },
                   staleTime: 2_000,
                 })
                 .then((fullRes) => {
                   if (fullRes?.matches) {
-                    rememberMatches(fullRes.matches);
+                    rememberMatches(fullRes.matches, fullRes.serverTime);
                     onMatchesUpdatedRef.current?.(fullRes.matches);
                   }
                 })
@@ -512,9 +521,12 @@ export async function forceRefreshMatchesFeed(
   queryClient: QueryClient
 ): Promise<{ matches: ClientMatch[]; serverTime?: string }> {
   const res = await api.matches({ forceRefresh: true });
-  queryClient.setQueryData(pulseQueryKeys.matches, res);
-  queryClient.setQueryData(pulseQueryKeys.matchesSlim, res);
-  return res;
+  const accepted = preferNewerServerTime(queryClient.getQueryData<typeof res>(pulseQueryKeys.matches), res);
+  const reconciled = reconcileFeedDetails(queryClient, pulseQueryKeys.matchDetail, accepted, mergeSingleSlimIntoFullMatch);
+  const current = queryClient.setQueryData<typeof res>(pulseQueryKeys.matches, reconciled)!;
+  queryClient.setQueryData<typeof res>(pulseQueryKeys.matchesSlim,
+    (prev: typeof res | undefined) => preferNewerServerTime(prev, res));
+  return current;
 }
 
 export async function forceRefreshMatchDetail(
@@ -522,8 +534,9 @@ export async function forceRefreshMatchDetail(
   matchId: number
 ): Promise<{ match: ClientMatch; serverTime?: string }> {
   const res = await api.matchById(matchId, { forceRefresh: true });
-  queryClient.setQueryData(pulseQueryKeys.matchDetail(matchId), res);
-  return res;
+  const accepted = preferNewerServerTime(queryClient.getQueryData<typeof res>(pulseQueryKeys.matchDetail(matchId)), res);
+  const reconciled = reconcileDetailFeed(queryClient, pulseQueryKeys.matches, accepted, mergeSingleSlimIntoFullMatch);
+  return queryClient.setQueryData<typeof res>(pulseQueryKeys.matchDetail(matchId), reconciled)!;
 }
 
 export async function forceRefreshMatchHistory(
@@ -576,14 +589,14 @@ export function useMatchesFeedQuery(options?: {
     queryKey: pulseQueryKeys.matches,
     // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
     // plus récent ne doit pas écraser le cache (course → flash de score).
-    queryFn: async () =>
-      preferNewerServerTime(
-        queryClient.getQueryData<{
+    queryFn: async () => {
+      const incoming = await api.matches();
+      const accepted = preferNewerServerTime(queryClient.getQueryData<{
           matches: ClientMatch[];
           serverTime?: string;
-        }>(pulseQueryKeys.matches),
-        await api.matches(),
-      ),
+        }>(pulseQueryKeys.matches), incoming);
+      return reconcileFeedDetails(queryClient, pulseQueryKeys.matchDetail, accepted, mergeSingleSlimIntoFullMatch);
+    },
     enabled: (options?.enabled ?? true) && !isOffline,
     initialData:
       options?.initialMatches && options.initialMatches.length > 0
@@ -625,14 +638,14 @@ export function useMatchDetailQuery(
   return useQuery({
     queryKey: pulseQueryKeys.matchDetail(matchId),
     // Garde `serverTime` : ne jamais écraser une fiche plus récente (anti-flash but).
-    queryFn: async () =>
-      preferNewerServerTime(
-        queryClient.getQueryData<{
-          match: ClientMatch;
-          serverTime?: string;
-        }>(pulseQueryKeys.matchDetail(matchId)),
-        await api.matchById(matchId),
-      ),
+    queryFn: async () => {
+      const incoming = await api.matchById(matchId);
+      const accepted = preferNewerServerTime(
+        queryClient.getQueryData<{ match: ClientMatch; serverTime?: string }>(pulseQueryKeys.matchDetail(matchId)),
+        incoming,
+      );
+      return reconcileDetailFeed(queryClient, pulseQueryKeys.matches, accepted, mergeSingleSlimIntoFullMatch);
+    },
     enabled:
       (options?.enabled ?? true) &&
       Number.isInteger(matchId) &&

@@ -1,5 +1,7 @@
 "use client";
 
+import { useSelectionOdds } from "@/lib/use-selection-odds";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
@@ -250,7 +252,8 @@ function BetModalSheet({
   const marketClosed = Boolean(liveActive && (liveActive.finished || liveActive.odds == null));
   const marketSuspended = Boolean(liveActive ? liveActive.suspended : target.match.suspended);
   const feedOdds = liveActive?.odds ?? target.odds;
-  const displayOdds = roundOdds2(serverOverrideOdds ?? feedOdds);
+  const canonicalOdds = useSelectionOdds(target.match.id, target.market, target.selection, feedOdds);
+  const displayOdds = roundOdds2(serverOverrideOdds ?? canonicalOdds);
   const liveMinute = liveActive ? liveActive.minute : target.match.minute;
   const liveHomeScore = liveActive ? liveActive.homeScore : target.match.homeScore;
   const liveAwayScore = liveActive ? liveActive.awayScore : target.match.awayScore;

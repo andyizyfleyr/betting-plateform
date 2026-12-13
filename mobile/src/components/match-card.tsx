@@ -1,3 +1,4 @@
+import { useSelectionOdds } from "@/lib/use-selection-odds";
 import React, { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -84,16 +85,17 @@ function OddsCell({
   selected?: boolean;
   inCombo?: boolean;
   comboSelection: ComboSelection;
-  onPick: () => void;
+  onPick: (odds: number) => void;
 }) {
   const { oddsFormat, toggleComboLeg, toast, hapticsEnabled } = useApp();
-  const { shown, trend } = useOddsDisplay(odds);
+  const currentOdds = useSelectionOdds(comboSelection.matchId ?? 0, comboSelection.market, comboSelection.selection, odds);
+  const { shown, trend } = useOddsDisplay(currentOdds);
   const active = Boolean(selected || inCombo);
 
   const handleLongPress = () => {
     if (suspended) return;
 
-    const res = toggleComboLeg(comboSelection);
+    const res = toggleComboLeg({ ...comboSelection, odds: currentOdds });
     if (res === "full") {
       toast({
         kind: "error",
@@ -125,7 +127,7 @@ function OddsCell({
       onPress={() => {
         if (suspended) return;
         triggerHaptic("light", hapticsEnabled);
-        onPick();
+        onPick(currentOdds);
       }}
       onLongPress={handleLongPress}
       delayLongPress={260}
@@ -182,13 +184,12 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
   const comboUid = `sport-${match.id}`;
 
   const resGroup = match.markets?.find((g) => g.key === "result");
-  // Pas de marché `result` dans le payload (liste « slim » : soit le match est prêt à parier,
-  // soit il est suspendu) : on ne verrouille **jamais** les cotes de la carte sur cette seule
-  // absence, sinon une carte peut devenir entièrement grise sans aucun message. Le verrou
-  // légitime vient du drapeau serveur `match.suspended`.
+  // Un direct sans marché résultat ne permet pas de miser sur des prix de repli.
   const openKeys = resGroup
     ? new Set(resGroup.outcomes.map((o) => o.key))
-    : null;
+    : match.status === "live" && Array.isArray(match.markets)
+      ? new Set<string>()
+      : null;
 
   const cells: Array<{
     key: string;
@@ -262,9 +263,9 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
               selected={isSelected}
               inCombo={inCombo}
               comboSelection={comboSel}
-              onPick={() => {
+              onPick={(currentOdds) => {
                 if (comboQuickMode) {
-                  const res = toggleComboLeg(comboSel);
+                  const res = toggleComboLeg({ ...comboSel, odds: currentOdds });
                   if (res === "full") {
                     toast({
                       kind: "error",
@@ -283,7 +284,7 @@ export function ResultOdds({ match }: { match: ClientMatch }) {
                 openBet({
                   match,
                   selection: c.key,
-                  odds: c.odds,
+                  odds: currentOdds,
                   label: c.label,
                   market: "result",
                   marketLabel: "1x2",

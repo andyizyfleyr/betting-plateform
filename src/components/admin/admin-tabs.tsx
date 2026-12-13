@@ -1475,7 +1475,7 @@ export function AdminMatchCard({
         <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-dim">
           <span>
             V1: <strong className="text-ink">{formatOdds(m.oddsHome)}</strong> · X:{" "}
-            <strong className="text-ink">{formatOdds(m.oddsDraw ?? 3.2)}</strong> · V2:{" "}
+            <strong className="text-ink">{m.oddsDraw == null ? "—" : formatOdds(m.oddsDraw)}</strong> · V2:{" "}
             <strong className="text-ink">{formatOdds(m.oddsAway)}</strong>
           </span>
           <button

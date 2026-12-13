@@ -70,51 +70,23 @@ export function useOddsTrend(odds: number, durationMs = 4200): OddsTrend {
   return trend;
 }
 
-/**
- * Seuil de mouvement d'une cote affichée (comportement bookmaker) : en dessous,
- * la valeur reste figée — pas de micro-variation ni d'aller-retour entre deux
- * sources de calcul (le betslip fusionne liste + détail). Un but ou un événement
- * majeur dépasse le seuil et reste donc visible immédiatement.
- */
+// Utilisé par les confirmations de pari, indépendamment de l'affichage.
 export const ODDS_STABLE_MIN_ABS = 0.03;
 export const ODDS_STABLE_MIN_REL = 0.015;
-
 export function oddsStableThreshold(current: number): number {
   return Math.max(ODDS_STABLE_MIN_ABS, Math.abs(current) * ODDS_STABLE_MIN_REL);
 }
 
-/** Logique pure du deadband : nouvelle valeur affichée à partir de l'affichée + reçue. */
+/** La valeur affichée est la cote reçue, sans état local ni seuil arbitraire. */
 export function nextStableOdds(shown: number, incoming: number): number {
-  if (!Number.isFinite(incoming)) return shown;
-  if (!Number.isFinite(shown)) return incoming;
-  return Math.abs(incoming - shown) >= oddsStableThreshold(shown)
-    ? incoming
-    : shown;
+  return Number.isFinite(incoming) && incoming > 1 ? incoming : shown;
 }
 
-/**
- * Valeur d'affichage d'une cote : ne bouge que si le mouvement dépasse le seuil.
- * Les cotes servies au pari (placement) restent les valeurs brutes — ce hook est
- * purement visuel.
- */
 export function useStableOdds(odds: number): number {
-  const [shown, setShown] = useState(odds);
-  const shownRef = useRef(odds);
-  useEffect(() => {
-    const next = nextStableOdds(shownRef.current, odds);
-    if (next !== shownRef.current) {
-      shownRef.current = next;
-      setShown(next);
-    }
-  }, [odds]);
-  return shown;
+  return odds;
 }
 
-/**
- * Cote affichée + tendance, avec deadband bookmaker : la valeur ne bouge que si
- * le mouvement dépasse le seuil, donc pas de micro-variation ni d'aller-retour
- * entre deux sources — et le triangle ne se colore que sur un vrai mouvement.
- */
+/** Cote affichée et indicateur de variation. */
 export function useOddsDisplay(
   odds: number,
   durationMs = 4200,

@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc -p party/tsconfig.json --noEmit",
     "test:concurrency": "node scripts/test-concurrency.mjs",
+    "test:odds": "tsx test-odds-cache.ts && tsx test-live-stability.ts && tsx test-markets-stable.ts",
     "r2:inventory": "node scripts/r2-public.cjs --dry-run",
     "r2:upload-public": "node scripts/r2-public.cjs --upload",
     "r2:verify-public-storage": "node scripts/r2-public.cjs --verify",

@@ -1,3 +1,4 @@
+import { useSelectionOdds } from "@/lib/use-selection-odds";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronDown, Lock, Pin } from "lucide-react-native";
@@ -18,6 +19,9 @@ function PinIcon({ active, onPress }: { active: boolean; onPress: () => void }) 
 }
 
 function OddsCell({
+  matchId,
+  market,
+  selection,
   label,
   odds,
   active,
@@ -27,16 +31,20 @@ function OddsCell({
   onPick,
   onLongPick,
 }: {
+  matchId: number;
+  market: string;
+  selection: string;
   label: string;
   odds: number | null;
   active: boolean;
   suspended: boolean;
   locked: boolean;
   oddsFormat: "decimal" | "fractional";
-  onPick: () => void;
-  onLongPick: () => void;
+  onPick: (odds: number) => void;
+  onLongPick: (odds: number) => void;
 }) {
-  const shown = useStableOdds(odds ?? 0);
+  const canonicalOdds = useSelectionOdds(matchId, market, selection, odds ?? 0);
+  const shown = useStableOdds(canonicalOdds);
   const trend = useOddsTrend(shown);
   const { hapticsEnabled } = useApp();
   // Libellés longs : `adjustsFontSizeToFit` réduit la police pour tenir sur
@@ -48,11 +56,11 @@ function OddsCell({
       disabled={isLocked}
       onPress={() => {
         triggerHaptic("light", hapticsEnabled);
-        onPick();
+        onPick(canonicalOdds);
       }}
       onLongPress={() => {
         triggerHaptic("medium", hapticsEnabled);
-        onLongPick();
+        onLongPick(canonicalOdds);
       }}
       delayLongPress={260}
       style={({ pressed }) => [
@@ -383,14 +391,17 @@ function MarketRow({
                 return (
                   <View key={cell.key} style={{ flex: 1 }}>
                     <OddsCell
+                      matchId={matchId}
+                      market={group.key}
+                      selection={cell.outcome.key}
                       label={cell.label}
                       odds={cell.odds}
                       active={active}
                       suspended={suspended}
                       locked={cell.locked}
                       oddsFormat={oddsFormat}
-                      onPick={() => onPick(cell)}
-                      onLongPick={() => onLongPick(cell)}
+                      onPick={(odds) => onPick({ ...cell, odds, outcome: { ...cell.outcome, odds } })}
+                      onLongPick={(odds) => onLongPick({ ...cell, odds, outcome: { ...cell.outcome, odds } })}
                     />
                   </View>
                 );

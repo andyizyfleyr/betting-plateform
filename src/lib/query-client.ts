@@ -5,8 +5,10 @@ import {
   isServer,
   onlineManager,
   QueryClient,
+  replaceEqualDeep,
 } from "@tanstack/react-query";
 import type { ClientMatch } from "@/lib/api";
+import { shareNewestMatchPayload } from "@/lib/stable-match-cache";
 
 export const pulseQueryKeys = {
   realtime: (userId: number | null | undefined) =>
@@ -37,18 +39,17 @@ export const pulseQueryKeys = {
 export function preferNewerServerTime<
   T extends { serverTime?: string | null },
 >(cached: T | undefined, incoming: T): T {
-  if (!cached?.serverTime || !incoming.serverTime) return incoming;
-  const cachedMs = Date.parse(cached.serverTime);
-  const incomingMs = Date.parse(incoming.serverTime);
-  return Number.isFinite(cachedMs) &&
-    Number.isFinite(incomingMs) &&
-    cachedMs > incomingMs
+  const cachedMs = cached?.serverTime ? Date.parse(cached.serverTime) : NaN;
+  const incomingMs = incoming.serverTime ? Date.parse(incoming.serverTime) : NaN;
+  // Une donnée sans version vérifiable ne remplace jamais une donnée versionnée.
+  return cached && Number.isFinite(cachedMs) &&
+    (!Number.isFinite(incomingMs) || cachedMs > incomingMs)
     ? cached
     : incoming;
 }
 
 function makeQueryClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: 1_200,
@@ -60,6 +61,10 @@ function makeQueryClient(): QueryClient {
       },
     },
   });
+  for (const key of [["matches", "full"], ["matches", "slim"], ["matches", "detail"]]) {
+    client.setQueryDefaults(key, { structuralSharing: shareNewestMatchPayload });
+  }
+  return client;
 }
 
 let browserQueryClient: QueryClient | undefined;
@@ -136,7 +141,9 @@ export function mergeSingleSlimIntoFullMatch(
     );
     if (slimResGroup) {
       nextMarkets = existing.markets.map((group) =>
-        group.key === "result" || group.key === "1x2" ? slimResGroup : group
+        group.key === "result" || group.key === "1x2"
+          ? replaceEqualDeep(group, slimResGroup)
+          : group
       );
     } else if (slim.status === "live" && Array.isArray(slim.markets)) {
       nextMarkets = existing.markets.filter(

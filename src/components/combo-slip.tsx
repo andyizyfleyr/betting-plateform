@@ -1,5 +1,7 @@
 "use client";
 
+import { selectionId, selectionOddsStore } from "@/lib/selection-odds-store";
+
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
@@ -263,6 +265,7 @@ export function ComboSheet() {
                 }
               }
             }
+            nextOdds = selectionOddsStore.get(selectionId(leg.matchId, leg.market, leg.selection)) ?? nextOdds;
             if (
               nextOdds != null &&
               Math.abs(roundOdds2(nextOdds) - roundOdds2(leg.odds)) >= 0.005
