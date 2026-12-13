@@ -410,6 +410,68 @@ async function main(): Promise<void> {
     );
   }
 
+  // ---- (7) Deadband d'affichage (tâche 39) : cotes stables type bookmaker ----
+  // La valeur AFFICHÉE ne bouge que si le mouvement dépasse le seuil
+  // max(0.03, 1.5 %) : plus de micro-variation ni d'aller-retour entre la
+  // liste et le détail d'un match — mais un but reste visible immédiatement.
+  {
+    const { oddsStableThreshold, nextStableOdds } = await import(
+      "@/components/odds-trend-corner"
+    );
+
+    ok(
+      near(oddsStableThreshold(1.75), 0.03),
+      "seuil cote basse (1.75) = 0.03",
+    );
+    ok(
+      near(oddsStableThreshold(15), 0.225),
+      "seuil cote haute (15) = 1.5 % → 0.225",
+    );
+
+    ok(
+      nextStableOdds(1.75, 1.76) === 1.75,
+      "micro-variation 1.75 → 1.76 (Δ0.01 < seuil) : affichage strictement figé",
+    );
+    ok(
+      nextStableOdds(1.75, 1.74) === 1.75,
+      "baisse microscopique 1.75 → 1.74 : pas de flash rouge",
+    );
+    ok(
+      nextStableOdds(15, 15.2) === 15,
+      "cote haute 15 → 15.2 (Δ0.2 < 0.225) : figée aussi",
+    );
+
+    ok(
+      nextStableOdds(1.75, 1.79) === 1.79,
+      "mouvement significatif Δ0.04 ≥ seuil : la valeur suit",
+    );
+    ok(
+      nextStableOdds(15, 15.5) === 15.5,
+      "cote haute Δ0.5 ≥ 0.225 : la valeur suit",
+    );
+
+    ok(
+      nextStableOdds(1.75, 4.2) === 4.2,
+      "but (1.75 → 4.2) : événement majeur affiché immédiatement",
+    );
+
+    // Aller-retour entre deux sources (fusion liste/détail du betslip) :
+    // aucune oscillation ne doit atteindre l'affichage.
+    let shown = 1.75;
+    for (const v of [1.76, 1.75, 1.76, 1.75, 1.76]) {
+      shown = nextStableOdds(shown, v);
+    }
+    ok(
+      shown === 1.75,
+      "alternance de sources ±0.01 → aucune oscillation affichée (0 flash)",
+    );
+
+    ok(
+      nextStableOdds(1.75, Number.NaN) === 1.75,
+      "valeur invalide (NaN) ignorée",
+    );
+  }
+
   console.log(`\n${passed}/${passed + failed} réussis`);
   if (failed > 0) process.exitCode = 1;
 }

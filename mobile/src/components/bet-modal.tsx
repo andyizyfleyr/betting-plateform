@@ -24,6 +24,7 @@ import {
   formatLocalInputString,
   localToEur,
 } from "@/lib/countries";
+import { oddsStableThreshold } from "@/components/odds-trend-corner";
 import { eur, formatOdds } from "@/lib/format";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
@@ -132,8 +133,12 @@ export function BetModal() {
         }
         if (nextOdds != null && Number.isFinite(nextOdds) && nextOdds > 1) {
           const rounded = roundOdds2(nextOdds);
+          // Deadband bookmaker : la cote affichée ne bouge que sur un
+          // mouvement significatif (voir oddsStableThreshold).
           setLockedOdds((prev) =>
-            Math.abs(prev - rounded) >= 0.005 ? rounded : prev
+            Math.abs(prev - rounded) >= oddsStableThreshold(prev)
+              ? rounded
+              : prev
           );
         }
       } catch {

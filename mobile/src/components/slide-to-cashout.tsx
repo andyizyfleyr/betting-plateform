@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, ChevronsRight } from "lucide-react-native";
-import { useOddsTrend } from "./odds-trend-corner";
+import { useOddsDisplay } from "./odds-trend-corner";
 import { eur } from "@/lib/format";
 import { triggerHaptic } from "@/theme/tokens";
 
@@ -49,7 +49,7 @@ export function SlideToCashOut({
   const maxTravelRef = useRef(0);
   const triggeredRef = useRef(false);
 
-  const trend = useOddsTrend(amount, 4200);
+  const { shown, trend } = useOddsDisplay(amount, 4200);
   const profit = Math.round((amount - stake) * 100) / 100;
   const inProfit = stake > 0 && profit >= 0.01;
 
@@ -211,7 +211,7 @@ export function SlideToCashOut({
             ) : trend === "down" ? (
               <Text style={styles.trendDown}>▼</Text>
             ) : null}
-            <Text style={styles.amountText}>{eur(amount)}</Text>
+            <Text style={styles.amountText}>{eur(shown)}</Text>
           </View>
           {inProfit ? (
             <View style={styles.profitPill}>

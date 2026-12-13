@@ -22,6 +22,7 @@ import {
   OddsTrendCorner,
   oddsTrendTextClass,
   useOddsTrend,
+  useOddsDisplay,
 } from "@/components/odds-trend-corner";
 import { TeamAvatar } from "@/components/team-avatar";
 import { CardOverlayLink } from "@/components/card-overlay-link";
@@ -60,7 +61,7 @@ function DesktopLegLiveOddsBadge({
   odds: number;
   oddsFormat?: "decimal" | "fractional";
 }) {
-  const trend = useOddsTrend(odds);
+  const { shown, trend } = useOddsDisplay(odds);
   return (
     <span
       className={cn(
@@ -69,7 +70,7 @@ function DesktopLegLiveOddsBadge({
       )}
     >
       <OddsTrendCorner trend={trend} />
-      {formatOdds(odds, oddsFormat)}
+      {formatOdds(shown, oddsFormat)}
     </span>
   );
 }

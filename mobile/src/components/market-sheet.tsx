@@ -30,7 +30,7 @@ import { formatGoalSummary, LiveStatusBadge } from "./match-card";
 import {
   OddsTrendCorner,
   oddsTrendTextColor,
-  useOddsTrend,
+  useOddsDisplay,
 } from "./odds-trend-corner";
 import { hasAnyRealStats, RealMatchStatsCard } from "./real-match-stats-card";
 import { SportIcon } from "./sport-icon";
@@ -234,7 +234,7 @@ function OutcomeCell({
 }) {
   const { toggleComboLeg, toast, hapticsEnabled } = useApp();
   const active = Boolean(selected || inCombo);
-  const trend = useOddsTrend(o.odds);
+  const { shown, trend } = useOddsDisplay(o.odds);
 
   const handleLongPress = () => {
     if (suspended) return;
@@ -305,7 +305,7 @@ function OutcomeCell({
             { color: oddsTrendTextColor(trend, active) },
           ]}
         >
-          {formatOdds(o.odds, oddsFormat)}
+          {formatOdds(shown, oddsFormat)}
         </Text>
       )}
     </Pressable>

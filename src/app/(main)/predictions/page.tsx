@@ -19,6 +19,7 @@ import {
   OddsTrendCorner,
   oddsTrendTextClass,
   useOddsTrend,
+  useOddsDisplay,
 } from "@/components/odds-trend-corner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/components/providers";
@@ -824,7 +825,7 @@ function MultiOptionButton({
   comboSelection: ComboSelection;
   onSelect: () => void;
 }) {
-  const trend = useOddsTrend(opt.odds);
+  const { shown, trend } = useOddsDisplay(opt.odds);
   const { pressing, handlers, style } = useLongPressOdds({
     disabled: expired,
     comboSelection,
@@ -896,7 +897,7 @@ function MultiOptionButton({
           )}
         >
           {!expired && <OddsTrendCorner trend={trend} inverted={selected || inCombo} />}
-          {formatOdds(opt.odds, oddsFormat)}
+          {formatOdds(shown, oddsFormat)}
         </span>
       </span>
     </button>
@@ -923,7 +924,7 @@ function SideButton({
   comboSelection: ComboSelection;
 }) {
   const active = selected || inCombo;
-  const trend = useOddsTrend(odds);
+  const { shown, trend } = useOddsDisplay(odds);
   const { pressing, handlers, style } = useLongPressOdds({
     disabled: Boolean(disabled),
     comboSelection,
@@ -962,7 +963,7 @@ function SideButton({
           oddsTrendTextClass(trend, active)
         )}
       >
-        {formatOdds(odds, oddsFormat)}
+        {formatOdds(shown, oddsFormat)}
       </span>
     </button>
   );

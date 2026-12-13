@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronsRight, HandCoins, Loader2, X } from "lucide-react";
 import { triggerHaptic } from "@/lib/feedback";
 import { AnimatedNumber } from "./animated-number";
-import { useOddsTrend } from "./odds-trend-corner";
+import { useOddsDisplay } from "./odds-trend-corner";
 import { cn, eur } from "@/lib/format";
 
 interface SlideToCashOutProps {
@@ -51,7 +51,7 @@ export function SlideToCashOut({
   const [nudge, setNudge] = useState(false);
   const [desktopConfirm, setDesktopConfirm] = useState(false);
 
-  const trend = useOddsTrend(amount, 4200);
+  const { shown, trend } = useOddsDisplay(amount, 4200);
   const profit = Math.round((amount - stake) * 100) / 100;
   const inProfit = profit >= 0.01;
 
@@ -382,7 +382,7 @@ export function SlideToCashOut({
                   ▼
                 </span>
               )}
-              <AnimatedNumber value={amount} format={eur} />
+              <AnimatedNumber value={shown} format={eur} />
             </span>
 
             {inProfit && (
