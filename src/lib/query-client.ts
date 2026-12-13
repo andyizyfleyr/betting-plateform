@@ -105,18 +105,53 @@ export function getBrowserQueryClient(): QueryClient {
  * sans jamais écraser les 18–19 groupes de marchés (`markets`), `realStats` ni `telemetry`
  * par le tableau réduit `[result]` (longueur 1) du snapshot slim.
  */
+export interface MergeAges {
+  /** Horodatage (ms) de la fiche complète existante, si connu. */
+  existingAtMs?: number;
+  /** Horodatage (ms) du snapshot léger, si connu. */
+  slimAtMs?: number;
+}
+
+/** Comparaison structurelle (les objets match sont JSON-friendly). */
+function deepEqualJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
 export function mergeSingleSlimIntoFullMatch(
   existing: ClientMatch,
-  slim: ClientMatch
+  slim: ClientMatch,
+  ages?: MergeAges
 ): ClientMatch {
+  // Réponse plus ancienne que la fiche complète déjà en main : on l'ignore
+  // intégralement (« une réponse API ancienne ne peut pas écraser une valeur
+  // plus récente »).
+  if (
+    ages?.existingAtMs != null &&
+    ages?.slimAtMs != null &&
+    ages.existingAtMs >= ages.slimAtMs
+  ) {
+    return existing;
+  }
+
   if (slim.status === "finished" || slim.marketCount === 0) {
-    return {
+    const finished = {
       ...existing,
       ...slim,
       markets: [],
       marketCount: 0,
       realStats: slim.realStats ?? existing.realStats,
     };
+    // Idempotence : rien ne change réellement → même référence (aucun re-render).
+    return deepEqualJson(finished.markets, existing.markets) &&
+      finished.status === existing.status &&
+      finished.marketCount === existing.marketCount
+      ? existing
+      : finished;
   }
 
   const slimHasFullMarkets =
@@ -164,7 +199,7 @@ export function mergeSingleSlimIntoFullMatch(
     }
   }
 
-  return {
+  const merged: ClientMatch = {
     ...existing,
     ...slim,
     markets: nextMarkets,
@@ -179,6 +214,24 @@ export function mergeSingleSlimIntoFullMatch(
         ? { telemetry: existing.telemetry }
         : {}),
   };
+
+  // Idempotence : si le résultat est structurellement identique à la fiche
+  // existante, on retourne la même référence → aucun re-render inutile.
+  if (
+    merged.status === existing.status &&
+    merged.homeScore === existing.homeScore &&
+    merged.awayScore === existing.awayScore &&
+    merged.minute === existing.minute &&
+    merged.oddsHome === existing.oddsHome &&
+    merged.oddsDraw === existing.oddsDraw &&
+    merged.oddsAway === existing.oddsAway &&
+    merged.suspended === existing.suspended &&
+    deepEqualJson(merged.markets, existing.markets) &&
+    deepEqualJson(merged.realStats ?? null, existing.realStats ?? null)
+  ) {
+    return existing;
+  }
+  return merged;
 }
 
 /**
@@ -247,4 +300,123 @@ export function mergeSlimIntoFullMatches(
   });
 
   return { merged, hasNewMatch, needsFullMarkets, newlyFinishedIds };
+}
+
+/* ============================================================================
+ *  SOURCE DE VÉRITÉ UNIQUE PAR SÉLECTION
+ *  Toute écriture d'une fiche match passe par ces deux helpers : la valeur
+ *  d'une sélection est la même sur la liste, le détail, le betslip et les
+ *  pages qui l'affichent — et aucune réponse plus ancienne n'écrase une
+ *  valeur plus récente.
+ * ========================================================================== */
+
+interface MatchPayload {
+  match: ClientMatch;
+  serverTime?: string;
+}
+
+interface MatchesPayload {
+  matches: ClientMatch[];
+  serverTime?: string;
+}
+
+function newerOrEqual(a?: string, b?: string): boolean {
+  if (!a) return true; // sans horodatage : on suppose récent
+  if (!b) return true;
+  const am = Date.parse(a);
+  const bm = Date.parse(b);
+  if (!Number.isFinite(am)) return true;
+  if (!Number.isFinite(bm)) return false;
+  return am >= bm;
+}
+
+/**
+ * Écrit une fiche match dans les DEUX caches (`matchDetail(id)` et l'entrée
+ * correspondante de `matches`) en respectant la fraîcheur `serverTime`.
+ * N'écrase jamais une valeur plus récente déjà en cache.
+ */
+export function writeMatchEverywhere(
+  queryClient: QueryClient,
+  incoming: MatchPayload
+): void {
+  const { match, serverTime } = incoming;
+  if (!match || typeof match.id !== "number") return;
+
+  // --- Fiche détail ---
+  const detailKey = pulseQueryKeys.matchDetail(match.id);
+  const prevDetail = queryClient.getQueryData<MatchPayload>(detailKey);
+  if (prevDetail) {
+    if (newerOrEqual(serverTime, prevDetail.serverTime)) {
+      const next: MatchPayload = { match, serverTime: serverTime ?? prevDetail.serverTime };
+      // setQueryData = structural sharing (TanStack) : référence stable si identique.
+      if (!deepEqualJson(next.match, prevDetail.match)) {
+        queryClient.setQueryData(detailKey, next);
+      }
+    }
+  }
+
+  // --- Entrée de la liste ---
+  const listKey = pulseQueryKeys.matches;
+  const prevList = queryClient.getQueryData<MatchesPayload>(listKey);
+  if (prevList?.matches) {
+    const idx = prevList.matches.findIndex((m) => m.id === match.id);
+    if (idx >= 0) {
+      const prevEntry = prevList.matches[idx];
+      const listAt = prevList.serverTime;
+      if (newerOrEqual(serverTime, listAt) && !deepEqualJson(prevEntry, match)) {
+        const matches = prevList.matches.slice();
+        matches[idx] = match;
+        queryClient.setQueryData<MatchesPayload>(listKey, {
+          ...prevList,
+          matches,
+          serverTime: newerOrEqual(serverTime, listAt) ? (serverTime ?? listAt) : listAt,
+        });
+      }
+    }
+  }
+
+  // --- Slim partagé (même structure que la liste) ---
+  const slimKey = pulseQueryKeys.matchesSlim;
+  const prevSlim = queryClient.getQueryData<MatchesPayload>(slimKey);
+  if (prevSlim?.matches) {
+    const idx = prevSlim.matches.findIndex((m) => m.id === match.id);
+    if (idx >= 0 && newerOrEqual(serverTime, prevSlim.serverTime)) {
+      const prevEntry = prevSlim.matches[idx];
+      if (!deepEqualJson(prevEntry, match)) {
+        const matches = prevSlim.matches.slice();
+        matches[idx] = match;
+        queryClient.setQueryData<MatchesPayload>(slimKey, {
+          ...prevSlim,
+          matches,
+          serverTime: serverTime ?? prevSlim.serverTime,
+        });
+      }
+    }
+  }
+}
+
+/**
+ * À l'arrivée d'une réponse de liste : pour chaque match qui possède une fiche
+ * détail AU MOINS aussi récente que la réponse, on conserve l'entrée du détail
+ * (la liste ne doit jamais régresser vers une valeur plus ancienne).
+ */
+export function preferFresherDetailCaches(
+  queryClient: QueryClient,
+  payload: MatchesPayload
+): MatchesPayload {
+  if (!Array.isArray(payload.matches) || payload.matches.length === 0) {
+    return payload;
+  }
+  let changed = false;
+  const matches = payload.matches.map((m) => {
+    const detail = queryClient.getQueryData<MatchPayload>(
+      pulseQueryKeys.matchDetail(m.id)
+    );
+    if (!detail?.match) return m;
+    if (!newerOrEqual(detail.serverTime, payload.serverTime)) return m;
+    if (deepEqualJson(detail.match, m)) return m;
+    changed = true;
+    return detail.match;
+  });
+  return changed ? { ...payload, matches } : payload;
 }

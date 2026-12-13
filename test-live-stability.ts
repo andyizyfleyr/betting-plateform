@@ -472,6 +472,153 @@ async function main(): Promise<void> {
     );
   }
 
+  // ---- (8) Audit système d'affichage : source unique, pas de flash, ----
+  // ----     pas d'écrasement par une réponse ancienne, cohérence pages ----
+  {
+    const { QueryClient } = await import("@tanstack/react-query");
+    const {
+      mergeSingleSlimIntoFullMatch,
+      writeMatchEverywhere,
+      preferFresherDetailCaches,
+      pulseQueryKeys,
+    } = await import("@/lib/query-client");
+
+    const mkGroup = (key: string, odds: number) => ({
+      key,
+      label: key,
+      outcomes: [
+        { key: "home", label: "1", odds },
+        { key: "draw", label: "N", odds: odds + 0.5 },
+        { key: "away", label: "2", odds: odds + 1 },
+      ],
+    });
+    const mkMatch = (id: number, resultOdds: number, otherOdds = 3.5): any => ({
+      id,
+      status: "live",
+      minute: "60'",
+      homeScore: 1,
+      awayScore: 0,
+      marketCount: 2,
+      markets: [mkGroup("result", resultOdds), mkGroup("other", otherOdds)],
+    });
+
+    // (a) Refresh sans changement → AUCUNE nouvelle référence (0 flash / 0 re-render).
+    const full = mkMatch(7, 1.75);
+    const slimSame = mkMatch(7, 1.75);
+    const mergedSame = mergeSingleSlimIntoFullMatch(full, slimSame, {
+      existingAtMs: 2_000,
+      slimAtMs: 1_000,
+    });
+    ok(
+      mergedSame === full,
+      "refresh sans changement de cote → même référence (aucun flash, aucun re-render)",
+    );
+
+    // (b) Le slim PLUS ANCIEN que le détail complet ne peut pas écraser (scénario #5).
+    const slimOlder = mkMatch(7, 9.99);
+    const mergedOlder = mergeSingleSlimIntoFullMatch(full, slimOlder, {
+      existingAtMs: 5_000,
+      slimAtMs: 1_000,
+    });
+    ok(
+      mergedOlder === full && mergedOlder.markets[0].outcomes[0].odds === 1.75,
+      "réponse de liste plus ancienne → ignorée (ne régresse pas vers 9.99)",
+    );
+
+    // (c) Modification réelle → seul le groupe concerné change ; les autres
+    //     groupes conservent leur référence exacte (aucune perturbation).
+    const fullBefore = mkMatch(7, 1.75, 3.5);
+    const otherBefore = fullBefore.markets[1];
+    const slimNew = mkMatch(7, 2.1, 99); // le slim ne porte que « result »
+    slimNew.markets = [slimNew.markets[0]];
+    const mergedNew = mergeSingleSlimIntoFullMatch(fullBefore, slimNew, {
+      existingAtMs: 1_000,
+      slimAtMs: 9_000,
+    });
+    ok(
+      mergedNew.markets[0].outcomes[0].odds === 2.1,
+      "modification réelle → la cote concernée est mise à jour (1.75 → 2.1)",
+    );
+    ok(
+      mergedNew.markets[1] === otherBefore,
+      "les autres marchés ne sont pas perturbés (même référence)",
+    );
+
+    // (d) Source unique : une fiche écrite est visible à l'identique dans les
+    //     DEUX caches (liste + détail) → cohérence inter-pages.
+    const qc = new QueryClient();
+    const m4 = mkMatch(4, 1.5);
+    qc.setQueryData(pulseQueryKeys.matches, {
+      matches: [m4],
+      serverTime: "2026-12-13T10:00:00.000Z",
+    });
+    qc.setQueryData(pulseQueryKeys.matchDetail(4), {
+      match: m4,
+      serverTime: "2026-12-13T10:00:00.000Z",
+    });
+    const fresh4 = mkMatch(4, 1.9);
+    writeMatchEverywhere(qc, {
+      match: fresh4,
+      serverTime: "2026-12-13T10:00:05.000Z",
+    });
+    const fromList = qc
+      .getQueryData<{ matches: any[] }>(pulseQueryKeys.matches)!
+      .matches.find((m) => m.id === 4);
+    const fromDetail = qc.getQueryData<{ match: any }>(
+      pulseQueryKeys.matchDetail(4),
+    )!.match;
+    ok(
+      fromList.markets[0].outcomes[0].odds === 1.9 &&
+        fromDetail.markets[0].outcomes[0].odds === 1.9,
+      "même sélection → même valeur dans la liste ET dans le détail (cohérence inter-pages)",
+    );
+
+    // (e) Une écriture plus ancienne n'écrase pas la valeur fraîche (scénario #5).
+    writeMatchEverywhere(qc, {
+      match: mkMatch(4, 1.1),
+      serverTime: "2026-12-13T09:00:00.000Z", // 1 h plus vieille
+    });
+    const afterOld = qc
+      .getQueryData<{ matches: any[] }>(pulseQueryKeys.matches)!
+      .matches.find((m) => m.id === 4);
+    ok(
+      afterOld.markets[0].outcomes[0].odds === 1.9,
+      "écriture obsolète (serverTime plus ancien) → valeur récente conservée",
+    );
+
+    // (f) Une réponse de liste plus vielle que la fiche détail ne régresse pas
+    //     (navigation retour : la page liste réaffiche la dernière valeur connue).
+    const listPayload = preferFresherDetailCaches(qc, {
+      matches: [mkMatch(4, 1.2)],
+      serverTime: "2026-12-13T09:30:00.000Z",
+    });
+    ok(
+      listPayload.matches.find((m) => m.id === 4)!.markets[0].outcomes[0]
+        .odds === 1.9,
+      "réponse de liste plus ancienne que le détail → conserve la valeur du détail (navigation sans réinitialisation)",
+    );
+
+    // (g) Actualisation sans changement de contenu → le cache conserve la
+    //     MÊME référence (structural sharing TanStack) : aucun re-render.
+    const listNow = qc.getQueryData<{ matches: any[]; serverTime?: string }>(
+      pulseQueryKeys.matches,
+    )!;
+    const identicalPayload = {
+      matches: listNow.matches.map((m) => ({ ...m })), // nouvelle réponse, même contenu
+      serverTime: listNow.serverTime,
+    };
+    const refreshed = preferFresherDetailCaches(qc, identicalPayload);
+    ok(
+      refreshed === identicalPayload,
+      "réponse identique → helper sans effet (le structural sharing conserve ensuite la référence du cache)",
+    );
+    qc.setQueryData(pulseQueryKeys.matches, refreshed);
+    ok(
+      qc.getQueryData(pulseQueryKeys.matches) === listNow,
+      "actualisation sans changement réel → MÊME référence dans le cache (0 re-render, 0 flash)",
+    );
+  }
+
   console.log(`\n${passed}/${passed + failed} réussis`);
   if (failed > 0) process.exitCode = 1;
 }

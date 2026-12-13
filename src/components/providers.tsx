@@ -56,6 +56,7 @@ import {
 } from "@/lib/party-realtime";
 import {
   getBrowserQueryClient,
+  preferFresherDetailCaches,
   preferNewerServerTime,
   pulseQueryKeys,
 } from "@/lib/query-client";
@@ -408,12 +409,15 @@ function ProvidersRealtimeQueries({
     // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
     // plus récent ne doit pas écraser le cache (course → flash de score).
     queryFn: async () =>
-      preferNewerServerTime(
-        queryClient.getQueryData<{
-          matches: ClientMatch[];
-          serverTime?: string;
-        }>(pulseQueryKeys.matches),
-        await api.matches(),
+      preferFresherDetailCaches(
+        queryClient,
+        preferNewerServerTime(
+          queryClient.getQueryData<{
+            matches: ClientMatch[];
+            serverTime?: string;
+          }>(pulseQueryKeys.matches),
+          await api.matches(),
+        ),
       ),
     enabled: shouldSyncBgMatches,
     refetchInterval: (q) => {

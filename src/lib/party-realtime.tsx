@@ -27,8 +27,10 @@ import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import {
   mergeSingleSlimIntoFullMatch,
   mergeSlimIntoFullMatches,
+  preferFresherDetailCaches,
   preferNewerServerTime,
   pulseQueryKeys,
+  writeMatchEverywhere,
 } from "@/lib/query-client";
 
 interface RealtimeContextValue {
@@ -512,9 +514,10 @@ export async function forceRefreshMatchesFeed(
   queryClient: QueryClient
 ): Promise<{ matches: ClientMatch[]; serverTime?: string }> {
   const res = await api.matches({ forceRefresh: true });
-  queryClient.setQueryData(pulseQueryKeys.matches, res);
-  queryClient.setQueryData(pulseQueryKeys.matchesSlim, res);
-  return res;
+  const fresh = preferFresherDetailCaches(queryClient, res);
+  queryClient.setQueryData(pulseQueryKeys.matches, fresh);
+  queryClient.setQueryData(pulseQueryKeys.matchesSlim, fresh);
+  return fresh;
 }
 
 export async function forceRefreshMatchDetail(
@@ -523,6 +526,7 @@ export async function forceRefreshMatchDetail(
 ): Promise<{ match: ClientMatch; serverTime?: string }> {
   const res = await api.matchById(matchId, { forceRefresh: true });
   queryClient.setQueryData(pulseQueryKeys.matchDetail(matchId), res);
+  if (res?.match) writeMatchEverywhere(queryClient, res);
   return res;
 }
 
@@ -577,12 +581,15 @@ export function useMatchesFeedQuery(options?: {
     // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
     // plus récent ne doit pas écraser le cache (course → flash de score).
     queryFn: async () =>
-      preferNewerServerTime(
-        queryClient.getQueryData<{
-          matches: ClientMatch[];
-          serverTime?: string;
-        }>(pulseQueryKeys.matches),
-        await api.matches(),
+      preferFresherDetailCaches(
+        queryClient,
+        preferNewerServerTime(
+          queryClient.getQueryData<{
+            matches: ClientMatch[];
+            serverTime?: string;
+          }>(pulseQueryKeys.matches),
+          await api.matches(),
+        ),
       ),
     enabled: (options?.enabled ?? true) && !isOffline,
     initialData:
@@ -625,14 +632,19 @@ export function useMatchDetailQuery(
   return useQuery({
     queryKey: pulseQueryKeys.matchDetail(matchId),
     // Garde `serverTime` : ne jamais écraser une fiche plus récente (anti-flash but).
-    queryFn: async () =>
-      preferNewerServerTime(
+    queryFn: async () => {
+      const payload = preferNewerServerTime(
         queryClient.getQueryData<{
           match: ClientMatch;
           serverTime?: string;
         }>(pulseQueryKeys.matchDetail(matchId)),
         await api.matchById(matchId),
-      ),
+      );
+      // Source unique : la fiche fraîche est propagée à la liste pour que la
+      // même sélection affiche la même valeur sur toutes les pages.
+      if (payload?.match) writeMatchEverywhere(queryClient, payload);
+      return payload;
+    },
     enabled:
       (options?.enabled ?? true) &&
       Number.isInteger(matchId) &&

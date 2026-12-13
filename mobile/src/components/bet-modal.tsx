@@ -32,6 +32,7 @@ import { OddsLockControls } from "./odds-lock-controls";
 import { LiveMatchClock } from "./live-match-clock";
 import { SportIcon } from "./sport-icon";
 import { TeamAvatar } from "./team-avatar";
+import { mobileQueryClient, writeMatchEverywhere } from "@/lib/query-client";
 import { TouchStakePad } from "./touch-stake-pad";
 
 export function BetModal() {
@@ -113,6 +114,8 @@ export function BetModal() {
       try {
         const r = await api.matchById(target.match.id);
         if (!active || !r.match) return;
+        // Source unique : la fiche fraîche alimente aussi les caches partagés.
+        writeMatchEverywhere(mobileQueryClient, r);
         setPolledMatch(r.match);
         const groups = r.match.markets ?? [];
         const grp = groups.find(

@@ -51,7 +51,12 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import { TeamAvatar } from "@/components/team-avatar";
 import { TouchStakePad } from "@/components/touch-stake-pad";
 import { useApp, useFeedMatches } from "@/components/providers";
-import { mergeSingleSlimIntoFullMatch } from "@/lib/query-client";
+import {
+  mergeSingleSlimIntoFullMatch,
+  pulseQueryKeys,
+  writeMatchEverywhere,
+} from "@/lib/query-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { triggerRouteLoader } from "@/components/pulse-flash-loader";
 import { formatLocalAmount, localToEur } from "@/lib/countries";
 import { cn, eur, formatKickoff, formatOdds } from "@/lib/format";
@@ -112,10 +117,14 @@ export default function BetslipPage() {
     maxPayoutEur,
   } = useApp();
   const feedMatches = useFeedMatches();
+  const queryClient = useQueryClient();
 
   const [detailMatchesById, setDetailMatchesById] = useState<
     Record<number, ClientMatch>
   >({});
+  // Horodatage de réception de chaque fiche détail locale : sert à ignorer un
+  // snapshot de liste PLUS ANCIEN que la fiche déjà en main (anti-oscillation).
+  const detailAtRef = useRef<Map<number, number>>(new Map());
   const [livePredictions, setLivePredictions] = useState<ClientPrediction[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [prevCur, setPrevCur] = useState(currency);
@@ -185,7 +194,28 @@ export default function BetslipPage() {
           }
         }
         if (Object.keys(nextDetails).length > 0) {
-          setDetailMatchesById((prev) => ({ ...prev, ...nextDetails }));
+          const receivedAtMs = Date.now();
+          for (const idStr of Object.keys(nextDetails)) {
+            detailAtRef.current.set(Number(idStr), receivedAtMs);
+          }
+          // Source unique : chaque fiche fraîche est propagée vers les caches
+          // partagés (`matchDetail` + `matches`) pour que toutes les pages
+          // affichent la même valeur sur cette sélection.
+          for (const r of detailResults) {
+            if (r?.match) writeMatchEverywhere(queryClient, r);
+          }
+          // Référence stable : un tick sans changement réel ne re-rend pas le betslip.
+          setDetailMatchesById((prev) => {
+            let changed = false;
+            for (const [idStr, m] of Object.entries(nextDetails)) {
+              const before = prev[Number(idStr)];
+              if (!before || JSON.stringify(before) !== JSON.stringify(m)) {
+                changed = true;
+                break;
+              }
+            }
+            return changed ? { ...prev, ...nextDetails } : prev;
+          });
         }
         if (forceRefresh && freshList.length > 0 && feedMatches) {
           const byFresh = new Map(freshList.map((m) => [m.id, m]));
@@ -224,15 +254,24 @@ export default function BetslipPage() {
     for (const [idStr, m] of Object.entries(detailMatchesById)) {
       map.set(Number(idStr), m);
     }
+    // Âge du cache liste partagé : un snapshot de liste plus ancien que la
+    // fiche détail locale ne doit pas écraser le groupe « résultat ».
+    const feedAtMs =
+      queryClient.getQueryState(pulseQueryKeys.matches)?.dataUpdatedAt ?? 0;
     for (const slimOrFull of feedMatches ?? []) {
       const prev = map.get(slimOrFull.id);
       map.set(
         slimOrFull.id,
-        prev ? mergeSingleSlimIntoFullMatch(prev, slimOrFull) : slimOrFull
+        prev
+          ? mergeSingleSlimIntoFullMatch(prev, slimOrFull, {
+              existingAtMs: detailAtRef.current.get(slimOrFull.id) ?? 0,
+              slimAtMs: feedAtMs,
+            })
+          : slimOrFull
       );
     }
     return map;
-  }, [detailMatchesById, feedMatches]);
+  }, [detailMatchesById, feedMatches, queryClient]);
 
   const predMap = useMemo(
     () => new Map(livePredictions.map((q) => [q.id, q])),

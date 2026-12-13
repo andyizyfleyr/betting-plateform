@@ -150,3 +150,97 @@ export function mergeSlimIntoMobileMatches(
     return mergeSlimIntoMobileMatch(prev, incoming);
   });
 }
+
+/* ============================================================================
+ *  SOURCE DE VÉRITÉ UNIQUE PAR SÉLECTION (mobile)
+ *  Mêmes garanties que le web : toute fiche fraîche est écrite dans les deux
+ *  caches (`matchDetail` + `matchesSlim`) et aucune valeur plus ancienne
+ *  n'écrase une valeur plus récente.
+ * ========================================================================== */
+
+interface MatchPayload {
+  match: ClientMatch;
+  serverTime?: string;
+}
+interface MatchesPayload {
+  matches: ClientMatch[];
+  serverTime?: string;
+}
+
+function deepEqualJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+function newerOrEqual(a?: string, b?: string): boolean {
+  if (!a) return true;
+  if (!b) return true;
+  const am = Date.parse(a);
+  const bm = Date.parse(b);
+  if (!Number.isFinite(am)) return true;
+  if (!Number.isFinite(bm)) return false;
+  return am >= bm;
+}
+
+/** Écrit une fiche fraîche dans les DEUX caches, en respectant la fraîcheur. */
+export function writeMatchEverywhere(
+  queryClient: QueryClient,
+  incoming: MatchPayload
+): void {
+  const { match, serverTime } = incoming;
+  if (!match || typeof match.id !== "number") return;
+
+  const detailKey = mobileQueryKeys.matchDetail(match.id);
+  const prevDetail = queryClient.getQueryData<MatchPayload>(detailKey);
+  if (prevDetail && newerOrEqual(serverTime, prevDetail.serverTime)) {
+    if (!deepEqualJson(prevDetail.match, match)) {
+      queryClient.setQueryData(detailKey, {
+        match,
+        serverTime: serverTime ?? prevDetail.serverTime,
+      });
+    }
+  }
+
+  const listKey = mobileQueryKeys.matchesSlim;
+  const prevList = queryClient.getQueryData<MatchesPayload>(listKey);
+  if (prevList?.matches) {
+    const idx = prevList.matches.findIndex((m) => m.id === match.id);
+    if (idx >= 0 && newerOrEqual(serverTime, prevList.serverTime)) {
+      if (!deepEqualJson(prevList.matches[idx], match)) {
+        const matches = prevList.matches.slice();
+        matches[idx] = match;
+        queryClient.setQueryData<MatchesPayload>(listKey, {
+          ...prevList,
+          matches,
+          serverTime: serverTime ?? prevList.serverTime,
+        });
+      }
+    }
+  }
+}
+
+/** Réponse de liste : conserve l'entrée du détail quand elle est plus récente. */
+export function preferFresherDetailCaches(
+  queryClient: QueryClient,
+  payload: MatchesPayload
+): MatchesPayload {
+  if (!Array.isArray(payload.matches) || payload.matches.length === 0) {
+    return payload;
+  }
+  let changed = false;
+  const matches = payload.matches.map((m) => {
+    const detail = queryClient.getQueryData<MatchPayload>(
+      mobileQueryKeys.matchDetail(m.id)
+    );
+    if (!detail?.match) return m;
+    if (!newerOrEqual(detail.serverTime, payload.serverTime)) return m;
+    if (deepEqualJson(detail.match, m)) return m;
+    changed = true;
+    return detail.match;
+  });
+  return changed ? { ...payload, matches } : payload;
+}
