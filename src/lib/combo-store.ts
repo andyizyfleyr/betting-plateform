@@ -8,6 +8,7 @@
  * La persistance reste identique à l'implémentation précédente :
  * `sessionStorage["pulsebet_combo_v1"]`, tri chronologique, plafond MAX_COMBO_LEGS.
  */
+import { useCallback } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type { ComboSelection } from "@/components/combo-slip";
@@ -289,7 +290,18 @@ export function useComboIsIn(): (
   market: string,
   selection: string
 ) => boolean {
-  return useComboStore((s) => s.isIn);
+  // DÉPEND de `legs` : une fonction stable retournée tel quel (sélecteur sur
+  // `s.isIn`) ne notifie JAMAIS le composant → le rouge « sélection »
+  // n'apparaissait qu'au prochain re-render externe. Ici, tout changement du
+  // coupon re-rend immédiatement les boutons concernés.
+  const legs = useComboStore((s) => s.legs);
+  return useCallback(
+    (uid, market, selection) =>
+      legs.some(
+        (l) => l.uid === uid && l.market === market && l.selection === selection
+      ),
+    [legs]
+  );
 }
 
 export function useComboActions() {
