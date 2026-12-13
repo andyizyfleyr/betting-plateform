@@ -13,9 +13,8 @@ const BASE_AWAY = 1.22;
 /** Sensibilité exponentielle aux écarts d'indice de force entre clubs (hiérarchie réaliste 1xBet). */
 const ELO_SENSITIVITY = 0.034;
 
-const PREMATCH_MARGIN = 1.072;
-const LIVE_MARGIN_MIN = 1.075;
-const LIVE_MARGIN_MAX = 1.14;
+/** Marge maison des matchs réels : 15 % fixe (prématch + live, sans rampe). */
+const REAL_OVERROUND = 1.15;
 /**
  * Fenêtre de cotation réelle d'un 1X2 en direct.
  * Un bookmaker ne publie ni `100,00` (issue quasi impossible) ni `1,00` (issue acquise) :
@@ -474,7 +473,7 @@ export function oddsFor(
   const p = liveResultProbs(home, away, 0, 0, 0, opts);
   const [rawH, rawD, rawA] = partitionOutcomeOdds(
     [p.home, p.draw, p.away],
-    PREMATCH_MARGIN,
+    REAL_OVERROUND,
     LIVE_ODDS_MAX,
     LIVE_ODDS_MIN
   );
@@ -1005,16 +1004,8 @@ export function liveScoreModel(
   const remH = Math.max(0.002, baseH * remainingShare);
   const remA = Math.max(0.002, baseA * remainingShare);
 
-  const margin =
-    pMin <= 0
-      ? PREMATCH_MARGIN
-      : round2(
-          clamp(
-            LIVE_MARGIN_MIN + elapsedShare * (LIVE_MARGIN_MAX - LIVE_MARGIN_MIN),
-            LIVE_MARGIN_MIN,
-            LIVE_MARGIN_MAX
-          )
-        );
+  // Marge maison réelle : 15 % fixe (prématch + live, décision t36).
+  const margin = REAL_OVERROUND;
 
   const maxAdd = pMin >= 90 ? 2 : clamp(Math.ceil(Math.max(remH, remA) * 3 + 6), 7, LIVE_MAX_REMAIN);
   // Corrélation Dixon-Coles continue en temps restant (évite tout saut artificiel entre 0' et 1')
@@ -1074,7 +1065,6 @@ export function realMatchScoreModel(params: {
   const invA = 1 / Math.max(1.02, params.oddsAway || 3.2);
   const sumInv = invH + invD + invA || 1;
 
-  const baseMargin = round2(clamp(sumInv, 1.045, 1.12));
   const targetH = invH / sumInv;
   const targetD = invD / sumInv;
   const targetA = invA / sumInv;
@@ -1594,12 +1584,9 @@ export function realMatchScoreModel(params: {
     remA = Math.max(0.003, bestTot * (1 - bestShare));
   }
 
-  // Marge maison live : plancher 5 %, rampe jusqu'à 9 % quand le temps restant se raréfie
-  // (incertitude ↑), bornée à 9 % (invariant « marge bornée »). Le dévigorement des flux
-  // (provider 95/5, feed pondéré) est appliqué AVANT cette marge.
-  const liveMargin = isLive
-    ? round2(clamp(Math.max(baseMargin, 0.05) + (1 - remShare) * 0.04, 0.05, 0.09))
-    : round2(clamp(baseMargin, 0.05, 0.09));
+  // Marge maison réelle : 15 % fixe (prématch + live, décision t36) — format overround.
+  // Le dévigorement des flux (provider 95/5, feed pondéré) est appliqué AVANT cette marge.
+  const liveMargin = REAL_OVERROUND;
 
   const maxAdd = clamp(Math.ceil(Math.max(remH, remA) * 3 + 6), 7, LIVE_MAX_REMAIN);
   const dcScale = Math.pow(remShare, 0.75);

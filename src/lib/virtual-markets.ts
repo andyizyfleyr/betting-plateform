@@ -21,8 +21,8 @@ import { VIRTUAL_MATCH_SECONDS } from "./virtual-match";
 const BASE_TOTAL_GOALS = 2.55;
 /** Buts supplémentaires modélisés au-delà du score courant. */
 const MAX_ADDITIONAL_GOALS = 8;
-/** Marge de la maison intégrée à la grille virtuelle (overround). */
-const VIRTUAL_OVERROUND = 1.06;
+/** Marge de la maison des virtuels : 25 % fixe sur TOUS les marchés (décision t36). */
+const VIRTUAL_OVERROUND = 1.25;
 
 /** Marchés non exposés : ils exigent une première période réelle. */
 const VIRTUAL_EXCLUDED_MARKETS = [
@@ -169,6 +169,8 @@ export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
     isLive,
     model,
     splitModel: null,
+    // 25 % uniforme : la marge par marché (ratio de la table) est neutralisée.
+    fixedOverround: VIRTUAL_OVERROUND,
     // Seules les familles statistiques sont retirées : les autres marchés « servis par le
     // book » sur un match réel (les deux équipes marquent…) ont un modèle valable en virtuel.
     excludeMarkets: [...VIRTUAL_EXCLUDED_MARKETS, ...STAT_BOOK_MARKETS],
