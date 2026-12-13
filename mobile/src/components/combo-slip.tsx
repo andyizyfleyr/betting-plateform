@@ -35,6 +35,7 @@ import {
   formatLocalInputString,
   localToEur,
 } from "@/lib/countries";
+import { oddsStableThreshold } from "@/components/odds-trend-corner";
 import { eur, formatOdds } from "@/lib/format";
 import { useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
@@ -157,7 +158,8 @@ export function ComboSheet() {
             }
             if (
               nextOdds != null &&
-              Math.abs(roundOdds2(nextOdds) - roundOdds2(leg.odds)) >= 0.005
+              Math.abs(roundOdds2(nextOdds) - leg.odds) >=
+                oddsStableThreshold(leg.odds)
             ) {
               updates.push({
                 kind: "sport",
@@ -181,7 +183,8 @@ export function ComboSheet() {
                     null);
             if (
               optOdds != null &&
-              Math.abs(roundOdds2(optOdds) - roundOdds2(leg.odds)) >= 0.005
+              Math.abs(roundOdds2(optOdds) - leg.odds) >=
+                oddsStableThreshold(leg.odds)
             ) {
               updates.push({
                 kind: "prediction",

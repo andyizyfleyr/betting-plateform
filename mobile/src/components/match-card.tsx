@@ -14,7 +14,7 @@ import { useLiveMatchClock } from "./live-match-clock";
 import {
   OddsTrendCorner,
   oddsTrendTextColor,
-  useOddsTrend,
+  useOddsDisplay,
 } from "./odds-trend-corner";
 import { SportIcon } from "./sport-icon";
 import { TeamAvatar } from "./team-avatar";
@@ -87,7 +87,7 @@ function OddsCell({
   onPick: () => void;
 }) {
   const { oddsFormat, toggleComboLeg, toast, hapticsEnabled } = useApp();
-  const trend = useOddsTrend(odds);
+  const { shown, trend } = useOddsDisplay(odds);
   const active = Boolean(selected || inCombo);
 
   const handleLongPress = () => {
@@ -169,7 +169,7 @@ function OddsCell({
         <Text
           style={[styles.oddsVal, { color: oddsTrendTextColor(trend, active) }]}
         >
-          {formatOdds(odds, oddsFormat)}
+          {formatOdds(shown, oddsFormat)}
         </Text>
       )}
     </Pressable>

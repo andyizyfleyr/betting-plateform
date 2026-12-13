@@ -50,6 +50,52 @@ export function useOddsTrend(odds: number, durationMs = 4200): OddsTrend {
   return trend;
 }
 
+/**
+ * Seuil de mouvement d'une cote affichée (comportement bookmaker) : en dessous,
+ * la valeur reste figée — pas de micro-variation ni d'aller-retour entre deux
+ * sources de calcul. Un but ou un événement majeur dépasse le seuil et reste
+ * donc visible immédiatement.
+ */
+export const ODDS_STABLE_MIN_ABS = 0.03;
+export const ODDS_STABLE_MIN_REL = 0.015;
+
+export function oddsStableThreshold(current: number): number {
+  return Math.max(ODDS_STABLE_MIN_ABS, Math.abs(current) * ODDS_STABLE_MIN_REL);
+}
+
+/** Logique pure du deadband : nouvelle valeur affichée à partir de l'affichée + reçue. */
+export function nextStableOdds(shown: number, incoming: number): number {
+  if (!Number.isFinite(incoming)) return shown;
+  if (!Number.isFinite(shown)) return incoming;
+  return Math.abs(incoming - shown) >= oddsStableThreshold(shown)
+    ? incoming
+    : shown;
+}
+
+/** Valeur d'affichage d'une cote : ne bouge que si le mouvement dépasse le seuil. */
+export function useStableOdds(odds: number): number {
+  const [shown, setShown] = useState(odds);
+  const shownRef = useRef(odds);
+  useEffect(() => {
+    const next = nextStableOdds(shownRef.current, odds);
+    if (next !== shownRef.current) {
+      shownRef.current = next;
+      setShown(next);
+    }
+  }, [odds]);
+  return shown;
+}
+
+/** Cote affichée + tendance avec deadband : ni micro-variation, ni triangle fantôme. */
+export function useOddsDisplay(
+  odds: number,
+  durationMs = 4200,
+): { shown: number; trend: OddsTrend } {
+  const shown = useStableOdds(odds);
+  const trend = useOddsTrend(shown, durationMs);
+  return { shown, trend };
+}
+
 export function OddsTrendCorner({
   trend,
   inverted = false,

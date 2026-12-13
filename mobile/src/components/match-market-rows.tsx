@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronDown, Lock, Pin } from "lucide-react-native";
 import { useApp } from "@/context/app-context";
 import type { MarketGroup, MarketOutcome } from "@/lib/api";
-import { useOddsTrend } from "@/components/odds-trend-corner";
+import { useOddsTrend, useStableOdds } from "@/components/odds-trend-corner";
 import { formatOdds } from "@/lib/format";
 import { triggerHaptic } from "@/theme/tokens";
 
@@ -36,7 +36,8 @@ function OddsCell({
   onPick: () => void;
   onLongPick: () => void;
 }) {
-  const trend = useOddsTrend(odds ?? 1);
+  const shown = useStableOdds(odds ?? 0);
+  const trend = useOddsTrend(shown);
   const { hapticsEnabled } = useApp();
   // Libellés longs : `adjustsFontSizeToFit` réduit la police pour tenir sur
   // une seule ligne — jamais de troncature en « … ».
@@ -87,7 +88,7 @@ function OddsCell({
               numberOfLines={1}
               style={[styles.cellOdds, styles.cellOddsLocked]}
             >
-              {formatOdds(odds, oddsFormat)}
+              {formatOdds(shown, oddsFormat)}
             </Text>
           ) : null}
           <Lock size={11} color="#9ca3af" strokeWidth={2.6} />
@@ -107,7 +108,7 @@ function OddsCell({
                   : { color: "#111111" },
           ]}
         >
-          {odds != null ? formatOdds(odds, oddsFormat) : "—"}
+          {odds != null ? formatOdds(shown, oddsFormat) : "—"}
           {trend === "up" ? " ▲" : trend === "down" ? " ▼" : ""}
         </Text>
       )}

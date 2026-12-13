@@ -6,6 +6,7 @@ import type { MarketGroup, MarketOutcome } from "@/lib/api";
 import {
   oddsTrendTextClass,
   useOddsTrend,
+  useStableOdds,
 } from "@/components/odds-trend-corner";
 import { cn, formatOdds } from "@/lib/format";
 import { ShrinkToFit } from "./shrink-to-fit";
@@ -145,7 +146,8 @@ function OddsCell({
   onPick: () => void;
   onLongPick?: () => void;
 }) {
-  const trend = useOddsTrend(odds ?? 1);
+  const shown = useStableOdds(odds ?? 0);
+  const trend = useOddsTrend(shown);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longFired = useRef(false);
   const isLocked = locked || suspended;
@@ -205,7 +207,7 @@ function OddsCell({
         <span className="flex shrink-0 items-center gap-1 text-[#a4abb8]">
           {odds != null ? (
             <b className="font-medium tabular-nums text-[13px]">
-              {formatOdds(odds, oddsFormat)}
+              {formatOdds(shown, oddsFormat)}
             </b>
           ) : null}
           <Lock className="h-[11px] w-[11px]" strokeWidth={2.6} />
@@ -217,7 +219,7 @@ function OddsCell({
             active ? "text-white" : oddsTrendTextClass(trend),
           )}
         >
-          {formatOdds(odds ?? 0, oddsFormat)}
+          {formatOdds(shown, oddsFormat)}
           {trend === "up" ? (
             <span className="text-[9px]"> ▲</span>
           ) : trend === "down" ? (
