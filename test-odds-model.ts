@@ -95,8 +95,8 @@ async function main(): Promise<void> {
     `pT4=${pTotalAtLeast(kairat, 4).toFixed(3)}`,
   );
   expect(
-    "0-3/84' : marge live ∈ [0,05 ; 0,09]",
-    kairat.margin >= 0.05 - 1e-9 && kairat.margin <= 0.09 + 1e-9,
+    "0-3/84' : marge réelle fixe à 15 % (overround 1,15)",
+    Math.abs(kairat.margin - 1.15) < 1e-9,
     `margin=${kairat.margin}`,
   );
 

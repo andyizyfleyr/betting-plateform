@@ -82,6 +82,8 @@ export interface MarketModelOpts {
   league?: string | null;
   matchId?: number;
   skipMlCalibrator?: boolean;
+  /** Overround FIXE remplaçant la marge par marché (virtuels : 25 % sur tous les marchés). */
+  fixedOverround?: number;
 }
 
 interface OutcomeSpec {
@@ -4029,7 +4031,7 @@ function buildMarketGroup(
     return null;
   }
 
-  const overround = effectiveMargin(m.key, model.margin);
+  const overround = opts?.fixedOverround ?? effectiveMargin(m.key, model.margin);
   const maxOdds = MARKET_MAX_ODDS[m.key] ?? DEFAULT_MAX_ODDS;
   const specs = m.outcomes(home, away);
 
@@ -5862,6 +5864,8 @@ export interface ScoreModelMarketsParams {
   /** Fourni uniquement si les marchés de mi-temps doivent être exposés. */
   splitModel?: LiveHalfSplitModel | null;
   excludeMarkets?: readonly string[] | null;
+  /** Overround FIXE appliqué à tous les marchés (virtuels : 25 % partout). */
+  fixedOverround?: number;
 }
 
 /**
@@ -5886,6 +5890,7 @@ export function buildScoreModelMarkets(
     events: [],
     matchId: 0,
     skipMlCalibrator: true,
+    fixedOverround: params.fixedOverround,
   };
 
   const generated: MarketGroup[] = [];
