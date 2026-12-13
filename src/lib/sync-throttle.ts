@@ -1,20 +1,16 @@
-import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
 import { waitUntil } from "@vercel/functions";
 import {
   consumeRecentEngineMilestone,
-  hydrateLiveMatchRow,
   compactOldFinishedMatches,
   pruneOldFinishedVirtualMatches,
   runLiveEngine,
 } from "@/db/engine";
 import {
   ensureMatchStoreHydrated,
-  getCachedAllMatchesForFeed,
   invalidateAllActiveCaches,
 } from "@/lib/active-state-cache";
 import { warmAdminSettingsCache } from "@/lib/admin-settings-server";
 import { applyCurrencyAdminOverrides } from "@/lib/currency-admin";
-import { serializeSlimPublicMatch } from "@/lib/match-serializer";
 import { PARTY_LIVE_MATCHES_ROOM, publishPartyRoomEvent } from "@/lib/partykit";
 import { expireStaleGatewayDeposits } from "@/lib/payments";
 import { ensureOpenPredictions, settleResolvedQuestions } from "@/lib/predictions";
@@ -51,18 +47,15 @@ let lastSettleSweepAt = 0;
 let lastHousekeepingAt = 0;
 let lastPruneAt = 0;
 
-function broadcastCurrentSlimSnapshot(): void {
-  const nowMs = Date.now();
-  const rows = getCachedAllMatchesForFeed().filter(isPubliclyOfferedMatch);
-  if (rows.length === 0) return;
-  const slim = rows.map((r) =>
-    serializeSlimPublicMatch(hydrateLiveMatchRow(r, nowMs), nowMs)
-  );
+/**
+ * Les mutations restent signalées immédiatement, mais seules les réponses du
+ * tick du salon produisent des snapshots de cotes. Publier le cache propre à
+ * chaque instance ici faisait concurrence au snapshot du salon.
+ */
+function notifyMatchesChanged(): void {
   publishPartyRoomEvent(PARTY_LIVE_MATCHES_ROOM, {
-    type: "MATCHES_SNAPSHOT",
-    matches: slim,
-    serverTime: new Date(nowMs).toISOString(),
-    ts: nowMs,
+    type: "MATCHES_INVALIDATE",
+    ts: Date.now(),
   });
 }
 
@@ -135,7 +128,7 @@ export async function syncPlatformStateThrottled(
               await settleFinishedBets().catch(() => undefined);
               invalidateAllActiveCaches(true);
               await ensureMatchStoreHydrated(true).catch(() => undefined);
-              broadcastCurrentSlimSnapshot();
+              notifyMatchesChanged();
             }
           });
           try {
@@ -175,7 +168,7 @@ export async function syncPlatformStateThrottled(
       }
 
       if (realChanged || hadMilestone) {
-        broadcastCurrentSlimSnapshot();
+        notifyMatchesChanged();
       }
 
       const hkNow = Date.now();

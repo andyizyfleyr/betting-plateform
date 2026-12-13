@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import type { MatchTimelineEvent } from "@/db/fixtures";
 import {
@@ -2250,26 +2250,27 @@ export async function setRealMatchSettlementMode(
 const lastSummaryFetchByExtId = new Map<string, number>();
 
 /**
- * EWMA (α = 0,3) sur les probabilités du flux live, appliquée À L'INGESTION
- * (une fois par synchronisation ESPN) et non à chaque build de cotes :
- * le stockage devient la source de vérité → même requête, même isolat,
- * mêmes cotes entre deux pollings (le lissage par appel faisait bouger
- * toutes les cotes ~chaque seconde et divergeait entre isolats Vercel).
- * Un incident (but/rouge, `incidentChanged`) bascule en α = 1 : aucune
- * lissage, le marché réagit immédiatement.
+ * Ne crée pas de valeurs intermédiaires entre deux relevés du flux. Une même
+ * observation répétée doit rester identique : l'ancien lissage continuait à
+ * dériver à chaque synchronisation sans changement de la source.
  */
 export function smoothLiveFeedProbs(
   prev: RealLiveFeedProbs | null | undefined,
   next: RealLiveFeedProbs,
   incidentChanged: boolean,
 ): RealLiveFeedProbs {
-  if (!prev || incidentChanged) return next;
-  return {
-    ...next,
-    pHome: prev.pHome + 0.3 * (next.pHome - prev.pHome),
-    pDraw: prev.pDraw + 0.3 * (next.pDraw - prev.pDraw),
-    pAway: prev.pAway + 0.3 * (next.pAway - prev.pAway),
-  };
+  // Les dates ne sont comparables qu'entre relevés de la même source. En cas
+  // d'incident il faut impérativement prendre le nouvel état sportif : bloquer
+  // un but ou une suspension serait plus dangereux qu'une mise à jour tardive.
+  if (prev && !incidentChanged && prev.source === next.source &&
+      prev.sourceUpdatedAt && next.sourceUpdatedAt) {
+    const oldTime = Date.parse(prev.sourceUpdatedAt);
+    const newTime = Date.parse(next.sourceUpdatedAt);
+    if (Number.isFinite(oldTime) && Number.isFinite(newTime) && newTime < oldTime) {
+      return prev;
+    }
+  }
+  return next;
 }
 
 /**
@@ -2544,17 +2545,28 @@ export async function applyFeedUpdateToRealMatch(
   // Ordre domicile/extérieur aligné sur la ligne (cf. normalizeFeedSidesForRow).
   const feed = normalizeFeedSidesForRow(m.homeTeam, m.awayTeam, feedIn);
 
-  const now = new Date(nowMs);
+  // Chaque mise à jour de flux avance strictement la version observée, même
+  // si deux synchronisations démarrent dans la même milliseconde.
+  const now = new Date(Math.max(nowMs, (m.feedSyncedAt?.getTime() ?? 0) + 1));
   const nowIso = now.toISOString();
   const prevHome = m.homeScore ?? 0;
   const prevAway = m.awayScore ?? 0;
   const prevRedH = m.redHome ?? 0;
   const prevRedA = m.redAway ?? 0;
   const adminLockedOdds = m.regime === "admin_odds_locked";
+  // Compare-and-swap sur la ligne réellement lue : une autre instance peut
+  // avoir appliqué un flux plus récent pendant notre requête externe.
+  const observedFeed = m.feedSyncedAt
+    ? eq(matches.feedSyncedAt, m.feedSyncedAt)
+    : isNull(matches.feedSyncedAt);
+  const unchangedRow = and(
+    eq(matches.id, m.id), eq(matches.source, "manual"),
+    eq(matches.status, m.status), observedFeed,
+  );
 
   // Match reporté ou annulé : on suspend immédiatement sans jamais régler à 0-0
   if (feed.status === "postponed") {
-    await db
+    const [saved] = await db
       .update(matches)
       .set({
         externalId: m.externalId ?? feed.externalId,
@@ -2565,7 +2577,9 @@ export async function applyFeedUpdateToRealMatch(
         feedStatusNote:
           "POSTPONED: Match officiellement reporté/interrompu — marchés suspendus",
       })
-      .where(and(eq(matches.id, m.id), eq(matches.source, "manual")));
+      .where(unchangedRow)
+      .returning({ id: matches.id });
+    if (!saved) return "ignored";
     return "postponed";
   }
 
@@ -2613,7 +2627,7 @@ export async function applyFeedUpdateToRealMatch(
       staleStamp ||
       wasPostponed
     ) {
-      await db
+      const [saved] = await db
         .update(matches)
         .set({
           externalId: nextExtId,
@@ -2633,7 +2647,9 @@ export async function applyFeedUpdateToRealMatch(
               ? "Relié au flux officiel · Cotes bookmaker synchronisées"
               : "Relié au flux officiel · Cotes Elo + forme synchronisées",
         })
-        .where(and(eq(matches.id, m.id), eq(matches.source, "manual")));
+        .where(unchangedRow)
+      .returning({ id: matches.id });
+    if (!saved) return "ignored";
       return kickoffChanged || metaChanged || oddsChanged
         ? "upcoming"
         : "upcoming_unchanged";
@@ -2703,8 +2719,7 @@ export async function applyFeedUpdateToRealMatch(
     feed,
     nowIso,
   );
-  // EWMA à l'ingestion (voir smoothLiveFeedProbs) : le build de cotes ne
-  // mute plus l'état → cotes déterministes et stables entre deux pollings.
+  // Une observation inchangée ne produit pas de probabilités intermédiaires.
   if (mergedStats?.liveFeedProbs) {
     mergedStats.liveFeedProbs = smoothLiveFeedProbs(
       m.realStats?.liveFeedProbs ?? null,
@@ -2828,7 +2843,7 @@ export async function applyFeedUpdateToRealMatch(
       });
     }
 
-    await db
+    const [saved] = await db
       .update(matches)
       .set({
         externalId: m.externalId ?? feed.externalId,
@@ -2870,7 +2885,9 @@ export async function applyFeedUpdateToRealMatch(
         feedSyncedAt: now,
         feedStatusNote: `Direct synchronisé (${nextMinute})`,
       })
-      .where(and(eq(matches.id, m.id), eq(matches.source, "manual")));
+      .where(unchangedRow)
+      .returning({ id: matches.id });
+    if (!saved) return "ignored";
     return "live";
   }
 
@@ -2898,7 +2915,7 @@ export async function applyFeedUpdateToRealMatch(
 
   if (settlementMode === "confirm") {
     // Mode validation 1-clic admin : scores, stats et suspension automatiques, règlement au clic admin
-    await db
+    const [saved] = await db
       .update(matches)
       .set({
         externalId: m.externalId ?? feed.externalId,
@@ -2920,7 +2937,9 @@ export async function applyFeedUpdateToRealMatch(
         feedFinishedAt: effectiveFtStart,
         feedStatusNote: `PENDING_FT_CONFIRM: Score final officiel ${nextHome}-${nextAway} prêt · En attente de validation admin`,
       })
-      .where(and(eq(matches.id, m.id), eq(matches.source, "manual")));
+      .where(unchangedRow)
+      .returning({ id: matches.id });
+    if (!saved) return "ignored";
     return "pending_confirm";
   }
 
@@ -2932,7 +2951,7 @@ export async function applyFeedUpdateToRealMatch(
           1_000,
       ),
     );
-    await db
+    const [saved] = await db
       .update(matches)
       .set({
         externalId: m.externalId ?? feed.externalId,
@@ -2954,12 +2973,14 @@ export async function applyFeedUpdateToRealMatch(
         feedFinishedAt: effectiveFtStart,
         feedStatusNote: `ANTI_VAR_CHECK: Fin officielle détectée (${nextHome}-${nextAway}) · Vérification anti-VAR (${secsLeft}s)`,
       })
-      .where(and(eq(matches.id, m.id), eq(matches.source, "manual")));
+      .where(unchangedRow)
+      .returning({ id: matches.id });
+    if (!saved) return "ignored";
     return "pending_confirm";
   }
 
   // Confirmation anti-VAR écoulée en mode "auto" : clôture officielle -> règlement automatique immédiat
-  await db
+  const [saved] = await db
     .update(matches)
     .set({
       externalId: m.externalId ?? feed.externalId,
@@ -2996,7 +3017,9 @@ export async function applyFeedUpdateToRealMatch(
         : {}),
       feedStatusNote: `Clôturé et réglé automatiquement (${nextHome}-${nextAway})`,
     })
-    .where(and(eq(matches.id, m.id), eq(matches.source, "manual")));
+    .where(unchangedRow)
+    .returning({ id: matches.id });
+  if (!saved) return "ignored";
   return "settled";
 }
 

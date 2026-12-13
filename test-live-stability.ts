@@ -1,7 +1,7 @@
 /**
  * Stabilité live « flash » (tâche 11) :
  *  (1) clamp anti-régression de score — un relevé ESPN plus ancien n'annule pas un but ;
- *  (2) EWMA à l'ingestion — pure, déterministe, α=0,3 / α=1 sur incident ;
+ *  (2) ingestion sans dérive sur les relevés live identiques ;
  *  (3) garde de fraîcheur serverTime — un cache plus récent n'est jamais écrasé ;
  *  (4) build de cotes pur — deux builds identiques → identiques (plus de mutation EWMA).
  *
@@ -69,7 +69,7 @@ async function main(): Promise<void> {
     ok(r5.home === 1 && !r5.regressed, "upcoming → live : score du flux accepté");
   }
 
-  console.log("2. smoothLiveFeedProbs (EWMA à l'ingestion, pure)");
+  console.log("2. ingestion live sans lissage artificiel");
   {
     const raw = {
       pHome: 0.6,
@@ -96,13 +96,24 @@ async function main(): Promise<void> {
       a.pHome === b.pHome && a.pDraw === b.pDraw && a.pAway === b.pAway,
       "déterministe : deux applets identiques → identiques (aucune mutation d'état)",
     );
-    // α = 0,3 : prev + 0,3 × (raw − prev).
     ok(
-      near(a.pHome, 0.5 + 0.3 * 0.1) &&
-        near(a.pDraw, 0.3 + 0.3 * (-0.05)) &&
-        near(a.pAway, 0.2 + 0.3 * (-0.05)),
-      "α=0,3 appliqué mathématiquement",
+      a.pHome === raw.pHome && a.pDraw === raw.pDraw && a.pAway === raw.pAway,
+      "nouvelle observation publiée directement sans valeurs intermédiaires",
     );
+    let repeated = a;
+    for (let i = 0; i < 10; i++) repeated = smoothLiveFeedProbs(repeated, raw, false);
+    ok(
+      repeated.pHome === raw.pHome && repeated.pDraw === raw.pDraw && repeated.pAway === raw.pAway,
+      "dix lectures identiques ne changent pas les probabilités",
+    );
+    const prevDated = { ...prev, sourceUpdatedAt: "2026-12-13T21:20:40Z" };
+    const oldDated = { ...raw, sourceUpdatedAt: "2026-12-13T21:20:25Z" };
+    ok(smoothLiveFeedProbs(prevDated, oldDated, false) === prevDated,
+      "ancienne observation de la même source rejetée");
+    ok(smoothLiveFeedProbs(prevDated, oldDated, true) === oldDated,
+      "incident accepté même lorsque l'horodatage de la cote est ancien");
+    ok(smoothLiveFeedProbs(prevDated, { ...oldDated, source: "bookmaker_live" }, false).pHome === raw.pHome,
+      "dates de deux sources différentes non comparées");
     // Incident (but/rouge) → α = 1 (aucun lissage).
     const inc = smoothLiveFeedProbs(prev, raw, true);
     ok(

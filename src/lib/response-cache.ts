@@ -1,6 +1,5 @@
 import { invalidateByTag, waitUntil } from "@vercel/functions";
 import { NextResponse } from "next/server";
-import { PARTY_LIVE_MATCHES_ROOM, publishPartyRoomEvent } from "@/lib/partykit";
 
 /**
  * Empreinte ETag ultra-légère (double FNV-1a 32 bits + taille), caches mémoire, Singleflight
@@ -55,7 +54,6 @@ const TAG_PURGE_COOLDOWN_MS = 1_500;
 interface GlobalResponseCacheStore {
   matchesPayload: CachedJsonPayload | null;
   matchesSlimPayload: CachedJsonPayload | null;
-  lastPublishedSlimEtag: string | null;
   historyBasePayload: CachedJsonPayload | null;
   historyParsedItems: unknown[] | null;
   historyServerTime: string | null;
@@ -73,7 +71,6 @@ function store(): GlobalResponseCacheStore {
     globalCache.__pulseResponseCacheStoreV3 = {
       matchesPayload: null,
       matchesSlimPayload: null,
-      lastPublishedSlimEtag: null,
       historyBasePayload: null,
       historyParsedItems: null,
       historyServerTime: null,
@@ -143,18 +140,10 @@ export function setMatchesSlimPayloadCache(data: unknown): CachedJsonPayload {
   };
   const s = store();
   s.matchesSlimPayload = entry;
-  if (s.lastPublishedSlimEtag !== entry.etag && data && typeof data === "object") {
-    s.lastPublishedSlimEtag = entry.etag;
-    const candidate = data as { matches?: unknown[]; serverTime?: string };
-    if (Array.isArray(candidate.matches)) {
-      publishPartyRoomEvent(PARTY_LIVE_MATCHES_ROOM, {
-        type: "MATCHES_SNAPSHOT",
-        matches: candidate.matches,
-        serverTime: candidate.serverTime ?? new Date(entry.at).toISOString(),
-        ts: entry.at,
-      });
-    }
-  }
+  // Un cache HTTP local ne doit pas republier son instantané : plusieurs
+  // instances peuvent posséder des états différents, et chaque lecture slim
+  // alimentait alors le salon temps réel. Le tick du salon et les événements
+  // sportifs continuent à publier leurs propres snapshots.
   return entry;
 }
 
