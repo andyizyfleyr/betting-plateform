@@ -23,6 +23,18 @@ const BASE_TOTAL_GOALS = 2.55;
 const MAX_ADDITIONAL_GOALS = 8;
 /** Marge de la maison des virtuels : 25 % fixe sur TOUS les marchés (décision t36). */
 const VIRTUAL_OVERROUND = 1.25;
+/**
+ * Palier de cotation virtuel : les cotes ne sont réévaluées que toutes les N secondes
+ * (comportement bookmaker — fini la dérive seconde par seconde observée : 1.73 → 1.74 →
+ * 1.75 à chaque appel). Les buts restent immédiats : le score n'est PAS quantisé, donc un
+ * changement de score recalcule les cotes dans le palier courant.
+ */
+const VIRTUAL_PRICING_STEP_S = 10;
+
+function quantizeElapsedForPricing(elapsedSeconds: number): number {
+  const clamped = Math.max(0, Math.min(VIRTUAL_MATCH_SECONDS, elapsedSeconds));
+  return Math.floor(clamped / VIRTUAL_PRICING_STEP_S) * VIRTUAL_PRICING_STEP_S;
+}
 
 /** Marchés non exposés : ils exigent une première période réelle. */
 const VIRTUAL_EXCLUDED_MARKETS = [
@@ -143,10 +155,9 @@ function sanitizeInput(input: VirtualMarketInput): VirtualMarketInput {
     ...input,
     homeScore: Math.max(0, Math.floor(input.homeScore)),
     awayScore: Math.max(0, Math.floor(input.awayScore)),
-    elapsedSeconds: Math.max(
-      0,
-      Math.min(VIRTUAL_MATCH_SECONDS, input.elapsedSeconds),
-    ),
+    // Palier de cotation : fige le temps entre deux réévaluations (le clock/affichage
+    // du match n'utilise PAS cette valeur — il reste au seconde).
+    elapsedSeconds: quantizeElapsedForPricing(input.elapsedSeconds),
   };
 }
 

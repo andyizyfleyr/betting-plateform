@@ -335,6 +335,81 @@ async function main(): Promise<void> {
     );
   }
 
+  console.log("6. Stabilité des cotes (pas de dérive sans raison)");
+  {
+    const { virtualHeadline1x2 } = await import("./src/lib/virtual-markets");
+    const { buildRealMatchMarkets } = await import("./src/lib/markets");
+
+    // (a) Virtuel : dans un même palier de cotation (10 s), cotes strictement identiques.
+    const inPalier = [100, 101, 102, 103, 104, 105, 106, 107].map((el) =>
+      JSON.stringify(
+        virtualHeadline1x2({
+          home: "Alpha",
+          away: "Beta",
+          homeScore: 0,
+          awayScore: 0,
+          elapsedSeconds: el,
+        }),
+      ),
+    );
+    ok(
+      inPalier.every((x) => x === inPalier[0]),
+      "virtuel : elapsed dans le même palier → cotes strictement identiques (pas de dérive seconde par seconde)",
+    );
+
+    // (b) Virtuel : franchissement de palier autorise un nouveau pricing.
+    const p1 = virtualHeadline1x2({
+      home: "Alpha", away: "Beta", homeScore: 0, awayScore: 0, elapsedSeconds: 100,
+    });
+    const p2 = virtualHeadline1x2({
+      home: "Alpha", away: "Beta", homeScore: 0, awayScore: 0, elapsedSeconds: 130,
+    });
+    ok(
+      JSON.stringify(p1) !== JSON.stringify(p2),
+      "virtuel : franchissement de palier (100 s → 130 s) → réévaluation possible",
+    );
+
+    // (c) Virtuel : un but reste immédiat malgré le palier (score non quantisé).
+    const g1 = virtualHeadline1x2({
+      home: "Alpha", away: "Beta", homeScore: 1, awayScore: 0, elapsedSeconds: 100,
+    });
+    const g2 = virtualHeadline1x2({
+      home: "Alpha", away: "Beta", homeScore: 2, awayScore: 0, elapsedSeconds: 104,
+    });
+    ok(
+      JSON.stringify(g1) !== JSON.stringify(g2),
+      "virtuel : but (score change) → cotes recalculées immédiatement",
+    );
+
+    // (d) Réel : build live strictement déterministe sur now croissant.
+    const realRow: any = {
+      id: 1, sport: "football", league: "LaLiga",
+      homeTeam: "Deportivo", awayTeam: "Athletic Club",
+      status: "live", source: "manual", minute: "72'",
+      startsAt: new Date("2026-12-13T14:15:00Z"),
+      homeScore: 0, awayScore: 1, oddsHome: 3.22, oddsDraw: 2.42, oddsAway: 2.35,
+      events: [{ type: "goal", team: "away", minute: 38, player: "X" }],
+      realStats: {
+        clockSeconds: 4321, clockPeriod: 2,
+        possessionHome: 45, possessionAway: 55,
+        shotsTotalHome: 8, shotsTotalAway: 11,
+        shotsOnTargetHome: 2, shotsOnTargetAway: 4,
+        cornersHome: 3, cornersAway: 5, foulsHome: 10, foulsAway: 12,
+        offsidesHome: 1, offsidesAway: 2, savesHome: 3, savesAway: 2,
+        yellowCardsHome: 1, yellowCardsAway: 2, htHomeScore: 0, htAwayScore: 1,
+        statSnapshots: [], liveFeedProbs: null, updatedAt: "2026-12-13T16:47:00Z",
+      },
+    };
+    const base = Date.parse("2026-12-13T16:47:00Z");
+    const builds = [0, 1, 2, 3, 4, 5].map((i) =>
+      JSON.stringify(buildRealMatchMarkets(realRow, base + i * 1000)),
+    );
+    ok(
+      builds.every((x) => x === builds[0]),
+      "réel : build live sur now croissant → cotes strictement identiques (aucune dérive)",
+    );
+  }
+
   console.log(`\n${passed}/${passed + failed} réussis`);
   if (failed > 0) process.exitCode = 1;
 }
