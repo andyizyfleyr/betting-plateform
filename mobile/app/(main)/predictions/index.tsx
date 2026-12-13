@@ -355,94 +355,132 @@ export default function PredictionsScreen() {
           ) : null}
         </View>
 
-        {/* 1 : Rangée unique collante de 3 pastilles dropdown + loupe */}
+        {/* Section des filtres : onglets Statut TOUJOURS visibles + chips
+            Catégorie/Format + loupe de recherche. Carte blanche collante. */}
         <View style={styles.stickyFilterWrap}>
-          <FilterDropdownRow
-            compact
-            trailing={
-              <Pressable
-                onPress={toggleMobileSearch}
-                style={[
-                  styles.roundSearchBtn,
-                  (mobileSearchOpen || Boolean(query)) &&
-                    styles.roundSearchBtnActive,
-                ]}
-              >
-                {mobileSearchOpen ? (
-                  <X size={16} color="#ffffff" strokeWidth={2.3} />
-                ) : (
-                  <Search
-                    size={16}
-                    color={query ? "#ffffff" : COLORS.ink}
-                    strokeWidth={2.2}
-                  />
-                )}
-              </Pressable>
-            }
-            filters={[
-              {
-                id: "status",
-                placeholder: "Statut",
-                value: statusTab,
-                defaultValue: "open",
-                onChange: setStatusTab,
-                options: [
-                  {
-                    value: "open",
-                    label: "Ouvertes",
-                    count: questions !== null ? openList.length : undefined,
-                  },
-                  {
-                    value: "resolved",
-                    label: "Résolues",
-                    count: questions !== null ? resolvedList.length : undefined,
-                  },
-                ],
-              },
-              {
-                id: "category",
-                placeholder: "Catégorie",
-                value: category,
-                defaultValue: "Tous",
-                onChange: setCategory,
-                options: CATEGORIES.map((c) => ({
-                  value: c,
-                  label: c,
-                  count: questions !== null ? counts[c] : undefined,
-                })),
-              },
-              {
-                id: "format",
-                placeholder: "Format",
-                value: formatFilter,
-                defaultValue: "all",
-                onChange: setFormatFilter,
-                options: [
-                  {
-                    value: "all",
-                    label: "Tous formats",
-                    count:
-                      questions !== null ? categoryFiltered.length : undefined,
-                  },
-                  {
-                    value: "multi",
-                    label: "Choix multiples",
-                    count: questions !== null ? multiCount : undefined,
-                  },
-                  {
-                    value: "binary",
-                    label: "Oui / Non",
-                    count: questions !== null ? binaryCount : undefined,
-                  },
-                ],
-              },
-            ]}
-            onReset={() => {
-              setStatusTab("open");
-              setCategory("Tous");
-              setFormatFilter("all");
-            }}
-          />
+          <View style={styles.filterCard}>
+            <FilterDropdownRow
+              compact
+              before={
+                <View style={styles.statutTabs}>
+                  <Pressable
+                    onPress={() => setStatusTab("open")}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: statusTab === "open" }}
+                    style={[
+                      styles.statutTab,
+                      statusTab === "open" && styles.statutTabActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statutTabText,
+                        statusTab === "open" && styles.statutTabTextActive,
+                      ]}
+                    >
+                      Ouvertes
+                      {questions !== null ? ` ${openList.length}` : ""}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setStatusTab("resolved")}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: statusTab === "resolved" }}
+                    style={[
+                      styles.statutTab,
+                      statusTab === "resolved" && styles.statutTabActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statutTabText,
+                        statusTab === "resolved" && styles.statutTabTextActive,
+                      ]}
+                    >
+                      Résolues
+                      {questions !== null ? ` ${resolvedList.length}` : ""}
+                    </Text>
+                  </Pressable>
+                </View>
+              }
+              trailing={
+                <>
+                  {(statusTab !== "open" ||
+                    category !== "Tous" ||
+                    formatFilter !== "all") && (
+                    <Pressable
+                      onPress={() => {
+                        setStatusTab("open");
+                        setCategory("Tous");
+                        setFormatFilter("all");
+                      }}
+                      style={styles.resetBtn}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.resetBtnText}>Réinitialiser</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    onPress={toggleMobileSearch}
+                    style={[
+                      styles.roundSearchBtn,
+                      (mobileSearchOpen || Boolean(query)) &&
+                        styles.roundSearchBtnActive,
+                    ]}
+                  >
+                    {mobileSearchOpen ? (
+                      <X size={16} color="#ffffff" strokeWidth={2.3} />
+                    ) : (
+                      <Search
+                        size={16}
+                        color={query ? "#ffffff" : COLORS.ink}
+                        strokeWidth={2.2}
+                      />
+                    )}
+                  </Pressable>
+                </>
+              }
+              filters={[
+                {
+                  id: "category",
+                  placeholder: "Catégorie",
+                  value: category,
+                  defaultValue: "Tous",
+                  onChange: setCategory,
+                  options: CATEGORIES.map((c) => ({
+                    value: c,
+                    label: c,
+                    count: questions !== null ? counts[c] : undefined,
+                  })),
+                },
+                {
+                  id: "format",
+                  placeholder: "Format",
+                  value: formatFilter,
+                  defaultValue: "all",
+                  onChange: setFormatFilter,
+                  options: [
+                    {
+                      value: "all",
+                      label: "Tous formats",
+                      count:
+                        questions !== null ? categoryFiltered.length : undefined,
+                    },
+                    {
+                      value: "multi",
+                      label: "Choix multiples",
+                      count: questions !== null ? multiCount : undefined,
+                    },
+                    {
+                      value: "binary",
+                      label: "Oui / Non",
+                      count: questions !== null ? binaryCount : undefined,
+                    },
+                  ],
+                },
+              ]}
+            />
+          </View>
         </View>
 
         {/* 2 : Liste des questions */}
@@ -1044,6 +1082,53 @@ const styles = StyleSheet.create({
   },
   stickyFilterWrap: {
     backgroundColor: COLORS.deep,
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    paddingBottom: 4,
+  },
+  filterCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  statutTabs: {
+    flexDirection: "row",
+    gap: 6,
+    paddingRight: 2,
+  },
+  statutTab: {
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#e7e9ed",
+  },
+  statutTabActive: {
+    backgroundColor: COLORS.betclicRed,
+  },
+  statutTabText: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: "#374151",
+  },
+  statutTabTextActive: {
+    color: "#ffffff",
+  },
+  resetBtn: {
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resetBtnText: {
+    fontSize: 11,
+    fontWeight: "500",
+    color: COLORS.betclicRed,
   },
   loaderBox: {
     paddingVertical: 48,

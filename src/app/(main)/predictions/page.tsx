@@ -331,114 +331,163 @@ export default function PredictionsPage() {
         </div>
       )}
 
-      {/* Rangée unique collante de 3 pastilles dropdown */}
-      <FilterDropdownRow
-        dense
-        compactMobile
-        trailing={
-          <>
-            <button
-          type="button"
-          onClick={toggleMobileSearch}
-          aria-label={mobileSearchOpen ? "Fermer la recherche" : "Rechercher une prédiction"}
-          className={cn(
-            "grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full transition-colors active:scale-95 lg:hidden",
-            mobileSearchOpen || query
-              ? "bg-betclic-red text-white"
-              : "bg-elev text-ink"
-          )}
-        >
-          {mobileSearchOpen ? (
-            <X className="h-4 w-4" strokeWidth={2.3} />
-          ) : (
-            <Search className="h-4 w-4" strokeWidth={2.2} />
-          )}
-        </button>
-            <div className="hidden h-9 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:flex lg:w-[300px] xl:w-[340px]">
-          <Search className="h-4 w-4 shrink-0 text-dim" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher une question ou un candidat…"
-            className="w-full bg-transparent text-[11.5px] text-ink outline-none placeholder:text-dim"
+      {/* Section des filtres : onglets Statut TOUJOURS visibles + chips
+          Catégorie/Format (menus déroulants existants) + recherche.
+          Carte blanche collante sous la topbar. */}
+      <div className="sticky top-[48px] z-30 -mx-2 bg-deep/95 px-2 pb-1.5 pt-2 backdrop-blur-md lg:top-[52px] lg:mx-0 lg:px-0">
+        <div className="rounded-2xl border border-edge bg-white p-1.5 shadow-xs lg:p-2">
+          <FilterDropdownRow
+            sticky={false}
+            bleedHorizontal={false}
+            dense
+            compactMobile
+            className="py-0"
+            before={
+              <div
+                role="tablist"
+                aria-label="Statut des prédictions"
+                className="flex shrink-0 gap-1.5"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={statusTab === "open"}
+                  onClick={() => setStatusTab("open")}
+                  className={cn(
+                    "h-8 shrink-0 rounded-full px-3 text-[11.5px] font-semibold whitespace-nowrap transition-all active:scale-[0.98] lg:h-9",
+                    statusTab === "open"
+                      ? "bg-betclic-red text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
+                      : "bg-[#e7e9ed] text-[#374151] hover:bg-[#dde0e6]"
+                  )}
+                >
+                  Ouvertes
+                  {questions !== null && (
+                    <span className="ml-1 font-medium tabular-nums opacity-85">
+                      {openList.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={statusTab === "resolved"}
+                  onClick={() => setStatusTab("resolved")}
+                  className={cn(
+                    "h-8 shrink-0 rounded-full px-3 text-[11.5px] font-semibold whitespace-nowrap transition-all active:scale-[0.98] lg:h-9",
+                    statusTab === "resolved"
+                      ? "bg-betclic-red text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
+                      : "bg-[#e7e9ed] text-[#374151] hover:bg-[#dde0e6]"
+                  )}
+                >
+                  Résolues
+                  {questions !== null && (
+                    <span className="ml-1 font-medium tabular-nums opacity-85">
+                      {resolvedList.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+            }
+            filters={[
+              {
+                id: "category",
+                placeholder: "Catégorie",
+                value: category,
+                defaultValue: "Tous",
+                onChange: setCategory,
+                options: CATEGORIES.map((c) => ({
+                  value: c,
+                  label: c,
+                  count: questions !== null ? counts[c] : undefined,
+                })),
+              },
+              {
+                id: "format",
+                placeholder: "Format",
+                value: formatFilter,
+                defaultValue: "all",
+                onChange: setFormatFilter,
+                options: [
+                  {
+                    value: "all",
+                    label: "Tous formats",
+                    count:
+                      questions !== null ? categoryFiltered.length : undefined,
+                  },
+                  {
+                    value: "multi",
+                    label: "Choix multiples",
+                    count: questions !== null ? multiCount : undefined,
+                  },
+                  {
+                    value: "binary",
+                    label: "Oui / Non",
+                    count: questions !== null ? binaryCount : undefined,
+                  },
+                ],
+              },
+            ]}
+            trailing={
+              <>
+                {(statusTab !== "open" ||
+                  category !== "Tous" ||
+                  formatFilter !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusTab("open");
+                      setCategory("Tous");
+                      setFormatFilter("all");
+                    }}
+                    className="h-8 shrink-0 rounded-full border-0 px-3 text-[11px] font-medium whitespace-nowrap text-betclic-red transition-colors hover:bg-betclic-red/8 active:scale-[0.98] lg:h-9"
+                  >
+                    Réinitialiser
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={toggleMobileSearch}
+                  aria-label={
+                    mobileSearchOpen ? "Fermer la recherche" : "Rechercher une prédiction"
+                  }
+                  className={cn(
+                    "grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full transition-colors active:scale-95 lg:hidden",
+                    mobileSearchOpen || query
+                      ? "bg-betclic-red text-white"
+                      : "bg-elev text-ink"
+                  )}
+                >
+                  {mobileSearchOpen ? (
+                    <X className="h-4 w-4" strokeWidth={2.3} />
+                  ) : (
+                    <Search className="h-4 w-4" strokeWidth={2.2} />
+                  )}
+                </button>
+                <div className="hidden h-9 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:flex lg:w-[260px] xl:w-[300px]">
+                  <Search className="h-4 w-4 shrink-0 text-dim" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Rechercher une question ou un candidat…"
+                    className="w-full bg-transparent text-[11.5px] text-ink outline-none placeholder:text-dim"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => setQuery("")}
+                      aria-label="Effacer la recherche"
+                      className="text-dim hover:text-ink"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </>
+            }
           />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="Effacer la recherche"
-              className="text-dim hover:text-ink"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
         </div>
-          </>
-        }
-        filters={[
-          {
-            id: "status",
-            placeholder: "Statut",
-            value: statusTab,
-            defaultValue: "open",
-            onChange: setStatusTab,
-            options: [
-              {
-                value: "open",
-                label: "Ouvertes",
-                count: questions !== null ? openList.length : undefined,
-              },
-              {
-                value: "resolved",
-                label: "Résolues",
-                count: questions !== null ? resolvedList.length : undefined,
-              },
-            ],
-          },
-          {
-            id: "category",
-            placeholder: "Catégorie",
-            value: category,
-            defaultValue: "Tous",
-            onChange: setCategory,
-            options: CATEGORIES.map((c) => ({
-              value: c,
-              label: c,
-              count: questions !== null ? counts[c] : undefined,
-            })),
-          },
-          {
-            id: "format",
-            placeholder: "Format",
-            value: formatFilter,
-            defaultValue: "all",
-            onChange: setFormatFilter,
-            options: [
-              {
-                value: "all",
-                label: "Tous formats",
-                count: questions !== null ? categoryFiltered.length : undefined,
-              },
-              {
-                value: "multi",
-                label: "Choix multiples",
-                count: questions !== null ? multiCount : undefined,
-              },
-              {
-                value: "binary",
-                label: "Oui / Non",
-                count: questions !== null ? binaryCount : undefined,
-              },
-            ],
-          },
-        ]}
-        onReset={() => {
-          setStatusTab("open");
-          setCategory("Tous");
-          setFormatFilter("all");
-        }}
-      />
+      </div>
 
       {/* Liste des questions */}
       {questions === null ? (
