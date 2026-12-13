@@ -17,6 +17,7 @@ import {
   useOddsDisplay,
 } from "./odds-trend-corner";
 import { SportIcon } from "./sport-icon";
+import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { TeamAvatar } from "./team-avatar";
 
 export function LiveStatusBadge({
@@ -86,7 +87,8 @@ function OddsCell({
   comboSelection: ComboSelection;
   onPick: () => void;
 }) {
-  const { oddsFormat, toggleComboLeg, toast, hapticsEnabled } = useApp();
+  const { oddsFormat, toast, hapticsEnabled } = useApp();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const { shown, trend } = useOddsDisplay(odds);
   const active = Boolean(selected || inCombo);
 
@@ -177,8 +179,10 @@ function OddsCell({
 }
 
 export function ResultOdds({ match }: { match: ClientMatch }) {
-  const { openBet, target, isInCombo, comboQuickMode, toggleComboLeg, toast } =
-    useApp();
+  const { openBet, target, toast } = useApp();
+  const isInCombo = useComboIsIn();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const comboUid = `sport-${match.id}`;
 
   const resGroup = match.markets?.find((g) => g.key === "result");

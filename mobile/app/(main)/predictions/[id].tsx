@@ -29,6 +29,7 @@ import { api, type ClientPrediction } from "@/lib/api";
 import { getCachedClientPrediction } from "@/lib/entity-cache";
 import { eur, formatOdds, formatPlacedAt } from "@/lib/format";
 import { useParams, useRouter } from "@/lib/router";
+import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
 const POLL_MS = 18_000;
@@ -58,15 +59,15 @@ export default function PredictionDetailScreen() {
   const invalidId = !Number.isInteger(questionId) || questionId <= 0;
 
   const {
-    user,
-    betsVersion,
-    oddsFormat,
-    isInCombo,
-    comboQuickMode,
-    toggleComboLeg,
-    toast,
-    hapticsEnabled,
+  user,
+  betsVersion,
+  oddsFormat,
+  toast,
+  hapticsEnabled,
   } = useApp();
+  const isInCombo = useComboIsIn();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
 
   const [prevId, setPrevId] = useState<number>(questionId);
   const [question, setQuestion] = useState<

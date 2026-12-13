@@ -26,6 +26,7 @@ import {
   maxSpendableLocalFromEur,
 } from "@/lib/countries";
 import { getBrowserQueryClient, writeMatchEverywhere } from "@/lib/query-client";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { cn, eur, formatOdds } from "@/lib/format";
 
 const POLL_INTERVAL = 3_500;
@@ -84,24 +85,24 @@ function BetModalSheet({
 }) {
   const router = useRouter();
   const {
-    balance,
-    setBalance,
-    bumpBets,
-    oddsFormat,
-    oddsPolicy,
-    setOddsPolicy,
-    toast,
-    openRecharge,
-    comboLegs,
-    toggleComboLeg,
-    authReady,
-    user,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  balance,
+  setBalance,
+  bumpBets,
+  oddsFormat,
+  oddsPolicy,
+  setOddsPolicy,
+  toast,
+  openRecharge,
+  authReady,
+  user,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const feedMatches = useFeedMatches();
   const dragControls = useDragControls();
 

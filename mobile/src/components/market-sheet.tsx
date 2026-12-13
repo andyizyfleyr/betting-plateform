@@ -34,6 +34,7 @@ import {
 } from "./odds-trend-corner";
 import { hasAnyRealStats, RealMatchStatsCard } from "./real-match-stats-card";
 import { SportIcon } from "./sport-icon";
+import { useComboLegs, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { TeamAvatar } from "./team-avatar";
 
 export type SheetCategory =
@@ -232,7 +233,8 @@ function OutcomeCell({
   comboSelection: ComboSelection;
   onPick: () => void;
 }) {
-  const { toggleComboLeg, toast, hapticsEnabled } = useApp();
+  const { toast, hapticsEnabled } = useApp();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const active = Boolean(selected || inCombo);
   const { shown, trend } = useOddsDisplay(o.odds);
 
@@ -493,18 +495,18 @@ export function AccordionItem({
 
 export function MarketSheet() {
   const {
-    marketMatch,
-    closeMarkets,
-    openBet,
-    oddsFormat,
-    target,
-    feedMatches,
-    comboLegs,
-    comboQuickMode,
-    toggleComboLeg,
-    toast,
-    dataSaverMode,
+  marketMatch,
+  closeMarkets,
+  openBet,
+  oddsFormat,
+  target,
+  feedMatches,
+  toast,
+  dataSaverMode,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
 
   const [category, setCategory] = useState<SheetCategory>("all");
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});

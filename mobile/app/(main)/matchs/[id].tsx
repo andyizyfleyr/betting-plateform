@@ -53,6 +53,7 @@ import { getCachedClientMatch } from "@/lib/entity-cache";
 import { formatEventMinute, sanitizeMatchEvents } from "@/lib/match-events";
 import { loadPinnedMarkets, savePinnedMarkets } from "@/lib/pinned-markets";
 import { useParams, useRouter } from "@/lib/router";
+import { useComboLegs, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { COLORS } from "@/theme/tokens";
 
 const POLL_LIVE_MS = 9_000;
@@ -66,16 +67,16 @@ export default function MatchDetailScreen() {
   const invalidId = !Number.isInteger(matchId) || matchId <= 0;
 
   const {
-    openBet,
-    oddsFormat,
-    target,
-    comboLegs,
-    comboQuickMode,
-    toggleComboLeg,
-    toast,
-    dataSaverMode,
-    feedMatches,
+  openBet,
+  oddsFormat,
+  target,
+  toast,
+  dataSaverMode,
+  feedMatches,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
 
   const [prevId, setPrevId] = useState<number>(matchId);
   const [topTab, setTopTab] = useState<MatchHeroTab>("info");

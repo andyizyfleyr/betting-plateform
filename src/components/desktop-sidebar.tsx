@@ -11,6 +11,7 @@ import { AnimatedNumber } from "./animated-number";
 import { PulseLogo } from "./pulse-logo";
 import { useApp, useFeedMatches } from "./providers";
 import { TABS } from "@/components/admin/admin-shared";
+import { useComboLegs, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { Toggle } from "./toggle";
 
 const USER_PRIMARY_NAV = [
@@ -29,22 +30,22 @@ export function DesktopSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const {
-    authReady,
-    user,
-    balance,
-    oddsFormat,
-    applyUser,
-    clearCombo,
-    openRecharge,
-    comboLegs,
-    comboQuickMode,
-    setComboQuickMode,
-    pendingCount,
-    adminTab,
-    setAdminTab,
-    adminPendingFinance,
-    toast,
+  authReady,
+  user,
+  balance,
+  oddsFormat,
+  applyUser,
+  openRecharge,
+  pendingCount,
+  adminTab,
+  setAdminTab,
+  adminPendingFinance,
+  toast,
   } = useApp();
+  const clearCombo = useComboStore((s) => s.clear);
+  const comboLegs = useComboLegs();
+  const comboQuickMode = useComboQuickMode();
+  const setComboQuickMode = useComboStore((s) => s.setQuickMode);
   const feedMatches = useFeedMatches();
 
   const [loggingOut, setLoggingOut] = useState(false);

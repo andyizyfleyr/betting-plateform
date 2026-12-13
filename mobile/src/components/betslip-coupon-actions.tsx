@@ -11,12 +11,15 @@ import { api, ApiHttpError } from "@/lib/api";
 import { normalizeCouponCode } from "@/lib/coupon-code";
 import { validateLoadedCoupon } from "@/lib/coupon-load-validation";
 import { COLORS } from "@/theme/tokens";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
 type ModalMode = "menu" | "load" | "saving" | "saved" | null;
 
 export function BetslipCouponActions({ onClear }: { onClear: () => void }) {
-  const { comboLegs, loadComboLegs, bettingLimits, bettingLimitsReady, toast } = useApp();
+  const { bettingLimits, bettingLimitsReady, toast } = useApp();
+  const comboLegs = useComboLegs();
+  const loadComboLegs = useComboStore((s) => s.load);
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<ModalMode>(null);
   const [code, setCode] = useState("");

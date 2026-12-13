@@ -28,6 +28,7 @@ import { LiveMatchTracker } from "./live-match-tracker";
 import { hasAnyRealStats, RealMatchStatsCard } from "./real-match-stats-card";
 import { formatGoalSummary, LiveStatusBadge } from "./match-card";
 import { ShrinkToFit } from "./shrink-to-fit";
+import { useComboLegs, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { cn, formatOdds } from "@/lib/format";
 
 export type SheetCategory =
@@ -182,16 +183,16 @@ export function sanitizeMatchMarkets(
 
 export function MarketSheet() {
   const {
-    marketMatch,
-    closeMarkets,
-    openBet,
-    oddsFormat,
-    target,
-    comboLegs,
-    comboQuickMode,
-    toggleComboLeg,
-    toast,
+  marketMatch,
+  closeMarkets,
+  openBet,
+  oddsFormat,
+  target,
+  toast,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const feedMatches = useFeedMatches();
   const dragControls = useDragControls();
   const [category, setCategory] = useState<SheetCategory>("all");

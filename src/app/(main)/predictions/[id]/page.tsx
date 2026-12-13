@@ -29,6 +29,7 @@ import {
   usePredictionsCatalogQuery,
 } from "@/lib/party-realtime";
 import { cn, formatKickoff, formatOdds } from "@/lib/format";
+import { useComboLegs, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { PredictionSkeleton } from "@/components/pulse-skeleton";
 
 const POLL_MS = 6_000;
@@ -43,12 +44,12 @@ export default function PredictionDetailPage() {
     !paramPending && (!Number.isInteger(questionId) || questionId <= 0);
 
   const {
-    oddsFormat,
-    comboLegs,
-    comboQuickMode,
-    toggleComboLeg,
-    toast,
+  oddsFormat,
+  toast,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const { isOffline, isConstrained } = useNetworkQuality();
   const pollIntervalMs = getAdaptiveIntervalMs(POLL_MS, isConstrained);
 

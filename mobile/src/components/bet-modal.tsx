@@ -33,35 +33,36 @@ import { LiveMatchClock } from "./live-match-clock";
 import { SportIcon } from "./sport-icon";
 import { TeamAvatar } from "./team-avatar";
 import { mobileQueryClient, writeMatchEverywhere } from "@/lib/query-client";
+import { useComboIsIn, useComboStore } from "@/lib/combo-store";
 import { TouchStakePad } from "./touch-stake-pad";
 
 export function BetModal() {
   const router = useRouter();
   const {
-    target,
-    closeBet,
-    authReady,
-    sessionRestoring,
-    user,
-    balance,
-    setBalance,
-    pendingCount,
-    setPendingCount,
-    bumpBets,
-    oddsFormat,
-    oddsPolicy,
-    setOddsPolicy,
-    toggleComboLeg,
-    isInCombo,
-    openRecharge,
-    toast,
-    feedMatches,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  target,
+  closeBet,
+  authReady,
+  sessionRestoring,
+  user,
+  balance,
+  setBalance,
+  pendingCount,
+  setPendingCount,
+  bumpBets,
+  oddsFormat,
+  oddsPolicy,
+  setOddsPolicy,
+  openRecharge,
+  toast,
+  feedMatches,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
+  const isInCombo = useComboIsIn();
   const authPending = !authReady || sessionRestoring;
 
   const [prevCur, setPrevCur] = useState(currency);

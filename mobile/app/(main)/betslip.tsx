@@ -54,6 +54,7 @@ import {
 import { eur, formatKickoff, formatOdds } from "@/lib/format";
 import { createIdempotencyKey } from "@/lib/http";
 import { useRouter } from "@/lib/router";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
 const LIVE_ODDS_POLL_MS = 8_000;
@@ -84,30 +85,30 @@ function LegLiveOddsBadge({
 export default function BetslipScreen() {
   const router = useRouter();
   const {
-    authReady,
-    sessionRestoring,
-    user,
-    balance,
-    setBalance,
-    oddsFormat,
-    oddsPolicy,
-    setOddsPolicy,
-    comboLegs,
-    removeComboLeg,
-    clearCombo,
-    applyComboOddsUpdates,
-    openMarkets,
-    openRecharge,
-    bumpBets,
-    toast,
-    hapticsEnabled,
-    feedMatches,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  authReady,
+  sessionRestoring,
+  user,
+  balance,
+  setBalance,
+  oddsFormat,
+  oddsPolicy,
+  setOddsPolicy,
+  openMarkets,
+  openRecharge,
+  bumpBets,
+  toast,
+  hapticsEnabled,
+  feedMatches,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const removeComboLeg = useComboStore((s) => s.remove);
+  const clearCombo = useComboStore((s) => s.clear);
+  const applyComboOddsUpdates = useComboStore((s) => s.applyOddsUpdates);
 
   const [prevCur, setPrevCur] = useState(currency);
   const [stakeText, setStakeText] = useState(() =>

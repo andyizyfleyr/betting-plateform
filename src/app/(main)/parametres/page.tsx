@@ -34,19 +34,20 @@ import { TransferCodeSheet } from "@/components/transfer-code-sheet";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { writeUserPreferences } from "@/lib/user-preferences";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
+import { useComboStore } from "@/lib/combo-store";
 import { cn, eur, formatPlacedAt } from "@/lib/format";
 
 export default function ParametresPage() {
   const {
-    authReady,
-    user,
-    applyUser,
-    clearCombo,
-    setBalance,
-    toast,
-    betsVersion,
-    transferCodesEnabled,
+  authReady,
+  user,
+  applyUser,
+  setBalance,
+  toast,
+  betsVersion,
+  transferCodesEnabled,
   } = useApp();
+  const clearCombo = useComboStore((s) => s.clear);
   const router = useRouter();
   const [wallet, setWallet] = useState<ClientWalletData | null>(() => getCachedWallet());
   const [cancellingId, setCancellingId] = useState<number | null>(null);

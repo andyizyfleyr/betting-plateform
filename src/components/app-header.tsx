@@ -9,24 +9,25 @@ import { cn, eur, initials } from "@/lib/format";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
 import { AnimatedNumber } from "./animated-number";
 import { PulseLogo } from "./pulse-logo";
+import { useComboStore } from "@/lib/combo-store";
 import { useApp, useFeedMatches } from "./providers";
 
 export function AppHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const {
-    authReady,
-    balance,
-    user,
-    applyUser,
-    clearCombo,
-    openRecharge,
-    sportStatusFilter,
-    setSportStatusFilter,
-    setSportLeagueFilter,
-    pendingCount,
-    toast,
+  authReady,
+  balance,
+  user,
+  applyUser,
+  openRecharge,
+  sportStatusFilter,
+  setSportStatusFilter,
+  setSportLeagueFilter,
+  pendingCount,
+  toast,
   } = useApp();
+  const clearCombo = useComboStore((s) => s.clear);
   const [loggingOut, setLoggingOut] = useState(false);
   const balanceHidden = useBalanceHidden();
   const balanceLongPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

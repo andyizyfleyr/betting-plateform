@@ -42,6 +42,7 @@ import { COLORS, triggerHaptic } from "@/theme/tokens";
 import { OddsLockControls } from "./odds-lock-controls";
 import { TeamAvatar } from "./team-avatar";
 import { mobileQueryClient, writeMatchEverywhere } from "@/lib/query-client";
+import { useComboLegs, useComboOpen, useComboStore } from "@/lib/combo-store";
 import { TouchStakePad } from "./touch-stake-pad";
 
 export type { ComboSelection };
@@ -49,30 +50,30 @@ export type { ComboSelection };
 export function ComboSheet() {
   const router = useRouter();
   const {
-    comboLegs,
-    comboOpen,
-    closeCombo,
-    removeComboLeg,
-    clearCombo,
-    applyComboOddsUpdates,
-    oddsPolicy,
-    setOddsPolicy,
-    balance,
-    setBalance,
-    bumpBets,
-    openRecharge,
-    oddsFormat,
-    toast,
-    authReady,
-    sessionRestoring,
-    user,
-    hapticsEnabled,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  oddsPolicy,
+  setOddsPolicy,
+  balance,
+  setBalance,
+  bumpBets,
+  openRecharge,
+  oddsFormat,
+  toast,
+  authReady,
+  sessionRestoring,
+  user,
+  hapticsEnabled,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const comboOpen = useComboOpen();
+  const closeCombo = useComboStore((s) => s.closeSheet);
+  const removeComboLeg = useComboStore((s) => s.remove);
+  const clearCombo = useComboStore((s) => s.clear);
+  const applyComboOddsUpdates = useComboStore((s) => s.applyOddsUpdates);
 
   const [prevCur, setPrevCur] = useState(currency);
   const [stakeText, setStakeText] = useState(() =>

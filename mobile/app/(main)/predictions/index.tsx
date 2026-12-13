@@ -47,6 +47,7 @@ import {
 } from "@/lib/api";
 import { eur, formatOdds, formatPlacedAt } from "@/lib/format";
 import { useRouter } from "@/lib/router";
+import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
 const POLL_INTERVAL = 20_000;
@@ -75,14 +76,14 @@ function formatResolves(iso: string, nowMs: number) {
 export default function PredictionsScreen() {
   const queryClient = useQueryClient();
   const {
-    user,
-    betsVersion,
-    comboQuickMode,
-    toggleComboLeg,
-    toast,
-    hapticsEnabled,
-    dataSaverMode,
+  user,
+  betsVersion,
+  toast,
+  hapticsEnabled,
+  dataSaverMode,
   } = useApp();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
@@ -592,8 +593,9 @@ function MultiChoiceQuestionCard({
   onSelect: (selection: string, label: string, odds: number) => void;
 }) {
   const router = useRouter();
-  const { oddsFormat, isInCombo, toggleComboLeg, toast } =
-    useApp();
+  const { oddsFormat, toast } = useApp();
+  const isInCombo = useComboIsIn();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const expired = new Date(q.resolvesAt).getTime() <= nowMs;
   const comboUid = `pred-${q.id}`;
 
@@ -847,8 +849,9 @@ function BinaryQuestionCard({
   onSelect: (selection: "yes" | "no") => void;
 }) {
   const router = useRouter();
-  const { oddsFormat, isInCombo, toggleComboLeg, toast } =
-    useApp();
+  const { oddsFormat, toast } = useApp();
+  const isInCombo = useComboIsIn();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const expired = new Date(q.resolvesAt).getTime() <= nowMs;
   const comboUid = `pred-${q.id}`;
 

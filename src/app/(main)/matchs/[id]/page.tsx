@@ -44,6 +44,7 @@ import {
   RealMatchStatsCard,
 } from "@/components/real-match-stats-card";
 import { cn } from "@/lib/format";
+import { useComboLegs, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { MatchDetailSkeleton } from "@/components/pulse-skeleton";
 
 const GROUPS_CACHE_MAX = 24;
@@ -96,14 +97,14 @@ export default function MatchDetailPage() {
     !paramPending && (!Number.isInteger(matchId) || matchId <= 0);
 
   const {
-    openBet,
-    oddsFormat,
-    target,
-    comboLegs,
-    comboQuickMode,
-    toggleComboLeg,
-    toast,
+  openBet,
+  oddsFormat,
+  target,
+  toast,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const feedMatches = useFeedMatches();
 
   // IMPORTANT : renvoie `undefined` (et jamais `null`) tant que le flux global ou
