@@ -30,6 +30,7 @@ import {
 import { pulseQueryKeys } from "@/lib/query-client";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { useLongPressOdds } from "@/lib/use-long-press-odds";
+import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { cn, eur, formatOdds, formatPlacedAt } from "@/lib/format";
 
 const POLL_INTERVAL = 20_000;
@@ -60,7 +61,9 @@ function formatResolves(iso: string, nowMs: number) {
 
 export default function PredictionsPage() {
   const queryClient = useQueryClient();
-  const { user, betsVersion, comboQuickMode, toggleComboLeg, toast } = useApp();
+  const { user, betsVersion, toast } = useApp();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const { isOffline } = useNetworkQuality();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [statusTab, setStatusTab] = useState<StatusTab>("open");
@@ -596,7 +599,8 @@ function MultiChoiceQuestionCard({
   nowMs: number;
   onSelect: (selection: string, label: string, odds: number) => void;
 }) {
-  const { oddsFormat, isInCombo } = useApp();
+  const { oddsFormat } = useApp();
+  const isInCombo = useComboIsIn();
   const expired = new Date(q.resolvesAt).getTime() <= nowMs;
   const comboUid = `pred-${q.id}`;
 
@@ -721,7 +725,8 @@ function BinaryQuestionCard({
   nowMs: number;
   onSelect: (selection: "yes" | "no") => void;
 }) {
-  const { oddsFormat, isInCombo } = useApp();
+  const { oddsFormat } = useApp();
+  const isInCombo = useComboIsIn();
   const expired = new Date(q.resolvesAt).getTime() <= nowMs;
   const comboUid = `pred-${q.id}`;
 

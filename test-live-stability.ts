@@ -619,6 +619,108 @@ async function main(): Promise<void> {
     );
   }
 
+  // ---- (9) Store combo Zustand (web) : logique migrée du Context ----
+  {
+    // Stub sessionStorage pour node (persistance du coupon).
+    const mem = new Map<string, string>();
+    (globalThis as Record<string, unknown>).sessionStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mem.set(k, v);
+      },
+      removeItem: (k: string) => {
+        mem.delete(k);
+      },
+    };
+    const { useComboStore, COMBO_STORAGE_KEY } = await import(
+      "@/lib/combo-store"
+    );
+    useComboStore.setState({
+      legs: [],
+      open: false,
+      quickMode: false,
+      maxLegs: 30,
+      feedback: {},
+    });
+
+    const legA = {
+      uid: "sport-1",
+      kind: "sport",
+      matchId: 1,
+      matchSource: "manual",
+      title: "Alpha – Beta",
+      league: "Liga",
+      market: "result",
+      selection: "home",
+      selectionLabel: "1",
+      odds: 1.5,
+    } as any;
+
+    ok(
+      useComboStore.getState().toggle(legA) === "added",
+      "combo : ajout d'une sélection → 'added'",
+    );
+    ok(
+      useComboStore.getState().legs.length === 1,
+      "combo : la sélection est dans le store",
+    );
+    ok(
+      mem.has(COMBO_STORAGE_KEY),
+      "combo : persistance sessionStorage conservée",
+    );
+    ok(
+      useComboStore.getState().toggle(legA) === "removed",
+      "combo : re-toggle identique → 'removed'",
+    );
+
+    // Mélange réel/virtuel interdit (logique métier préservée).
+    useComboStore.setState({ legs: [] });
+    useComboStore.getState().toggle(legA);
+    const legVirtual = { ...legA, uid: "sport-2", matchId: 2, matchSource: "virtual" };
+    ok(
+      useComboStore.getState().toggle(legVirtual) === "source_conflict",
+      "combo : mélange réel/virtuel → 'source_conflict'",
+    );
+
+    // Plafond (limite de mise injectée depuis le provider).
+    useComboStore.setState({ legs: [], maxLegs: 1 });
+    ok(
+      useComboStore.getState().toggle({ ...legA, uid: "sport-3", matchId: 3 }) ===
+        "added",
+      "combo : première sélection sous le plafond → 'added'",
+    );
+    ok(
+      useComboStore.getState().toggle({ ...legA, uid: "sport-4", matchId: 4 }) ===
+        "full",
+      "combo : plafond atteint → 'full'",
+    );
+
+    // isIn + clear (sélecteurs utilisés par les boutons de cotes).
+    ok(
+      useComboStore.getState().isIn("sport-3", "result", "home") === true,
+      "combo : isIn trouve la sélection",
+    );
+    useComboStore.getState().clear();
+    ok(
+      useComboStore.getState().legs.length === 0 &&
+        mem.get(COMBO_STORAGE_KEY) === "[]",
+      "combo : clear vide le store ET la persistance",
+    );
+
+    // Hydratation depuis la persistance.
+    mem.set(
+      COMBO_STORAGE_KEY,
+      JSON.stringify([{ ...legA, odds: 0 }, { ...legA, uid: "sport-9", odds: 0 }]),
+    );
+    await useComboStore.getState().hydrate();
+    ok(
+      useComboStore.getState().legs.length === 2 &&
+        useComboStore.getState().legs[0].odds === 0,
+      "combo : hydrate restaure les sélections (cotes à 0, rechargées avant validation)",
+    );
+    useComboStore.setState({ legs: [], maxLegs: 30 });
+  }
+
   console.log(`\n${passed}/${passed + failed} réussis`);
   if (failed > 0) process.exitCode = 1;
 }

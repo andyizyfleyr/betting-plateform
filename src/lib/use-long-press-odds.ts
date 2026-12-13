@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type React from "react";
 import { useApp } from "@/components/providers";
 import type { ComboSelection } from "@/components/combo-slip";
+import { useComboStore } from "@/lib/combo-store";
 import { triggerHaptic } from "./feedback";
 
 const LONG_PRESS_MS = 400;
@@ -20,7 +21,8 @@ export function useLongPressOdds({
   comboSelection,
   onTap,
 }: UseLongPressOddsOptions) {
-  const { toggleComboLeg, toast, user } = useApp();
+  const { toast, user } = useApp();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const [pressing, setPressing] = useState(false);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

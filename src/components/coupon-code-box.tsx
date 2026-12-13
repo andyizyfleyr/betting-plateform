@@ -11,6 +11,7 @@ import { triggerHaptic } from "@/lib/feedback";
 import type { ComboSelection } from "./combo-slip";
 import { useApp } from "./providers";
 import { cn } from "@/lib/format";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { ConfirmDialog } from "./confirm-dialog";
 
 export function CouponCodeBox({
@@ -22,7 +23,9 @@ export function CouponCodeBox({
   autoCheckUrlCode?: boolean;
   className?: string;
 }) {
-  const { comboLegs, loadComboLegs, toast, user, bettingLimits, bettingLimitsReady } = useApp();
+  const { toast, user, bettingLimits, bettingLimitsReady } = useApp();
+  const comboLegs = useComboLegs();
+  const loadComboLegs = useComboStore((s) => s.load);
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const [generatedSignature, setGeneratedSignature] = useState<string>("");
   const [saving, setSaving] = useState(false);

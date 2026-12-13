@@ -21,8 +21,6 @@ import { ApiRequestError, api, type ClientMatch, type ClientUser } from "@/lib/a
 import { mergeUserPreferences } from "@/lib/user-preferences";
 import { AUTH_UID_COOKIE, USER_CACHE_STORAGE_KEY } from "@/lib/jwt";
 import {
-  MAX_COMBO_LEGS,
-  sortSlipSelectionsChronologically,
 } from "@/lib/combo-math";
 import { playUiSound, triggerHaptic } from "@/lib/feedback";
 import { DEFAULT_BETTING_LIMITS, limitsForCurrency, validateBettingLimits, type BettingLimits } from "@/lib/betting-limits-shared";
@@ -47,7 +45,6 @@ import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import {
   readStoredOddsPolicy,
   writeStoredOddsPolicy,
-  type OddsChangedLegDetail,
   type OddsChangePolicy,
 } from "@/lib/odds-lock";
 import {
@@ -62,6 +59,7 @@ import {
 } from "@/lib/query-client";
 import { BetModal } from "./bet-modal";
 import { ComboSheet, type ComboSelection } from "./combo-slip";
+import { useComboStore } from "@/lib/combo-store";
 import { MarketSheet } from "./market-sheet";
 import { RechargeModal } from "./recharge-modal";
 import { ActionOutcome } from "./action-outcome";
@@ -133,20 +131,6 @@ interface AppContextValue {
   rechargeOpen: boolean;
   openRecharge: () => void;
   closeRecharge: () => void;
-  comboLegs: ComboSelection[];
-  comboOpen: boolean;
-  comboQuickMode: boolean;
-  setComboQuickMode: (v: boolean) => void;
-  openCombo: () => void;
-  closeCombo: () => void;
-  toggleComboLeg: (
-    sel: ComboSelection
-  ) => "added" | "replaced" | "removed" | "full" | "source_conflict";
-  isInCombo: (uid: string, market: string, selection: string) => boolean;
-  removeComboLeg: (uid: string) => void;
-  clearCombo: () => void;
-  loadComboLegs: (legs: ComboSelection[]) => void;
-  applyComboOddsUpdates: (updates: OddsChangedLegDetail[]) => void;
   oddsPolicy: OddsChangePolicy;
   setOddsPolicy: (policy: OddsChangePolicy) => void;
   toast: (t: Omit<Toast, "id">) => void;
@@ -172,7 +156,6 @@ export function useFeedMatches(): ClientMatch[] | null {
   return useContext(FeedMatchesContext);
 }
 
-const COMBO_STORAGE_KEY = "pulsebet_combo_v1";
 const GUEST_COUNTRY_STORAGE_KEY = "pulse_guest_country_v1";
 
 interface WebAuthSnapshot {
@@ -502,9 +485,10 @@ function ProvidersInner({
   const [sportLeagueFilter, setSportLeagueFilter] = useState("all");
   const [sportStatusFilter, setSportStatusFilter] = useState<SportStatusFilter>("all");
   const [rechargeOpen, setRechargeOpen] = useState(false);
-  const [comboLegs, setComboLegs] = useState<ComboSelection[]>([]);
-  const [comboOpen, setComboOpen] = useState(false);
-  const [comboQuickMode, setComboQuickMode] = useState(false);
+  // Coupon combiné : store Zustand dédié (sélecteurs → seuls les composants
+  // qui lisent le coupon se re-rendent, cf. @/lib/combo-store).
+  const comboLegsCount = useComboStore((s) => s.legs.length);
+  const comboOpen = useComboStore((s) => s.open);
   const [oddsPolicy, setOddsPolicyState] = useState<OddsChangePolicy>("confirm_all");
   const [betsVersion, setBetsVersion] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
@@ -588,15 +572,7 @@ function ProvidersInner({
   useEffect(() => {
     const t = setTimeout(() => {
       try {
-        const raw = sessionStorage.getItem(COMBO_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as ComboSelection[];
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setComboLegs(
-              sortSlipSelectionsChronologically(parsed.slice(0, MAX_COMBO_LEGS))
-            );
-          }
-        }
+        useComboStore.getState().hydrate();
       } catch {
         /* silencieux */
       }
@@ -636,16 +612,16 @@ function ProvidersInner({
     writeStoredOddsPolicy(policy);
   }, []);
 
-  const persistCombo = useCallback((next: ComboSelection[]) => {
-    const ordered = sortSlipSelectionsChronologically(next);
-    setComboLegs(ordered);
-    if (ordered.length === 0) setComboQuickMode(false);
-    try {
-      sessionStorage.setItem(COMBO_STORAGE_KEY, JSON.stringify(ordered));
-    } catch {
-      /* silencieux */
-    }
-  }, []);
+  // Alimente le store combo avec les limites de mise et les préférences
+  // haptique/son de l'utilisateur (le store gère ses propres effets).
+  useEffect(() => {
+    useComboStore.getState().setMaxLegs(bettingLimits.maxComboLegs);
+  }, [bettingLimits.maxComboLegs]);
+  useEffect(() => {
+    useComboStore
+      .getState()
+      .setFeedback({ haptics: user?.haptics, sound: user?.sound });
+  }, [user?.haptics, user?.sound]);
 
   const [outcome, setOutcome] = useState<Omit<Toast, "id"> | null>(null);
   const toast = useCallback((t: Omit<Toast, "id">) => {
@@ -733,168 +709,18 @@ function ProvidersInner({
   const isParisRoute = pathname === "/paris" || pathname.startsWith("/paris/");
   const needsBackgroundMatchFeed =
     isBetslipRoute ||
-    comboLegs.length > 0 ||
+    comboLegsCount > 0 ||
     comboOpen ||
     marketMatch !== null ||
     target !== null;
   const hasPending = pendingCount > 0;
 
 
-  const toggleComboLeg = useCallback(
-    (
-      sel: ComboSelection
-    ): "added" | "replaced" | "removed" | "full" | "source_conflict" => {
-      triggerHaptic(userRef.current?.haptics ?? true, 10);
-      playUiSound(userRef.current?.sound, "tap");
-      const existingIdx = comboLegs.findIndex((l) => l.uid === sel.uid);
-      if (existingIdx >= 0) {
-        const existing = comboLegs[existingIdx];
-        if (existing.market === sel.market && existing.selection === sel.selection) {
-          persistCombo(comboLegs.filter((l) => l.uid !== sel.uid));
-          return "removed";
-        }
-        const replaced = [...comboLegs];
-        replaced[existingIdx] = sel;
-        persistCombo(replaced);
-        return "replaced";
-      }
-
-      // Interdiction absolue de mélanger un match réel ("manual") et un match virtuel ("virtual")
-      if (sel.kind === "sport" && sel.matchSource) {
-        const hasConflict = comboLegs.some(
-          (l) =>
-            l.kind === "sport" &&
-            l.matchSource != null &&
-            l.matchSource !== sel.matchSource
-        );
-        if (hasConflict) {
-          return "source_conflict";
-        }
-      }
-
-      if (comboLegs.length >= bettingLimits.maxComboLegs) {
-        return "full";
-      }
-      const next = [...comboLegs, sel];
-      persistCombo(next);
-      return "added";
-    },
-    [comboLegs, persistCombo, bettingLimits.maxComboLegs]
-  );
-
-  const isInCombo = useCallback(
-    (uid: string, market: string, selection: string) =>
-      comboLegs.some(
-        (l) => l.uid === uid && l.market === market && l.selection === selection
-      ),
-    [comboLegs]
-  );
-
-  const removeComboLeg = useCallback(
-    (uid: string) => {
-      triggerHaptic(userRef.current?.haptics, 10);
-      persistCombo(comboLegs.filter((l) => l.uid !== uid));
-    },
-    [comboLegs, persistCombo]
-  );
-
-  const clearCombo = useCallback(() => {
-    persistCombo([]);
-  }, [persistCombo]);
-
-  const loadComboLegs = useCallback(
-    (legs: ComboSelection[]) => {
-      persistCombo(legs.slice(0, MAX_COMBO_LEGS));
-    },
-    [persistCombo]
-  );
-
-  const applyComboOddsUpdates = useCallback(
-    (updates: OddsChangedLegDetail[]) => {
-      if (!updates || updates.length === 0) return;
-      const next = comboLegs.map((leg) => {
-        const hit = updates.find((u) =>
-          leg.kind === "sport"
-            ? u.kind === "sport" &&
-              u.matchId === leg.matchId &&
-              u.market === leg.market &&
-              u.selection === leg.selection
-            : u.kind === "prediction" &&
-              u.questionId === leg.questionId &&
-              u.selection === leg.selection
-        );
-        return hit ? { ...leg, odds: hit.currentOdds } : leg;
-      });
-      persistCombo(next);
-    },
-    [comboLegs, persistCombo]
-  );
-
   // Met à jour `feedMatches` ET synchronise dans le même lot les cotes live du coupon combiné
   const setFeedMatches = useCallback((list: ClientMatch[] | null) => {
     setFeedMatchesState(list);
-    if (!list || list.length === 0) return;
-    setComboLegs((prevLegs) => {
-      if (prevLegs.length === 0) return prevLegs;
-      const byId = new Map(list.map((m) => [m.id, m]));
-      let changed = false;
-      const next = prevLegs.map((leg) => {
-        if (leg.kind !== "sport" || leg.matchId == null) return leg;
-        const m = byId.get(leg.matchId);
-        if (!m || m.status === "finished") return leg;
-        let liveOdds: number | null = null;
-        for (const g of m.markets ?? []) {
-          if (g.key !== leg.market && !(leg.market === "result" && g.key === "1x2")) {
-            continue;
-          }
-          for (const o of g.outcomes ?? []) {
-            if (o.key === leg.selection && Number.isFinite(o.odds) && o.odds > 1) {
-              liveOdds = Math.round(o.odds * 100) / 100;
-              break;
-            }
-          }
-          if (liveOdds == null) {
-            for (const r of g.rows ?? []) {
-              for (const o of r.outcomes) {
-                if (o.key === leg.selection && Number.isFinite(o.odds) && o.odds > 1) {
-                  liveOdds = Math.round(o.odds * 100) / 100;
-                  break;
-                }
-              }
-              if (liveOdds != null) break;
-            }
-          }
-        }
-        if (liveOdds == null && (leg.market === "result" || leg.market === "1x2")) {
-          if ((leg.selection === "home" || leg.selection === "V1") && m.oddsHome > 1) {
-            liveOdds = Math.round(m.oddsHome * 100) / 100;
-          } else if (
-            (leg.selection === "draw" || leg.selection === "X") &&
-            m.oddsDraw != null &&
-            m.oddsDraw > 1
-          ) {
-            liveOdds = Math.round(m.oddsDraw * 100) / 100;
-          } else if ((leg.selection === "away" || leg.selection === "V2") && m.oddsAway > 1) {
-            liveOdds = Math.round(m.oddsAway * 100) / 100;
-          }
-        }
-        const nextIsLive = m.status === "live";
-        const nextOdds = liveOdds ?? leg.odds;
-        if (Math.abs(nextOdds - leg.odds) >= 0.005 || Boolean(leg.isLive) !== nextIsLive) {
-          changed = true;
-          return { ...leg, odds: nextOdds, isLive: nextIsLive };
-        }
-        return leg;
-      });
-      if (!changed) return prevLegs;
-      const ordered = sortSlipSelectionsChronologically(next);
-      try {
-        sessionStorage.setItem(COMBO_STORAGE_KEY, JSON.stringify(ordered));
-      } catch {
-        /* silencieux */
-      }
-      return ordered;
-    });
+    // Synchronise les cotes live du coupon dans le même lot (store Zustand).
+    useComboStore.getState().syncLiveOddsFromFeed(list);
   }, []);
 
   const hapticsRef = useRef<boolean | undefined>(user?.haptics);
@@ -930,7 +756,7 @@ function ProvidersInner({
           startsAt: t.match.startsAt,
           isLive: t.match.status === "live",
         };
-        const res = toggleComboLeg(comboSel);
+        const res = useComboStore.getState().toggle(comboSel);
         if (res === "full") {
           toast({ kind: "error", title: "Coupon complet" });
         } else if (res === "source_conflict") {
@@ -946,7 +772,7 @@ function ProvidersInner({
       }
       setTarget(t);
     },
-    [toggleComboLeg, toast]
+    [toast]
   );
 
   const closeBet = useCallback(() => setTarget(null), []);
@@ -959,9 +785,6 @@ function ProvidersInner({
   const closeMarkets = useCallback(() => setMarketMatch(null), []);
   const openRecharge = useCallback(() => setRechargeOpen(true), []);
   const closeRecharge = useCallback(() => setRechargeOpen(false), []);
-  const openCombo = useCallback(() => setComboOpen(true), []);
-  const closeCombo = useCallback(() => setComboOpen(false), []);
-
   const bumpBets = useCallback(() => {
     setBetsVersion((v) => v + 1);
     void queryClient.invalidateQueries({ queryKey: ["pulse"] });
@@ -1002,18 +825,6 @@ function ProvidersInner({
       rechargeOpen,
       openRecharge,
       closeRecharge,
-      comboLegs,
-      comboOpen,
-      comboQuickMode,
-      setComboQuickMode,
-      openCombo,
-      closeCombo,
-      toggleComboLeg,
-      isInCombo,
-      removeComboLeg,
-      clearCombo,
-      loadComboLegs,
-      applyComboOddsUpdates,
       oddsPolicy,
       setOddsPolicy,
       toast,
@@ -1052,17 +863,6 @@ function ProvidersInner({
       rechargeOpen,
       openRecharge,
       closeRecharge,
-      comboLegs,
-      comboOpen,
-      comboQuickMode,
-      openCombo,
-      closeCombo,
-      toggleComboLeg,
-      isInCombo,
-      removeComboLeg,
-      clearCombo,
-      loadComboLegs,
-      applyComboOddsUpdates,
       oddsPolicy,
       setOddsPolicy,
       toast,

@@ -47,6 +47,7 @@ import {
 import { playUiSound, triggerHaptic } from "@/lib/feedback";
 import { cn, eur, formatOdds } from "@/lib/format";
 import { mergeSingleSlimIntoFullMatch } from "@/lib/query-client";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import {
   generateBetIdempotencyKey,
   ODDS_CHANGED_CODE,
@@ -257,26 +258,26 @@ function EmptyBetslipIllustration() {
 export function DesktopBetslipSidebar() {
   const router = useRouter();
   const {
-    authReady,
-    user,
-    balance,
-    oddsFormat,
-    oddsPolicy,
-    setOddsPolicy,
-    setBalance,
-    openRecharge,
-    comboLegs,
-    removeComboLeg,
-    clearCombo,
-    applyComboOddsUpdates,
-    toast,
-    bumpBets,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  authReady,
+  user,
+  balance,
+  oddsFormat,
+  oddsPolicy,
+  setOddsPolicy,
+  setBalance,
+  openRecharge,
+  toast,
+  bumpBets,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const removeComboLeg = useComboStore((s) => s.remove);
+  const clearCombo = useComboStore((s) => s.clear);
+  const applyComboOddsUpdates = useComboStore((s) => s.applyOddsUpdates);
   const feedMatches = useFeedMatches();
 
   const [prevCur, setPrevCur] = useState(currency);

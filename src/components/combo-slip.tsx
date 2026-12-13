@@ -31,6 +31,7 @@ import { useApp } from "./providers";
 import { triggerRouteLoader } from "./pulse-flash-loader";
 import { cn, eur, formatOdds } from "@/lib/format";
 import { getBrowserQueryClient, writeMatchEverywhere } from "@/lib/query-client";
+import { useComboLegs, useComboOpen, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { oddsStableThreshold } from "@/components/odds-trend-corner";
 
 export interface ComboSelection {
@@ -56,17 +57,17 @@ export interface ComboSelection {
 export function ComboFloatingBar() {
   const pathname = usePathname();
   const {
-    comboLegs,
-    comboOpen,
-    comboQuickMode,
-    setComboQuickMode,
-    openCombo,
-    clearCombo,
-    target,
-    marketMatch,
-    rechargeOpen,
-    oddsFormat,
+  target,
+  marketMatch,
+  rechargeOpen,
+  oddsFormat,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const comboOpen = useComboOpen();
+  const comboQuickMode = useComboQuickMode();
+  const setComboQuickMode = useComboStore((s) => s.setQuickMode);
+  const openCombo = useComboStore((s) => s.openSheet);
+  const clearCombo = useComboStore((s) => s.clear);
 
   // Affiché uniquement sur les pages de paris (/matchs, /predictions, /paris) et jamais sur /tap
   const allowedRoute =
@@ -163,28 +164,28 @@ export function ComboSheet() {
   const router = useRouter();
   const dragControls = useDragControls();
   const {
-    comboLegs,
-    comboOpen,
-    closeCombo,
-    removeComboLeg,
-    clearCombo,
-    applyComboOddsUpdates,
-    oddsPolicy,
-    setOddsPolicy,
-    balance,
-    setBalance,
-    bumpBets,
-    openRecharge,
-    oddsFormat,
-    toast,
-    authReady,
-    user,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  oddsPolicy,
+  setOddsPolicy,
+  balance,
+  setBalance,
+  bumpBets,
+  openRecharge,
+  oddsFormat,
+  toast,
+  authReady,
+  user,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const comboOpen = useComboOpen();
+  const closeCombo = useComboStore((s) => s.closeSheet);
+  const removeComboLeg = useComboStore((s) => s.remove);
+  const clearCombo = useComboStore((s) => s.clear);
+  const applyComboOddsUpdates = useComboStore((s) => s.applyOddsUpdates);
 
   const [prevCur, setPrevCur] = useState(currency);
   const [stakeText, setStakeText] = useState(() =>

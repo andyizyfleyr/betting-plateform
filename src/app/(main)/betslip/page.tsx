@@ -59,6 +59,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { triggerRouteLoader } from "@/components/pulse-flash-loader";
 import { formatLocalAmount, localToEur } from "@/lib/countries";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { cn, eur, formatKickoff, formatOdds } from "@/lib/format";
 
 function LegLiveOddsBadge({
@@ -94,28 +95,28 @@ interface PlacedReceipt {
 export default function BetslipPage() {
   const router = useRouter();
   const {
-    comboLegs,
-    removeComboLeg,
-    clearCombo,
-    applyComboOddsUpdates,
-    oddsPolicy,
-    setOddsPolicy,
-    openMarkets,
-    balance,
-    setBalance,
-    bumpBets,
-    openRecharge,
-    oddsFormat,
-    toast,
-    authReady,
-    user,
-    setFeedMatches,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  oddsPolicy,
+  setOddsPolicy,
+  openMarkets,
+  balance,
+  setBalance,
+  bumpBets,
+  openRecharge,
+  oddsFormat,
+  toast,
+  authReady,
+  user,
+  setFeedMatches,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const removeComboLeg = useComboStore((s) => s.remove);
+  const clearCombo = useComboStore((s) => s.clear);
+  const applyComboOddsUpdates = useComboStore((s) => s.applyOddsUpdates);
   const feedMatches = useFeedMatches();
   const queryClient = useQueryClient();
 

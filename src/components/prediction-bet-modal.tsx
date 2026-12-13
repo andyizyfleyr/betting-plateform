@@ -23,6 +23,7 @@ import {
   localToEur,
   maxSpendableLocalFromEur,
 } from "@/lib/countries";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { cn, eur, formatKickoff, formatOdds } from "@/lib/format";
 
 interface Props {
@@ -78,24 +79,24 @@ function PredictionBetSheet({
 }) {
   const router = useRouter();
   const {
-    balance,
-    setBalance,
-    bumpBets,
-    oddsFormat,
-    oddsPolicy,
-    setOddsPolicy,
-    toast,
-    openRecharge,
-    comboLegs,
-    toggleComboLeg,
-    authReady,
-    user,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  balance,
+  setBalance,
+  bumpBets,
+  oddsFormat,
+  oddsPolicy,
+  setOddsPolicy,
+  toast,
+  openRecharge,
+  authReady,
+  user,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const dragControls = useDragControls();
 
   const computeDefaultStakeStr = () => {

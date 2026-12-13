@@ -8,12 +8,15 @@ import { normalizeCouponCode } from "@/lib/coupon-code";
 import { validateLoadedCoupon } from "@/lib/coupon-load-validation";
 import { useApp } from "@/components/providers";
 import type { ComboSelection } from "@/components/combo-slip";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
 type Mode = "menu" | "load" | "saving" | "saved" | null;
 
 export function BetslipMobileActions({ onClear }: { onClear: () => void }) {
-  const { comboLegs, loadComboLegs, bettingLimits, bettingLimitsReady, toast } = useApp();
+  const { bettingLimits, bettingLimitsReady, toast } = useApp();
+  const comboLegs = useComboLegs();
+  const loadComboLegs = useComboStore((s) => s.load);
   const [mode, setMode] = useState<Mode>(null);
   const [code, setCode] = useState("");
   const [savedCode, setSavedCode] = useState("");

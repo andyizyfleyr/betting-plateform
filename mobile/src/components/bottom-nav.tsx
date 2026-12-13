@@ -11,6 +11,7 @@ import {
 import { useApp } from "@/context/app-context";
 import { usePathname, useRouter } from "@/lib/router";
 import { DEFAULT_LANGUAGE, translate } from "@/lib/i18n/catalog";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
 const ITEMS = [
@@ -25,14 +26,14 @@ export function BottomNav() {
   const pathname = usePathname();
   const router = useRouter();
   const {
-    user,
-    pendingCount,
-    comboLegs,
-    closeMarkets,
-    closeBet,
-    closeCombo,
-    hapticsEnabled,
+  user,
+  pendingCount,
+  closeMarkets,
+  closeBet,
+  hapticsEnabled,
   } = useApp();
+  const comboLegs = useComboLegs();
+  const closeCombo = useComboStore((s) => s.closeSheet);
 
   if (
     user?.role === "admin" ||

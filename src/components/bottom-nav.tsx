@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Layers, SlidersHorizontal, Ticket, TrendingUp, Trophy } from "lucide-react";
 import { useApp } from "./providers";
 import { DEFAULT_LANGUAGE, translate } from "@/lib/i18n/catalog";
+import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { cn } from "@/lib/format";
 
 const ITEMS = [
@@ -17,8 +18,9 @@ const ITEMS = [
 
 export function BottomNav() {
   const pathname = usePathname();
-  const { pendingCount, comboLegs, user, closeMarkets, closeBet, closeCombo } =
-    useApp();
+  const { pendingCount, user, closeMarkets, closeBet } = useApp();
+  const comboLegs = useComboLegs();
+  const closeCombo = useComboStore((s) => s.closeSheet);
   const slipCount = comboLegs.length;
 
   if (

@@ -20,7 +20,7 @@ import {
   type OddsChangedLegDetail,
   type PaymentProvider,
 } from "@/lib/api";
-import { MAX_COMBO_LEGS } from "@/lib/combo-math";
+import { useComboStore } from "@/lib/combo-store";
 import { DEFAULT_BETTING_LIMITS, limitsForCurrency, validateBettingLimits, type BettingLimits } from "@/lib/betting-limits-shared";
 import { API_BASE_URL } from "@/lib/http";
 import {
@@ -91,11 +91,6 @@ export interface ComboSelection {
   isLive?: boolean;
 }
 
-// Persiste les sélections, jamais les cotes ; elles sont rechargées avant validation.
-function serializeComboSelections(legs: ComboSelection[]): string {
-  return JSON.stringify(legs.map((leg) => ({ ...leg, odds: 0 })));
-}
-
 export type ComboSlipLeg = ComboSelection;
 
 export type ComboToggleResult =
@@ -136,18 +131,6 @@ interface AppContextValue {
   setFeedMatches: (list: ClientMatch[]) => void;
   refreshFeedMatches: (force?: boolean) => Promise<void>;
   refreshPulseNow: () => Promise<void>;
-  comboLegs: ComboSelection[];
-  comboOpen: boolean;
-  openCombo: () => void;
-  closeCombo: () => void;
-  comboQuickMode: boolean;
-  setComboQuickMode: (v: boolean) => void;
-  toggleComboLeg: (leg: ComboSelection) => ComboToggleResult;
-  removeComboLeg: (uid: string) => void;
-  clearCombo: () => void;
-  loadComboLegs: (legs: ComboSelection[]) => void;
-  applyComboOddsUpdates: (updates?: OddsChangedLegDetail[]) => void;
-  isInCombo: (uid: string, market: string, selection: string) => boolean;
   oddsPolicy: OddsChangePolicy;
   setOddsPolicy: (p: OddsChangePolicy) => void;
   dataSaverMode: boolean;
@@ -172,7 +155,6 @@ interface AppContextValue {
   toast: (t: Omit<ToastItem, "id">) => void;
 }
 
-const COMBO_STORAGE_KEY = "pulse_android_combo_v2";
 const POLICY_STORAGE_KEY = "pulse_odds_change_policy_v1";
 const DATASAVER_STORAGE_KEY = "pulse_android_datasaver_v1";
 const USER_STORAGE_KEY = "pulse_cached_user_v1";
@@ -256,8 +238,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [feedMatches, setFeedMatchesState] = useState<ClientMatch[] | null>(() =>
     getCachedMatchesList()
   );
-  const [comboLegs, setComboLegs] = useState<ComboSelection[]>([]);
-  const [comboOpen, setComboOpen] = useState(false);
+  // Coupon combiné : store Zustand dédié (sélecteurs → seuls les composants
+  // qui lisent le coupon se re-rendent, cf. @/lib/combo-store).
+  const comboLegsCount = useComboStore((s) => s.legs.length);
+  const comboOpen = useComboStore((s) => s.open);
   const [comboQuickMode, setComboQuickMode] = useState(false);
   // Mode par défaut : aucun écran de confirmation de cote. Sur du live, les
   // cotes bougent toutes les secondes ; le joueur peut revenir au mode strict
@@ -272,10 +256,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [marketMatch, setMarketMatch] = useState<ClientMatch | null>(null);
   const [rechargeOpen, setRechargeOpen] = useState(false);
 
-  const comboLegsRef = useRef<ComboSelection[]>([]);
-  comboLegsRef.current = comboLegs;
-
   const hapticsEnabled = user?.haptics ?? true;
+  // Alimente le store combo avec la préférence haptique.
+  useEffect(() => {
+    useComboStore.getState().setHaptics(hapticsEnabled);
+  }, [hapticsEnabled]);
   const soundEnabled = user?.sound ?? true;
   const oddsFormat = user?.oddsFormat ?? "decimal";
 
@@ -323,6 +308,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const bettingLimits = limitsQuery.data ?? DEFAULT_BETTING_LIMITS;
   const bettingLimitsReady = Boolean(limitsQuery.data) && !limitsQuery.isError;
+  // Alimente le store combo avec les limites de mise.
+  useEffect(() => {
+    useComboStore.getState().setMaxLegs(bettingLimits.maxComboLegs);
+  }, [bettingLimits.maxComboLegs]);
   const maxPayoutEur = limitsForCurrency(bettingLimits, currency).maxPayoutEur;
   const currencyConfig = useMemo(() => {
     const base = getCurrencyConfig(currency);
@@ -378,69 +367,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setFeedMatches = useCallback((list: ClientMatch[]) => {
     setFeedMatchesState(list);
-    if (!list || list.length === 0) return;
-    setComboLegs((prevLegs) => {
-      if (prevLegs.length === 0) return prevLegs;
-      const byId = new Map(list.map((m) => [m.id, m]));
-      let changed = false;
-      const next = prevLegs.map((leg) => {
-        if (leg.kind !== "sport" || leg.matchId == null) return leg;
-        const m = byId.get(leg.matchId);
-        if (!m || m.status === "finished") return leg;
-        let liveOdds: number | null = null;
-        for (const g of m.markets ?? []) {
-          if (g.key !== leg.market && !(leg.market === "result" && g.key === "1x2")) {
-            continue;
-          }
-          for (const o of g.outcomes ?? []) {
-            if (o.key === leg.selection && Number.isFinite(o.odds) && o.odds > 1) {
-              liveOdds = roundOdds2(o.odds);
-              break;
-            }
-          }
-          if (liveOdds == null) {
-            for (const r of g.rows ?? []) {
-              for (const o of r.outcomes) {
-                if (o.key === leg.selection && Number.isFinite(o.odds) && o.odds > 1) {
-                  liveOdds = roundOdds2(o.odds);
-                  break;
-                }
-              }
-              if (liveOdds != null) break;
-            }
-          }
-        }
-        if (liveOdds == null && (leg.market === "result" || leg.market === "1x2")) {
-          if (
-            (leg.selection === "V1" || leg.selection === "home") &&
-            m.oddsHome > 1
-          ) {
-            liveOdds = roundOdds2(m.oddsHome);
-          } else if (
-            (leg.selection === "X" || leg.selection === "draw") &&
-            m.oddsDraw != null &&
-            m.oddsDraw > 1
-          ) {
-            liveOdds = roundOdds2(m.oddsDraw);
-          } else if (
-            (leg.selection === "V2" || leg.selection === "away") &&
-            m.oddsAway > 1
-          ) {
-            liveOdds = roundOdds2(m.oddsAway);
-          }
-        }
-        const nextIsLive = m.status === "live";
-        const nextOdds = liveOdds ?? leg.odds;
-        if (Math.abs(nextOdds - leg.odds) >= 0.005 || Boolean(leg.isLive) !== nextIsLive) {
-          changed = true;
-          return { ...leg, odds: nextOdds, isLive: nextIsLive };
-        }
-        return leg;
-      });
-      if (!changed) return prevLegs;
-      void AsyncStorage.setItem(COMBO_STORAGE_KEY, serializeComboSelections(next)).catch(() => {});
-      return next;
-    });
+    // Synchronise les cotes live du coupon dans le même lot (store Zustand).
+    useComboStore.getState().syncLiveOddsFromFeed(list);
   }, []);
 
   useEffect(() => {
@@ -464,9 +392,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         withStorageTimeout(
           (async () => {
             try {
-              const [rawCombo, rawPolicy, rawSaver, rawGuestCountry] =
+              const [rawPolicy, rawSaver, rawGuestCountry] =
                 await Promise.all([
-                  AsyncStorage.getItem(COMBO_STORAGE_KEY),
                   AsyncStorage.getItem(POLICY_STORAGE_KEY),
                   AsyncStorage.getItem(DATASAVER_STORAGE_KEY),
                   AsyncStorage.getItem(GUEST_COUNTRY_STORAGE_KEY),
@@ -494,13 +421,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   })
                   .catch(() => {});
               }
-              if (mounted && rawCombo) {
-                const parsed = JSON.parse(rawCombo) as ComboSelection[];
-                if (Array.isArray(parsed)) {
-                  const restored = parsed.slice(0, MAX_COMBO_LEGS).map((leg) => ({ ...leg, odds: 0 }));
-                  setComboLegs(restored);
-                  void AsyncStorage.setItem(COMBO_STORAGE_KEY, serializeComboSelections(restored)).catch(() => {});
-                }
+              if (mounted) {
+                // Restauration du coupon déléguée au store (persistance identique).
+                await useComboStore.getState().hydrate();
               }
               if (
                 mounted &&
@@ -653,115 +576,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [betsVersion, queryClient, setBalance, user]);
 
-  const persistCombo = useCallback((next: ComboSelection[]) => {
-    comboLegsRef.current = next;
-    setComboLegs(next);
-    void AsyncStorage.setItem(COMBO_STORAGE_KEY, serializeComboSelections(next)).catch(
-      () => {}
-    );
-  }, []);
-
-  const toggleComboLeg = useCallback(
-    (leg: ComboSelection): ComboToggleResult => {
-      const prev = comboLegsRef.current;
-
-      const exactIdx = prev.findIndex(
-        (l) =>
-          l.uid === leg.uid &&
-          l.market === leg.market &&
-          l.selection === leg.selection
-      );
-      if (exactIdx !== -1) {
-        const next = prev.filter((_, i) => i !== exactIdx);
-        persistCombo(next);
-        triggerHaptic("light", hapticsEnabled);
-        return "removed";
-      }
-
-      // Interdit le mélange Match réel ("manual") + Match virtuel ("virtual")
-      if (leg.kind === "sport" && leg.matchSource) {
-        const otherSport = prev.filter(
-          (l) => l.kind === "sport" && l.uid !== leg.uid && l.matchSource
-        );
-        if (otherSport.some((l) => l.matchSource !== leg.matchSource)) {
-          triggerHaptic("error", hapticsEnabled);
-          return "source_conflict";
-        }
-      }
-
-      const sameEventIdx = prev.findIndex((l) => l.uid === leg.uid);
-      if (sameEventIdx !== -1) {
-        const next = [...prev];
-        next[sameEventIdx] = leg;
-        persistCombo(next);
-        triggerHaptic("light", hapticsEnabled);
-        return "replaced";
-      }
-
-      if (prev.length >= bettingLimits.maxComboLegs) {
-        triggerHaptic("warning", hapticsEnabled);
-        return "full";
-      }
-
-      const next = [...prev, leg];
-      persistCombo(next);
-      triggerHaptic("light", hapticsEnabled);
-      return "added";
-    },
-    [hapticsEnabled, persistCombo, bettingLimits.maxComboLegs]
-  );
-
-  const removeComboLeg = useCallback(
-    (uid: string) => {
-      const next = comboLegsRef.current.filter((l) => l.uid !== uid);
-      persistCombo(next);
-      triggerHaptic("light", hapticsEnabled);
-    },
-    [hapticsEnabled, persistCombo]
-  );
-
-  const clearCombo = useCallback(() => {
-    persistCombo([]);
-  }, [persistCombo]);
-
-  const loadComboLegs = useCallback(
-    (legs: ComboSelection[]) => {
-      persistCombo(legs.slice(0, MAX_COMBO_LEGS));
-    },
-    [persistCombo]
-  );
-
-  const applyComboOddsUpdates = useCallback(
-    (updates?: OddsChangedLegDetail[]) => {
-      if (!updates || updates.length === 0) return;
-      const next = comboLegsRef.current.map((leg) => {
-        const found = updates.find((u) =>
-          leg.kind === "sport"
-            ? u.kind === "sport" &&
-              u.matchId === leg.matchId &&
-              u.market === leg.market &&
-              u.selection === leg.selection
-            : u.kind === "prediction" &&
-              u.questionId === leg.questionId &&
-              u.selection === leg.selection
-        );
-        return found ? { ...leg, odds: roundOdds2(found.currentOdds) } : leg;
-      });
-      persistCombo(next);
-    },
-    [persistCombo]
-  );
-
-  const isInCombo = useCallback(
-    (uid: string, market: string, selection: string) => {
-      return comboLegs.some(
-        (l) =>
-          l.uid === uid && l.market === market && l.selection === selection
-      );
-    },
-    [comboLegs]
-  );
-
   const setOddsPolicy = useCallback((p: OddsChangePolicy) => {
     setOddsPolicyState(p);
     void AsyncStorage.setItem(POLICY_STORAGE_KEY, p).catch(() => {});
@@ -791,12 +605,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [hapticsEnabled]
   );
   const closeMarkets = useCallback(() => setMarketMatch(null), []);
-
-  const openCombo = useCallback(() => {
-    triggerHaptic("light", hapticsEnabled);
-    setComboOpen(true);
-  }, [hapticsEnabled]);
-  const closeCombo = useCallback(() => setComboOpen(false), []);
 
   const openRecharge = useCallback(() => {
     triggerHaptic("light", hapticsEnabled);
@@ -834,18 +642,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setFeedMatches,
       refreshFeedMatches,
       refreshPulseNow,
-      comboLegs,
-      comboOpen,
-      openCombo,
-      closeCombo,
-      comboQuickMode,
-      setComboQuickMode,
-      toggleComboLeg,
-      removeComboLeg,
-      clearCombo,
-      loadComboLegs,
-      applyComboOddsUpdates,
-      isInCombo,
       oddsPolicy,
       setOddsPolicy,
       dataSaverMode,
@@ -870,7 +666,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toast,
     }),
     [
-      applyComboOddsUpdates,
       applyUser,
       authReady,
       sessionRestoring,
@@ -885,25 +680,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setGuestCountryCode,
       betsVersion,
       bumpBets,
-      clearCombo,
       closeBet,
-      closeCombo,
       closeMarkets,
       closeRecharge,
-      comboLegs,
-      comboOpen,
       comboQuickMode,
       adminPendingFinance,
       dataSaverMode,
       feedMatches,
       hapticsEnabled,
-      isInCombo,
-      loadComboLegs,
       marketMatch,
       oddsFormat,
       oddsPolicy,
       openBet,
-      openCombo,
       openMarkets,
       openRecharge,
       paymentProviders,
@@ -911,7 +699,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       rechargeOpen,
       refreshFeedMatches,
       refreshPulseNow,
-      removeComboLeg,
       setBalance,
       setDataSaverMode,
       setFeedMatches,
@@ -919,7 +706,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       soundEnabled,
       target,
       toast,
-      toggleComboLeg,
       user,
     ]
   );

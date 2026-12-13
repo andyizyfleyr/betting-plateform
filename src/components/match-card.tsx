@@ -22,6 +22,11 @@ import { LiveMatchTracker } from "./live-match-tracker";
 import type { LiveClockSource } from "@/lib/live-clock";
 import { hasAnyRealStats, RealMatchStatsCard } from "./real-match-stats-card";
 import { formatGoalSummaryStrings } from "@/lib/match-events";
+import {
+  useComboIsIn,
+  useComboQuickMode,
+  useComboStore,
+} from "@/lib/combo-store";
 import { cn, formatKickoff, formatOdds } from "@/lib/format";
 
 export function LiveStatusBadge({
@@ -387,8 +392,10 @@ const TeamRow = memo(function TeamRow({
 });
 
 export function ResultOdds({ match }: { match: ClientMatch }) {
-  const { openBet, target, isInCombo, comboQuickMode, toggleComboLeg, toast } =
-    useApp();
+  const { openBet, target, toast } = useApp();
+  const isInCombo = useComboIsIn();
+  const comboQuickMode = useComboQuickMode();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
   const comboUid = `sport-${match.id}`;
 
   // Si en fin de match une issue 1x2 est déjà fermée dans markets, on reflète exactement les issues ouvertes

@@ -8,21 +8,22 @@ import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility"
 import { eur } from "@/lib/format";
 import { usePathname, useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
+import { useComboStore } from "@/lib/combo-store";
 import { PulseLogo } from "./pulse-logo";
 
 export function AppHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const {
-    authReady,
-    sessionRestoring,
-    user,
-    balance,
-    applyUser,
-    clearCombo,
-    openRecharge,
-    toast,
+  authReady,
+  sessionRestoring,
+  user,
+  balance,
+  applyUser,
+  openRecharge,
+  toast,
   } = useApp();
+  const clearCombo = useComboStore((s) => s.clear);
   const authPending = !authReady || sessionRestoring;
   const [loggingOut, setLoggingOut] = useState(false);
   const balanceHidden = useBalanceHidden();

@@ -28,6 +28,7 @@ import { eur, formatOdds } from "@/lib/format";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 import { OddsLockControls } from "./odds-lock-controls";
+import { useComboIsIn, useComboStore } from "@/lib/combo-store";
 import { TouchStakePad } from "./touch-stake-pad";
 
 export function PredictionBetModal({
@@ -41,27 +42,27 @@ export function PredictionBetModal({
 }) {
   const router = useRouter();
   const {
-    authReady,
-    sessionRestoring,
-    user,
-    balance,
-    setBalance,
-    pendingCount,
-    setPendingCount,
-    bumpBets,
-    oddsFormat,
-    oddsPolicy,
-    setOddsPolicy,
-    toggleComboLeg,
-    isInCombo,
-    openRecharge,
-    toast,
-    currency,
-    currencyConfig,
-    bettingLimits,
-    bettingLimitsReady,
-    maxPayoutEur,
+  authReady,
+  sessionRestoring,
+  user,
+  balance,
+  setBalance,
+  pendingCount,
+  setPendingCount,
+  bumpBets,
+  oddsFormat,
+  oddsPolicy,
+  setOddsPolicy,
+  openRecharge,
+  toast,
+  currency,
+  currencyConfig,
+  bettingLimits,
+  bettingLimitsReady,
+  maxPayoutEur,
   } = useApp();
+  const toggleComboLeg = useComboStore((s) => s.toggle);
+  const isInCombo = useComboIsIn();
   const authPending = !authReady || sessionRestoring;
 
   const predictionTarget =
