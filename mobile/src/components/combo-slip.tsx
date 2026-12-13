@@ -41,6 +41,7 @@ import { useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 import { OddsLockControls } from "./odds-lock-controls";
 import { TeamAvatar } from "./team-avatar";
+import { mobileQueryClient, writeMatchEverywhere } from "@/lib/query-client";
 import { TouchStakePad } from "./touch-stake-pad";
 
 export type { ComboSelection };
@@ -127,6 +128,11 @@ export function ComboSheet() {
           hasPreds ? api.predictionsCatalog().catch(() => null) : Promise.resolve(null),
         ]);
         if (!active) return;
+        // Source unique : les fiches fraîches sont écrites dans les caches
+        // partagés (liste + détail) — plus de copie locale concurrente.
+        for (const r of matchResults) {
+          if (r?.match) writeMatchEverywhere(mobileQueryClient, r);
+        }
         const updates: Parameters<typeof applyComboOddsUpdates>[0] = [];
         const matchById = new Map(
           matchResults

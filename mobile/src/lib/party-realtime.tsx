@@ -32,7 +32,9 @@ import {
   mergeSlimIntoMobileMatch,
   mergeSlimIntoMobileMatches,
   mobileQueryKeys,
+  preferFresherDetailCaches,
   preferNewerServerTime,
+  writeMatchEverywhere,
 } from "@/lib/query-client";
 
 interface MobileRealtimeContextValue {
@@ -527,12 +529,15 @@ export function useMobileMatchesSlimQuery(options?: {
     // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
     // plus récent ne doit pas écraser le cache (course → flash de score).
     queryFn: async () =>
-      preferNewerServerTime(
-        queryClient.getQueryData<{
-          matches: ClientMatch[];
-          serverTime?: string;
-        }>(mobileQueryKeys.matchesSlim),
-        await api.matchesSlim(),
+      preferFresherDetailCaches(
+        queryClient,
+        preferNewerServerTime(
+          queryClient.getQueryData<{
+            matches: ClientMatch[];
+            serverTime?: string;
+          }>(mobileQueryKeys.matchesSlim),
+          await api.matchesSlim(),
+        ),
       ),
     enabled: options?.enabled ?? true,
     initialData:
@@ -557,7 +562,10 @@ export async function forceRefreshMobileMatchesFeed(
     mobileQueryKeys.matchesSlim
   );
   const merged = mergeSlimIntoMobileMatches(prev?.matches, fresh.matches);
-  const payload = { matches: merged, serverTime: fresh.serverTime };
+  const payload = preferFresherDetailCaches(queryClient, {
+    matches: merged,
+    serverTime: fresh.serverTime,
+  });
   queryClient.setQueryData(mobileQueryKeys.matchesSlim, payload);
   return payload;
 }
@@ -568,6 +576,7 @@ export async function forceRefreshMobileMatchDetail(
 ): Promise<{ match: ClientMatch; serverTime?: string }> {
   const fresh = await api.matchById(matchId, { forceRefresh: true });
   queryClient.setQueryData(mobileQueryKeys.matchDetail(matchId), fresh);
+  if (fresh?.match) writeMatchEverywhere(queryClient, fresh);
   type MatchesCacheData = { matches: ClientMatch[]; serverTime?: string };
   queryClient.setQueryData<MatchesCacheData>(
     mobileQueryKeys.matchesSlim,
@@ -631,14 +640,17 @@ export function useMobileMatchDetailQuery(
   return useQuery({
     queryKey: mobileQueryKeys.matchDetail(matchId),
     // Garde `serverTime` : ne jamais écraser une fiche plus récente (anti-flash but).
-    queryFn: async () =>
-      preferNewerServerTime(
+    queryFn: async () => {
+      const payload = preferNewerServerTime(
         queryClient.getQueryData<{
           match: ClientMatch;
           serverTime?: string;
         }>(mobileQueryKeys.matchDetail(matchId)),
         await api.matchById(matchId),
-      ),
+      );
+      if (payload?.match) writeMatchEverywhere(queryClient, payload);
+      return payload;
+    },
     enabled:
       (options?.enabled ?? true) && Number.isInteger(matchId) && matchId > 0,
     initialData: options?.initialMatch

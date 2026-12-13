@@ -25,6 +25,7 @@ import {
   localToEur,
   maxSpendableLocalFromEur,
 } from "@/lib/countries";
+import { getBrowserQueryClient, writeMatchEverywhere } from "@/lib/query-client";
 import { cn, eur, formatOdds } from "@/lib/format";
 
 const POLL_INTERVAL = 3_500;
@@ -159,6 +160,7 @@ function BetModalSheet({
       if (typeof document !== "undefined" && document.hidden) return;
       try {
         const r = await api.matchById(target.match.id);
+        if (r?.match) writeMatchEverywhere(getBrowserQueryClient(), r);
         if (!active || !r.match) return;
         const fresh = r.match;
 

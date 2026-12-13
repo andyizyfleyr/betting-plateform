@@ -30,6 +30,8 @@ import {
 import { useApp } from "./providers";
 import { triggerRouteLoader } from "./pulse-flash-loader";
 import { cn, eur, formatOdds } from "@/lib/format";
+import { getBrowserQueryClient, writeMatchEverywhere } from "@/lib/query-client";
+import { oddsStableThreshold } from "@/components/odds-trend-corner";
 
 export interface ComboSelection {
   uid: string; // ex: "sport-12" ou "pred-5" (1 seule par événement)
@@ -234,6 +236,12 @@ export function ComboSheet() {
           hasPreds ? api.predictionsCatalog().catch(() => null) : Promise.resolve(null),
         ]);
         if (!active) return;
+        // Source unique : chaque fiche fraîche est écrite dans les caches
+        // partagés (liste + détail) au lieu de rester une copie locale.
+        const queryClient = getBrowserQueryClient();
+        for (const r of matchResults) {
+          if (r?.match) writeMatchEverywhere(queryClient, r);
+        }
         const updates: Parameters<typeof applyComboOddsUpdates>[0] = [];
         const matchById = new Map(
           matchResults
@@ -265,7 +273,8 @@ export function ComboSheet() {
             }
             if (
               nextOdds != null &&
-              Math.abs(roundOdds2(nextOdds) - roundOdds2(leg.odds)) >= 0.005
+              Math.abs(roundOdds2(nextOdds) - leg.odds) >=
+                oddsStableThreshold(leg.odds)
             ) {
               updates.push({
                 kind: "sport",
@@ -289,7 +298,8 @@ export function ComboSheet() {
                     null);
             if (
               optOdds != null &&
-              Math.abs(roundOdds2(optOdds) - roundOdds2(leg.odds)) >= 0.005
+              Math.abs(roundOdds2(optOdds) - leg.odds) >=
+                oddsStableThreshold(leg.odds)
             ) {
               updates.push({
                 kind: "prediction",
