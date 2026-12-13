@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 /**
  * Store Zustand du coupon combiné (mobile).
  *
@@ -266,7 +267,16 @@ export function useComboIsIn(): (
   market: string,
   selection: string
 ) => boolean {
-  return useComboStore((s) => s.isIn);
+  // DÉPEND de `legs` : sinon le rouge « sélection » n'apparaît qu'au prochain
+  // re-render externe (sélecteur-fonction stable → aucune notification).
+  const legs = useComboStore((s) => s.legs);
+  return useCallback(
+    (uid, market, selection) =>
+      legs.some(
+        (l) => l.uid === uid && l.market === market && l.selection === selection
+      ),
+    [legs]
+  );
 }
 
 export function useComboActions() {
