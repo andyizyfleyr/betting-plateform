@@ -333,6 +333,101 @@ async function main(): Promise<void> {
       JSON.stringify(twice) === JSON.stringify(baseFeed),
       "swapFeedSides appliqué deux fois → identique à l'original",
     );
+
+    // --- Anti-oscillation (rapport : le but sautait d'une équipe à l'autre) ---
+    const {
+      decideFeedSideOrientation,
+      feedProposesStrictInversion,
+    } = await import("./src/lib/real-sports-feed");
+
+    // (d) Orientation décidée par les noms.
+    ok(
+      decideFeedSideOrientation("Athletic Club", "Deportivo de La Coruña", baseFeed) ===
+        "straight",
+      "orientation : noms résolus dans l'ordre → straight",
+    );
+    ok(
+      decideFeedSideOrientation("Deportivo", "Athletic Club", baseFeed) === "flipped",
+      "orientation : noms résolus en croisé → flipped",
+    );
+
+    // (e) Indécis : noms non résolus + marqueurs absents → unknown (aucune devinette).
+    const unknownFeed = {
+      ...baseFeed,
+      externalId: "900001",
+      homeAliases: ["Club Inconnu XYZ"],
+      awayAliases: ["Autre Club QQQ"],
+      sidesMarker: "none" as const,
+    };
+    ok(
+      decideFeedSideOrientation("Deportivo", "Athletic Club", unknownFeed) === "unknown",
+      "orientation : noms non résolus sans marqueur → unknown (pas de devinette)",
+    );
+
+    // (f) Marqueurs homeAway complets → ordre officiel fiable, même sans noms.
+    ok(
+      decideFeedSideOrientation("Deportivo", "Athletic Club", {
+        ...unknownFeed,
+        sidesMarker: "both",
+      }) === "straight",
+      "orientation : marqueurs homeAway complets → straight",
+    );
+
+    // (g) Sticky : une orientation résolue ne régresse pas en unknown sur un tick indécis.
+    const stickyFeed = { ...baseFeed, externalId: "900002" };
+    decideFeedSideOrientation("Deportivo", "Athletic Club", stickyFeed); // → flipped (mémorisé)
+    const laterUnknown = {
+      ...unknownFeed,
+      externalId: "900002",
+      homeAliases: ["ZZZ Inconnu"],
+      awayAliases: ["QQQ Inconnu"],
+      sidesMarker: "none" as const,
+    };
+    ok(
+      decideFeedSideOrientation("Deportivo", "Athletic Club", laterUnknown) === "flipped",
+      "orientation sticky : un tick indécis réutilise la dernière orientation résolue",
+    );
+
+    // (h) Filet : flux indécis proposant l'inversion stricte de l'état connu → détection.
+    ok(
+      feedProposesStrictInversion(
+        { ...unknownFeed, homeScore: 0, awayScore: 1 },
+        1,
+        0,
+      ) === true,
+      "filet : indécis proposant 0-1 alors que la ligne dit 1-0 → inversion stricte détectée",
+    );
+    ok(
+      feedProposesStrictInversion(
+        { ...unknownFeed, homeScore: 1, awayScore: 0 },
+        1,
+        0,
+      ) === false,
+      "filet : indécis confirmant 1-0 → aucune inversion",
+    );
+    ok(
+      feedProposesStrictInversion(
+        { ...unknownFeed, homeScore: 0, awayScore: 1 },
+        0,
+        0,
+      ) === false,
+      "filet : état symétrique 0-0 → jamais bloqué (inversion non détectable)",
+    );
+
+    // (i) Scénario du bug (régression) : tick résolu puis tick indécis inversé —
+    // la décision sticky empêche l'oscillation droite/inversée.
+    const osc = { ...baseFeed, externalId: "900003" };
+    const tickResolved = decideFeedSideOrientation("Deportivo", "Athletic Club", osc);
+    const tickUnknownInverted = decideFeedSideOrientation("Deportivo", "Athletic Club", {
+      ...osc,
+      homeAliases: ["X Y"],
+      awayAliases: ["Z W"],
+      sidesMarker: "none" as const,
+    });
+    ok(
+      tickResolved === "flipped" && tickUnknownInverted === "flipped",
+      "anti-oscillation : tick résolu puis indécis → même orientation (le score ne clignote plus)",
+    );
   }
 
   console.log("6. Stabilité des cotes (pas de dérive sans raison)");
