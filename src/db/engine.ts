@@ -36,6 +36,7 @@ import { minuteNumber } from "@/lib/markets";
 import { buildServerClockAnchor, virtualClockFromStep } from "@/lib/live-clock";
 import {
   VIRTUAL_BATCH_SIZE,
+  VIRTUAL_CONCURRENT_LIVE,
   VIRTUAL_MATCH_DURATION_MS,
   VIRTUAL_MATCH_SECONDS,
   isVirtualSlotStart,
@@ -94,9 +95,10 @@ export const VIRTUAL_STEP_MIN_MS = 6_240;
 export const VIRTUAL_STEP_MAX_MS = 6_400;
 const TOTAL_CLOCK_STEPS = 95;
 
-/** Directs simultanés : le match unique du créneau. */
+/** Directs simultanés : plafond produit (2) — le créneau suivant part sans
+ *  attendre la fin du match en cours (évite la dérive « Imminent » → disparu). */
 export function concurrentLiveVirtual(): number {
-  return Math.max(1, VIRTUAL_BATCH_SIZE);
+  return Math.max(1, VIRTUAL_CONCURRENT_LIVE);
 }
 
 const MATCH_REGIMES = [
@@ -606,7 +608,7 @@ async function executeTick(now: number): Promise<void> {
     }
   }
 
-  // 2. Deux directs simultanés au maximum (le lot du créneau).
+  // 2. Plafond de directs simultanés (2) : au-delà, les extras sont repoussés.
   stillLive.sort((a, b) => {
     const betsDiff =
       (betsByMatch.get(b.id)?.length ?? 0) -
