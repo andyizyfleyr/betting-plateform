@@ -468,9 +468,10 @@ function ComboBetTicket({
           </View>
         </View>
 
-        {/* Montants, séparés du corps par une ligne pointillée */}
-        <TicketDash />
-        <View style={styles.amountsRow}>
+        {/* Montants, séparés du corps par une ligne pointillée (pied de coupon) */}
+        <View style={styles.amountsFooter}>
+          <TicketDash />
+          <View style={styles.amountsRow}>
           <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
             label="Cote"
@@ -508,6 +509,7 @@ function ComboBetTicket({
               tone="pot"
             />
           )}
+          </View>
         </View>
       </Pressable>
 
@@ -664,9 +666,10 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
           </View>
         </View>
 
-        {/* Montants, séparés du corps par une ligne pointillée */}
-        <TicketDash />
-        <View style={styles.amountsRow}>
+        {/* Montants, séparés du corps par une ligne pointillée (pied de coupon) */}
+        <View style={styles.amountsFooter}>
+          <TicketDash />
+          <View style={styles.amountsRow}>
           <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
             label="Cote"
@@ -704,6 +707,7 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
               tone="pot"
             />
           )}
+          </View>
         </View>
       </Pressable>
 
@@ -724,6 +728,14 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
     overflow: "hidden",
+  },
+  amountsFooter: {
+    marginHorizontal: -12,
+    marginBottom: -12,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    backgroundColor: "#f8f9fb",
   },
   dashWrap: {
     position: "relative",
@@ -910,6 +922,12 @@ const styles = StyleSheet.create({
   },
   selectionBar: {
     marginTop: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#e1e4ea",
+    backgroundColor: "#eef1f5",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
