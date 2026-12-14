@@ -576,16 +576,20 @@ export function MatchHero({
             {hasScore ? compactLine : kickoff}
           </div>
 
-          <div className="mt-[10px] flex items-center gap-2 px-0">
-            <span
-              className="min-w-0 flex-1 break-words text-right text-white"
-              style={teamNameStyle(match.homeTeam)}
-            >
-              {match.homeTeam}
-            </span>
+          {/* Grille strictement symétrique : domicile | score central | extérieur */}
+          <div className="mt-[10px] grid grid-cols-[1fr_auto_1fr] items-center gap-x-2">
+            {/* Domicile : nom puis logo, collés vers le centre */}
+            <div className="flex min-w-0 items-center justify-end gap-2">
+              <span
+                className="min-w-0 break-words text-right text-white line-clamp-2"
+                style={teamNameStyle(match.homeTeam)}
+              >
+                {match.homeTeam}
+              </span>
+              <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
+            </div>
 
-            <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
-
+            {/* Score exactement centré sur l'axe de la carte */}
             <span
               className="shrink-0 text-center font-normal tabular-nums text-white"
               style={{
@@ -600,14 +604,16 @@ export function MatchHero({
                 : "VS"}
             </span>
 
-            <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
-
-            <span
-              className="min-w-0 flex-1 break-words text-left text-white"
-              style={teamNameStyle(match.awayTeam)}
-            >
-              {match.awayTeam}
-            </span>
+            {/* Extérieur : logo puis nom, collés vers le centre */}
+            <div className="flex min-w-0 items-center justify-start gap-2">
+              <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
+              <span
+                className="min-w-0 break-words text-left text-white line-clamp-2"
+                style={teamNameStyle(match.awayTeam)}
+              >
+                {match.awayTeam}
+              </span>
+            </div>
           </div>
 
           {/* Temps écoulé : se replie au défilement */}

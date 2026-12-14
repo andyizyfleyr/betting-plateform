@@ -668,7 +668,12 @@ export function StatusPill({
       </span>
     );
   }
-  return null;
+  /* En attente de coup d'envoi : le pari est accepté mais pas encore joué */
+  return (
+    <span className="shrink-0 rounded-full bg-[#eef1f5] px-2.5 py-0.5 font-display text-[10px] font-semibold text-mist">
+      Accepté
+    </span>
+  );
 }
 
 function Amount({

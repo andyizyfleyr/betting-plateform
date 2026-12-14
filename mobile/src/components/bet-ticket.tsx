@@ -151,7 +151,12 @@ export function StatusPill({
       </View>
     );
   }
-  return null;
+  /* En attente de coup d'envoi : le pari est accepté mais pas encore joué */
+  return (
+    <View style={[styles.statusPill, styles.statusPending]}>
+      <Text style={[styles.statusText, { color: COLORS.mist }]}>Accepté</Text>
+    </View>
+  );
 }
 
 export const BetStatusBadge = StatusPill;
