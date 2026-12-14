@@ -83,7 +83,7 @@ const INTER_MATCH_GAP_MS = 3_000;
 
 /**
  * Rythme des matchs :
- * - Matchs virtuels automatiques (`source = "virtual"`) : modèle dédié de 5 minutes
+ * - Matchs virtuels automatiques (`source = "virtual"`) : modèle dédié de 1 minute
  *   réelles, un match par créneau de 1 min (1440 par 24 h), chrono mm:ss sans
  *   temps additionnel (voir `src/lib/virtual-match.ts`).
  * - Matchs manuels créés par l'admin (`source = "manual"`) : rythme réel confortable (40 s / min)
@@ -217,21 +217,45 @@ export function stepMsForMatch(
   return VIRTUAL_STEP_MIN_MS + (h % (span + 1));
 }
 
-/** Durée totale d'un match (ms) du coup d'envoi jusqu'au coup de sifflet final. */
+/**
+ * Durée totale canonique d'un match (ms) du coup d'envoi au coup de sifflet final.
+ * Les matchs virtuels durent 60 s ; les matchs réels conservent l'horloge 95 pas.
+ */
 export function matchDurationMs(
   matchId: number,
   source?: string | null,
 ): number {
+  if (source !== "manual") return VIRTUAL_MATCH_DURATION_MS;
   return TOTAL_CLOCK_STEPS * stepMsForMatch(matchId, source);
 }
 
+/** Une ligne virtuelle créée avant la persistance du plan n'a pas de chronologie. */
+function isUnplannedLegacyVirtual(
+  m: Pick<MatchRow, "source" | "scriptedEvents">,
+): boolean {
+  return m.source === "virtual" && !Array.isArray(m.scriptedEvents);
+}
+
+/**
+ * Durée effective d'une ligne : 60 s pour le moteur virtuel planifié, ancienne
+ * durée (95 pas) uniquement pour les rares lignes de transition sans plan.
+ */
+function effectiveMatchDurationMs(
+  m: Pick<MatchRow, "id" | "source" | "startsAt" | "scriptedEvents">,
+): number {
+  if (isUnplannedLegacyVirtual(m)) {
+    return TOTAL_CLOCK_STEPS * stepMsForMatch(m.id, "virtual");
+  }
+  return matchDurationMs(m.id, m.source);
+}
+
 function expectedMatchEndMs(
-  m: Pick<MatchRow, "id" | "source" | "startsAt">,
+  m: Pick<MatchRow, "id" | "source" | "startsAt" | "scriptedEvents">,
   now: number,
 ): number {
   return Math.max(
     now + 2_000,
-    m.startsAt.getTime() + matchDurationMs(m.id, m.source),
+    m.startsAt.getTime() + effectiveMatchDurationMs(m),
   );
 }
 
@@ -378,7 +402,7 @@ export async function demoteOtherLiveMatches(
   for (const extra of toDemote) {
     const demoted = await demoteLiveMatchToUpcoming(extra, new Date(cursorMs));
     upsertCachedMatches([demoted]);
-    cursorMs += matchDurationMs(extra.id, "virtual") + INTER_MATCH_GAP_MS;
+    cursorMs += effectiveMatchDurationMs(extra) + INTER_MATCH_GAP_MS;
   }
 }
 
@@ -579,7 +603,7 @@ async function executeTick(now: number): Promise<void> {
     if (res.finished) {
       dbMilestoneRows.set(res.row.id, res.row);
       finishedRows.push(res.row);
-      const dur = matchDurationMs(res.row.id, res.row.source);
+      const dur = effectiveMatchDurationMs(res.row);
       lastCompletedEndMs = Math.max(
         lastCompletedEndMs,
         res.row.startsAt.getTime() + dur,
@@ -587,14 +611,17 @@ async function executeTick(now: number): Promise<void> {
     }
   };
 
-  // 1. Clôture d'abord en mémoire tout match live dont le temps réglementaire est écoulé
-  //    (modèle virtuel : 5 minutes réelles ; modèle réel : horloge de match classique).
+  // 1. Clôture d'abord en mémoire tout match live dont le temps réglementaire est écoulé.
+  //    - virtuel planifié : 60 s réelles, clôture par `stepVirtualMatchInMemory` ;
+  //    - réel : horloge de match classique ;
+  //    - lignes virtuelles de transition sans plan : ancien moteur, le temps qu'elles sortent.
   const stillLive: MatchRow[] = [];
   for (const m of liveMatches) {
+    const legacyVirtual = isUnplannedLegacyVirtual(m);
     const virtualOver =
       virtualElapsedSeconds(m.startsAt.getTime(), now) >= VIRTUAL_MATCH_SECONDS;
     const clockOver =
-      m.source === "virtual"
+      m.source === "virtual" && !legacyVirtual
         ? virtualOver
         : computeClockState(
             m.startsAt.getTime(),
@@ -602,7 +629,12 @@ async function executeTick(now: number): Promise<void> {
             stepMsForMatch(m.id, m.source),
           ).phase === "FT";
     if (clockOver) {
-      recordStepResult(m, stepLiveInMemory(m, now, pressureFor(m)));
+      recordStepResult(
+        m,
+        m.source === "virtual" && !legacyVirtual
+          ? stepVirtualMatchInMemory(m, now)
+          : stepLiveInMemory(m, now, pressureFor(m)),
+      );
     } else {
       stillLive.push(m);
     }
@@ -629,8 +661,7 @@ async function executeTick(now: number): Promise<void> {
       );
       ramDirtyRows.set(demoted.id, demoted);
       upcomingMatches.push(demoted);
-      deferCursor +=
-        matchDurationMs(extra.id, extra.source) + INTER_MATCH_GAP_MS;
+      deferCursor += effectiveMatchDurationMs(extra) + INTER_MATCH_GAP_MS;
     }
   }
 
@@ -644,26 +675,42 @@ async function executeTick(now: number): Promise<void> {
     }
   }
 
-  // 4. Coup d'envoi : le match du créneau part dans ce tick, et
-  //    uniquement lorsque leur heure (multiple de 1 min) est atteinte.
+  // 4. Coup d'envoi : le match du créneau part dans ce tick, et uniquement
+  //    lorsque son heure (multiple de 1 min) est atteinte. Un créneau dont la
+  //    minute est déjà écoulée n'est jamais lancé avec du retard : il sera recyclé.
   let slotsToStart = concurrentLiveVirtual() - activeLives.length;
   const claimedRetry = new Set<number>();
+  let staleUpcoming = false;
   while (slotsToStart > 0) {
-    const nextDue = upcomingMatches
-      .filter((m) => m.source === "virtual" && m.startsAt.getTime() <= now)
+    const due = upcomingMatches.filter(
+      (m) => m.source === "virtual" && m.startsAt.getTime() <= now,
+    );
+    if (due.some((m) => m.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS <= now)) {
+      staleUpcoming = true;
+    }
+    const nextDue = due
+      .filter((m) => m.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS > now)
       .sort(
         (a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id,
       )[0];
     if (!nextDue) break;
+    // Le plan complet est tiré avant le verrou : il est écrit atomiquement avec
+    // le passage à `live`, donc un autre isolate ne peut jamais voir un direct
+    // virtuel sans chronologie (et afficher un faux 0-0).
+    const scenario = buildVirtualScenario(
+      `${nextDue.id}|${nextDue.scenarioNonce ?? 0}`,
+      nextDue.homeTeam,
+      nextDue.awayTeam,
+    );
     let claimed: MatchRow | null = null;
     try {
-      claimed = await claimVirtualKickoff(nextDue, now);
+      claimed = await claimVirtualKickoff(nextDue, now, { scenario });
     } catch {
       claimed = null;
     }
     if (!claimed) {
-      // Créneau bloqué (verrou, plafond de directs, revanche récente) : on passe
-      // au candidat suivant au lieu de geler tous les coups d'envoi du tick.
+      // Créneau bloqué (verrou, plafond de directs, revanche récente, créneau
+      // expiré) : on passe au candidat suivant au lieu de geler le tick.
       claimedRetry.add(nextDue.id);
       const blocked = upcomingMatches.findIndex((u) => u.id === nextDue.id);
       if (blocked >= 0) upcomingMatches.splice(blocked, 1);
@@ -673,7 +720,7 @@ async function executeTick(now: number): Promise<void> {
     claimedRetry.delete(nextDue.id);
     const index = upcomingMatches.findIndex((u) => u.id === nextDue.id);
     if (index >= 0) upcomingMatches.splice(index, 1);
-    const started = startVirtualMatch(claimed, now);
+    const started = startVirtualMatch(claimed, scenario);
     recordStepResult(claimed, started);
     if (!started.finished) activeLives.push(started.row);
     slotsToStart--;
@@ -698,7 +745,7 @@ async function executeTick(now: number): Promise<void> {
   const queuedVirtual = upcomingMatches.filter(
     (m) => m.source === "virtual",
   ).length;
-  if (queuedVirtual < VIRTUAL_BATCH_SIZE * 2) {
+  if (queuedVirtual < VIRTUAL_BATCH_SIZE * 2 || staleUpcoming) {
     await ensureActiveSchedule(now);
   }
 
@@ -710,7 +757,7 @@ async function executeTick(now: number): Promise<void> {
 /**
  * Grille des matchs virtuels.
  *
- * Le modèle virtuel est **indépendant du modèle réel** : un match dure 5 minutes et
+ * Le modèle virtuel est **indépendant du modèle réel** : un match dure 1 minute et
  * un match part à chaque créneau de 1 min, aligné sur l'UTC. Comme
  * 1 min × 1440 = 24 h, chaque journée compte **exactement 1440 matchs** (1440 × 1), ni
  * plus ni moins, sans compteur d'état à maintenir.
@@ -729,7 +776,10 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     const startMs = m.startsAt.getTime();
     if (m.status === "live") {
       const slot = isVirtualSlotStart(startMs) ? virtualSlotIndex(startMs) : -1;
-      if (slot >= 0) rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
+      // Même une ligne live hors grille (ancien moteur) doit réserver ses deux
+      // équipes : c'est cette omission qui a produit deux matchs simultanés avec
+      // les mêmes équipes lors de la transition.
+      rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
       continue;
     }
     if (isVirtualSlotStart(startMs)) {
@@ -786,7 +836,7 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     .select({ homeTeam: matches.homeTeam, awayTeam: matches.awayTeam })
     .from(matches)
     .where(
-      sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '300 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}`,
+      sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '60 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}`,
     );
   const excludedPairs = new Set(
     recentFixtures.map((m) => virtualPairKey(m.homeTeam, m.awayTeam)),
@@ -1014,7 +1064,17 @@ function stepVirtualOrReal(
   m: MatchRow,
   now: number,
 ): { changed: boolean; finished: boolean; row: MatchRow } {
-  if (m.source === "virtual") return stepVirtualMatchInMemory(m, now);
+  if (m.source === "virtual") {
+    if (isUnplannedLegacyVirtual(m)) {
+      return stepLiveMatchInMemory(
+        m,
+        now,
+        { tickets: [], houseTightness: 1 },
+        false,
+      );
+    }
+    return stepVirtualMatchInMemory(m, now);
+  }
   return stepLiveMatchInMemory(
     m,
     now,
@@ -1024,22 +1084,17 @@ function stepVirtualOrReal(
 }
 
 /**
- * Coup d'envoi d'un match virtuel : la chronologie complète des 5 minutes est tirée
+ * Coup d'envoi d'un match virtuel : la chronologie complète de la minute est tirée
  * et figée tout de suite, le tick ne fera plus que la révéler.
  */
 function startVirtualMatch(
   m: MatchRow,
-  now: number,
+  scenario: ReturnType<typeof buildVirtualScenario>,
 ): { changed: boolean; finished: boolean; row: MatchRow } {
-  const scenario = buildVirtualScenario(
-    `${m.id}|${m.scenarioNonce ?? 0}`,
-    m.homeTeam,
-    m.awayTeam,
-  );
   return {
     changed: true,
     finished: false,
-    row: kickOffVirtualMatch(m, now, scenario),
+    row: kickOffVirtualMatch(m, scenario),
   };
 }
 
@@ -1280,7 +1335,7 @@ function stepLiveMatchInMemory(
   if (!changed) return { changed: false, finished: isOver, row: m };
 
   const naturalEndMs =
-    effectiveStartsAt.getTime() + matchDurationMs(m.id, m.source);
+    effectiveStartsAt.getTime() + effectiveMatchDurationMs(m);
 
   // Archive « bookmaker » des cotes joueur :
   // - ouverture = prix au coup d'envoi ;
@@ -1358,6 +1413,11 @@ async function flushMatchUpdatesBatch(
               );
         const historyJson = JSON.stringify(compactDbHistory);
         const clearScripted = r.status === "finished" && r.source === "virtual";
+        // Le plan du match virtuel doit être écrit dès le coup d'envoi. Sans
+        // cette colonne, un redémarrage d'isolate ou une lecture API retombait
+        // sur un scénario vide (0-0) alors que la RAM avait déjà des buts.
+        const scriptedJson =
+          r.scriptedEvents == null ? null : JSON.stringify(r.scriptedEvents);
 
         return sql`(
           ${r.id}::int,
@@ -1384,7 +1444,8 @@ async function flushMatchUpdatesBatch(
           ${r.awayLogo}::text,
           ${startsAtIso}::timestamptz::timestamp,
           ${finishedIso}::timestamptz::timestamp,
-          ${clearScripted}::boolean
+          ${clearScripted}::boolean,
+          ${scriptedJson}::jsonb
         )`;
       }),
       sql`, `,
@@ -1416,13 +1477,17 @@ async function flushMatchUpdatesBatch(
         "away_logo" = v.away_logo,
         "starts_at" = v.starts_at,
         "finished_at" = v.finished_at,
-        "scripted_events" = CASE WHEN v.clear_scripted THEN NULL ELSE m."scripted_events" END
+        "scripted_events" = CASE
+          WHEN v.clear_scripted THEN NULL
+          WHEN v.scripted_events IS NOT NULL THEN v.scripted_events
+          ELSE m."scripted_events"
+        END
       FROM (VALUES ${tuples}) AS v(
         id, home_score, away_score, red_home, red_away, events, minute, status,
         odds_home, odds_draw, odds_away, open_odds_home, open_odds_draw, open_odds_away,
         close_odds_home, close_odds_draw, close_odds_away,
         last_goal_at, suspended, tick_history,
-        home_logo, away_logo, starts_at, finished_at, clear_scripted
+        home_logo, away_logo, starts_at, finished_at, clear_scripted, scripted_events
       )
       WHERE m."id" = v.id
     `);
@@ -2310,8 +2375,16 @@ export function hydrateLiveMatchRow(
     return base;
   }
   // Le direct virtuel suit son propre moteur (chronologie figée sur 1 minute).
+  // Une ligne de transition sans plan conserve l'ancien moteur jusqu'à sa fin.
   if (base.source === "virtual") {
-    return stepVirtualMatchInMemory(base, nowMs).row;
+    return isUnplannedLegacyVirtual(base)
+      ? stepLiveMatchInMemory(
+          base,
+          nowMs,
+          { tickets: [], houseTightness: 1 },
+          false,
+        ).row
+      : stepVirtualMatchInMemory(base, nowMs).row;
   }
   const stepped = stepLiveMatchInMemory(
     base,
@@ -2360,7 +2433,7 @@ export async function checkpointVirtualMatchesForBet(
         : raw;
 
     const stepped =
-      base.source === "virtual"
+      base.source === "virtual" && !isUnplannedLegacyVirtual(base)
         ? stepVirtualMatchInMemory(base, nowMs)
         : stepLiveMatchInMemory(
             base,

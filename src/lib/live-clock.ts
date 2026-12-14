@@ -6,11 +6,16 @@
  * clients Web (`src/components/live-match-clock.tsx`).
  */
 
+import {
+  VIRTUAL_ENDED_LABEL,
+  VIRTUAL_MATCH_SECONDS,
+} from "@/lib/virtual-match";
+
 export type LiveClockPhase =
   "1H" | "1H_STOPPAGE" | "HT" | "2H" | "2H_STOPPAGE" | "PAUSED" | "FT";
 
 export interface LiveClockAnchor {
-  /** "virtual" (5 min réelles, horloge mm:ss) | "real" (temps réel 1s = 1s) */
+  /** "virtual" (1 min réelle, horloge mm:ss) | "real" (temps réel 1s = 1s) */
   mode: "virtual" | "real";
   /** Coup d'envoi ISO */
   startsAt: string;
@@ -64,9 +69,6 @@ export interface LiveClockSnapshot {
   elapsedSeconds: number;
 }
 
-/** Durée réelle d'un match virtuel : 5 minutes (modèle dédié, sans temps additionnel). */
-const VIRTUAL_MATCH_SECONDS = 300;
-const VIRTUAL_ENDED_LABEL = "Terminé";
 const VIRTUAL_STEP_MIN_MS = 6_240;
 const VIRTUAL_STEP_MAX_MS = 6_400;
 
@@ -569,7 +571,7 @@ export function buildServerClockAnchor(
 
   if (row.source !== "manual") {
     // Modèle virtuel : l'ancre ne porte plus de « pas », seulement le coup d'envoi
-    // et le temps réel écoulu (0 → 300 s).
+    // et le temps réel écoulé (0 → 60 s).
     const elapsed = Number.isFinite(startsAtMs)
       ? Math.max(0, nowMs - startsAtMs)
       : 0;
@@ -824,7 +826,7 @@ function computeVirtualLiveSnapshot(
   customStepMs?: number | null,
   nowMs = getAlignedServerNow(),
 ): LiveClockSnapshot {
-  // Modèle virtuel : 5 minutes réelles, horloge mm:ss continue, aucun temps additionnel.
+  // Modèle virtuel : 1 minute réelle, horloge mm:ss continue, aucun temps additionnel.
   const startsAtMs = startsAtIso ? Date.parse(startsAtIso) : NaN;
   if (!Number.isFinite(startsAtMs)) {
     const label = formatMinuteOnlyLabel(fallbackMinute);
@@ -1097,7 +1099,7 @@ export function computeLiveClockSnapshot(
   if (status !== "live") {
     const label = minute?.trim() ? formatMinuteOnlyLabel(minute) : "Terminé";
     const finished = status === "finished";
-    // Un match virtuel terminé a duré VIRTUAL_MATCH_SECONDS (5:00), pas 90 minutes.
+    // Un match virtuel terminé a duré VIRTUAL_MATCH_SECONDS (1:00), pas 90 minutes.
     const virtualEnded =
       finished &&
       (input?.source === "virtual" ||

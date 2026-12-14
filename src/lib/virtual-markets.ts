@@ -97,7 +97,7 @@ function goalRates(input: VirtualMarketInput): { home: number; away: number } {
   return { home: total * homeShare, away: total * (1 - homeShare) };
 }
 
-/** Minute « football » équivalente d'un match virtuel (5 min réelles ≙ 90 min). */
+/** Minute « football » équivalente d'un match virtuel (1 min réelle ≙ 90 min). */
 function equivalentMinute(elapsedSeconds: number): number {
   const share = Math.max(
     0,

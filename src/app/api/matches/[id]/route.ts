@@ -105,8 +105,9 @@ export async function GET(
 
         // Fiche match : on garantit les lignes complètes du book (échelle des totaux,
         // handicaps, totaux par équipe) avant de sérialiser, pour que la première vue soit
-        // déjà alignée sur le bookmaker. Budget court, jamais bloquant au-delà.
-        void ensureGameLinesForMatch(row.homeTeam, row.awayTeam).catch(
+        // déjà alignée sur le bookmaker. Budget court : la requête continue en arrière-plan
+        // (waitUntil) et remplit le cache pour les vues suivantes.
+        await ensureGameLinesForMatch(row.homeTeam, row.awayTeam, 2_000).catch(
           () => undefined,
         );
 

@@ -34,7 +34,10 @@ import { checkActiveVisitorsForCron } from "@/lib/visitor-activity";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MIN_UNAUTH_CRON_INTERVAL_MS = 5 * 60_000;
+// Le cron externe (cron-job.org) appelle `mode=light` toutes les 60 s. Le
+// plafond de 5 min transformait 4 appels sur 5 en « skipped » et cassait la
+// cadence virtuelle ; 45 s laisse passer chaque appel sans autoriser un déluge.
+const MIN_UNAUTH_CRON_INTERVAL_MS = 45_000;
 /** Dernier passage du refresh cotes lancé par ce tick — visible en prod via /api/health. */
 const ODDS_REFRESH_KEY = "cron_odds_refresh";
 let lastCronRunAtMs = 0;
@@ -66,13 +69,24 @@ async function runLightCronTick() {
   // le moteur en temps réel — le Cron se met donc immédiatement en attente (0 SQL en RAM chaude).
   const visitorStatus = await checkActiveVisitorsForCron(now);
   if (visitorStatus.hasActiveVisitors) {
+    // Même avec un visiteur actif, le cron doit garantir le coup d'envoi de la
+    // minute : le trafic peut être sur une page qui ne fait pas tourner le
+    // moteur (admin, compte, pari…). On saute seulement les tâches lourdes.
+    await ensureSeeded();
+    await ensureMatchStoreHydrated();
+    await runLiveEngine();
+    if (consumeRecentEngineMilestone()) {
+      invalidateAllActiveCaches(true);
+    }
     return {
       ok: true,
       mode: "light" as const,
-      skipped: true,
+      skippedHeavy: true,
       reason: "visitors_active" as const,
+      virtualEngine: "ran" as const,
       detectedVia: visitorStatus.detectedVia,
       lastVisitorAgoSec: visitorStatus.lastVisitorAgoSec,
+      activeVirtualCount: getCachedActiveVirtualMatches().length,
       syncedAt: new Date(now).toISOString(),
     };
   }

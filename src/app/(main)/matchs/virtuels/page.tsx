@@ -34,8 +34,8 @@ import {
 } from "@/components/pulse-flash-loader";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  forceRefreshMatchesFeed,
-  useMatchesFeedQuery,
+  forceRefreshMatchesSlimFeed,
+  useMatchesSlimFeedQuery,
 } from "@/lib/party-realtime";
 import {
   deduplicateLeagueNames,
@@ -50,6 +50,7 @@ import {
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn } from "@/lib/format";
+import { VIRTUAL_MATCH_DURATION_MS } from "@/lib/virtual-match";
 import { MatchCardSkeleton } from "@/components/pulse-skeleton";
 
 const POLL_INTERVAL = 5_000;
@@ -71,7 +72,7 @@ export default function VirtualMatchesPage() {
 
   const basePollMs = filter === "finished" ? 15_000 : POLL_INTERVAL;
 
-  const matchesQuery = useMatchesFeedQuery({
+  const matchesQuery = useMatchesSlimFeedQuery({
     baseFallbackIntervalMs: basePollMs,
   });
 
@@ -95,25 +96,29 @@ export default function VirtualMatchesPage() {
 
   const handlePullRefresh = useCallback(async () => {
     try {
-      const res = await forceRefreshMatchesFeed(queryClient);
+      const res = await forceRefreshMatchesSlimFeed(queryClient);
       setFeedMatches(res.matches);
     } catch {
       /* conserve l'affichage en cours */
     }
   }, [queryClient, setFeedMatches]);
 
-  // Manche figée : on conserve la ronde en cours (matchs + cotes) jusqu'à ce
-  // qu'elle soit terminée — la manche suivante apparaît d'un seul coup, sans
-  // mélange progressif des deux rondes pendant les rafraîchissements.
-  const mancheRef = useRef<NonNullable<typeof matches> | null>(null);
+  // Flux vivant : chaque tick de 1 minute doit remplacer la manche précédente.
+  // L'ancien gel de « manche » conservait un snapshot contenant un match à venir
+  // et ne se débloquait donc jamais (page figée sur un 0-0).
   const virtualMatchesAll = useMemo(() => {
-    const fresh = (matches ?? []).filter((m) => m.source !== "manual");
-    const cur = mancheRef.current;
-    if (!cur || cur.length === 0 || cur.every((m) => m.status === "finished")) {
-      mancheRef.current = fresh;
-      return fresh;
-    }
-    return cur;
+    const now = Date.now();
+    return (matches ?? []).filter(
+      (m) =>
+        m.source !== "manual" &&
+        // Un créneau virtuel expiré (coup d'envoi + 1 min dépassé) ne doit
+        // jamais rester affiché comme « à venir » : il est recyclé par le
+        // moteur et ne doit pas figurer dans la liste.
+        !(
+          m.status === "upcoming" &&
+          new Date(m.startsAt).getTime() + VIRTUAL_MATCH_DURATION_MS <= now
+        ),
+    );
   }, [matches]);
 
   const qNorm = query.trim().toLowerCase();
@@ -173,7 +178,9 @@ export default function VirtualMatchesPage() {
     if (filter === "live") return byLeague.filter((m) => m.status === "live");
     if (filter === "upcoming") return byLeague.filter((m) => m.status === "upcoming");
     if (filter === "finished") return byLeague.filter((m) => m.status === "finished");
-    return byLeague.filter((m) => m.status !== "finished");
+    // « Tous » doit inclure les derniers terminés, sinon la section
+    // « Terminés récemment » n'est jamais calculée ni rendue.
+    return byLeague;
   }, [byLeague, filter]);
 
   const favCount = useMemo(

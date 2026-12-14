@@ -5,7 +5,7 @@
  * (buts, seconde exacte, buteur) et figée dans `scripted_events`. Le tick serveur
  * ne fait ensuite que *révéler* les faits déjà planifiés en fonction du temps réel
  * écoulu. Conséquences :
- * - le match dure exactement 5 minutes, sans dérive ni temps additionnel ;
+ * - le match dure exactement 1 minute, sans dérive ni temps additionnel ;
  * - le score ne peut plus « bouger » entre deux ticks de la même seconde ;
  * - aucun carton, aucune simulation de momentum : rien de commun avec le direct réel.
  */
@@ -107,6 +107,19 @@ export function plannedScenarioOf(m: MatchRow): VirtualPlannedEvent[] {
       player: e.player,
     }))
     .sort((a, b) => a.atSecond - b.atSecond);
+}
+
+/** Forme persistée dans `matches.scripted_events` (compatible admin + moteur). */
+export function virtualScenarioToScriptedEvents(
+  scenario: readonly VirtualPlannedEvent[],
+): NonNullable<MatchRow["scriptedEvents"]> {
+  return scenario.map((e) => ({
+    type: e.type,
+    team: e.team,
+    minute: e.atSecond,
+    atSecond: e.atSecond,
+    ...(e.player ? { player: e.player } : {}),
+  }));
 }
 
 export function virtualScoreAt(
@@ -218,15 +231,26 @@ export function stepVirtualMatchInMemory(
       ? scenarioOverride
       : plannedScenarioOf(m);
 
+  // Compatibilité de transition : les lignes créées avant le moteur 1 minute
+  // n'ont pas de plan persisté. On conserve leur score/chronologie courants au
+  // lieu de les réinitialiser à 0-0, puis elles se terminent normalement.
+  const hasPlan =
+    (scenarioOverride?.length ?? 0) > 0 || Array.isArray(m.scriptedEvents);
   const revealed = scenario.filter((e) => e.atSecond <= elapsed);
-  const score = virtualScoreAt(scenario, elapsed);
-  const events = revealed.map((e) => ({
-    type: "goal" as const,
-    team: e.team,
-    minute: virtualGameMinute(e.atSecond),
-    atSecond: e.atSecond,
-    ...(e.player ? { player: e.player } : {}),
-  }));
+  const score = hasPlan
+    ? virtualScoreAt(scenario, elapsed)
+    : { home: m.homeScore ?? 0, away: m.awayScore ?? 0 };
+  const events = hasPlan
+    ? revealed.map((e) => ({
+        type: "goal" as const,
+        team: e.team,
+        minute: virtualGameMinute(e.atSecond),
+        atSecond: e.atSecond,
+        ...(e.player ? { player: e.player } : {}),
+      }))
+    : Array.isArray(m.events)
+      ? m.events
+      : [];
 
   const finished = elapsed >= VIRTUAL_MATCH_SECONDS;
   const minute = finished ? VIRTUAL_ENDED_LABEL : formatVirtualClock(elapsed);
@@ -288,13 +312,14 @@ export function stepVirtualMatchInMemory(
 /** Copie « coup d'envoi » d'un match virtuel, chronologie déjà tirée. */
 export function kickOffVirtualMatch(
   m: MatchRow,
-  now: number,
   scenario: readonly VirtualPlannedEvent[],
 ): MatchRow {
   return {
     ...m,
     status: "live",
-    startsAt: new Date(now),
+    // Le coup d'envoi reste celui du créneau UTC : jamais l'heure du tick, qui
+    // peut arriver avec quelques secondes de retard et décaler toute la grille.
+    startsAt: m.startsAt,
     homeScore: 0,
     awayScore: 0,
     redHome: 0,
@@ -304,13 +329,7 @@ export function kickOffVirtualMatch(
     tickHistory: [],
     suspended: false,
     finishedAt: null,
-    scriptedEvents: scenario.map((e) => ({
-      type: e.type,
-      team: e.team,
-      minute: e.atSecond,
-      atSecond: e.atSecond,
-      ...(e.player ? { player: e.player } : {}),
-    })),
+    scriptedEvents: virtualScenarioToScriptedEvents(scenario),
     ...virtualHeadline1x2({
       home: m.homeTeam,
       away: m.awayTeam,

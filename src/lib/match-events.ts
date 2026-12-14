@@ -608,7 +608,7 @@ export function formatGoalSummaryStrings(
 
 /**
  * Horodatage affiché d'un fait de match : `23’` pour un match réel, `2:34` pour un
- * match virtuel (5 minutes réelles).
+ * match virtuel (1 minute réelle).
  */
 export function formatEventMinute(
   event: { minute: number; atSecond?: number | null },

@@ -9,7 +9,14 @@ import {
   VIRTUAL_REMATCH_GAP_MS,
   virtualMaxLive,
 } from "@/lib/virtual-fixtures";
-import { VIRTUAL_MATCH_DURATION_MS } from "@/lib/virtual-match";
+import {
+  formatVirtualClock,
+  VIRTUAL_MATCH_DURATION_MS,
+} from "@/lib/virtual-match";
+import {
+  virtualScenarioToScriptedEvents,
+  type VirtualPlannedEvent,
+} from "@/db/virtual-sim";
 
 // Le verrou transactionnel est partagé entre instances et utilisé par la création et le lancement.
 export const VIRTUAL_SCHEDULE_LOCK = 781239401;
@@ -18,6 +25,8 @@ export interface ClaimVirtualKickoffOptions {
   allowEarly?: boolean;
   /** Ignore l’espacement global des coups d’envoi ; le plafond de 4 directs reste actif. */
   ignoreRecentGap?: boolean;
+  /** Plan tiré par le moteur, persisté atomiquement avec le passage en direct. */
+  scenario?: readonly VirtualPlannedEvent[];
 }
 export async function claimVirtualKickoff(
   m: MatchRow,
@@ -40,9 +49,13 @@ export async function claimVirtualKickoff(
       current.status !== "upcoming"
     )
       return null;
-    // Le départ est toujours horodaté à `now` (jamais antidaté). Un match peut
-    // toutefois être avancé de quelques minutes pour remplir un canal libre.
+    // Le départ reste sur le créneau UTC planifié. Un tick en retard de quelques
+    // secondes ne doit jamais décaler la grille ; un créneau déjà entièrement
+    // écoulé est refusé et sera recyclé par `ensureActiveSchedule`.
     if (!options?.allowEarly && current.startsAt.getTime() > now) return null;
+    if (current.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS <= now) {
+      return null;
+    }
     // Un seul match par créneau : le plafond de directs simultanés ci-dessous suffit.
     const homeAliases = virtualTeamAliases(current.homeTeam).map((t) =>
       t.toLowerCase().trim(),
@@ -68,7 +81,7 @@ export async function claimVirtualKickoff(
       })
       .from(matches)
       .where(
-        sql`${matches.source} = 'virtual' AND (${matches.status} = 'live' OR (${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '300 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)} AND ((lower(trim(${matches.homeTeam})) IN (${h}) AND lower(trim(${matches.awayTeam})) IN (${a})) OR (lower(trim(${matches.homeTeam})) IN (${a}) AND lower(trim(${matches.awayTeam})) IN (${h})))))`,
+        sql`${matches.source} = 'virtual' AND (${matches.status} = 'live' OR (${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '60 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)} AND ((lower(trim(${matches.homeTeam})) IN (${h}) AND lower(trim(${matches.awayTeam})) IN (${a})) OR (lower(trim(${matches.homeTeam})) IN (${a}) AND lower(trim(${matches.awayTeam})) IN (${h})))))`,
       );
     if (
       conflictRows.filter((row) => row.status === "live").length >=
@@ -100,10 +113,15 @@ export async function claimVirtualKickoff(
       .update(matches)
       .set({
         status: "live",
-        startsAt: new Date(now),
+        // Conserve l'heure du créneau : la durée et l'horloge sont calculées
+        // depuis `startsAt` côté moteur, API, web et mobile.
+        startsAt: current.startsAt,
         homeScore: current.homeScore ?? 0,
         awayScore: current.awayScore ?? 0,
-        minute: "1'",
+        minute: formatVirtualClock(0),
+        ...(options?.scenario
+          ? { scriptedEvents: virtualScenarioToScriptedEvents(options.scenario) }
+          : {}),
       })
       .where(and(eq(matches.id, m.id), eq(matches.status, "upcoming")));
     return current;

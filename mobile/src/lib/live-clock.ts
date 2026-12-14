@@ -43,8 +43,8 @@ export interface LiveClockSnapshot {
   elapsedSeconds: number;
 }
 
-/** Durée réelle d'un match virtuel : 5 minutes (modèle dédié, sans temps additionnel). */
-const VIRTUAL_MATCH_SECONDS = 300;
+/** Durée réelle d'un match virtuel : 1 minute (même constante que le web/API). */
+const VIRTUAL_MATCH_SECONDS = 60;
 const VIRTUAL_ENDED_LABEL = "Terminé";
 const VIRTUAL_STEP_MIN_MS = 6_240;
 const VIRTUAL_STEP_MAX_MS = 6_400;
@@ -473,7 +473,7 @@ function computeVirtualLiveSnapshot(
   customStepMs?: number | null,
   nowMs = getAlignedServerNow(),
 ): LiveClockSnapshot {
-  // Modèle virtuel : 5 minutes réelles, horloge mm:ss continue, aucun temps additionnel.
+  // Modèle virtuel : 1 minute réelle, horloge mm:ss continue, aucun temps additionnel.
   const startsAtMs = startsAtIso ? Date.parse(startsAtIso) : NaN;
   if (!Number.isFinite(startsAtMs)) {
     const label = formatMinuteOnlyLabel(fallbackMinute);
@@ -745,7 +745,7 @@ export function computeLiveClockSnapshot(
     // « En pause » ne concerne qu'un match **terminé**. Un match à venir n'est pas en pause :
     // sinon l'écran match verrouille tous ses marchés (cadenas) et il devient impossible de parier.
     const finished = status === "finished";
-    // Un match virtuel terminé a duré VIRTUAL_MATCH_SECONDS (5:00), pas 90 minutes.
+    // Un match virtuel terminé a duré VIRTUAL_MATCH_SECONDS (1:00), pas 90 minutes.
     const virtualEnded =
       finished &&
       (input?.source === "virtual" ||

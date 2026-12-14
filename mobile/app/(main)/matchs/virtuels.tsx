@@ -95,19 +95,22 @@ export default function VirtualMatchesScreen() {
     }
   }, [queryClient, setFeedMatches]);
 
-  // Manche figée : la ronde en cours est conservée telle quelle jusqu'à sa
-  // fin — la manche suivante apparaît d'un seul coup au prochain swap.
-  const mancheRef = useRef<NonNullable<typeof matches> | null>(null);
+  // Flux vivant : la manche de 1 minute est remplacée à chaque tick. Le gel
+  // précédent pouvait rester bloqué sur un snapshot contenant un match à venir.
   const virtualMatchesAll = useMemo(() => {
-    const fresh = (matches ?? []).filter(
-      (m) => m.source !== "manual" && isWithinDisplayWindow(m),
+    const now = Date.now();
+    return (matches ?? []).filter(
+      (m) =>
+        m.source !== "manual" &&
+        isWithinDisplayWindow(m) &&
+        // Un créneau virtuel expiré (coup d'envoi + 1 min dépassé) ne doit
+        // jamais rester affiché comme « à venir » : il est recyclé par le
+        // moteur et ne doit pas figurer dans la liste.
+        !(
+          m.status === "upcoming" &&
+          new Date(m.startsAt ?? 0).getTime() + 60_000 <= now
+        ),
     );
-    const cur = mancheRef.current;
-    if (!cur || cur.length === 0 || cur.every((m) => m.status === "finished")) {
-      mancheRef.current = fresh;
-      return fresh;
-    }
-    return cur;
   }, [matches]);
 
   const qNorm = query.trim().toLowerCase();
@@ -141,7 +144,8 @@ export default function VirtualMatchesScreen() {
       return searchedPool.filter((m) => m.status === "upcoming");
     if (filter === "finished")
       return searchedPool.filter((m) => m.status === "finished");
-    return searchedPool.filter((m) => m.status !== "finished");
+    // « Tous » inclut les derniers terminés pour alimenter la section dédiée.
+    return searchedPool;
   }, [searchedPool, filter]);
 
   const leagueOptions = useMemo(() => {
@@ -204,7 +208,7 @@ export default function VirtualMatchesScreen() {
     if (filter === "live") return liveOrdered;
     if (filter === "upcoming") return upcomingOrdered;
     if (filter === "finished") return finishedOrdered;
-    return [...liveOrdered, ...upcomingOrdered];
+    return [...liveOrdered, ...upcomingOrdered, ...finishedOrdered];
   }, [filter, liveOrdered, upcomingOrdered, finishedOrdered]);
 
   const resetKey = `${filter}|${leagueFilter}|${oddsProfile}|${qNorm}`;

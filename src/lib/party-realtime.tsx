@@ -520,6 +520,21 @@ export async function forceRefreshMatchesFeed(
   return fresh;
 }
 
+export async function forceRefreshMatchesSlimFeed(
+  queryClient: QueryClient
+): Promise<{ matches: ClientMatch[]; serverTime?: string }> {
+  const res = await api.matchesSlim({ forceRefresh: true });
+  const fresh = preferNewerServerTime(
+    queryClient.getQueryData<{
+      matches: ClientMatch[];
+      serverTime?: string;
+    }>(pulseQueryKeys.matchesSlim),
+    res
+  );
+  queryClient.setQueryData(pulseQueryKeys.matchesSlim, fresh);
+  return fresh;
+}
+
 export async function forceRefreshMatchDetail(
   queryClient: QueryClient,
   matchId: number
@@ -606,6 +621,52 @@ export function useMatchesFeedQuery(options?: {
       const base = wsConnected ? wsFullSyncMs : fallbackMs;
       const failures = q.state.fetchFailureCount;
       // Backoff exponentiel sur erreurs (idem Providers) : ×2 par échec,30 s max.
+      if (failures <= 0) return base;
+      return Math.min(base * 2 ** Math.min(failures, 5), 30_000);
+    },
+    refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * Variante légère du flux liste : `/api/matches/slim` ne transporte que le
+ * groupe 1X2 + `marketCount`, au lieu des 18–19 marchés de chaque match.
+ * La fiche `/matchs/[id]` et la feuille de marchés chargent le détail complet.
+ */
+export function useMatchesSlimFeedQuery(options?: {
+  enabled?: boolean;
+  baseFallbackIntervalMs?: number;
+  initialMatches?: ClientMatch[];
+}) {
+  const { wsConnected } = useRealtimeStatus();
+  const { isConstrained, isOffline } = useNetworkQuality();
+  const queryClient = useQueryClient();
+  const baseMs = options?.baseFallbackIntervalMs ?? 5_000;
+  const fallbackMs = getAdaptiveIntervalMs(baseMs, isConstrained);
+  const wsSlimSyncMs = getAdaptiveIntervalMs(10_000, isConstrained);
+
+  return useQuery({
+    queryKey: pulseQueryKeys.matchesSlim,
+    queryFn: async () =>
+      preferNewerServerTime(
+        queryClient.getQueryData<{
+          matches: ClientMatch[];
+          serverTime?: string;
+        }>(pulseQueryKeys.matchesSlim),
+        await api.matchesSlim(),
+      ),
+    enabled: (options?.enabled ?? true) && !isOffline,
+    initialData:
+      options?.initialMatches && options.initialMatches.length > 0
+        ? { matches: options.initialMatches }
+        : undefined,
+    initialDataUpdatedAt:
+      options?.initialMatches && options.initialMatches.length > 0
+        ? () => Date.now() - 2_000
+        : undefined,
+    refetchInterval: (q) => {
+      const base = wsConnected ? wsSlimSyncMs : fallbackMs;
+      const failures = q.state.fetchFailureCount;
       if (failures <= 0) return base;
       return Math.min(base * 2 ** Math.min(failures, 5), 30_000);
     },
