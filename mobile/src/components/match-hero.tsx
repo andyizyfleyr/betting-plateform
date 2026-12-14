@@ -308,7 +308,10 @@ export function MatchHero({
               extrapolate: "clamp",
             }),
             overflow: "hidden",
-            justifyContent: isFinished ? "center" : "flex-start",
+            // Terminé : collé sous le score (même axe central), le vide
+            // restant descend vers le bas — hauteur conservée pour que la
+            // bascule live → terminé ne fasse pas sauter la carte.
+            justifyContent: "flex-start",
           }}
         >
           {!isFinished ? (
