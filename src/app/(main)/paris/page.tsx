@@ -60,12 +60,6 @@ export default function ParisPage() {
   const livePollMs = getAdaptiveIntervalMs(POLL_LIVE_MS, isConstrained);
   const pendingPollMs = getAdaptiveIntervalMs(POLL_PENDING_MS, isConstrained);
   const idlePollMs = getAdaptiveIntervalMs(POLL_IDLE_MS, isConstrained);
-  const [tabChoice, setTabChoice] = useState<Tab | null>(null);
-  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
-  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
-  const [query, setQuery] = useState("");
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [sharingBet, setSharingBet] = useState<ClientBet | null>(null);
 
   // Les paris actifs restent réactifs sans retransférer l'historique à chaque tick.
@@ -142,9 +136,6 @@ export default function ParisPage() {
 
   const currentUserId = user?.id;
   const handlePullRefresh = useCallback(async () => {
-    // Refresh manuel : purge des ghosts (le serveur fait foi).
-    ongoingGhostRef.current = [];
-    ongoingPrevRef.current = [];
     const [active, finished] = await Promise.allSettled([
       api.bets("ongoing", { forceRefresh: true }),
       api.finishedBetsPage(null, { forceRefresh: true }),
@@ -162,139 +153,29 @@ export default function ParisPage() {
 
   // Si aucun pari n'est en cours mais qu'il existe des paris terminés,
   // on bascule automatiquement sur « Terminés » par défaut.
-  const hasAnyOngoing = useMemo(
-    () => allBets.some((b) => b.status === "pending"),
-    [allBets]
-  );
-  const hasAnyFinished = useMemo(
-    () => allBets.some((b) => b.status !== "pending"),
-    [allBets]
-  );
-  const smartDefaultTab: Tab = !hasAnyOngoing && hasAnyFinished ? "finished" : "ongoing";
-  const tab: Tab = tabChoice ?? smartDefaultTab;
-
-  const staked = useMemo(
-    () => allBets.filter((b) => b.status === "pending").reduce((s, b) => s + b.stake, 0),
-    [allBets]
-  );
-  const potential = useMemo(
-    () => allBets.filter((b) => b.status === "pending").reduce((s, b) => s + b.potentialWin, 0),
-    [allBets]
-  );
-  const { settled, winRate } = useMemo(() => {
-    const fin = allBets.filter((b) => b.status === "won" || b.status === "lost");
-    const w = fin.filter((b) => b.status === "won").length;
-    return {
-      settled: fin.length,
-      winRate: fin.length ? Math.round((w / fin.length) * 100) : 0,
-    };
-  }, [allBets]);
-
-  const searchedBets = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return allBets;
-    return allBets.filter(
-      (b) =>
-        b.homeTeam.toLowerCase().includes(q) ||
-        b.awayTeam.toLowerCase().includes(q) ||
-        b.league.toLowerCase().includes(q) ||
-        b.selectionLabel.toLowerCase().includes(q) ||
-        (b.question ?? "").toLowerCase().includes(q) ||
-        (b.legs ?? []).some(
-          (l) =>
-            l.title.toLowerCase().includes(q) ||
-            l.selectionLabel.toLowerCase().includes(q) ||
-            (l.league ?? "").toLowerCase().includes(q)
-        )
-    );
-  }, [allBets, query]);
-
-  // Ghost-keep : un ticket qui bascule de « En cours » à « Terminé » reste
-  // affiché sur l'onglet en cours jusqu'au changement d'onglet ou au
-  // rafraîchissement manuel — plus de disparition brutale en plein direct.
-  const ongoingGhostRef = useRef<ClientBet[]>([]);
-  const ongoingPrevRef = useRef<ClientBet[]>([]);
+  // Liste fusionnée : les paris en cours d'abord (les plus récents en haut),
+  // puis l'historique terminé — une seule liste, aucun onglet.
   const ongoingAll = useMemo(
     () =>
-      searchedBets
+      allBets
         .filter((b) => b.status === "pending")
         .sort(
           (a, b) =>
             new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime() ||
             b.id - a.id
         ),
-    [searchedBets]
+    [allBets]
   );
   // Les pages API sont déjà ordonnées avec les microsecondes PostgreSQL.
   const finishedAll = useMemo(
-    () => searchedBets.filter((b) => b.status !== "pending"),
-    [searchedBets]
+    () => allBets.filter((b) => b.status !== "pending"),
+    [allBets]
+  );
+  const mergedBets = useMemo(
+    () => [...ongoingAll, ...finishedAll],
+    [ongoingAll, finishedAll]
   );
 
-  const baseByStatus = useMemo(() => {
-    if (tab !== "ongoing") {
-      ongoingGhostRef.current = [];
-      ongoingPrevRef.current = [];
-      return finishedAll;
-    }
-    const key = (b: ClientBet) => `${b.kind}:${b.id}`;
-    const currentIds = new Set(ongoingAll.map(key));
-    // Purge les ghosts de nouveau présents (retour à « pending »).
-    ongoingGhostRef.current = ongoingGhostRef.current.filter(
-      (g) => !currentIds.has(key(g)),
-    );
-    // Conserve les tickets sortis de la liste (règlement entre deux polls).
-    for (const b of ongoingPrevRef.current) {
-      if (
-        !currentIds.has(key(b)) &&
-        !ongoingGhostRef.current.some((g) => key(g) === key(b))
-      ) {
-        ongoingGhostRef.current.push(b);
-      }
-    }
-    ongoingPrevRef.current = ongoingAll;
-    return ongoingGhostRef.current.length > 0
-      ? [...ongoingAll, ...ongoingGhostRef.current]
-      : ongoingAll;
-  }, [tab, ongoingAll, finishedAll]);
-
-  const kindCounts = useMemo(() => {
-    return {
-      all: baseByStatus.length,
-      combo: baseByStatus.filter((b) => b.kind === "combo").length,
-      simple: baseByStatus.filter((b) => b.kind !== "combo").length,
-    };
-  }, [baseByStatus]);
-
-  const byKind = useMemo(
-    () => (kindFilter === "all" ? baseByStatus : baseByStatus.filter((b) => kindFilter === "simple" ? b.kind !== "combo" : b.kind === "combo")),
-    [baseByStatus, kindFilter]
-  );
-
-  const finishedForOutcomeCounts = useMemo(
-    () => (kindFilter === "all" ? finishedAll : finishedAll.filter((b) => kindFilter === "simple" ? b.kind !== "combo" : b.kind === "combo")),
-    [finishedAll, kindFilter]
-  );
-
-  const outcomeCounts = useMemo(
-    () => ({
-      all: byKind.length,
-      won: finishedForOutcomeCounts.filter((b) => b.status === "won").length,
-      lost: finishedForOutcomeCounts.filter((b) => b.status === "lost").length,
-      void: finishedForOutcomeCounts.filter((b) => b.status === "void").length,
-    }),
-    [byKind.length, finishedForOutcomeCounts]
-  );
-
-  const visibleBets = useMemo(() => {
-    if (tab === "ongoing" || outcomeFilter === "all") return byKind;
-    return byKind.filter((b) => b.status === outcomeFilter);
-  }, [tab, byKind, outcomeFilter]);
-
-  // La recherche et les filtres doivent porter sur tout l'historique, pas
-  // seulement sur les 20 dernières lignes. Charger les pages restantes si
-  // nécessaire ; pendant ce temps aucun compteur partiel n'est présenté comme global.
-  const filteredHistory = tab === "finished" && (Boolean(query.trim()) || kindFilter !== "all" || outcomeFilter !== "all");
   const handleDeleteBet = useCallback(
     async (id: number) => {
       // Retrait optimiste : la carte disparaît immédiatement (façon grandes plateformes).
@@ -346,49 +227,26 @@ export default function ParisPage() {
     [queryClient, user?.id, toast]
   );
 
-  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = finishedQuery;
-  useEffect(() => {
-    if (filteredHistory && hasNextPage && !isFetching && !isFetchNextPageError) {
-      void fetchNextPage();
-    }
-  }, [filteredHistory, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
-
-  const betsResetKey = `${tab}|${kindFilter}|${outcomeFilter}|${query
-    .trim()
-    .toLowerCase()}`;
-  const betsBatch = useInfiniteBatch(visibleBets.length, betsResetKey);
+  const betsBatch = useInfiniteBatch(mergedBets.length, "all");
   const pagedBets = useMemo(
-    () => visibleBets.slice(0, betsBatch.visibleCount),
-    [visibleBets, betsBatch.visibleCount]
+    () => mergedBets.slice(0, betsBatch.visibleCount),
+    [mergedBets, betsBatch.visibleCount]
   );
 
-  const dayTotalCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const b of visibleBets) {
-      const key = dayKey(settledOrPlacedIso(b));
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return counts;
-  }, [visibleBets]);
-
+  // Paris en cours d'abord, puis l'historique groupé par jour.
+  const pagedOngoing = useMemo(
+    () => pagedBets.filter((b) => b.status === "pending"),
+    [pagedBets]
+  );
   const finishedGroups = useMemo(() => {
     const map = new Map<string, ClientBet[]>();
     for (const b of pagedBets) {
+      if (b.status === "pending") continue;
       const key = dayKey(settledOrPlacedIso(b));
       map.set(key, [...(map.get(key) ?? []), b]);
     }
     return [...map.entries()];
   }, [pagedBets]);
-
-  const toggleMobileSearch = () => {
-    if (mobileSearchOpen) {
-      setQuery("");
-      setMobileSearchOpen(false);
-    } else {
-      setMobileSearchOpen(true);
-      window.setTimeout(() => searchInputRef.current?.focus(), 30);
-    }
-  };
 
   if (bets === null && !loadError) {
     return <TicketSkeleton />;
@@ -397,143 +255,6 @@ export default function ParisPage() {
   return (
     <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics} skeleton={<TicketSkeleton />}>
     <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-1.5 lg:px-0 lg:py-0">
-      {/* Barre de recherche mobile dépliable au clic sur la loupe */}
-      {(mobileSearchOpen || query) && (
-        <div className="mt-2.5 flex h-10 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:hidden">
-          <Search className="h-4 w-4 shrink-0 text-dim" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher un match, un coupon, un combiné…"
-            className="w-full bg-transparent text-[11.5px] text-ink outline-none placeholder:text-dim"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setQuery("");
-              setMobileSearchOpen(false);
-            }}
-            aria-label="Fermer la recherche"
-            className="text-dim active:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      <div className="sticky top-[env(safe-area-inset-top,0px)] z-30 bg-deep/95 backdrop-blur-md lg:top-[52px]">
-        <FilterDropdownRow sticky={false} dense compactMobile bleedHorizontal={false}
-        trailing={
-          <>
-            <button
-              type="button"
-              onClick={toggleMobileSearch}
-              aria-label={mobileSearchOpen ? "Fermer la recherche" : "Rechercher un pari"}
-              className={cn(
-                "grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full transition-colors active:scale-95 lg:hidden",
-                mobileSearchOpen || query
-                  ? "bg-betclic-red text-white"
-                  : "bg-elev text-ink"
-              )}
-            >
-              {mobileSearchOpen ? (
-                <X className="h-4 w-4" strokeWidth={2.3} />
-              ) : (
-                <Search className="h-4 w-4" strokeWidth={2.2} />
-              )}
-            </button>
-
-            <div className="hidden h-9 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:flex lg:w-[280px] xl:w-[320px]">
-              <Search className="h-4 w-4 shrink-0 text-dim" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Rechercher un match, un coupon, un combiné…"
-                className="w-full bg-transparent text-[11.5px] text-ink outline-none placeholder:text-dim"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="Effacer la recherche"
-                  className="text-dim hover:text-ink"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          </>
-        }
-        leading={<div role="tablist" aria-label="Statut des paris" className="flex shrink-0 items-center gap-1.5">
-          {([['ongoing', 'En cours'], ['finished', 'Terminés']] as const).map(([value, label]) => (
-            <button key={value} type="button" role="tab" aria-selected={tab === value}
-              onClick={() => { setTabChoice(value); if (value === "ongoing") setOutcomeFilter("all"); }}
-              className={cn("h-8 shrink-0 rounded-full px-3 text-[11.5px] font-semibold whitespace-nowrap", tab === value ? "bg-betclic-red text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]" : "bg-[#e7e9ed] text-[#374151]")}>
-              {label}
-            </button>
-          ))}
-        </div>}
-        filters={[
-          {
-            id: "kind",
-            placeholder: "Type",
-            value: kindFilter,
-            defaultValue: "all",
-            onChange: setKindFilter,
-            options: [
-              {
-                value: "all",
-                label: "Tous",
-                count: bets !== null && (tab === "ongoing" || !finishedQuery.hasNextPage) ? kindCounts.all : undefined,
-              },
-              {
-                value: "simple",
-                label: "Simple",
-                count: bets !== null && (tab === "ongoing" || !finishedQuery.hasNextPage) ? kindCounts.simple : undefined,
-              },
-              {
-                value: "combo",
-                label: "Combiné",
-                count: bets !== null && (tab === "ongoing" || !finishedQuery.hasNextPage) ? kindCounts.combo : undefined,
-              },
-            ],
-          },
-          ...(tab === "finished" ? [{
-            id: "outcome",
-            placeholder: "Résultat",
-            value: outcomeFilter,
-            defaultValue: "all",
-            onChange: setOutcomeFilter,
-            options: [
-              {
-                value: "all",
-                label: "Tous résultats",
-                count: bets !== null && !finishedQuery.hasNextPage ? outcomeCounts.all : undefined,
-              },
-              {
-                value: "won",
-                label: "Gagnés",
-                count: bets !== null && !finishedQuery.hasNextPage ? outcomeCounts.won : undefined,
-              },
-              {
-                value: "lost",
-                label: "Perdus",
-                count: bets !== null && !finishedQuery.hasNextPage ? outcomeCounts.lost : undefined,
-              },
-              {
-                value: "void",
-                label: "Remboursés",
-                count: bets !== null && !finishedQuery.hasNextPage ? outcomeCounts.void : undefined,
-              },
-            ],
-          }] : []),
-        ]}
-      />
-      </div>
-
       {/* Liste des tickets */}
       {bets === null ? (
         <TicketSkeleton count={1} />
@@ -561,55 +282,55 @@ export default function ParisPage() {
             Réessayer
           </button>
         </div>
-      ) : visibleBets.length === 0 && filteredHistory && finishedQuery.hasNextPage && !finishedQuery.isFetchNextPageError ? (
-        <PulseFlashLoader />
-      ) : visibleBets.length === 0 ? (
+      ) : mergedBets.length === 0 ? (
         <div className="mt-10 flex flex-col items-center text-center">
           <div className="glass-card grid h-14 w-14 place-items-center rounded-full text-dim">
             <TicketX className="h-6 w-6" strokeWidth={1.8} />
           </div>
           <p className="mt-3 font-display text-[12.5px] font-medium text-ink">
-            {tab === "ongoing" ? "Aucun pari en cours" : "Aucun pari terminé"}
+            Aucun pari pour le moment
           </p>
           <p className="mt-1 max-w-[240px] text-[11px] text-dim">
-            {tab === "ongoing"
-              ? "Choisissez une prédiction ou un match pour placer une mise."
-              : "Modifiez vos filtres ou consultez vos coupons en cours."}
+            Choisissez une prédiction ou un match pour placer une mise.
           </p>
         </div>
       ) : (
         <div>
-          {tab === "ongoing" ? (
-            <div className="grid grid-cols-1 items-start gap-3">
-              {pagedBets.map((b) => (
+          {pagedOngoing.length > 0 && (
+            <div
+              className={cn(
+                "grid grid-cols-1 items-start gap-3",
+                finishedGroups.length > 0 && "mb-4"
+              )}
+            >
+              {pagedOngoing.map((b) => (
                 <BetTicket key={`${b.kind}-${b.id}`} bet={b} onShare={setSharingBet} />
               ))}
             </div>
-          ) : (
-            finishedGroups.map(([key, group]) => (
-              <div key={key} className="mb-5 last:mb-0">
-                <div className="mb-2 flex items-center gap-1.5 px-0.5">
-                  <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
-                  <p className="text-[10.5px] font-semibold capitalize text-outer-space">
-                    {dayLabel(settledOrPlacedIso(group[0]))}
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 items-start gap-3">
-                  {group.map((b) => (
-                    <SwipeToDelete key={`${b.kind}-${b.id}`} onDelete={() => void handleDeleteBet(b.id)}>
-                      <BetTicket bet={b} />
-                    </SwipeToDelete>
-                  ))}
-                </div>
-              </div>
-            ))
           )}
+          {finishedGroups.map(([key, group]) => (
+            <div key={key} className="mb-5 last:mb-0">
+              <div className="mb-2 flex items-center gap-1.5 px-0.5">
+                <span className="h-[14px] w-[3px] shrink-0 rounded-full bg-betclic-red" />
+                <p className="text-[10.5px] font-semibold capitalize text-outer-space">
+                  {dayLabel(settledOrPlacedIso(group[0]))}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 items-start gap-3">
+                {group.map((b) => (
+                  <SwipeToDelete key={`${b.kind}-${b.id}`} onDelete={() => void handleDeleteBet(b.id)}>
+                    <BetTicket bet={b} />
+                  </SwipeToDelete>
+                ))}
+              </div>
+            </div>
+          ))}
           <InfiniteScrollSentinel
-            hasMore={betsBatch.hasMore || (tab === "finished" && Boolean(finishedQuery.hasNextPage))}
+            hasMore={betsBatch.hasMore || Boolean(finishedQuery.hasNextPage)}
             isLoadingMore={betsBatch.isLoadingMore || finishedQuery.isFetchingNextPage}
             onLoadMore={() => {
               if (betsBatch.hasMore) betsBatch.loadMore();
-              else if (tab === "finished" && finishedQuery.hasNextPage && !finishedQuery.isFetching) void finishedQuery.fetchNextPage();
+              else if (finishedQuery.hasNextPage && !finishedQuery.isFetching) void finishedQuery.fetchNextPage();
             }}
           />
         </div>

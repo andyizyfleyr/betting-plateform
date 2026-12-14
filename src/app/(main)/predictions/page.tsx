@@ -41,7 +41,6 @@ type Category = "Tous" | "Sport" | "Actus" | "Crypto" | "Culture";
 const CATEGORIES: Category[] = ["Tous", "Sport", "Actus", "Crypto", "Culture"];
 
 type FormatFilter = "all" | "multi" | "binary";
-type StatusTab = "open" | "resolved";
 
 function isMultiChoiceQuestion(q: ClientPrediction): boolean {
   return Array.isArray(q.options) && q.options.length >= 2;
@@ -66,7 +65,6 @@ export default function PredictionsPage() {
   const toggleComboLeg = useComboStore((s) => s.toggle);
   const { isOffline } = useNetworkQuality();
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [statusTab, setStatusTab] = useState<StatusTab>("open");
   const [category, setCategory] = useState<Category>("Tous");
   const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
   const [query, setQuery] = useState("");
@@ -112,9 +110,6 @@ export default function PredictionsPage() {
   );
 
   const handlePullRefresh = useCallback(async () => {
-    // Refresh manuel : purge des ghosts (le serveur fait foi).
-    openGhostRef.current = [];
-    openPrevRef.current = [];
     await Promise.all([
       forceRefreshPredictionsCatalog(queryClient).catch(() =>
         catalogQuery.refetch()
@@ -171,35 +166,12 @@ export default function PredictionsPage() {
     [searchedQuestions]
   );
 
-  // Ghost-keep : une question qui passe de « Ouvertes » à « Résolues » reste
-  // affichée sur l'onglet en cours jusqu'au changement d'onglet ou au
-  // rafraîchissement manuel — pas de disparition brutale.
-  const openGhostRef = useRef<(typeof openList)>([]);
-  const openPrevRef = useRef<(typeof openList)>([]);
-  const baseByStatus = useMemo(() => {
-    if (statusTab !== "open") {
-      openGhostRef.current = [];
-      openPrevRef.current = [];
-      return resolvedList;
-    }
-    const key = (q: (typeof openList)[number]) => String(q.id);
-    const currentIds = new Set(openList.map(key));
-    openGhostRef.current = openGhostRef.current.filter(
-      (g) => !currentIds.has(key(g)),
-    );
-    for (const q of openPrevRef.current) {
-      if (
-        !currentIds.has(key(q)) &&
-        !openGhostRef.current.some((g) => key(g) === key(q))
-      ) {
-        openGhostRef.current.push(q);
-      }
-    }
-    openPrevRef.current = openList;
-    return openGhostRef.current.length > 0
-      ? [...openList, ...openGhostRef.current]
-      : openList;
-  }, [statusTab, openList, resolvedList]);
+  // Plus d'onglets de statut : la liste affiche tout — les questions
+  // ouvertes en haut, puis les résolues (classement par statut).
+  const baseByStatus = useMemo(
+    () => [...openList, ...resolvedList],
+    [openList, resolvedList]
+  );
 
   const counts = useMemo(() => {
     const map: Record<Category, number> = {
@@ -233,21 +205,10 @@ export default function PredictionsPage() {
         : formatFilter === "binary"
           ? categoryFiltered.filter((q) => !isMultiChoiceQuestion(q))
           : categoryFiltered;
-
-    if (statusTab === "resolved") return byFormat;
-
-    if (formatFilter === "all") {
-      return [...byFormat].sort((a, b) => {
-        const am = isMultiChoiceQuestion(a) ? 0 : 1;
-        const bm = isMultiChoiceQuestion(b) ? 0 : 1;
-        if (am !== bm) return am - bm;
-        return new Date(a.resolvesAt).getTime() - new Date(b.resolvesAt).getTime();
-      });
-    }
     return byFormat;
-  }, [categoryFiltered, formatFilter, statusTab]);
+  }, [categoryFiltered, formatFilter]);
 
-  const predictionsResetKey = `${statusTab}|${category}|${formatFilter}|${query
+  const predictionsResetKey = `${category}|${formatFilter}|${query
     .trim()
     .toLowerCase()}`;
   const predictionsBatch = useInfiniteBatch(
@@ -305,190 +266,6 @@ export default function PredictionsPage() {
   return (
     <PullToRefresh onRefresh={handlePullRefresh} haptics={user?.haptics} skeleton={<PredictionSkeleton />}>
     <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-1.5 lg:px-0 lg:py-0">
-      {/* Barre de recherche mobile dépliable au clic sur la loupe */}
-      {(mobileSearchOpen || query) && (
-        <div className="mt-2.5 flex h-10 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:hidden">
-          <Search className="h-4 w-4 shrink-0 text-dim" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher une question ou un candidat…"
-            className="w-full bg-transparent text-[11.5px] text-ink outline-none placeholder:text-dim"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setQuery("");
-              setMobileSearchOpen(false);
-            }}
-            aria-label="Fermer la recherche"
-            className="text-dim active:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Section des filtres : onglets Statut TOUJOURS visibles + chips
-          Catégorie/Format (menus déroulants existants) + recherche.
-          Carte blanche collante sous la topbar. */}
-      <div className="sticky top-[48px] z-30 -mx-2 bg-deep/95 px-2 pb-1.5 pt-2 backdrop-blur-md lg:top-[52px] lg:mx-0 lg:px-0">
-        <div className="rounded-2xl border border-edge bg-white p-1.5 shadow-xs lg:p-2">
-          <FilterDropdownRow
-            sticky={false}
-            bleedHorizontal={false}
-            dense
-            compactMobile
-            className="py-0"
-            before={
-              <div
-                role="tablist"
-                aria-label="Statut des prédictions"
-                className="flex shrink-0 gap-1.5"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statusTab === "open"}
-                  onClick={() => setStatusTab("open")}
-                  className={cn(
-                    "h-8 shrink-0 rounded-full px-3 text-[11.5px] font-semibold whitespace-nowrap transition-all active:scale-[0.98] lg:h-9",
-                    statusTab === "open"
-                      ? "bg-betclic-red text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
-                      : "bg-[#e7e9ed] text-[#374151] hover:bg-[#dde0e6]"
-                  )}
-                >
-                  Ouvertes
-                  {questions !== null && (
-                    <span className="ml-1 font-medium tabular-nums opacity-85">
-                      {openList.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={statusTab === "resolved"}
-                  onClick={() => setStatusTab("resolved")}
-                  className={cn(
-                    "h-8 shrink-0 rounded-full px-3 text-[11.5px] font-semibold whitespace-nowrap transition-all active:scale-[0.98] lg:h-9",
-                    statusTab === "resolved"
-                      ? "bg-betclic-red text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]"
-                      : "bg-[#e7e9ed] text-[#374151] hover:bg-[#dde0e6]"
-                  )}
-                >
-                  Résolues
-                  {questions !== null && (
-                    <span className="ml-1 font-medium tabular-nums opacity-85">
-                      {resolvedList.length}
-                    </span>
-                  )}
-                </button>
-              </div>
-            }
-            filters={[
-              {
-                id: "category",
-                placeholder: "Catégorie",
-                value: category,
-                defaultValue: "Tous",
-                onChange: setCategory,
-                options: CATEGORIES.map((c) => ({
-                  value: c,
-                  label: c,
-                  count: questions !== null ? counts[c] : undefined,
-                })),
-              },
-              {
-                id: "format",
-                placeholder: "Format",
-                value: formatFilter,
-                defaultValue: "all",
-                onChange: setFormatFilter,
-                options: [
-                  {
-                    value: "all",
-                    label: "Tous formats",
-                    count:
-                      questions !== null ? categoryFiltered.length : undefined,
-                  },
-                  {
-                    value: "multi",
-                    label: "Choix multiples",
-                    count: questions !== null ? multiCount : undefined,
-                  },
-                  {
-                    value: "binary",
-                    label: "Oui / Non",
-                    count: questions !== null ? binaryCount : undefined,
-                  },
-                ],
-              },
-            ]}
-            trailing={
-              <>
-                {(statusTab !== "open" ||
-                  category !== "Tous" ||
-                  formatFilter !== "all") && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStatusTab("open");
-                      setCategory("Tous");
-                      setFormatFilter("all");
-                    }}
-                    className="h-8 shrink-0 rounded-full border-0 px-3 text-[11px] font-medium whitespace-nowrap text-betclic-red transition-colors hover:bg-betclic-red/8 active:scale-[0.98] lg:h-9"
-                  >
-                    Réinitialiser
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={toggleMobileSearch}
-                  aria-label={
-                    mobileSearchOpen ? "Fermer la recherche" : "Rechercher une prédiction"
-                  }
-                  className={cn(
-                    "grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full transition-colors active:scale-95 lg:hidden",
-                    mobileSearchOpen || query
-                      ? "bg-betclic-red text-white"
-                      : "bg-elev text-ink"
-                  )}
-                >
-                  {mobileSearchOpen ? (
-                    <X className="h-4 w-4" strokeWidth={2.3} />
-                  ) : (
-                    <Search className="h-4 w-4" strokeWidth={2.2} />
-                  )}
-                </button>
-                <div className="hidden h-9 items-center gap-2 rounded-xl border border-edge bg-white px-3 lg:flex lg:w-[260px] xl:w-[300px]">
-                  <Search className="h-4 w-4 shrink-0 text-dim" />
-                  <input
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Rechercher une question ou un candidat…"
-                    className="w-full bg-transparent text-[11.5px] text-ink outline-none placeholder:text-dim"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      onClick={() => setQuery("")}
-                      aria-label="Effacer la recherche"
-                      className="text-dim hover:text-ink"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-              </>
-            }
-          />
-        </div>
-      </div>
-
       {/* Liste des questions */}
       {questions === null ? (
         <PredictionSkeleton count={1} />
@@ -521,32 +298,19 @@ export default function PredictionsPage() {
             <TrendingUp className="h-5 w-5" strokeWidth={1.9} />
           </div>
           <p className="mt-3 font-display text-[12px] font-semibold text-ink">
-            {statusTab === "resolved"
-              ? "Aucune prédiction résolue dans ce filtre"
-              : "Aucune prédiction disponible"}
+            Aucune prédiction disponible
           </p>
           <p className="mt-1 text-[11px] text-dim">
-            Modifiez ou réinitialisez les filtres pour élargir les résultats.
+            Revenez plus tard, le catalogue se met à jour en continu.
           </p>
         </div>
-      ) : statusTab === "resolved" ? (
-        <>
-          <div className="grid grid-cols-1 items-start gap-3">
-            {pagedQuestions.map((q) => (
-              <ResolvedQuestionCard key={q.id} q={q} />
-            ))}
-          </div>
-          <InfiniteScrollSentinel
-            hasMore={predictionsBatch.hasMore}
-            isLoadingMore={predictionsBatch.isLoadingMore}
-            onLoadMore={predictionsBatch.loadMore}
-          />
-        </>
       ) : (
         <>
           <div className="grid grid-cols-1 items-start gap-3">
             {pagedQuestions.map((q) =>
-              isMultiChoiceQuestion(q) && q.options ? (
+              q.resolvedAt ? (
+                <ResolvedQuestionCard key={q.id} q={q} />
+              ) : isMultiChoiceQuestion(q) && q.options ? (
                 <MultiChoiceQuestionCard
                   key={q.id}
                   q={q}

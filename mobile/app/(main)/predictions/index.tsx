@@ -55,7 +55,6 @@ const POLL_INTERVAL = 20_000;
 type Category = "Tous" | "Sport" | "Actus" | "Crypto" | "Culture";
 const CATEGORIES: Category[] = ["Tous", "Sport", "Actus", "Crypto", "Culture"];
 type FormatFilter = "all" | "multi" | "binary";
-type StatusTab = "open" | "resolved";
 
 function isMultiChoiceQuestion(q: ClientPrediction): boolean {
   return Array.isArray(q.options) && q.options.length >= 2;
@@ -88,7 +87,6 @@ export default function PredictionsScreen() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
 
-  const [statusTab, setStatusTab] = useState<StatusTab>("open");
   const [category, setCategory] = useState<Category>("Tous");
   const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
   const [query, setQuery] = useState("");
@@ -137,9 +135,6 @@ export default function PredictionsScreen() {
   );
 
   const onRefresh = useCallback(async () => {
-    // Refresh manuel : purge des ghosts (le serveur fait foi).
-    openGhostRef.current = [];
-    openPrevRef.current = [];
     setRefreshing(true);
     try {
       await Promise.all([
@@ -204,34 +199,12 @@ export default function PredictionsScreen() {
     [searchedList]
   );
 
-  // Ghost-keep : une question clôturée reste sur l'onglet « Ouvertes » jusqu'au
-  // changement d'onglet ou au rafraîchissement manuel.
-  const openGhostRef = useRef<(typeof openList)>([]);
-  const openPrevRef = useRef<(typeof openList)>([]);
-  const statusPool = useMemo(() => {
-    if (statusTab !== "open") {
-      openGhostRef.current = [];
-      openPrevRef.current = [];
-      return resolvedList;
-    }
-    const key = (q: (typeof openList)[number]) => String(q.id);
-    const currentIds = new Set(openList.map(key));
-    openGhostRef.current = openGhostRef.current.filter(
-      (g) => !currentIds.has(key(g)),
-    );
-    for (const q of openPrevRef.current) {
-      if (
-        !currentIds.has(key(q)) &&
-        !openGhostRef.current.some((g) => key(g) === key(q))
-      ) {
-        openGhostRef.current.push(q);
-      }
-    }
-    openPrevRef.current = openList;
-    return openGhostRef.current.length > 0
-      ? [...openList, ...openGhostRef.current]
-      : openList;
-  }, [statusTab, openList, resolvedList]);
+  // Plus d'onglets de statut : la liste affiche tout — ouvertes en haut,
+  // puis résolues (classement par statut).
+  const statusPool = useMemo(
+    () => [...openList, ...resolvedList],
+    [openList, resolvedList]
+  );
 
   const counts = useMemo(() => {
     const map: Record<Category, number> = {
@@ -274,7 +247,7 @@ export default function PredictionsScreen() {
     return categoryFiltered;
   }, [categoryFiltered, formatFilter]);
 
-  const resetKey = `${statusTab}|${category}|${formatFilter}|${qNorm}`;
+  const resetKey = `${category}|${formatFilter}|${qNorm}`;
   const { visibleItems: pagedQuestions, hasMore, onScrollCheck } =
     useInfiniteBatch(visibleQuestions, 10, resetKey);
 
@@ -323,166 +296,11 @@ export default function PredictionsScreen() {
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
-        stickyHeaderIndices={[1]}
         showsVerticalScrollIndicator={false}
         onScroll={onScrollCheck}
         scrollEventThrottle={16}
         
       >
-        {/* 0 : Barre de recherche mobile dépliable (loupe sur la rangée de filtres) */}
-        <View>
-          {mobileSearchOpen || query ? (
-            <View style={styles.searchBar}>
-              <Search size={16} color={COLORS.dim} strokeWidth={2.1} />
-              <TextInput
-                ref={searchInputRef}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Rechercher une question, un pays, un sujet…"
-                placeholderTextColor={COLORS.dim}
-                style={styles.searchInput}
-              />
-              <Pressable
-                hitSlop={8}
-                onPress={() => {
-                  setQuery("");
-                  setMobileSearchOpen(false);
-                }}
-              >
-                <X size={16} color={COLORS.dim} strokeWidth={2.2} />
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-
-        {/* Section des filtres : onglets Statut TOUJOURS visibles + chips
-            Catégorie/Format + loupe de recherche. Carte blanche collante. */}
-        <View style={styles.stickyFilterWrap}>
-          <View style={styles.filterCard}>
-            <FilterDropdownRow
-              compact
-              before={
-                <View style={styles.statutTabs}>
-                  <Pressable
-                    onPress={() => setStatusTab("open")}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: statusTab === "open" }}
-                    style={[
-                      styles.statutTab,
-                      statusTab === "open" && styles.statutTabActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statutTabText,
-                        statusTab === "open" && styles.statutTabTextActive,
-                      ]}
-                    >
-                      Ouvertes
-                      {questions !== null ? ` ${openList.length}` : ""}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setStatusTab("resolved")}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: statusTab === "resolved" }}
-                    style={[
-                      styles.statutTab,
-                      statusTab === "resolved" && styles.statutTabActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statutTabText,
-                        statusTab === "resolved" && styles.statutTabTextActive,
-                      ]}
-                    >
-                      Résolues
-                      {questions !== null ? ` ${resolvedList.length}` : ""}
-                    </Text>
-                  </Pressable>
-                </View>
-              }
-              trailing={
-                <>
-                  {(statusTab !== "open" ||
-                    category !== "Tous" ||
-                    formatFilter !== "all") && (
-                    <Pressable
-                      onPress={() => {
-                        setStatusTab("open");
-                        setCategory("Tous");
-                        setFormatFilter("all");
-                      }}
-                      style={styles.resetBtn}
-                      accessibilityRole="button"
-                    >
-                      <Text style={styles.resetBtnText}>Réinitialiser</Text>
-                    </Pressable>
-                  )}
-                  <Pressable
-                    onPress={toggleMobileSearch}
-                    style={[
-                      styles.roundSearchBtn,
-                      (mobileSearchOpen || Boolean(query)) &&
-                        styles.roundSearchBtnActive,
-                    ]}
-                  >
-                    {mobileSearchOpen ? (
-                      <X size={16} color="#ffffff" strokeWidth={2.3} />
-                    ) : (
-                      <Search
-                        size={16}
-                        color={query ? "#ffffff" : COLORS.ink}
-                        strokeWidth={2.2}
-                      />
-                    )}
-                  </Pressable>
-                </>
-              }
-              filters={[
-                {
-                  id: "category",
-                  placeholder: "Catégorie",
-                  value: category,
-                  defaultValue: "Tous",
-                  onChange: setCategory,
-                  options: CATEGORIES.map((c) => ({
-                    value: c,
-                    label: c,
-                    count: questions !== null ? counts[c] : undefined,
-                  })),
-                },
-                {
-                  id: "format",
-                  placeholder: "Format",
-                  value: formatFilter,
-                  defaultValue: "all",
-                  onChange: setFormatFilter,
-                  options: [
-                    {
-                      value: "all",
-                      label: "Tous formats",
-                      count:
-                        questions !== null ? categoryFiltered.length : undefined,
-                    },
-                    {
-                      value: "multi",
-                      label: "Choix multiples",
-                      count: questions !== null ? multiCount : undefined,
-                    },
-                    {
-                      value: "binary",
-                      label: "Oui / Non",
-                      count: questions !== null ? binaryCount : undefined,
-                    },
-                  ],
-                },
-              ]}
-            />
-          </View>
-        </View>
-
         {/* 2 : Liste des questions */}
         {questions === null || refreshing ? (
           <PredictionSkeleton />
@@ -510,26 +328,17 @@ export default function PredictionsScreen() {
             <View style={styles.emptyCircle}>
               <TrendingUp size={20} color={COLORS.dim} strokeWidth={1.9} />
             </View>
-            <Text style={styles.emptyTitle}>
-              {statusTab === "resolved"
-                ? "Aucune prédiction résolue dans ce filtre"
-                : "Aucune prédiction disponible"}
-            </Text>
+            <Text style={styles.emptyTitle}>Aucune prédiction disponible</Text>
             <Text style={styles.emptySub}>
-              Modifiez ou réinitialisez les filtres pour élargir les résultats.
+              Revenez plus tard, le catalogue se met à jour en continu.
             </Text>
-          </View>
-        ) : statusTab === "resolved" ? (
-          <View style={styles.cardStack}>
-            {pagedQuestions.map((q) => (
-              <ResolvedQuestionCard key={q.id} q={q} />
-            ))}
-            <InfiniteScrollLoader hasMore={hasMore} />
           </View>
         ) : (
           <View style={styles.cardStack}>
             {pagedQuestions.map((q) =>
-              isMultiChoiceQuestion(q) && q.options ? (
+              q.resolvedAt ? (
+                <ResolvedQuestionCard key={q.id} q={q} />
+              ) : isMultiChoiceQuestion(q) && q.options ? (
                 <MultiChoiceQuestionCard
                   key={q.id}
                   q={q}

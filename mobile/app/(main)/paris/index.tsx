@@ -93,12 +93,6 @@ export default function ParisScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
 
-  const [tabChoice, setTabChoice] = useState<Tab | null>(null);
-  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
-  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
-  const [query, setQuery] = useState("");
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const searchInputRef = useRef<TextInput | null>(null);
 
   const betsQuery = useQuery({
     queryKey: [...mobileQueryKeys.userBets(user?.id, "ongoing"), betsVersion],
@@ -173,9 +167,6 @@ export default function ParisScreen() {
       : null;
 
   const onRefresh = useCallback(async () => {
-    // Refresh manuel : purge des ghosts (le serveur fait foi).
-    ongoingGhostRef.current = [];
-    ongoingPrevRef.current = [];
     setRefreshing(true);
     try {
       const [active, finished] = await Promise.allSettled([
@@ -245,190 +236,63 @@ export default function ParisScreen() {
   );
 
 
-  const qNorm = query.trim().toLowerCase();
-
-  const searchedBets = useMemo(
-    () => (bets ?? []).filter((b) => matchesSearch(b, qNorm)),
-    [bets, qNorm]
-  );
-
-  // Ghost-keep : un ticket réglé reste affiché sur l'onglet « En cours »
-  // jusqu'au changement d'onglet ou au rafraîchissement manuel.
-  const ongoingGhostRef = useRef<UnifiedBet[]>([]);
-  const ongoingPrevRef = useRef<UnifiedBet[]>([]);
+  // Liste fusionnée : les paris en cours d'abord (les plus récents en haut),
+  // puis l'historique terminé — une seule liste, aucun onglet.
   const ongoingAll = useMemo(
     () =>
-      [...searchedBets.filter((b) => b.status === "pending")].sort(
+      [...(bets ?? []).filter((b) => b.status === "pending")].sort(
         (a, b) =>
           new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime() ||
           b.id - a.id
       ),
-    [searchedBets]
+    [bets]
   );
 
   // Conserver l'ordre fourni par le curseur serveur (microsecondes incluses).
   const finishedAll = useMemo(
-    () => searchedBets.filter((b) => b.status !== "pending"),
-    [searchedBets]
+    () => (bets ?? []).filter((b) => b.status !== "pending"),
+    [bets]
   );
 
-  const smartDefaultTab: Tab =
-    bets !== null && !bets.some((b) => b.status === "pending") && bets.some((b) => b.status !== "pending")
-      ? "finished"
-      : "ongoing";
-  const tab: Tab = tabChoice ?? smartDefaultTab;
-
-  const statusPool = useMemo(() => {
-    if (tab !== "ongoing") {
-      ongoingGhostRef.current = [];
-      ongoingPrevRef.current = [];
-      return finishedAll;
-    }
-    const key = (b: UnifiedBet) => `${b.kind}:${b.id}`;
-    const currentIds = new Set(ongoingAll.map(key));
-    ongoingGhostRef.current = ongoingGhostRef.current.filter(
-      (g) => !currentIds.has(key(g)),
-    );
-    for (const b of ongoingPrevRef.current) {
-      if (
-        !currentIds.has(key(b)) &&
-        !ongoingGhostRef.current.some((g) => key(g) === key(b))
-      ) {
-        ongoingGhostRef.current.push(b);
-      }
-    }
-    ongoingPrevRef.current = ongoingAll;
-    return ongoingGhostRef.current.length > 0
-      ? [...ongoingAll, ...ongoingGhostRef.current]
-      : ongoingAll;
-  }, [tab, ongoingAll, finishedAll]);
-
-  const kindCounts = useMemo(
-    () => ({
-      all: statusPool.length,
-      combo: statusPool.filter((b) => b.kind === "combo").length,
-      simple: statusPool.filter((b) => b.kind !== "combo").length,
-    }),
-    [statusPool]
+  const mergedBets = useMemo(
+    () => [...ongoingAll, ...finishedAll],
+    [ongoingAll, finishedAll]
   );
 
-  const kindFiltered = useMemo(
-    () =>
-      kindFilter === "all"
-        ? statusPool
-        : statusPool.filter((b) => kindFilter === "simple" ? b.kind !== "combo" : b.kind === "combo"),
-    [statusPool, kindFilter]
-  );
-
-  const finishedKindPool = useMemo(
-    () =>
-      kindFilter === "all"
-        ? finishedAll
-        : finishedAll.filter((b) => kindFilter === "simple" ? b.kind !== "combo" : b.kind === "combo"),
-    [finishedAll, kindFilter]
-  );
-
-  const outcomeCounts = useMemo(
-    () => ({
-      all: finishedKindPool.length,
-      won: finishedKindPool.filter((b) => b.status === "won").length,
-      lost: finishedKindPool.filter((b) => b.status === "lost").length,
-      void: finishedKindPool.filter((b) => b.status === "void").length,
-    }),
-    [finishedKindPool]
-  );
-
-  const visibleBets = useMemo(() => {
-    if (tab === "ongoing" || outcomeFilter === "all") return kindFiltered;
-    return kindFiltered.filter((b) => b.status === outcomeFilter);
-  }, [tab, kindFiltered, outcomeFilter]);
-
-  const filteredHistory = tab === "finished" && (Boolean(qNorm) || kindFilter !== "all" || outcomeFilter !== "all");
-  useEffect(() => {
-    if (filteredHistory && finishedQuery.hasNextPage && !finishedQuery.isFetching && !finishedQuery.isFetchNextPageError) {
-      void finishedQuery.fetchNextPage();
-    }
-  }, [filteredHistory, finishedQuery.hasNextPage, finishedQuery.isFetching, finishedQuery.isFetchNextPageError, finishedQuery.fetchNextPage]);
-
-  const resetKey = `${tab}|${kindFilter}|${outcomeFilter}|${qNorm}`;
+  const resetKey = "all";
   const { visibleItems: pagedBets, hasMore, onScrollCheck } = useInfiniteBatch(
-    visibleBets,
+    mergedBets,
     10,
     resetKey
+  );
+
+  // Paris en cours d'abord, puis l'historique groupé par jour.
+  const pagedOngoing = useMemo(
+    () => pagedBets.filter((b) => b.status === "pending"),
+    [pagedBets]
   );
 
   const onPageScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollCheck(event);
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    if (!hasMore && tab === "finished" && finishedQuery.hasNextPage && !finishedQuery.isFetching && !finishedQuery.isFetchNextPageError &&
+    if (!hasMore && finishedQuery.hasNextPage && !finishedQuery.isFetching && !finishedQuery.isFetchNextPageError &&
         layoutMeasurement.height + contentOffset.y >= contentSize.height - 260) {
       void finishedQuery.fetchNextPage();
     }
-  }, [onScrollCheck, hasMore, tab, finishedQuery.hasNextPage, finishedQuery.isFetching, finishedQuery.isFetchNextPageError, finishedQuery.fetchNextPage]);
-
-  const dayTotalCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    if (tab !== "finished") return counts;
-    for (const b of visibleBets) {
-      const label = dayKey(b.settledAt ?? b.placedAt);
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
-    return counts;
-  }, [tab, visibleBets]);
+  }, [onScrollCheck, hasMore, finishedQuery.hasNextPage, finishedQuery.isFetching, finishedQuery.isFetchNextPageError, finishedQuery.fetchNextPage]);
 
   const finishedGroups = useMemo(() => {
     const groups = new Map<string, UnifiedBet[]>();
-    if (tab !== "finished") return [];
     for (const b of pagedBets) {
+      if (b.status === "pending") continue;
       const label = dayKey(b.settledAt ?? b.placedAt);
       const list = groups.get(label) ?? [];
       list.push(b);
       groups.set(label, list);
     }
     return Array.from(groups.entries());
-  }, [tab, pagedBets]);
+  }, [pagedBets]);
 
-  const toggleMobileSearch = () => {
-    if (mobileSearchOpen) {
-      setQuery("");
-      setMobileSearchOpen(false);
-    } else {
-      setMobileSearchOpen(true);
-      setTimeout(() => searchInputRef.current?.focus(), 40);
-    }
-  };
-
-  if ((!authReady || sessionRestoring) && !user) {
-    return (
-      <View style={styles.page}>
-        <TicketSkeleton />
-      </View>
-    );
-  }
-
-  if (!user) {
-    return (
-      <View style={[styles.page, styles.guestCenter]}>
-        <View style={styles.guestCard}>
-          <View style={styles.guestIconCircle}>
-            <Lock size={22} color={COLORS.betclicRed} strokeWidth={2.2} />
-          </View>
-          <Text style={styles.guestTitle}>Connectez-vous pour suivre vos paris</Text>
-          <Text style={styles.guestSub}>
-            Retrouvez vos coupons simples et combinés, vendez vos paris en
-            direct et partagez vos codes coupons.
-          </Text>
-          <Pressable
-            onPress={() => router.push("/auth")}
-            style={styles.guestBtn}
-          >
-            <Text style={styles.guestBtnText}>Se connecter</Text>
-            <ArrowRight size={15} color="#ffffff" strokeWidth={2.4} />
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
 
   return (
     <>
@@ -442,124 +306,6 @@ export default function ParisScreen() {
         scrollEventThrottle={16}
         
       >
-        {/* 0 : Barre de recherche dépliable */}
-        <View>
-          {mobileSearchOpen || query ? (
-            <View style={styles.searchBar}>
-              <Search size={16} color={COLORS.dim} strokeWidth={2.1} />
-              <TextInput
-                ref={searchInputRef}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Rechercher un match, un coupon, un combiné…"
-                placeholderTextColor={COLORS.dim}
-                style={styles.searchInput}
-              />
-              <Pressable
-                hitSlop={8}
-                onPress={() => {
-                  setQuery("");
-                  setMobileSearchOpen(false);
-                }}
-              >
-                <X size={16} color={COLORS.dim} strokeWidth={2.2} />
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-
-        {/* 1 : Onglets et filtres + loupe */}
-        <View style={styles.stickyFilterWrap}>
-          <FilterDropdownRow compact
-            trailing={
-              <Pressable
-                onPress={toggleMobileSearch}
-                style={[
-                  styles.roundSearchBtn,
-                  (mobileSearchOpen || Boolean(query)) &&
-                    styles.roundSearchBtnActive,
-                ]}
-              >
-                {mobileSearchOpen ? (
-                  <X size={16} color="#ffffff" strokeWidth={2.3} />
-                ) : (
-                  <Search
-                    size={16}
-                    color={query ? "#ffffff" : COLORS.ink}
-                    strokeWidth={2.2}
-                  />
-                )}
-              </Pressable>
-            }
-            leading={<View style={styles.tabRow} accessibilityRole="tablist">
-              {([['ongoing', 'En cours'], ['finished', 'Terminés']] as const).map(([value, label]) => (
-                <Pressable key={value} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: tab === value }}
-                  onPress={() => { setTabChoice(value); if (value === "ongoing") setOutcomeFilter("all"); }}
-                  style={[styles.tab, tab === value && styles.tabSelected]}>
-                  <Text style={[styles.tabText, tab === value && styles.tabTextSelected]}>
-                    {label}{bets !== null && (value === "ongoing" || !finishedQuery.hasNextPage) ? ` (${value === "ongoing" ? ongoingAll.length : finishedAll.length})` : ""}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>}
-            filters={[
-              {
-                id: "kind",
-                placeholder: "Type",
-                value: kindFilter,
-                defaultValue: "all",
-                onChange: setKindFilter,
-                options: [
-                  {
-                    value: "all",
-                    label: "Tous",
-                    count: bets !== null && (tab === "ongoing" || !finishedQuery.hasNextPage) ? kindCounts.all : undefined,
-                  },
-                  {
-                    value: "simple",
-                    label: "Simple",
-                    count: bets !== null && (tab === "ongoing" || !finishedQuery.hasNextPage) ? kindCounts.simple : undefined,
-                  },
-                  {
-                    value: "combo",
-                    label: "Combiné",
-                    count: bets !== null && (tab === "ongoing" || !finishedQuery.hasNextPage) ? kindCounts.combo : undefined,
-                  },
-                ],
-              },
-              ...(tab === "finished" ? [{
-                id: "outcome",
-                placeholder: "Résultat",
-                value: outcomeFilter,
-                defaultValue: "all",
-                onChange: setOutcomeFilter,
-                options: [
-                  {
-                    value: "all",
-                    label: "Tous résultats",
-                    count: bets !== null && !finishedQuery.hasNextPage ? outcomeCounts.all : undefined,
-                  },
-                  {
-                    value: "won",
-                    label: "Gagnés",
-                    count: bets !== null && !finishedQuery.hasNextPage ? outcomeCounts.won : undefined,
-                  },
-                  {
-                    value: "lost",
-                    label: "Perdus",
-                    count: bets !== null && !finishedQuery.hasNextPage ? outcomeCounts.lost : undefined,
-                  },
-                  {
-                    value: "void",
-                    label: "Remboursés",
-                    count: bets !== null && !finishedQuery.hasNextPage ? outcomeCounts.void : undefined,
-                  },
-                ],
-              }] : []),
-            ]}
-              />
-        </View>
-
         {/* 2 : Liste des tickets */}
         {bets === null || refreshing ? (
           <TicketSkeleton />
@@ -583,59 +329,50 @@ export default function ParisScreen() {
               <Text style={styles.retryBtnText}>Réessayer</Text>
             </Pressable>
           </View>
-        ) : visibleBets.length === 0 && filteredHistory && finishedQuery.hasNextPage && !finishedQuery.isFetchNextPageError ? (
-          <TicketSkeleton count={1} />
-        ) : visibleBets.length === 0 ? (
+        ) : mergedBets.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyCircle}>
               <TicketX size={24} color={COLORS.dim} strokeWidth={1.8} />
             </View>
-            <Text style={styles.emptyTitle}>
-              {tab === "ongoing" ? "Aucun pari en cours" : "Aucun pari terminé"}
-            </Text>
+            <Text style={styles.emptyTitle}>Aucun pari pour le moment</Text>
             <Text style={styles.emptySub}>
-              {tab === "ongoing"
-                ? "Choisissez une prédiction ou un match pour placer une mise."
-                : "Modifiez vos filtres ou consultez vos coupons en cours."}
+              Choisissez une prédiction ou un match pour placer une mise.
             </Text>
           </View>
         ) : (
           <View>
-            {tab === "ongoing" ? (
-              <View style={styles.ticketStack}>
-                {pagedBets.map((b) => (
-                  <BetTicket
-                    key={`${b.kind}-${b.id}`}
-                    bet={b}
-                  />
-                ))}
-              </View>
-            ) : (
-              <View style={{ gap: 20 }}>
-                {finishedGroups.map(([key, group]) => (
-                  <View key={key}>
-                    <Text style={styles.dayHeading}>
-                      {dayLabel(group[0].settledAt ?? group[0].placedAt)}
-                      {!finishedQuery.hasNextPage && <Text style={styles.dayCount}>
-                        {" "}
-                        
-                      </Text>}
-                    </Text>
-                    <View style={styles.ticketStack}>
-                      {group.map((b) => (
-                        <SwipeToDelete
-                          key={`${b.kind}-${b.id}`}
-                          onDelete={() => void handleDeleteBet(b.id)}
-                        >
-                          <BetTicket bet={b} />
-                        </SwipeToDelete>
-                      ))}
-                    </View>
-                  </View>
+            {pagedOngoing.length > 0 && (
+              <View
+                style={[
+                  styles.ticketStack,
+                  finishedGroups.length > 0 && { marginBottom: 20 },
+                ]}
+              >
+                {pagedOngoing.map((b) => (
+                  <BetTicket key={`${b.kind}-${b.id}`} bet={b} />
                 ))}
               </View>
             )}
-            <InfiniteScrollLoader hasMore={hasMore || (tab === "finished" && Boolean(finishedQuery.hasNextPage))} />
+            <View style={{ gap: 20 }}>
+              {finishedGroups.map(([key, group]) => (
+                <View key={key}>
+                  <Text style={styles.dayHeading}>
+                    {dayLabel(group[0].settledAt ?? group[0].placedAt)}
+                  </Text>
+                  <View style={styles.ticketStack}>
+                    {group.map((b) => (
+                      <SwipeToDelete
+                        key={`${b.kind}-${b.id}`}
+                        onDelete={() => void handleDeleteBet(b.id)}
+                      >
+                        <BetTicket bet={b} />
+                      </SwipeToDelete>
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </View>
+            <InfiniteScrollLoader hasMore={hasMore || Boolean(finishedQuery.hasNextPage)} />
           </View>
         )}
       </ScrollView>
