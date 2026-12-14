@@ -152,7 +152,10 @@ export default function ResultDetailScreen() {
   }, [item]);
 
   const cleanEvents = useMemo(
-    () => (item ? sanitizeMatchEvents(item.events) : []),
+    () =>
+      item
+        ? sanitizeMatchEvents(item.events, item.homeScore, item.awayScore)
+        : [],
     [item],
   );
 

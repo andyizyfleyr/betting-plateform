@@ -292,7 +292,10 @@ export default function MatchDetailPage() {
   }, [groups, category, search]);
 
   const cleanEvents = useMemo(
-    () => (match ? sanitizeMatchEvents(match.events) : []),
+    () =>
+      match
+        ? sanitizeMatchEvents(match.events, match.homeScore, match.awayScore)
+        : [],
     [match],
   );
 
