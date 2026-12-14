@@ -259,32 +259,38 @@ export function MatchHero({
           </Text>
         </Animated.View>
 
+        {/* Grille strictement symétrique : domicile | score central | extérieur */}
         <View style={styles.match}>
-          <Text
-            maxFontSizeMultiplier={1}
-            numberOfLines={2}
-            style={[styles.name, styles.nameLeft]}
-          >
-            {match.homeTeam}
-          </Text>
+          {/* Domicile : nom puis logo, collés vers le centre */}
+          <View style={styles.side}>
+            <Text
+              maxFontSizeMultiplier={1}
+              numberOfLines={2}
+              style={[styles.name, styles.nameLeft]}
+            >
+              {match.homeTeam}
+            </Text>
+            <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
+          </View>
 
-          <TeamLogo name={match.homeTeam} logo={match.homeLogo} />
-
+          {/* Score exactement centré sur l'axe de la carte */}
           <Text maxFontSizeMultiplier={1} style={styles.score}>
             {hasScore
               ? `${match.homeScore ?? 0} : ${match.awayScore ?? 0}`
               : "VS"}
           </Text>
 
-          <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
-
-          <Text
-            maxFontSizeMultiplier={1}
-            numberOfLines={2}
-            style={[styles.name, styles.nameRight]}
-          >
-            {match.awayTeam}
-          </Text>
+          {/* Extérieur : logo puis nom, collés vers le centre */}
+          <View style={styles.side}>
+            <TeamLogo name={match.awayTeam} logo={match.awayLogo} />
+            <Text
+              maxFontSizeMultiplier={1}
+              numberOfLines={2}
+              style={[styles.name, styles.nameRight]}
+            >
+              {match.awayTeam}
+            </Text>
+          </View>
         </View>
 
         {/* Temps écoulé : se replie au défilement */}
@@ -597,13 +603,25 @@ const styles = StyleSheet.create({
   match: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
     gap: 6,
     marginTop: 14,
     paddingHorizontal: 8,
   },
+  side: {
+    /* Deux zones latérales strictement égales : le score est,
+       par construction, sur l'axe central de la carte. */
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   name: {
-    maxWidth: 82,
+    /* Le nom occupe l'espace restant de sa zone : noms longs sur
+       deux lignes sans jamais déplacer le score. */
+    flex: 1,
+    minWidth: 0,
     fontSize: 13,
     lineHeight: 15,
     color: "#ffffff",
