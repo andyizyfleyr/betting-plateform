@@ -258,7 +258,7 @@ function ComboBetTicket({
         </div>
 
         {/* Barre compacte de synthèse (même gabarit que la barre de sélection d'un pari simple) */}
-        <div className="mt-2.5 flex items-center justify-between gap-2">
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
           <span className="truncate text-[10.5px] font-semibold text-ink">
             {progressSummary}
             {extraCount > 0
@@ -272,8 +272,8 @@ function ComboBetTicket({
         </div>
       </div>
 
-      {/* Montants, séparés du corps par une ligne pointillée */}
-      <div className="pointer-events-none relative z-[1] mt-3 border-t border-dashed border-edge pt-2.5">
+      {/* Montants, séparés du corps par une ligne pointillée (pied de coupon) */}
+      <div className="pointer-events-none relative z-[1] -mx-3 -mb-3 mt-3 border-t-2 border-dashed border-[#d7dbe2] bg-[#f8f9fb] px-3 pb-3 pt-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
           <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
@@ -474,11 +474,11 @@ function SingleBetTicket({
               </p>
               <ChevronRight className="h-4 w-4 shrink-0 text-dim" strokeWidth={2.2} />
             </div>
-            <div className="mt-2.5 flex items-center justify-between gap-2">
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
               <span className="truncate pr-2 text-[11px] font-semibold text-ink">
                 {bet.selectionLabel}
               </span>
-              <span className="shrink-0 font-display text-[11.5px] font-semibold tabular-nums text-ink">
+              <span className="shrink-0 rounded-[9px] bg-gradient-to-b from-[#e10014] to-[#c40011] px-2 py-0.5 font-display text-[11.5px] font-semibold tabular-nums text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]">
                 {formatOdds(bet.odds, oddsFormat)}
               </span>
             </div>
@@ -521,11 +521,11 @@ function SingleBetTicket({
               );
             })()}
 
-            <div className="mt-2.5 flex items-center justify-between gap-2">
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
               <span className="truncate pr-2 text-[11px] font-semibold text-ink">
                 {bet.selectionLabel}
               </span>
-              <span className="shrink-0 font-display text-[11.5px] font-semibold tabular-nums text-ink">
+              <span className="shrink-0 rounded-[9px] bg-gradient-to-b from-[#e10014] to-[#c40011] px-2 py-0.5 font-display text-[11.5px] font-semibold tabular-nums text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]">
                 {formatOdds(bet.odds, oddsFormat)}
               </span>
             </div>
@@ -533,8 +533,8 @@ function SingleBetTicket({
         )}
       </div>
 
-      {/* Montants, séparés du corps par une ligne pointillée */}
-      <div className="pointer-events-none relative z-[1] mt-3 border-t border-dashed border-edge pt-2.5">
+      {/* Montants, séparés du corps par une ligne pointillée (pied de coupon) */}
+      <div className="pointer-events-none relative z-[1] -mx-3 -mb-3 mt-3 border-t-2 border-dashed border-[#d7dbe2] bg-[#f8f9fb] px-3 pb-3 pt-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
         <Amount
