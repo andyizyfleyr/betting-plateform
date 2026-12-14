@@ -2371,13 +2371,24 @@ export function hydrateLiveMatchRow(
       ? cached
       : match;
 
-  if (base.status !== "live") {
+  // Un match de la grille virtuelle dont le créneau UTC est ouvert est en direct,
+  // même si le tick n'a pas encore persisté le passage `upcoming` → `live`. Sans
+  // cette projection, la fiche match répondait « à venir » plusieurs secondes
+  // après le coup d'envoi alors que /api/matches/slim le donnait déjà en direct.
+  const virtualKickoffReached =
+    base.source === "virtual" &&
+    base.status === "upcoming" &&
+    isVirtualSlotStart(base.startsAt.getTime()) &&
+    base.startsAt.getTime() <= nowMs &&
+    nowMs < base.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS;
+
+  if (base.status !== "live" && !virtualKickoffReached) {
     return base;
   }
   // Le direct virtuel suit son propre moteur (chronologie figée sur 1 minute).
   // Une ligne de transition sans plan conserve l'ancien moteur jusqu'à sa fin.
   if (base.source === "virtual") {
-    return isUnplannedLegacyVirtual(base)
+    return isUnplannedLegacyVirtual(base) && base.status === "live"
       ? stepLiveMatchInMemory(
           base,
           nowMs,

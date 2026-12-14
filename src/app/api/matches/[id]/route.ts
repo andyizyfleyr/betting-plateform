@@ -17,6 +17,7 @@ import { oddsProviderDebug } from "@/lib/markets";
 import { serializePublicMatch } from "@/lib/match-serializer";
 import { ensureMlLoaded } from "@/lib/ml-engine";
 import { isRealFeedSyncInFlight } from "@/lib/real-sports-feed";
+import { VIRTUAL_MATCH_DURATION_MS } from "@/lib/virtual-match";
 import {
   EDGE_CACHE_TAGS,
   hasUnexpectedSearchParams,
@@ -78,10 +79,29 @@ export async function GET(
         // Moteur et modèles ML : chauffés en tâche de fond, jamais dans le chemin de la
         // réponse. Une fiche match doit répondre en millisecondes, pas attendre un tick.
         void ensureMlLoaded().catch(() => undefined);
-        void syncLiveMatchesThrottled(false, { manualRefresh }).catch(() => undefined);
 
-        const now = Date.now();
+        let now = Date.now();
         let row = getCachedMatchById(matchId);
+        // Exception ciblée : le match virtuel du créneau UTC vient d'ouvrir mais le
+        // tick n'a pas encore persisté son plan ni son statut `live`. On l'attend une
+        // seule fois par minute, au tout début du match, pour que la fiche ne serve
+        // jamais « à venir »/0-0 en désaccord avec /api/matches/slim.
+        const kickoffDue =
+          row?.source === "virtual" &&
+          row.status === "upcoming" &&
+          row.startsAt.getTime() <= now &&
+          now < row.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS;
+        if (kickoffDue) {
+          await syncLiveMatchesThrottled(false, { manualRefresh }).catch(
+            () => undefined,
+          );
+          now = Date.now();
+          row = getCachedMatchById(matchId) ?? row;
+        } else {
+          void syncLiveMatchesThrottled(false, { manualRefresh }).catch(
+            () => undefined,
+          );
+        }
         if (row && !manualRefresh) {
           // Une ligne en direct ou à venir porte déjà tout ce que la fiche affiche
           // (événements, cotes, marchés). Seul un match TERMINÉ perd sa chronologie
