@@ -53,7 +53,10 @@ import {
   sortRealUpcomingByPopularity,
   VIRTUAL_FILTER_VALUE,
 } from "@/lib/matches-catalog";
-import { isWithinDisplayWindow } from "@/lib/match-visibility";
+import {
+  isWithinDisplayWindow,
+  VIRTUAL_UPCOMING_DISPLAY_LIMIT,
+} from "@/lib/match-visibility";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn, todayLabel } from "@/lib/format";
@@ -228,9 +231,7 @@ export default function MatchsPage() {
   );
   const virtualMatchesAll = useMemo(
     () =>
-      (matches ?? []).filter(
-        (m) => m.source !== "manual" && isWithinDisplayWindow(m)
-      ),
+      (matches ?? []).filter((m) => m.source !== "manual"),
     [matches]
   );
 
@@ -310,14 +311,20 @@ export default function MatchsPage() {
 
   const upcomingOrdered = useMemo(() => {
     const raw = visible.filter((m) => m.status === "upcoming");
-    return isRealUniverse ? sortRealUpcomingByPopularity(raw) : sortByKickoffAsc(raw);
+    return isRealUniverse
+      ? sortRealUpcomingByPopularity(raw)
+      : sortByKickoffAsc(raw).slice(0, VIRTUAL_UPCOMING_DISPLAY_LIMIT);
   }, [visible, isRealUniverse]);
 
   const desktopTotalCount = liveRest.length + upcomingOrdered.length;
   const desktopResetKey = `${universe}|${filter}|${effectiveLeague}|${query
     .trim()
     .toLowerCase()}`;
-  const desktopBatch = useInfiniteBatch(desktopTotalCount, desktopResetKey);
+  const desktopBatch = useInfiniteBatch(
+    desktopTotalCount,
+    desktopResetKey,
+    isRealUniverse ? INFINITE_BATCH_STEP : VIRTUAL_UPCOMING_DISPLAY_LIMIT + 1
+  );
 
   const [visibleLiveRest, visibleUpcomingOrdered] = useMemo(
     () => sliceThreeSections(liveRest, upcomingOrdered, [], desktopBatch.visibleCount),
@@ -349,7 +356,7 @@ export default function MatchsPage() {
     );
     const vUpcoming = sortByKickoffAsc(
       virtualMatching.filter((m) => m.status === "upcoming")
-    );
+    ).slice(0, VIRTUAL_UPCOMING_DISPLAY_LIMIT);
     const virtualAllActive = [...vLive, ...vUpcoming];
 
     // S'il n'y a aucun match réel en direct, les matchs virtuels en direct prennent le relais

@@ -50,6 +50,7 @@ import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn } from "@/lib/format";
 import { VIRTUAL_MATCH_DURATION_MS } from "@/lib/virtual-match";
+import { VIRTUAL_UPCOMING_DISPLAY_LIMIT } from "@/lib/match-visibility";
 import { MatchCardSkeleton } from "@/components/pulse-skeleton";
 
 const POLL_INTERVAL = 5_000;
@@ -102,7 +103,7 @@ export default function VirtualMatchesPage() {
     }
   }, [queryClient, setFeedMatches]);
 
-  // Flux vivant : chaque créneau de 14 min 24 s doit remplacer la manche précédente.
+  // Flux vivant : chaque créneau de 28 min 48 s doit remplacer la manche précédente.
   // L'ancien gel de « manche » conservait un snapshot contenant un match à venir
   // et ne se débloquait donc jamais (page figée sur un 0-0).
   const virtualMatchesAll = useMemo(() => {
@@ -206,7 +207,11 @@ export default function VirtualMatchesPage() {
   );
 
   const upcomingOrdered = useMemo(
-    () => sortByKickoffAsc(visible.filter((m) => m.status === "upcoming")),
+    () =>
+      sortByKickoffAsc(visible.filter((m) => m.status === "upcoming")).slice(
+        0,
+        VIRTUAL_UPCOMING_DISPLAY_LIMIT
+      ),
     [visible]
   );
 
@@ -214,7 +219,11 @@ export default function VirtualMatchesPage() {
   const batchResetKey = `${filter}|${leagueFilter}|${oddsProfile}|${query
     .trim()
     .toLowerCase()}`;
-  const batch = useInfiniteBatch(totalMatchesCount, batchResetKey);
+  const batch = useInfiniteBatch(
+    totalMatchesCount,
+    batchResetKey,
+    VIRTUAL_UPCOMING_DISPLAY_LIMIT + 1
+  );
 
   const [visibleLiveOrdered, visibleUpcomingOrdered] = useMemo(
     () => sliceThreeSections(liveOrdered, upcomingOrdered, [], batch.visibleCount),

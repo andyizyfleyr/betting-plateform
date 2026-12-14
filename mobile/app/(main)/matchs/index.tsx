@@ -40,7 +40,10 @@ import {
   sortRealLiveByPopularity,
   sortRealUpcomingByPopularity,
 } from "@/lib/matches-catalog";
-import { isWithinDisplayWindow } from "@/lib/match-visibility";
+import {
+  isWithinDisplayWindow,
+  VIRTUAL_UPCOMING_DISPLAY_LIMIT,
+} from "@/lib/match-visibility";
 import { resolveRealLeagueBySlug } from "@/lib/real-leagues";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
@@ -238,9 +241,7 @@ export default function MatchsHomeScreen() {
   );
   const virtualMatchesAll = useMemo(
     () =>
-      (activeMatches ?? []).filter(
-        (m) => m.source !== "manual" && isWithinDisplayWindow(m)
-      ),
+      (activeMatches ?? []).filter((m) => m.source !== "manual"),
     [activeMatches]
   );
 
@@ -305,7 +306,7 @@ export default function MatchsHomeScreen() {
     );
     const vUpcoming = sortByKickoffAsc(
       virtualMatching.filter((m) => m.status === "upcoming")
-    );
+    ).slice(0, VIRTUAL_UPCOMING_DISPLAY_LIMIT);
     const virtualAllActive = [...vLive, ...vUpcoming];
 
     const liveRowUsesVirtual = realLive.length === 0;

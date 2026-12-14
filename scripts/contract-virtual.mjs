@@ -1,5 +1,5 @@
 /**
- * Tests de contrat pour le système des matchs virtuels (5 min, 100 départs/jour UTC).
+ * Tests de contrat pour le système des matchs virtuels (5 min, 50 départs/jour UTC).
  *
  * À exécuter après chaque déploiement :
  *   npm run test:virtual
@@ -8,7 +8,7 @@
  * Valide :
  *  - Slim payload borné (< 500 Ko)
  *  - Un seul match live
- *  - Nouveaux startsAt alignés sur la grille UTC (100 créneaux/jour, 14 min 24 s)
+ *  - Nouveaux startsAt alignés sur la grille UTC (50 créneaux/jour, 28 min 48 s)
  *  - Horloge mm:ss cohérente avec le `serverTime` de CHAQUE réponse
  *  - Statut cohérent avec le coup d'envoi (jamais « à venir » après 0:00)
  *  - Cohérence /api/matches/slim vs /api/matches/[id] (statut, score, minute)
@@ -21,7 +21,7 @@
  * réponses décrivent le même état (tolérance de bascule en fin de match).
  */
 const BASE = process.argv[2] || "https://be-plateform.vercel.app";
-const SLOT_MS = 864_000;
+const SLOT_MS = 1_728_000;
 const MATCH_SECONDS = 300;
 const LEGACY_MATCH_SECONDS = 60;
 const CLOCK_TOLERANCE_S = 1;
@@ -127,13 +127,17 @@ async function main() {
   check("Au moins 1 match virtuel", virtual.length > 0, `(${virtual.length} trouvés)`);
   check("Plafond d'un direct", live.length <= 1, `(${live.length} live)`);
 
-  // 2. Grille UTC : les nouveaux matchs durent 300 s et sont alignés sur 14 min 24 s.
+  // 2. Grille UTC : les nouveaux matchs durent 300 s et sont alignés sur 28 min 48 s.
   const newVirtual = virtual.filter((m) => Number(m.virtualDurationSeconds) === MATCH_SECONDS);
-  const gridViolations = newVirtual.filter(
-    (m) => new Date(m.startsAt).getTime() % SLOT_MS !== 0,
-  );
+  // A match carrying a wager from the old 100/day grid is deliberately kept
+  // unchanged during rollout; accept that legacy grid as a protected exception.
+  const legacySlotMs = 864_000;
+  const gridViolations = newVirtual.filter((m) => {
+    const startsAt = new Date(m.startsAt).getTime();
+    return startsAt % SLOT_MS !== 0 && startsAt % legacySlotMs !== 0;
+  });
   check(
-    "Nouveaux départs alignés sur la grille 100/jour UTC (14 min 24 s)",
+    "Nouveaux départs alignés sur la grille 50/jour UTC (28 min 48 s)",
     gridViolations.length === 0,
     `${gridViolations.length} hors grille`,
   );

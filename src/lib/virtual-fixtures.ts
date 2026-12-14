@@ -12,7 +12,7 @@ import {
 
 /** Un seul direct virtuel à la fois : l'intervalle entre créneaux dépasse la durée. */
 export const VIRTUAL_MAX_LIVE = VIRTUAL_CONCURRENT_LIVE;
-/** Intervalle entre deux coups d'envoi : 14 min 24 s (100 matchs par jour UTC). */
+/** Intervalle entre deux coups d'envoi : 28 min 48 s (50 matchs par jour UTC). */
 export const VIRTUAL_KICKOFF_GAP_MS = VIRTUAL_SLOT_MS;
 export const VIRTUAL_REMATCH_GAP_MS = 7 * 24 * 60 * 60_000;
 
@@ -31,10 +31,10 @@ export { VIRTUAL_MATCH_DURATION_MS };
 
 /** Valeur effective de l'intervalle entre coups d'envoi (admin configurable).
  *
- * La cadence est fixe et dérivée du quota de 100 matchs par journée UTC.
+ * La cadence est fixe et dérivée du quota de 50 matchs par journée UTC.
  */
 export function virtualKickoffGapMs(): number {
-  // Grille fixe : 14 min 24 s entre deux créneaux, 100 créneaux par journée UTC.
+  // Grille fixe : 28 min 48 s entre deux créneaux, 50 créneaux par journée UTC.
   // Le réglage admin ne peut pas la raccourcir ni la décaler.
   return VIRTUAL_KICKOFF_GAP_MS;
 }

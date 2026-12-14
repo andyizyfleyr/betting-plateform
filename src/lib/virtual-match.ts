@@ -3,7 +3,7 @@
  *
  * Règles produit :
  * - les nouveaux matchs virtuels durent exactement 5 minutes réelles ;
- * - les départs suivent une grille UTC de 14 min 24 s, soit exactement 100 créneaux
+ * - les départs suivent une grille UTC de 28 min 48 s, soit exactement 50 créneaux
  *   par journée UTC ;
  * - les lignes historiques conservent leur durée enregistrée (60 s avant la migration).
  *
@@ -29,13 +29,16 @@ export const VIRTUAL_MATCH_DURATION_MS = VIRTUAL_MATCH_SECONDS * 1_000;
 /** Nombre de matchs lancés ensemble à chaque créneau : un seul match par créneau. */
 export const VIRTUAL_BATCH_SIZE = 1;
 
-/** Un seul direct : la durée (5 min) est plus courte que l'intervalle (14 min 24 s). */
+/** Un seul direct : la durée (5 min) est plus courte que l'intervalle (28 min 48 s). */
 export const VIRTUAL_CONCURRENT_LIVE = 1;
 
-/** Une journée UTC contient exactement 100 créneaux de 14 min 24 s. */
-export const VIRTUAL_MATCHES_PER_DAY = 100;
+/** Une journée UTC contient exactement 50 créneaux de 28 min 48 s. */
+export const VIRTUAL_MATCHES_PER_DAY = 50;
 export const VIRTUAL_SLOTS_PER_DAY = VIRTUAL_MATCHES_PER_DAY / VIRTUAL_BATCH_SIZE;
 export const VIRTUAL_SLOT_MS = 24 * 60 * 60_000 / VIRTUAL_SLOTS_PER_DAY;
+
+/** Nombre maximal de matchs virtuels à venir affichés simultanément (hors direct). */
+export const VIRTUAL_UPCOMING_DISPLAY_LIMIT = 10;
 
 /** Libellé d'un match virtuel arrivé au terme de sa durée. */
 export const VIRTUAL_ENDED_LABEL = "Terminé";
@@ -111,7 +114,7 @@ export function virtualClock(
   };
 }
 
-/** Index du créneau de 14 min 24 s contenant `ms` (grille alignée sur minuit UTC). */
+/** Index du créneau de 28 min 48 s contenant `ms` (grille alignée sur minuit UTC). */
 export function virtualSlotIndex(ms: number): number {
   return Math.floor(ms / VIRTUAL_SLOT_MS);
 }

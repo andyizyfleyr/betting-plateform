@@ -39,7 +39,7 @@ import {
   sortByKickoffAsc,
   type StatusFilter,
 } from "@/lib/matches-catalog";
-import { isWithinDisplayWindow } from "@/lib/match-visibility";
+import { VIRTUAL_UPCOMING_DISPLAY_LIMIT } from "@/lib/match-visibility";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
@@ -101,13 +101,13 @@ export default function VirtualMatchesScreen() {
     return (matches ?? []).filter(
       (m) =>
         m.source !== "manual" &&
-        isWithinDisplayWindow(m) &&
-        // Un créneau virtuel expiré (coup d'envoi + 1 min dépassé) ne doit
-        // jamais rester affiché comme « à venir » : il est recyclé par le
-        // moteur et ne doit pas figurer dans la liste.
+        // Un match virtuel à venir n'est retiré qu'après sa durée persistée
+        // (5 min pour les nouveaux créneaux), jamais après une minute arbitraire.
         !(
           m.status === "upcoming" &&
-          new Date(m.startsAt ?? 0).getTime() + 60_000 <= now
+          new Date(m.startsAt ?? 0).getTime() +
+            (m.virtualDurationSeconds ?? 300) * 1_000 <=
+            now
         ),
     );
   }, [matches]);
@@ -191,7 +191,11 @@ export default function VirtualMatchesScreen() {
     [filteredPool]
   );
   const upcomingOrdered = useMemo(
-    () => sortByKickoffAsc(filteredPool.filter((m) => m.status === "upcoming")),
+    () =>
+      sortByKickoffAsc(filteredPool.filter((m) => m.status === "upcoming")).slice(
+        0,
+        VIRTUAL_UPCOMING_DISPLAY_LIMIT
+      ),
     [filteredPool]
   );
   const visible = useMemo(() => {
@@ -204,7 +208,7 @@ export default function VirtualMatchesScreen() {
   const resetKey = `${filter}|${leagueFilter}|${oddsProfile}|${qNorm}`;
   const { visibleItems, hasMore, onScrollCheck } = useInfiniteBatch(
     visible,
-    10,
+    VIRTUAL_UPCOMING_DISPLAY_LIMIT + 1,
     resetKey
   );
 

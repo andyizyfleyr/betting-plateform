@@ -68,5 +68,5 @@ const original = Module._load;
  r=await pool.query("SELECT count(*)::int n FROM matches WHERE league='Retention'"); assert.equal(r.rows[0].n,160);
  r=await pool.query("SELECT count(*)::int n FROM matches WHERE league='Ancien'"); assert.equal(r.rows[0].n,0);
  await pool.end(); await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end();
- console.log('PostgreSQL isolé : un direct, cadence 14 min 24 s, revanche et conservation des matchs OK');
+ console.log('PostgreSQL isolé : un direct, cadence 28 min 48 s, revanche et conservation des matchs OK');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -679,9 +679,9 @@ export interface VirtualSimulatorSettings {
 
 export const DEFAULT_VIRTUAL_SIMULATOR: VirtualSimulatorSettings = {
   enabled: true,
-  // Les nouveaux matchs durent 5 min ; 100 départs réguliers par journée UTC.
+  // Les nouveaux matchs durent 5 min ; 50 départs réguliers par journée UTC.
   maxLive: 1,
-  kickoffGapMs: 864_000,
+  kickoffGapMs: 1_728_000,
 };
 
 export interface BrandingSettings {

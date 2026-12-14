@@ -50,6 +50,7 @@ import {
   type OddsProfileFilter,
 } from "@/lib/matches-catalog";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
+import { isWithinDisplayWindow } from "@/lib/match-visibility";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn } from "@/lib/format";
 import { MatchCardSkeleton } from "@/components/pulse-skeleton";
@@ -119,7 +120,10 @@ function AllMatchesContent() {
   }, [queryClient, setFeedMatches]);
 
   const realMatchesAll = useMemo(
-    () => (matches ?? []).filter((m) => m.source === "manual"),
+    () =>
+      (matches ?? []).filter(
+        (m) => m.source === "manual" && isWithinDisplayWindow(m)
+      ),
     [matches]
   );
 

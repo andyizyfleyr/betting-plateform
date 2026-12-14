@@ -159,6 +159,8 @@ export interface ClientMatch {
   status: MatchStatus;
   minute: string | null;
   startsAt: string;
+  /** Duration of this virtual match; older API responses may omit it. */
+  virtualDurationSeconds?: number;
   finishedAt?: string | null;
   oddsHome: number;
   oddsDraw: number | null;

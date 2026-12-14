@@ -9,8 +9,8 @@ assert.equal(nextVirtualStart({home:'Marseille',away:'Paris SG'},d,d,[a]),d+VIRT
 assert.equal(nextVirtualStart({home:'Paris SG',away:'Lyon'},1*m,d,[a]),d);
 assert.equal(nextVirtualStart({home:'Lille',away:'Lyon'},1*m,d,[a]),1*m);
 assert.equal(VIRTUAL_MATCH_DURATION_MS, 300_000);
-assert.equal(VIRTUAL_MATCHES_PER_DAY, 100);
-assert.equal(VIRTUAL_SLOT_MS, 864_000);
+assert.equal(VIRTUAL_MATCHES_PER_DAY, 50);
+assert.equal(VIRTUAL_SLOT_MS, 1_728_000);
 assert.equal(VIRTUAL_SLOT_MS * VIRTUAL_MATCHES_PER_DAY, 86_400_000);
 for (let day = 0; day < 3; day++) {
   const midnight = day * 86_400_000;
@@ -43,7 +43,7 @@ for (const n of [7, 36, 197, pool.length]) {
   for (let i=0; i<n; i++) indices.add((i*step)%n);
   assert.equal(indices.size,n);
 }
-// Simulation de huit journées UTC avec exactement 100 départs par journée.
+// Simulation de huit journées UTC avec exactement 50 départs par journée.
 const recent = new Map(); const live = [];
 let rand = 123456;
 for (let i=0; i<8*VIRTUAL_MATCHES_PER_DAY; i++) {
@@ -63,7 +63,7 @@ for (let i=0; i<8*VIRTUAL_MATCHES_PER_DAY; i++) {
   const key=virtualPairKey(chosen.home,chosen.away);
   recent.set(key,now+VIRTUAL_MATCH_DURATION_MS); live.push({...chosen,end:now+VIRTUAL_MATCH_DURATION_MS});
 }
-console.log(`Catalogue : ${virtualClubNames().length} clubs, ${pool.length} affiches, huit journées de 100 matchs simulées OK`);
+console.log(`Catalogue : ${virtualClubNames().length} clubs, ${pool.length} affiches, huit journées de 50 matchs simulées OK`);
 
 // Le planificateur respecte l'intervalle même si la première affiche est bloquée 7 jours.
 const q = [{home:'A',away:'B'}, {home:'C',away:'D'}, {home:'E',away:'F'}];
@@ -73,4 +73,4 @@ assert.equal(planned[0].item.home, 'C');
 assert.equal(planned[1].start - planned[0].start, VIRTUAL_KICKOFF_GAP_MS);
 assert(planned[2].start >= VIRTUAL_MATCH_DURATION_MS + VIRTUAL_REMATCH_GAP_MS);
 assert(planned[2].start - planned[1].start >= VIRTUAL_KICKOFF_GAP_MS);
-console.log('Planification : départs espacés de 14 min 24 s, revanche reportée OK');
+console.log('Planification : départs espacés de 28 min 48 s, revanche reportée OK');
