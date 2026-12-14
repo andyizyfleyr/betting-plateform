@@ -97,6 +97,13 @@ export interface ParsedFeedMatch {
     expectedTotalGoals: number;
   };
   liveFeedProbs: RealLiveFeedProbs | null;
+  /**
+   * Fiabilité des marqueurs `homeAway` du flux :
+   * - "both"   : les deux compétiteurs sont explicitement marqués → ordre officiel fiable ;
+   * - "home" / "away" : un seul marqueur → ordre partiellement fiable ;
+   * - "none"   : aucun marqueur → ordre du tableau (peut être inversé).
+   */
+  sidesMarker?: "both" | "home" | "away" | "none";
 }
 
 export interface DiscoveredOfficialFixture {
@@ -1637,16 +1644,20 @@ export function parseEspnScoreboardEvent(
   const competitors = asArr(comp.competitors);
   if (!externalId || competitors.length < 2) return null;
 
-  const homeComp =
-    competitors
-      .map(asRec)
-      .find((c) => asStr(c?.homeAway).toLowerCase() === "home") ??
-    asRec(competitors[0]);
+  const compRecs = competitors.map(asRec);
+  const homeMarked = compRecs.find(
+    (c) => asStr(c?.homeAway).toLowerCase() === "home",
+  );
+  const awayMarked = compRecs.find(
+    (c) => asStr(c?.homeAway).toLowerCase() === "away",
+  );
+  const sidesMarker: "both" | "home" | "away" | "none" =
+    homeMarked && awayMarked ? "both" : homeMarked ? "home" : awayMarked ? "away" : "none";
+  const homeComp = homeMarked ?? compRecs[0];
+  // Un seul marqueur ne doit jamais dupliquer la même équipe : l'away est
+  // l'autre compétiteur (évite homeComp === awayComp quand l'ordre est inversé).
   const awayComp =
-    competitors
-      .map(asRec)
-      .find((c) => asStr(c?.homeAway).toLowerCase() === "away") ??
-    asRec(competitors[1]);
+    awayMarked ?? compRecs.find((c) => c && c !== homeComp) ?? compRecs[1];
   if (!homeComp || !awayComp) return null;
 
   const homeTeamObj = asRec(homeComp.team);
@@ -1932,6 +1943,7 @@ export function parseEspnScoreboardEvent(
     venue,
     suggestedOdds,
     liveFeedProbs,
+    sidesMarker,
   };
 }
 
@@ -2500,6 +2512,7 @@ export function swapFeedSides(feed: ParsedFeedMatch): ParsedFeedMatch {
       oddsAway: feed.suggestedOdds.oddsHome,
     },
     liveFeedProbs: feed.liveFeedProbs ? swapProbsSides(feed.liveFeedProbs) : null,
+    sidesMarker: feed.sidesMarker,
   };
 }
 
@@ -2514,15 +2527,84 @@ export function normalizeFeedSidesForRow(
   rowAway: string,
   feed: ParsedFeedMatch,
 ): ParsedFeedMatch {
+  const orientation = decideFeedSideOrientation(rowHome, rowAway, feed);
+  return orientation === "flipped" ? swapFeedSides(feed) : feed;
+}
+
+/**
+ * Orientation du flux par rapport à la ligne DB :
+ * - "straight" : le flux est déjà dans le bon ordre (noms résolus ou marqueurs
+ *   `homeAway` complets et fiables) ;
+ * - "flipped"  : le flux est inversé (noms résolus en croisé) → à swapper ;
+ * - "unknown"  : indécis (noms non résolus, marqueurs absents) → AUCUNE
+ *   devinette : c'est exactement ce qui faisait osciller les scores
+ *   (tick résolu → correct, tick indécis → inversé, tick suivant → correct…).
+ *
+ * Une orientation déjà résolue pour ce match est mémorisée (sticky) : un tick
+ * indécis ultérieur réutilise la dernière décision au lieu d'osciller.
+ */
+export type FeedSideOrientation = "straight" | "flipped" | "unknown";
+
+const feedSideOrientationById = new Map<string, FeedSideOrientation>();
+
+export function decideFeedSideOrientation(
+  rowHome: string,
+  rowAway: string,
+  feed: ParsedFeedMatch,
+): FeedSideOrientation {
   const straight =
     clubsMatchCanonical(rowHome, feed.homeAliases) &&
     clubsMatchCanonical(rowAway, feed.awayAliases);
-  if (straight) return feed;
+  if (straight) {
+    rememberFeedSideOrientation(feed, "straight");
+    return "straight";
+  }
   const flipped =
     clubsMatchCanonical(rowHome, feed.awayAliases) &&
     clubsMatchCanonical(rowAway, feed.homeAliases);
-  if (flipped) return swapFeedSides(feed);
-  return feed;
+  if (flipped) {
+    rememberFeedSideOrientation(feed, "flipped");
+    return "flipped";
+  }
+  // Marqueurs homeAway complets : l'ordre du flux est officiel et fiable.
+  if (feed.sidesMarker === "both") {
+    rememberFeedSideOrientation(feed, "straight");
+    return "straight";
+  }
+  // Sticky : dernière orientation résolue pour ce match.
+  const sticky = feedSideOrientationById.get(feedSideKey(feed));
+  if (sticky && sticky !== "unknown") return sticky;
+  return "unknown";
+}
+
+function feedSideKey(feed: ParsedFeedMatch): string {
+  return String(feed.externalId || `${feed.homeTeam}|${feed.awayTeam}`);
+}
+
+function rememberFeedSideOrientation(
+  feed: ParsedFeedMatch,
+  orientation: Exclude<FeedSideOrientation, "unknown">,
+): void {
+  if (feedSideOrientationById.size > 500) feedSideOrientationById.clear();
+  feedSideOrientationById.set(feedSideKey(feed), orientation);
+}
+
+/**
+ * Filet anti-oscillation : un flux d'orientation INDÉCISE qui propose
+ * l'inversion stricte de l'état connu (1-0 → 0-1 sans changement de total)
+ * est ignoré — dans99 % des cas c'est l'ordre du tableau qui a varié entre
+ * deux réponses du flux, pas une rectification réelle. Un tick ignoré est
+ * rattrapé par le tick suivant (résolu ou non), sans clignotement visible.
+ */
+export function feedProposesStrictInversion(
+  feed: ParsedFeedMatch,
+  prevHome: number,
+  prevAway: number,
+): boolean {
+  if (prevHome === prevAway) return false; // 0-0 : inversion non détectable, sans effet de bord
+  const fh = feed.homeScore ?? prevHome;
+  const fa = feed.awayScore ?? prevAway;
+  return fh === prevAway && fa === prevHome;
 }
 
 export async function applyFeedUpdateToRealMatch(
@@ -2541,8 +2623,18 @@ export async function applyFeedUpdateToRealMatch(
 > {
   if (m.source !== "manual") return "ignored"; // Garde-fou absolu : ne touche jamais aux matchs virtuels
 
-  // Ordre domicile/extérieur aligné sur la ligne (cf. normalizeFeedSidesForRow).
-  const feed = normalizeFeedSidesForRow(m.homeTeam, m.awayTeam, feedIn);
+  // Ordre domicile/extérieur aligné sur la ligne : décision explicite
+  // (noms résolus / marqueurs / sticky) — cf. decideFeedSideOrientation.
+  const sideOrientation = decideFeedSideOrientation(m.homeTeam, m.awayTeam, feedIn);
+  // Filet anti-oscillation : orientation indécise + inversion stricte de l'état
+  // connu → on ignore ce tick plutôt que de faire clignoter le score.
+  if (
+    sideOrientation === "unknown" &&
+    feedProposesStrictInversion(feedIn, m.homeScore ?? 0, m.awayScore ?? 0)
+  ) {
+    return "ignored";
+  }
+  const feed = sideOrientation === "flipped" ? swapFeedSides(feedIn) : feedIn;
 
   const now = new Date(nowMs);
   const nowIso = now.toISOString();
