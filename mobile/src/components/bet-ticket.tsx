@@ -355,21 +355,13 @@ function ComboBetTicket({
         onPress={openComboDetail}
         style={({ pressed }) => (pressed ? { opacity: 0.94 } : undefined)}
       >
-        {/* Bandeau d'en-tête teinté (statut) — coupon */}
-        <View
-          style={[
-            styles.headBand,
-            { backgroundColor: headToneBg(bet.status, anyLive) },
-          ]}
-        >
-          <View style={styles.headRow}>
+        {/* En-tête */}
+        <View style={styles.headRow}>
           <View style={styles.headLeft}>
             <Layers size={14} color={COLORS.betclicRed} strokeWidth={2.3} />
             <Text style={styles.comboLabel}>Combiné</Text>
             {bet.boostPct != null && bet.boostPct > 0 ? (
-              <View style={styles.boostMiniBadge}>
-                <Text style={styles.boostMiniText}>+{bet.boostPct}%</Text>
-              </View>
+              <Text style={styles.boostMiniText}>+{bet.boostPct}%</Text>
             ) : null}
             <Text style={styles.dot}>·</Text>
             <Text numberOfLines={1} style={styles.dateText}>
@@ -408,10 +400,9 @@ function ComboBetTicket({
               }
             />
           </View>
-          </View>
         </View>
 
-        {/* Aperçu 2 sélections + barre Détails */}
+        {/* Aperçu 2 sélections + résumé */}
         <View style={styles.bodyWrap}>
           <View style={styles.previewRow}>
             <View style={{ flex: 1, gap: 6 }}>
@@ -477,10 +468,9 @@ function ComboBetTicket({
           </View>
         </View>
 
-        {/* Pied de coupon : montants sous une ligne pointillée avec encoches */}
-        <View style={styles.amountsFooter}>
-          <TicketDash />
-          <View style={styles.amountsRow}>
+        {/* Montants, séparés du corps par une ligne pointillée */}
+        <TicketDash />
+        <View style={styles.amountsRow}>
           <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
             label="Cote"
@@ -518,7 +508,6 @@ function ComboBetTicket({
               tone="pot"
             />
           )}
-          </View>
         </View>
       </Pressable>
 
@@ -527,26 +516,11 @@ function ComboBetTicket({
 }
 
 /**
- * Bandeau d'en-tête teinté selon le statut — aspect coupon/ticket :
- * la couleur raconte le résultat d'un coup d'œil.
- */
-function headToneBg(status: BetStatus, live: boolean): string {
-  if (status === "won") return "#e9f6ef";
-  if (status === "lost") return "#fdecec";
-  if (status === "cashed") return "#e8f5fd";
-  if (status === "void") return "#fdf3e3";
-  return live ? "#fdeeee" : "#f4f5f7";
-}
-
-/**
- * Ligne pointillée du coupon avec encoches de découpe latérales
- * (cercles couleur page qui mordent sur les bords de la carte).
+ * Ligne pointillée qui sépare le corps des montants (coupon).
  */
 function TicketDash() {
   return (
     <View style={styles.dashWrap}>
-      <View style={[styles.dashNotch, { left: -8 }]} />
-      <View style={[styles.dashNotch, { right: -8 }]} />
       <View style={styles.dashLine}>
         {Array.from({ length: 80 }).map((_, i) => (
           <View key={i} style={styles.dashTick} />
@@ -594,14 +568,8 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
         onPress={openSingleDetail}
         style={({ pressed }) => (pressed ? { opacity: 0.94 } : undefined)}
       >
-        {/* Bandeau d'en-tête teinté (statut) — coupon */}
-        <View
-          style={[
-            styles.headBand,
-            { backgroundColor: headToneBg(bet.status, live) },
-          ]}
-        >
-          <View style={styles.headRow}>
+        {/* En-tête */}
+        <View style={styles.headRow}>
           <View style={styles.headLeft}>
             {isPrediction ? (
               <TrendingUp
@@ -653,7 +621,6 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
               }
             />
           </View>
-          </View>
         </View>
 
         {/* Corps */}
@@ -697,10 +664,9 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
           </View>
         </View>
 
-        {/* Pied de coupon : montants sous une ligne pointillée avec encoches */}
-        <View style={styles.amountsFooter}>
-          <TicketDash />
-          <View style={styles.amountsRow}>
+        {/* Montants, séparés du corps par une ligne pointillée */}
+        <TicketDash />
+        <View style={styles.amountsRow}>
           <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
             label="Cote"
@@ -738,7 +704,6 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
               tone="pot"
             />
           )}
-          </View>
         </View>
       </Pressable>
 
@@ -754,26 +719,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     padding: 12,
     shadowColor: "#111827",
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
     overflow: "hidden",
-  },
-  headBand: {
-    marginHorizontal: -12,
-    marginTop: -12,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 6,
-  },
-  amountsFooter: {
-    marginHorizontal: -12,
-    marginBottom: -12,
-    marginTop: 12,
-    paddingHorizontal: 12,
-    paddingBottom: 12,
-    backgroundColor: "#f8f9fb",
   },
   dashWrap: {
     position: "relative",
@@ -793,15 +743,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#d7dbe2",
     borderRadius: 1,
   },
-  dashNotch: {
-    position: "absolute",
-    top: -8,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: COLORS.deep,
-    zIndex: 2,
-  },
   headRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -819,12 +760,6 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: "600",
     color: COLORS.ink,
-  },
-  boostMiniBadge: {
-    borderRadius: 6,
-    backgroundColor: "rgba(21, 128, 61, 0.12)",
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
   },
   boostMiniText: {
     fontSize: 9.5,
@@ -975,12 +910,6 @@ const styles = StyleSheet.create({
   },
   selectionBar: {
     marginTop: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#e1e4ea",
-    backgroundColor: "#eef1f5",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
