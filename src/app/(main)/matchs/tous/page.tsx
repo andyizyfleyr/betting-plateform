@@ -44,7 +44,6 @@ import {
   isClearFavoriteMatch,
   matchesLeagueChoice,
   matchesSearchAndOdds,
-  sortFinishedByRecency,
   sortRealLiveByPopularity,
   sortRealUpcomingByPopularity,
   type MatchStatusFilter,
@@ -171,16 +170,11 @@ function AllMatchesContent() {
     () => byLeague.filter((m) => m.status === "upcoming").length,
     [byLeague]
   );
-  const finishedAllCount = useMemo(
-    () => byLeague.filter((m) => m.status === "finished").length,
-    [byLeague]
-  );
   const activeAllCount = liveAllCount + upcomingAllCount;
 
   const byStatusAndLeague = useMemo(() => {
     if (filter === "live") return byLeague.filter((m) => m.status === "live");
     if (filter === "upcoming") return byLeague.filter((m) => m.status === "upcoming");
-    if (filter === "finished") return byLeague.filter((m) => m.status === "finished");
     return byLeague.filter((m) => m.status !== "finished");
   }, [byLeague, filter]);
 
@@ -208,29 +202,16 @@ function AllMatchesContent() {
     () => sortRealUpcomingByPopularity(visible.filter((m) => m.status === "upcoming")),
     [visible]
   );
-  const finishedOrdered = useMemo(
-    () => sortFinishedByRecency(visible.filter((m) => m.status === "finished")),
-    [visible]
-  );
-
-  const totalMatchesCount =
-    liveOrdered.length + upcomingOrdered.length + finishedOrdered.length;
+  const totalMatchesCount = liveOrdered.length + upcomingOrdered.length;
   const batchResetKey = `${filter}|${leagueFilter}|${oddsProfile}|${query
     .trim()
     .toLowerCase()}`;
   const batch = useInfiniteBatch(totalMatchesCount, batchResetKey);
 
-  const [visibleLiveOrdered, visibleUpcomingOrdered, visibleFinishedOrdered] =
-    useMemo(
-      () =>
-        sliceThreeSections(
-          liveOrdered,
-          upcomingOrdered,
-          finishedOrdered,
-          batch.visibleCount
-        ),
-      [liveOrdered, upcomingOrdered, finishedOrdered, batch.visibleCount]
-    );
+  const [visibleLiveOrdered, visibleUpcomingOrdered] = useMemo(
+    () => sliceThreeSections(liveOrdered, upcomingOrdered, [], batch.visibleCount),
+    [liveOrdered, upcomingOrdered, batch.visibleCount]
+  );
 
   const toggleMobileSearch = () => {
     if (mobileSearchOpen) {
@@ -319,9 +300,9 @@ function AllMatchesContent() {
                       En direct
                     </h2>
                   </div>
-                  <span className="rounded-full bg-emerald-600/12 px-2 py-0.5 font-display text-[10px] font-medium tabular-nums text-emerald-700">
-                    {liveOrdered.length}
-                  </span>
+                  <Link href="/resultats?universe=real" aria-label="Historique des matchs réels" className="text-dim hover:text-mist">
+                    <History className="h-4 w-4" strokeWidth={2.1} />
+                  </Link>
                 </div>
                 <div className="grid grid-cols-1 items-start gap-3">
                   {visibleLiveOrdered.map((m) => (
@@ -337,34 +318,12 @@ function AllMatchesContent() {
                   <h2 className="font-display text-[11px] font-bold uppercase tracking-wider text-ink">
                     Avant-match
                   </h2>
-                  <span className="rounded-full bg-elev px-2 py-0.5 font-display text-[10px] font-medium tabular-nums text-dim">
-                    {upcomingOrdered.length}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 items-start gap-3">
-                  {visibleUpcomingOrdered.map((m) => (
-                    <MatchCard key={m.id} match={m} />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {visibleFinishedOrdered.length > 0 && (
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between px-0.5">
-                  <h2 className="font-display text-[11px] font-bold uppercase tracking-wider text-ink">
-                    Terminés récemment
-                  </h2>
-                  <Link
-                    href="/resultats?universe=real"
-                    className="inline-flex items-center gap-1 font-display text-[10.5px] font-medium text-betclic-red"
-                  >
-                    <History className="h-3.5 w-3.5" strokeWidth={2.2} />
-                    Tout l&apos;historique
+                  <Link href="/resultats?universe=real" aria-label="Historique des matchs réels" className="text-dim hover:text-mist">
+                    <History className="h-4 w-4" strokeWidth={2.1} />
                   </Link>
                 </div>
                 <div className="grid grid-cols-1 items-start gap-3">
-                  {visibleFinishedOrdered.map((m) => (
+                  {visibleUpcomingOrdered.map((m) => (
                     <MatchCard key={m.id} match={m} />
                   ))}
                 </div>

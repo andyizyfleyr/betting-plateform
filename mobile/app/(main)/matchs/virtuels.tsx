@@ -37,7 +37,6 @@ import {
   matchesSearchAndOdds,
   type OddsProfile,
   sortByKickoffAsc,
-  sortFinishedByRecency,
   type StatusFilter,
 } from "@/lib/matches-catalog";
 import { isWithinDisplayWindow } from "@/lib/match-visibility";
@@ -132,10 +131,6 @@ export default function VirtualMatchesScreen() {
     () => searchedPool.filter((m) => m.status === "upcoming").length,
     [searchedPool]
   );
-  const finishedAllCount = useMemo(
-    () => searchedPool.filter((m) => m.status === "finished").length,
-    [searchedPool]
-  );
 
   const statusPoolForLeagueCounts = useMemo(() => {
     if (filter === "live")
@@ -199,17 +194,12 @@ export default function VirtualMatchesScreen() {
     () => sortByKickoffAsc(filteredPool.filter((m) => m.status === "upcoming")),
     [filteredPool]
   );
-  const finishedOrdered = useMemo(
-    () => sortFinishedByRecency(filteredPool.filter((m) => m.status === "finished")),
-    [filteredPool]
-  );
-
   const visible = useMemo(() => {
     if (filter === "live") return liveOrdered;
     if (filter === "upcoming") return upcomingOrdered;
-    if (filter === "finished") return finishedOrdered;
-    return [...liveOrdered, ...upcomingOrdered, ...finishedOrdered];
-  }, [filter, liveOrdered, upcomingOrdered, finishedOrdered]);
+    if (filter === "finished") return [];
+    return [...liveOrdered, ...upcomingOrdered];
+  }, [filter, liveOrdered, upcomingOrdered]);
 
   const resetKey = `${filter}|${leagueFilter}|${oddsProfile}|${qNorm}`;
   const { visibleItems, hasMore, onScrollCheck } = useInfiniteBatch(
@@ -224,10 +214,6 @@ export default function VirtualMatchesScreen() {
   );
   const visibleUpcomingOrdered = useMemo(
     () => visibleItems.filter((m) => m.status === "upcoming"),
-    [visibleItems]
-  );
-  const visibleFinishedOrdered = useMemo(
-    () => visibleItems.filter((m) => m.status === "finished"),
     [visibleItems]
   );
 
@@ -296,9 +282,9 @@ export default function VirtualMatchesScreen() {
                     MULTIPLEX EN DIRECT
                   </Text>
                 </View>
-                <View style={styles.redCountPill}>
-                  <Text style={styles.redCountText}>{liveOrdered.length}</Text>
-                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Historique des matchs virtuels" hitSlop={10} onPress={() => router.push("/resultats?universe=virtual")}>
+                  <History size={16} color={COLORS.dim} strokeWidth={2.1} />
+                </Pressable>
               </View>
               <View style={styles.cardStack}>
                 {visibleLiveOrdered.map((m) => (
@@ -312,11 +298,9 @@ export default function VirtualMatchesScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHead}>
                 <Text style={styles.sectionHeadTitle}>PROCHAINS DÉPARTS</Text>
-                <View style={styles.grayCountPill}>
-                  <Text style={styles.grayCountText}>
-                    {upcomingOrdered.length}
-                  </Text>
-                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Historique des matchs virtuels" hitSlop={10} onPress={() => router.push("/resultats?universe=virtual")}>
+                  <History size={16} color={COLORS.dim} strokeWidth={2.1} />
+                </Pressable>
               </View>
               <View style={styles.cardStack}>
                 {visibleUpcomingOrdered.map((m, idx) => (
@@ -325,32 +309,6 @@ export default function VirtualMatchesScreen() {
                     match={m}
                     nextUp={idx === 0 && leagueFilter === "all"}
                   />
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {visibleFinishedOrdered.length > 0 ? (
-            <View style={styles.section}>
-              <View style={styles.sectionHead}>
-                <Text style={styles.sectionHeadTitle}>TERMINÉS RÉCEMMENT</Text>
-                <Pressable
-                  onPress={() => router.push("/resultats?universe=virtual")}
-                  style={styles.historyLink}
-                >
-                  <History
-                    size={14}
-                    color={COLORS.betclicRed}
-                    strokeWidth={2.2}
-                  />
-                  <Text style={styles.historyLinkText}>
-                    Tout l&apos;historique
-                  </Text>
-                </Pressable>
-              </View>
-              <View style={styles.cardStack}>
-                {visibleFinishedOrdered.map((m) => (
-                  <MatchCard key={m.id} match={m} />
                 ))}
               </View>
             </View>

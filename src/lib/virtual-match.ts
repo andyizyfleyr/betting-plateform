@@ -130,3 +130,14 @@ export function nextVirtualSlotStart(ms: number): number {
 export function isVirtualSlotStart(ms: number): boolean {
   return ms % VIRTUAL_SLOT_MS === 0;
 }
+
+/** Vrai uniquement pour une programmation conforme à la cadence et durée actuelles. */
+export function isCurrentVirtualSchedule(
+  startsAtMs: number,
+  durationSeconds: number | null | undefined,
+): boolean {
+  return (
+    isVirtualSlotStart(startsAtMs) &&
+    resolveVirtualDurationSeconds(durationSeconds) === VIRTUAL_MATCH_SECONDS
+  );
+}

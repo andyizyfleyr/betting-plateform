@@ -38,7 +38,6 @@ import {
   matchesSearchAndOdds,
   type OddsProfile,
   sortByKickoffAsc,
-  sortFinishedByRecency,
   sortLiveStable,
   type StatusFilter,
 } from "@/lib/matches-catalog";
@@ -133,10 +132,6 @@ export default function AllMatchesScreen() {
     () => searchedPool.filter((m) => m.status === "upcoming").length,
     [searchedPool]
   );
-  const finishedAllCount = useMemo(
-    () => searchedPool.filter((m) => m.status === "finished").length,
-    [searchedPool]
-  );
 
   const statusPoolForLeagueCounts = useMemo(() => {
     if (filter === "live")
@@ -200,17 +195,12 @@ export default function AllMatchesScreen() {
     () => sortByKickoffAsc(filteredPool.filter((m) => m.status === "upcoming")),
     [filteredPool]
   );
-  const finishedOrdered = useMemo(
-    () => sortFinishedByRecency(filteredPool.filter((m) => m.status === "finished")),
-    [filteredPool]
-  );
-
   const visible = useMemo(() => {
     if (filter === "live") return liveOrdered;
     if (filter === "upcoming") return upcomingOrdered;
-    if (filter === "finished") return finishedOrdered;
+    if (filter === "finished") return [];
     return [...liveOrdered, ...upcomingOrdered];
-  }, [filter, liveOrdered, upcomingOrdered, finishedOrdered]);
+  }, [filter, liveOrdered, upcomingOrdered]);
 
   const resetKey = `${filter}|${effectiveLeague}|${oddsProfile}|${qNorm}`;
   const { visibleItems, hasMore, onScrollCheck } = useInfiniteBatch(
@@ -225,10 +215,6 @@ export default function AllMatchesScreen() {
   );
   const visibleUpcomingOrdered = useMemo(
     () => visibleItems.filter((m) => m.status === "upcoming"),
-    [visibleItems]
-  );
-  const visibleFinishedOrdered = useMemo(
-    () => visibleItems.filter((m) => m.status === "finished"),
     [visibleItems]
   );
 
@@ -317,11 +303,9 @@ export default function AllMatchesScreen() {
                   <View style={styles.emeraldDot} />
                   <Text style={styles.sectionHeadTitle}>EN DIRECT</Text>
                 </View>
-                <View style={styles.emeraldCountPill}>
-                  <Text style={styles.emeraldCountText}>
-                    {liveOrdered.length}
-                  </Text>
-                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Historique des matchs réels" hitSlop={10} onPress={() => router.push("/resultats?universe=real")}>
+                  <History size={16} color={COLORS.dim} strokeWidth={2.1} />
+                </Pressable>
               </View>
               <View style={styles.cardStack}>
                 {visibleLiveOrdered.map((m) => (
@@ -335,40 +319,12 @@ export default function AllMatchesScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHead}>
                 <Text style={styles.sectionHeadTitle}>AVANT-MATCH</Text>
-                <View style={styles.grayCountPill}>
-                  <Text style={styles.grayCountText}>
-                    {upcomingOrdered.length}
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.cardStack}>
-                {visibleUpcomingOrdered.map((m) => (
-                  <MatchCard key={m.id} match={m} />
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {visibleFinishedOrdered.length > 0 ? (
-            <View style={styles.section}>
-              <View style={styles.sectionHead}>
-                <Text style={styles.sectionHeadTitle}>TERMINÉS RÉCEMMENT</Text>
-                <Pressable
-                  onPress={() => router.push("/resultats?universe=real")}
-                  style={styles.historyLink}
-                >
-                  <History
-                    size={14}
-                    color={COLORS.betclicRed}
-                    strokeWidth={2.2}
-                  />
-                  <Text style={styles.historyLinkText}>
-                    Tout l&apos;historique
-                  </Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Historique des matchs réels" hitSlop={10} onPress={() => router.push("/resultats?universe=real")}>
+                  <History size={16} color={COLORS.dim} strokeWidth={2.1} />
                 </Pressable>
               </View>
               <View style={styles.cardStack}>
-                {visibleFinishedOrdered.map((m) => (
+                {visibleUpcomingOrdered.map((m) => (
                   <MatchCard key={m.id} match={m} />
                 ))}
               </View>

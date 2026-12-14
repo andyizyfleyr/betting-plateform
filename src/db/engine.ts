@@ -40,6 +40,7 @@ import {
   VIRTUAL_MATCH_DURATION_MS,
   VIRTUAL_MATCH_SECONDS,
   isVirtualSlotStart,
+  isCurrentVirtualSchedule,
   virtualElapsedSeconds,
   virtualSlotIndex,
   virtualSlotStart,
@@ -775,7 +776,8 @@ async function executeTick(now: number): Promise<void> {
  *
  * Les nouveaux matchs durent 5 minutes ; un match part toutes les 14 min 24 s,
  * aligné sur la journée UTC. 100 créneaux × 14 min 24 s = exactement 24 h.
- * Les anciennes lignes gardent leur durée persistée pour protéger les paris ouverts.
+ * Les anciens matchs à venir sans pari sont recyclés sur la nouvelle grille ; les
+ * matchs déjà engagés par des paris conservent leur horaire et leur durée.
  */
 const VIRTUAL_GRID_AHEAD_SLOTS = 3;
 
@@ -801,21 +803,19 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
       rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
       continue;
     }
-    if (isVirtualSlotStart(startMs)) {
-      // Créneau déjà échu : la ligne n'a jamais pu partir (tick manqué, canal
-      // saturé). Sans ce recyclage elle restait `upcoming` pour toujours avec un
-      // coup d'envoi dans le passé : match figé et jamais joué.
-      if (
-        startMs + resolveVirtualDurationSeconds(m.virtualDurationSeconds) * 1_000 <= now
-      ) {
-        offGrid.push(m);
-        continue;
-      }
-      const slot = virtualSlotIndex(startMs);
-      rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
-    } else {
+    const durationSeconds = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
+    // Recycle aussi les matchs planifiés avant le changement de cadence/durée,
+    // même si leur ancien horaire tombe par hasard sur la nouvelle grille.
+    // Un créneau déjà échu est également recyclé pour éviter un `upcoming` figé.
+    if (
+      !isCurrentVirtualSchedule(startMs, durationSeconds) ||
+      startMs + durationSeconds * 1_000 <= now
+    ) {
       offGrid.push(m);
+      continue;
     }
+    const slot = virtualSlotIndex(startMs);
+    rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
   }
 
   // Créneaux à compléter (le créneau courant compte tant que son match n'est pas fini).
@@ -829,8 +829,8 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
 
   if (needs.length === 0 && offGrid.length === 0) return activeVirtual;
 
-  // Les lignes héritées hors grille sont recyclées : on garde celles qui portent
-  // des paris en cours (elles iront au bout), les autres sont replacées sur la grille.
+  // Les anciennes lignes mal alignées sont recyclées : toute ligne référencée par
+  // un pari simple ou combiné reste intacte ; les autres rejoignent la grille.
   let reusable: MatchRow[] = [];
   if (offGrid.length > 0) {
     const ids = offGrid.map((m) => m.id);
@@ -840,6 +840,16 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
       .from(bets)
       .where(inArray(bets.matchId, ids))) {
       if (row.matchId != null) withBets.add(row.matchId);
+    }
+    const comboRows = await db.execute(sql`
+      SELECT DISTINCT (leg->>'matchId')::integer AS match_id
+      FROM "combo_bets" cb
+      CROSS JOIN LATERAL jsonb_array_elements(cb."legs") AS leg
+      WHERE leg->>'kind' = 'sport'
+        AND leg->>'matchId' IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
+    `);
+    for (const row of comboRows.rows as Array<{ match_id?: number | string | null }>) {
+      if (row.match_id != null) withBets.add(Number(row.match_id));
     }
     reusable = offGrid.filter((m) => !withBets.has(m.id));
   }

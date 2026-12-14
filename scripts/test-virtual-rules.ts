@@ -7,6 +7,7 @@ import {
   VIRTUAL_SLOT_MS,
   formatVirtualClock,
   isVirtualSlotStart,
+  isCurrentVirtualSchedule,
   virtualElapsedSeconds,
   virtualGameMinute,
   virtualSlotStart,
@@ -20,6 +21,10 @@ assert.equal(VIRTUAL_MATCH_DURATION_MS, 300_000);
 assert.equal(VIRTUAL_MATCHES_PER_DAY, 100);
 assert.equal(VIRTUAL_SLOT_MS, 864_000);
 assert.equal(VIRTUAL_SLOT_MS * VIRTUAL_MATCHES_PER_DAY, 86_400_000);
+const alignedScheduledStart = virtualSlotStart(42);
+assert.equal(isCurrentVirtualSchedule(alignedScheduledStart, VIRTUAL_MATCH_SECONDS), true);
+assert.equal(isCurrentVirtualSchedule(alignedScheduledStart, LEGACY_VIRTUAL_MATCH_SECONDS), false);
+assert.equal(isCurrentVirtualSchedule(alignedScheduledStart + 1_000, VIRTUAL_MATCH_SECONDS), false);
 
 const utcDayMs = 86_400_000;
 for (let day = 0; day < 4; day++) {
