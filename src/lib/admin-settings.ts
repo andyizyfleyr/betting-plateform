@@ -679,7 +679,8 @@ export interface VirtualSimulatorSettings {
 
 export const DEFAULT_VIRTUAL_SIMULATOR: VirtualSimulatorSettings = {
   enabled: true,
-  // Un match part toutes les 1 min → 1440 matchs par 24 h, un direct à la fois.
+  // Un match part toutes les 1 min → 1440 matchs par 24 h, 2 directs max en
+  // parallèle (le créneau suivant part pendant que le précédent se termine).
   maxLive: 1,
   kickoffGapMs: 60_000,
 };

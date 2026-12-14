@@ -18,8 +18,19 @@ export const VIRTUAL_MATCH_SECONDS = 60;
 /** Durée réelle d'un match virtuel (millisecondes). */
 export const VIRTUAL_MATCH_DURATION_MS = VIRTUAL_MATCH_SECONDS * 1_000;
 
-/** Nombre de matchs lancés ensemble à chaque créneau : un seul direct à la fois. */
+/** Nombre de matchs lancés ensemble à chaque créneau : un seul match par créneau. */
 export const VIRTUAL_BATCH_SIZE = 1;
+
+/**
+ * Plafond de directs simultanés : **2**.
+ *
+ * Avec des créneaux de 1 min et des matchs de 1 min, le créneau suivant doit
+ * pouvoir partir pendant que le précédent se termine — sinon chaque kickoff
+ * attend la fin du match en cours, dérive de créneau en créneau (coup d'envoi
+ * jamais à l'heure) et la ligne échue finit recyclée : « Imminent » puis
+ * disparition. Deux directs absorbent la fin du précédent sans dérive.
+ */
+export const VIRTUAL_CONCURRENT_LIVE = 2;
 
 /** Intervalle entre deux créneaux : 1 min (divise exactement 24 h). */
 export const VIRTUAL_SLOT_MS = 60_000;

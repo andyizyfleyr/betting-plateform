@@ -5,12 +5,15 @@ import {
 } from "@/lib/admin-settings";
 import {
   VIRTUAL_BATCH_SIZE,
+  VIRTUAL_CONCURRENT_LIVE,
   VIRTUAL_MATCH_DURATION_MS,
   VIRTUAL_SLOT_MS,
 } from "./virtual-match";
 
-/** Nombre de matchs virtuels en direct simultanés (imposé par le modèle 1 min). */
-export const VIRTUAL_MAX_LIVE = VIRTUAL_BATCH_SIZE;
+/** Plafond de directs simultanés (2) : le créneau suivant part pendant que le
+ *  précédent se termine, sinon les kickoffs dérivent et les lignes échues sont
+ *  recyclées (« Imminent » puis disparition). */
+export const VIRTUAL_MAX_LIVE = VIRTUAL_CONCURRENT_LIVE;
 /** Intervalle entre deux coups d'envoi : un créneau de 1 min (1440 matchs / 24 h). */
 export const VIRTUAL_KICKOFF_GAP_MS = VIRTUAL_SLOT_MS;
 export const VIRTUAL_REMATCH_GAP_MS = 7 * 24 * 60 * 60_000;
@@ -20,8 +23,8 @@ export function virtualMaxLive(): number {
   const s = getAdminSettingSync(
     "virtual_simulator",
   ) as unknown as VirtualSimulatorSettings;
-  // Le modèle 1 minute impose un direct par créneau : le réglage admin ne peut que
-  // couper le simulateur, jamais changer le lot.
+  // Le plafond de directs (2) est fixe : le réglage admin ne peut que
+  // couper le simulateur, jamais l'élargir.
   return s.enabled ? VIRTUAL_MAX_LIVE : 0;
 }
 
