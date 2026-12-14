@@ -75,6 +75,19 @@ export function singleBetHref(bet: Pick<ClientBet, "id" | "kind">): string {
     : `/paris/simple/sport-${bet.id}`;
 }
 
+/**
+ * Bandeau d'en-tête teinté selon le statut — aspect coupon/ticket :
+ * la couleur raconte le résultat d'un coup d'œil, la ligne pointillée
+ * et les encoches de découpe complètent l'effet au pied des montants.
+ */
+function ticketHeadTone(status: ClientBet["status"], live: boolean): string {
+  if (status === "won") return "bg-[#e9f6ef]";
+  if (status === "lost") return "bg-[#fdecec]";
+  if (status === "cashed") return "bg-[#e8f5fd]";
+  if (status === "void") return "bg-[#fdf3e3]";
+  return live ? "bg-[#fdeeee]" : "bg-[#f4f5f7]";
+}
+
 export function BetTicket({
   bet,
   onShare,
@@ -151,8 +164,13 @@ function ComboBetTicket({
         onBeforeNavigate={() => rememberSingleBet(bet)}
       />
 
-      {/* En-tête identique aux paris simples */}
-      <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
+      {/* Bandeau d'en-tête teinté (statut) — coupon */}
+      <div
+        className={cn(
+          "pointer-events-none relative z-[1] -mx-3 -mt-3 flex items-center justify-between gap-2 px-3 pb-2 pt-2.5",
+          ticketHeadTone(bet.status, anyLive)
+        )}
+      >
         <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-mist">
           <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] bg-betclic-red/8">
             <Layers className="h-[11px] w-[11px] text-betclic-red" strokeWidth={2.3} />
@@ -214,7 +232,7 @@ function ComboBetTicket({
       </div>
 
       {/* Corps du ticket combiné */}
-      <div className="pointer-events-none relative z-[1] mt-2.5 block rounded-xl">
+      <div className="pointer-events-none relative z-[1] mt-2 block rounded-xl">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1 space-y-1.5">
             {previewLegs.map((leg, idx) => {
@@ -272,50 +290,60 @@ function ComboBetTicket({
         </div>
       </div>
 
-      {/* Montants en ligne (Nom en petit + valeur en grand) */}
-      <div className="pointer-events-none relative z-[1] mt-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-edge pt-2.5">
-        <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
-        <Amount
-          label="Cote"
-          value={`×${formatOdds(bet.odds, oddsFormat)}`}
-          tone="neutral"
+      {/* Pied de coupon : montants séparés par une ligne pointillée avec encoches de découpe */}
+      <div className="pointer-events-none relative z-[1] -mx-3 -mb-3 mt-3 border-t-2 border-dashed border-[#d7dbe2] bg-[#f8f9fb] px-3 pb-3 pt-2.5">
+        <span
+          aria-hidden
+          className="absolute -left-2 -top-2 h-4 w-4 rounded-full bg-deep"
         />
-        {won ? (
+        <span
+          aria-hidden
+          className="absolute -right-2 -top-2 h-4 w-4 rounded-full bg-deep"
+        />
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
-            label="Gain reçu"
-            value={`+${eur(bet.potentialWin)}`}
-            tone="win"
-            align="right"
-          />
-        ) : lost ? (
-          <Amount
-            label="Résultat"
-            value={`-${eur(bet.stake)}`}
-            tone="lost"
-            align="right"
-          />
-        ) : cashed ? (
-          <Amount
-            label="Vendu pour"
-            value={`+${eur(bet.cashOutAmount ?? 0)}`}
-            tone="cash"
-            align="right"
-          />
-        ) : voided ? (
-          <Amount
-            label="Remboursé"
-            value={`+${eur(bet.stake)}`}
+            label="Cote"
+            value={`×${formatOdds(bet.odds, oddsFormat)}`}
             tone="neutral"
-            align="right"
           />
-        ) : (
-          <Amount
-            label="Gain max"
-            value={eur(bet.potentialWin)}
-            tone="pot"
-            align="right"
-          />
-        )}
+          {won ? (
+            <Amount
+              label="Gain reçu"
+              value={`+${eur(bet.potentialWin)}`}
+              tone="win"
+              align="right"
+            />
+          ) : lost ? (
+            <Amount
+              label="Résultat"
+              value={`-${eur(bet.stake)}`}
+              tone="lost"
+              align="right"
+            />
+          ) : cashed ? (
+            <Amount
+              label="Vendu pour"
+              value={`+${eur(bet.cashOutAmount ?? 0)}`}
+              tone="cash"
+              align="right"
+            />
+          ) : voided ? (
+            <Amount
+              label="Remboursé"
+              value={`+${eur(bet.stake)}`}
+              tone="neutral"
+              align="right"
+            />
+          ) : (
+            <Amount
+              label="Gain max"
+              value={eur(bet.potentialWin)}
+              tone="pot"
+              align="right"
+            />
+          )}
+        </div>
       </div>
 
     </article>
@@ -394,8 +422,13 @@ function SingleBetTicket({
         onBeforeNavigate={() => rememberSingleBet(bet)}
       />
 
-      {/* En-tête : ligue/catégorie + date/heure + bouton partager + badge de statut */}
-      <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
+      {/* Bandeau d'en-tête teinté (statut) — coupon */}
+      <div
+        className={cn(
+          "pointer-events-none relative z-[1] -mx-3 -mt-3 flex items-center justify-between gap-2 px-3 pb-2 pt-2.5",
+          ticketHeadTone(bet.status, live)
+        )}
+      >
         <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-mist">
           {isPrediction ? (
             <TrendingUp className="h-3.5 w-3.5 shrink-0 text-betclic-red" strokeWidth={2.3} />
@@ -468,7 +501,7 @@ function SingleBetTicket({
       </div>
 
       {/* Corps du ticket simple */}
-      <div className="pointer-events-none relative z-[1] mt-2.5 block rounded-xl">
+      <div className="pointer-events-none relative z-[1] mt-2 block rounded-xl">
         {isPrediction ? (
           <>
             <div className="flex items-center justify-between gap-2">
@@ -536,8 +569,17 @@ function SingleBetTicket({
         )}
       </div>
 
-      {/* Montants en ligne (Nom en petit + valeur en grand) */}
-      <div className="pointer-events-none relative z-[1] mt-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-edge pt-2.5">
+      {/* Pied de coupon : montants séparés par une ligne pointillée avec encoches de découpe */}
+      <div className="pointer-events-none relative z-[1] -mx-3 -mb-3 mt-3 border-t-2 border-dashed border-[#d7dbe2] bg-[#f8f9fb] px-3 pb-3 pt-2.5">
+        <span
+          aria-hidden
+          className="absolute -left-2 -top-2 h-4 w-4 rounded-full bg-deep"
+        />
+        <span
+          aria-hidden
+          className="absolute -right-2 -top-2 h-4 w-4 rounded-full bg-deep"
+        />
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
         <Amount
           label="Cote"
@@ -565,6 +607,7 @@ function SingleBetTicket({
         ) : (
           <Amount label="Gain max" value={eur(bet.potentialWin)} tone="pot" align="right" />
         )}
+        </div>
       </div>
 
     </article>
