@@ -83,7 +83,7 @@ const INTER_MATCH_GAP_MS = 3_000;
 /**
  * Rythme des matchs :
  * - Matchs virtuels automatiques (`source = "virtual"`) : modèle dédié de 5 minutes
- *   réelles, un match par créneau de 48 min (30 par 24 h), chrono mm:ss sans
+ *   réelles, un match par créneau de 1 min (1440 par 24 h), chrono mm:ss sans
  *   temps additionnel (voir `src/lib/virtual-match.ts`).
  * - Matchs manuels créés par l'admin (`source = "manual"`) : rythme réel confortable (40 s / min)
  *   pour laisser le pilotage complet à l'administrateur.
@@ -643,7 +643,7 @@ async function executeTick(now: number): Promise<void> {
   }
 
   // 4. Coup d'envoi : le match du créneau part dans ce tick, et
-  //    uniquement lorsque leur heure (multiple de 48 min) est atteinte.
+  //    uniquement lorsque leur heure (multiple de 1 min) est atteinte.
   let slotsToStart = concurrentLiveVirtual() - activeLives.length;
   const claimedRetry = new Set<number>();
   while (slotsToStart > 0) {
@@ -709,8 +709,8 @@ async function executeTick(now: number): Promise<void> {
  * Grille des matchs virtuels.
  *
  * Le modèle virtuel est **indépendant du modèle réel** : un match dure 5 minutes et
- * un match part à chaque créneau de 48 min, aligné sur l'UTC. Comme
- * 48 min × 30 = 24 h, chaque journée compte **exactement 30 matchs** (30 × 1), ni
+ * un match part à chaque créneau de 1 min, aligné sur l'UTC. Comme
+ * 1 min × 1440 = 24 h, chaque journée compte **exactement 1440 matchs** (1440 × 1), ni
  * plus ni moins, sans compteur d'état à maintenir.
  */
 const VIRTUAL_GRID_AHEAD_SLOTS = 3;
@@ -2307,7 +2307,7 @@ export function hydrateLiveMatchRow(
   if (base.status !== "live") {
     return base;
   }
-  // Le direct virtuel suit son propre moteur (chronologie figée sur 5 minutes).
+  // Le direct virtuel suit son propre moteur (chronologie figée sur 1 minute).
   if (base.source === "virtual") {
     return stepVirtualMatchInMemory(base, nowMs).row;
   }

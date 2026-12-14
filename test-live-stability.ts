@@ -436,7 +436,7 @@ async function main(): Promise<void> {
     const { buildRealMatchMarkets } = await import("./src/lib/markets");
 
     // (a) Virtuel : dans un même palier de cotation (10 s), cotes strictement identiques.
-    const inPalier = [100, 101, 102, 103, 104, 105, 106, 107].map((el) =>
+    const inPalier = [20, 21, 22, 23, 24, 25, 26, 27].map((el) =>
       JSON.stringify(
         virtualHeadline1x2({
           home: "Alpha",
@@ -454,22 +454,22 @@ async function main(): Promise<void> {
 
     // (b) Virtuel : franchissement de palier autorise un nouveau pricing.
     const p1 = virtualHeadline1x2({
-      home: "Alpha", away: "Beta", homeScore: 0, awayScore: 0, elapsedSeconds: 100,
+      home: "Alpha", away: "Beta", homeScore: 0, awayScore: 0, elapsedSeconds: 20,
     });
     const p2 = virtualHeadline1x2({
-      home: "Alpha", away: "Beta", homeScore: 0, awayScore: 0, elapsedSeconds: 130,
+      home: "Alpha", away: "Beta", homeScore: 0, awayScore: 0, elapsedSeconds: 35,
     });
     ok(
       JSON.stringify(p1) !== JSON.stringify(p2),
-      "virtuel : franchissement de palier (100 s → 130 s) → réévaluation possible",
+      "virtuel : franchissement de palier (20 s → 35 s) → réévaluation possible",
     );
 
     // (c) Virtuel : un but reste immédiat malgré le palier (score non quantisé).
     const g1 = virtualHeadline1x2({
-      home: "Alpha", away: "Beta", homeScore: 1, awayScore: 0, elapsedSeconds: 100,
+      home: "Alpha", away: "Beta", homeScore: 1, awayScore: 0, elapsedSeconds: 20,
     });
     const g2 = virtualHeadline1x2({
-      home: "Alpha", away: "Beta", homeScore: 2, awayScore: 0, elapsedSeconds: 104,
+      home: "Alpha", away: "Beta", homeScore: 2, awayScore: 0, elapsedSeconds: 24,
     });
     ok(
       JSON.stringify(g1) !== JSON.stringify(g2),

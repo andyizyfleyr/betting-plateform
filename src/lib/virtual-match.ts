@@ -2,18 +2,18 @@
  * Modèle des matchs virtuels — totalement séparé du modèle des matchs réels.
  *
  * Règles produit :
- * - un match dure **exactement 5 minutes réelles** (`VIRTUAL_MATCH_SECONDS`) ;
- * - le chrono affiché est une **horloge réelle mm:ss** de `0:00` à `5:00`, sans
+ * - un match dure **exactement 1 minute réelle** (`VIRTUAL_MATCH_SECONDS`) ;
+ * - le chrono affiché est une **horloge réelle mm:ss** de `0:00` à `1:00`, sans
  *   découpage en « pas » et sans temps additionnel ;
- * - un match part toutes les **48 min** (`VIRTUAL_SLOT_MS`), soit
- *   **30 créneaux et 30 matchs par jour**, ni plus ni moins (48 min × 30 = 24 h).
+ * - un match part toutes les **1 min** (`VIRTUAL_SLOT_MS`), soit
+ *   **1440 créneaux et 1440 matchs par jour** (1 min × 1440 = 24 h).
  *
  * Module pur (aucune dépendance serveur) : partagé par le moteur, l'API et les
  * applications web + mobile.
  */
 
 /** Durée réelle d'un match virtuel (secondes). */
-export const VIRTUAL_MATCH_SECONDS = 300;
+export const VIRTUAL_MATCH_SECONDS = 60;
 
 /** Durée réelle d'un match virtuel (millisecondes). */
 export const VIRTUAL_MATCH_DURATION_MS = VIRTUAL_MATCH_SECONDS * 1_000;
@@ -21,20 +21,20 @@ export const VIRTUAL_MATCH_DURATION_MS = VIRTUAL_MATCH_SECONDS * 1_000;
 /** Nombre de matchs lancés ensemble à chaque créneau : un seul direct à la fois. */
 export const VIRTUAL_BATCH_SIZE = 1;
 
-/** Intervalle entre deux créneaux : 48 min (divise exactement 24 h). */
-export const VIRTUAL_SLOT_MS = 48 * 60_000;
+/** Intervalle entre deux créneaux : 1 min (divise exactement 24 h). */
+export const VIRTUAL_SLOT_MS = 60_000;
 
-/** Créneaux par jour (24 h / 48 min). */
-export const VIRTUAL_SLOTS_PER_DAY = 30;
+/** Créneaux par jour (24 h / 1 min). */
+export const VIRTUAL_SLOTS_PER_DAY = 1440;
 
 /** Matchs par jour : 30 créneaux × 1 match. */
 export const VIRTUAL_MATCHES_PER_DAY =
   VIRTUAL_SLOTS_PER_DAY * VIRTUAL_BATCH_SIZE;
 
-/** Libellé d'un match arrivé au terme de ses 5 minutes. */
+/** Libellé d'un match arrivé au terme de sa minute. */
 export const VIRTUAL_ENDED_LABEL = "Terminé";
 
-/** `2:07` — horloge réelle d'un match virtuel (minutes pleines : secondes). */
+/** `0:42` — horloge réelle d'un match virtuel (minutes pleines : secondes). */
 export function formatVirtualClock(totalSeconds: number): string {
   const sec = Math.max(
     0,
@@ -71,7 +71,7 @@ export function virtualGameMinute(elapsedSeconds: number): number {
 }
 
 export interface VirtualClock {
-  /** `0:00` … `4:59`, ou `Terminé`. */
+  /** `0:00` … `0:59`, ou `Terminé`. */
   display: string;
   elapsedSeconds: number;
   isFinished: boolean;
@@ -97,7 +97,7 @@ export function virtualClock(
   };
 }
 
-/** Index du créneau de 48 min contenant `ms` (grille alignée sur l'époque UTC). */
+/** Index du créneau de 1 min contenant `ms` (grille alignée sur l'époque UTC). */
 export function virtualSlotIndex(ms: number): number {
   return Math.floor(ms / VIRTUAL_SLOT_MS);
 }
