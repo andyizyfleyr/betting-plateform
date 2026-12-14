@@ -343,6 +343,24 @@ export default function MatchsHomeScreen() {
       {/* Hero publicitaire mobile */}
       <MobileHeroCarousel onAction={handleHeroAction} />
 
+      {/* Barre de recherche juste sous MobileHeroCarousel */}
+      <View style={styles.searchBar}>
+        <Search size={16} color={COLORS.dim} strokeWidth={2.1} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Rechercher un match, un club ou une ligue…"
+          placeholderTextColor={COLORS.dim}
+          style={styles.searchInput}
+          returnKeyType="search"
+        />
+        {query.length > 0 ? (
+          <Pressable hitSlop={8} onPress={() => setQuery("")}>
+            <X size={16} color={COLORS.dim} strokeWidth={2.2} />
+          </Pressable>
+        ) : null}
+      </View>
+
       {activeMatches === null ? (
         <HomeFeedSkeleton rows={2} />
       ) : refreshing ? (

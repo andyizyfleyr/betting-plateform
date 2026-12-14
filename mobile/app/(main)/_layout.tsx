@@ -28,6 +28,11 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
       root === "resultats");
   // Topbar masquée (même règle que le web mobile) : Prédictions, Betslip,
   // Mes paris (y compris détails de coupons), Compte, Résultats.
+  // Sous-pages matchs uniquement (/matchs/tous, /matchs/virtuels) : l'accueil
+  // /matchs garde la topbar (logo + solde) et sa barre de recherche.
+  const isMatchsSubPage =
+    root === "matchs" &&
+    (segments[1] === "tous" || segments[1] === "virtuels");
   const hideTopbar =
     isMatchDetail ||
     root === "predictions" ||
@@ -35,7 +40,7 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
     root === "paris" ||
     root === "parametres" ||
     root === "resultats" ||
-    root === "matchs";
+    isMatchsSubPage;
   // Hors fiches gérées par leur hero, un bandeau blanc (12px) remplace la topbar.
   const needsTopInset = hideTopbar && !isMatchDetail;
 
