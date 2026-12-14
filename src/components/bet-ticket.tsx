@@ -75,19 +75,6 @@ export function singleBetHref(bet: Pick<ClientBet, "id" | "kind">): string {
     : `/paris/simple/sport-${bet.id}`;
 }
 
-/**
- * Bandeau d'en-tête teinté selon le statut — aspect coupon/ticket :
- * la couleur raconte le résultat d'un coup d'œil, la ligne pointillée
- * et les encoches de découpe complètent l'effet au pied des montants.
- */
-function ticketHeadTone(status: ClientBet["status"], live: boolean): string {
-  if (status === "won") return "bg-[#e9f6ef]";
-  if (status === "lost") return "bg-[#fdecec]";
-  if (status === "cashed") return "bg-[#e8f5fd]";
-  if (status === "void") return "bg-[#fdf3e3]";
-  return live ? "bg-[#fdeeee]" : "bg-[#f4f5f7]";
-}
-
 export function BetTicket({
   bet,
   onShare,
@@ -155,7 +142,7 @@ function ComboBetTicket({
   return (
     <article
       className={cn(
-        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995]"
+        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3 shadow-[0_1px_3px_rgba(17,24,39,0.06)] transition-all active:scale-[0.995]"
       )}
     >
       <CardOverlayLink
@@ -164,20 +151,15 @@ function ComboBetTicket({
         onBeforeNavigate={() => rememberSingleBet(bet)}
       />
 
-      {/* Bandeau d'en-tête teinté (statut) — coupon */}
-      <div
-        className={cn(
-          "pointer-events-none relative z-[1] -mx-3 -mt-3 flex items-center justify-between gap-2 px-3 pb-2 pt-2.5",
-          ticketHeadTone(bet.status, anyLive)
-        )}
-      >
+      {/* En-tête */}
+      <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-mist">
           <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] bg-betclic-red/8">
             <Layers className="h-[11px] w-[11px] text-betclic-red" strokeWidth={2.3} />
           </span>
           <span className="truncate font-semibold text-ink">Combiné</span>
           {bet.boostPct != null && bet.boostPct > 0 && (
-            <span className="shrink-0 rounded-[5px] bg-win/12 px-1.5 py-0.5 font-display text-[9.5px] font-semibold text-win">
+            <span className="shrink-0 font-display text-[9.5px] font-semibold text-win">
               +{bet.boostPct}%
             </span>
           )}
@@ -276,7 +258,7 @@ function ComboBetTicket({
         </div>
 
         {/* Barre compacte de synthèse (même gabarit que la barre de sélection d'un pari simple) */}
-        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+        <div className="mt-2.5 flex items-center justify-between gap-2">
           <span className="truncate text-[10.5px] font-semibold text-ink">
             {progressSummary}
             {extraCount > 0
@@ -290,16 +272,8 @@ function ComboBetTicket({
         </div>
       </div>
 
-      {/* Pied de coupon : montants séparés par une ligne pointillée avec encoches de découpe */}
-      <div className="pointer-events-none relative z-[1] -mx-3 -mb-3 mt-3 border-t-2 border-dashed border-[#d7dbe2] bg-[#f8f9fb] px-3 pb-3 pt-2.5">
-        <span
-          aria-hidden
-          className="absolute -left-2 -top-2 h-4 w-4 rounded-full bg-deep"
-        />
-        <span
-          aria-hidden
-          className="absolute -right-2 -top-2 h-4 w-4 rounded-full bg-deep"
-        />
+      {/* Montants, séparés du corps par une ligne pointillée */}
+      <div className="pointer-events-none relative z-[1] mt-3 border-t border-dashed border-edge pt-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
           <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
@@ -409,7 +383,7 @@ function SingleBetTicket({
   return (
     <article
       className={cn(
-        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] transition-all hover:shadow-[0_16px_32px_-10px_rgba(17,24,39,0.16)] active:scale-[0.995]"
+        "relative cursor-pointer overflow-hidden rounded-2xl border border-[#e6e8ee] bg-white p-3 shadow-[0_1px_3px_rgba(17,24,39,0.06)] transition-all active:scale-[0.995]"
       )}
     >
       <CardOverlayLink
@@ -422,24 +396,14 @@ function SingleBetTicket({
         onBeforeNavigate={() => rememberSingleBet(bet)}
       />
 
-      {/* Bandeau d'en-tête teinté (statut) — coupon */}
-      <div
-        className={cn(
-          "pointer-events-none relative z-[1] -mx-3 -mt-3 flex items-center justify-between gap-2 px-3 pb-2 pt-2.5",
-          ticketHeadTone(bet.status, live)
-        )}
-      >
+      {/* En-tête */}
+      <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] font-medium text-mist">
           {isPrediction ? (
             <TrendingUp className="h-3.5 w-3.5 shrink-0 text-betclic-red" strokeWidth={2.3} />
           ) : (
             <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[6px] bg-betclic-red/8">
               <SportIcon sport={bet.sport} className="h-[11px] w-[11px] text-betclic-red" />
-            </span>
-          )}
-          {!isPrediction && bet.matchSource === "manual" && (
-            <span className="hidden shrink-0 rounded-[5px] bg-emerald-600/15 px-1.5 py-0.5 font-display text-[9px] font-semibold uppercase tracking-wide text-win lg:inline-block">
-              Réel
             </span>
           )}
           <span className="truncate font-semibold text-outer-space">{bet.league}</span>
@@ -510,11 +474,11 @@ function SingleBetTicket({
               </p>
               <ChevronRight className="h-4 w-4 shrink-0 text-dim" strokeWidth={2.2} />
             </div>
-            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+            <div className="mt-2.5 flex items-center justify-between gap-2">
               <span className="truncate pr-2 text-[11px] font-semibold text-ink">
                 {bet.selectionLabel}
               </span>
-              <span className="shrink-0 rounded-[9px] bg-gradient-to-b from-[#e10014] to-[#c40011] px-2 py-0.5 font-display text-[11.5px] font-semibold tabular-nums text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]">
+              <span className="shrink-0 font-display text-[11.5px] font-semibold tabular-nums text-ink">
                 {formatOdds(bet.odds, oddsFormat)}
               </span>
             </div>
@@ -557,11 +521,11 @@ function SingleBetTicket({
               );
             })()}
 
-            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#e1e4ea] bg-[#eef1f5] px-2.5 py-1.5">
+            <div className="mt-2.5 flex items-center justify-between gap-2">
               <span className="truncate pr-2 text-[11px] font-semibold text-ink">
                 {bet.selectionLabel}
               </span>
-              <span className="shrink-0 rounded-[9px] bg-gradient-to-b from-[#e10014] to-[#c40011] px-2 py-0.5 font-display text-[11.5px] font-semibold tabular-nums text-white shadow-[0_4px_12px_rgba(225,0,20,0.35)]">
+              <span className="shrink-0 font-display text-[11.5px] font-semibold tabular-nums text-ink">
                 {formatOdds(bet.odds, oddsFormat)}
               </span>
             </div>
@@ -569,16 +533,8 @@ function SingleBetTicket({
         )}
       </div>
 
-      {/* Pied de coupon : montants séparés par une ligne pointillée avec encoches de découpe */}
-      <div className="pointer-events-none relative z-[1] -mx-3 -mb-3 mt-3 border-t-2 border-dashed border-[#d7dbe2] bg-[#f8f9fb] px-3 pb-3 pt-2.5">
-        <span
-          aria-hidden
-          className="absolute -left-2 -top-2 h-4 w-4 rounded-full bg-deep"
-        />
-        <span
-          aria-hidden
-          className="absolute -right-2 -top-2 h-4 w-4 rounded-full bg-deep"
-        />
+      {/* Montants, séparés du corps par une ligne pointillée */}
+      <div className="pointer-events-none relative z-[1] mt-3 border-t border-dashed border-edge pt-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
         <Amount
