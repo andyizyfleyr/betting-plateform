@@ -492,6 +492,32 @@ export default function MatchsPage() {
             </button>
           </div>
 
+          <div className="flex h-9 items-center gap-[7px] rounded-[10px] border border-edge bg-white px-2.5 lg:mt-2.5 lg:h-10 lg:gap-2 lg:rounded-xl lg:px-3 xl:mt-0 xl:h-12 xl:rounded-2xl xl:px-3.5">
+            <Search className="h-4 w-4 shrink-0 text-dim" strokeWidth={2.1} />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={
+                isMobileViewport
+                  ? "Rechercher un match, un club ou une ligue…"
+                  : isRealUniverse
+                    ? "Rechercher un match réel ou une compétition…"
+                    : "Rechercher un club ou une ligue virtuelle…"
+              }
+              className="w-full bg-transparent text-[12.5px] text-ink outline-none placeholder:text-dim lg:text-[11.5px]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Effacer la recherche"
+                className="text-dim hover:text-ink active:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
 
 

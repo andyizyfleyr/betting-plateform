@@ -71,7 +71,11 @@ function AllMatchesContent() {
   const { user, setFeedMatches } = useApp();
   const { isOffline, isConstrained } = useNetworkQuality();
 
-  const initialStatus = parseStatusParam(searchParams.get("status"));
+  // Les filtres de la rangée ont été retirés : la page affiche tout (direct +
+  // programmés), quel que soit le paramètre d'URL — sinon `?status=live`
+  // (depuis l'accueil) piégerait la page sur le direct sans possibilité
+  // de voir les matchs programmés.
+  const initialStatus: MatchStatusFilter = "all";
   const initialLeague = searchParams.get("league")?.trim() || "all";
 
   const [filter, setFilter] = useState<MatchStatusFilter>(initialStatus);

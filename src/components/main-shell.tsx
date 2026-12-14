@@ -52,10 +52,12 @@ export function MainShell({ children }: { children: ReactNode }) {
 
   // Topbar masquée sur web mobile pour les pages qui gèrent leur propre haut de page :
   // Prédictions, Betslip, Mes paris (y compris détails de coupons), Compte, Résultats,
-  // et les pages Matchs (la topbar logo + solde y est masquée sur demande).
+  // et les sous-pages Matchs (/matchs/tous, /matchs/virtuels) — l'accueil /matchs
+  // conserve la topbar (logo + solde) et sa barre de recherche.
   // Le desktop (lg+) conserve sa barre de navigation.
   const hideTopbarMobile =
-    /^\/(predictions|betslip|paris|parametres|resultats|matchs)(\/|$)/.test(pathname);
+    /^\/(predictions|betslip|paris|parametres|resultats)(\/|$)/.test(pathname) ||
+    /^\/matchs\/(tous|virtuels)(\/|$)/.test(pathname);
 
   return (
     <div

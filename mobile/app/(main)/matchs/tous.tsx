@@ -60,13 +60,9 @@ export default function AllMatchesScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
 
-  const [filter, setFilter] = useState<StatusFilter>(() =>
-    initialStatusParam === "live" ||
-    initialStatusParam === "upcoming" ||
-    initialStatusParam === "finished"
-      ? initialStatusParam
-      : "all"
-  );
+  // Les filtres de la rangée ont été retirés : la page affiche tout (direct +
+  // programmés) — `?status=live` ne doit pas piéger l'utilisateur sur le direct.
+  const [filter, setFilter] = useState<StatusFilter>("all");
   const [leagueFilter, setLeagueFilter] = useState<string>(
     () => initialLeagueParam || "all"
   );
