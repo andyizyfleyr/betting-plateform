@@ -192,43 +192,69 @@ function clampMarketOdds(groups: MarketGroup[]): MarketGroup[] {
   });
 }
 
+/** Score déduit des buts d'une chronologie (score officiel absent). */
+function deriveScoreFromEvents(
+  events: ReadonlyArray<{ type?: string; team?: string }> | null | undefined,
+): { home: number; away: number } {
+  let home = 0;
+  let away = 0;
+  if (!Array.isArray(events)) return { home, away };
+  for (const ev of events) {
+    if (!ev || ev.type !== "goal") continue;
+    if (ev.team === "home") home += 1;
+    else if (ev.team === "away") away += 1;
+  }
+  return { home, away };
+}
+
 export function serializePublicMatch(
   rawRow: MatchRow,
   now = Date.now(),
 ): ClientMatch {
+  // Score jamais persisté (NULL) mais chronologie présente : on sert le score
+  // déduit des buts — un « 0:0 » ne doit jamais contredire la timeline des buteurs.
+  const derived = deriveScoreFromEvents(rawRow.events);
+  const scoredRow: MatchRow =
+    rawRow.homeScore == null || rawRow.awayScore == null
+      ? {
+          ...rawRow,
+          homeScore: rawRow.homeScore ?? derived.home,
+          awayScore: rawRow.awayScore ?? derived.away,
+        }
+      : rawRow;
   const cleanEvents = sanitizeMatchEvents(
-    rawRow.events,
-    rawRow.homeScore,
-    rawRow.awayScore,
+    scoredRow.events,
+    scoredRow.homeScore,
+    scoredRow.awayScore,
   );
   const { redHome: cleanRedHome, redAway: cleanRedAway } =
     reconcileRedCardCounts(
-      rawRow.events,
+      scoredRow.events,
       cleanEvents,
-      rawRow.redHome,
-      rawRow.redAway,
+      scoredRow.redHome,
+      scoredRow.redAway,
     );
   // Un match virtuel n'a pas de mi-temps : pas de score à la pause à afficher.
   const virtualHt = null as { home: number; away: number } | null;
 
   const m: MatchRow = {
-    ...rawRow,
+    ...scoredRow,
     ...(virtualHt
       ? {
-          htHomeScore: rawRow.htHomeScore ?? virtualHt.home,
-          htAwayScore: rawRow.htAwayScore ?? virtualHt.away,
+          htHomeScore: scoredRow.htHomeScore ?? virtualHt.home,
+          htAwayScore: scoredRow.htAwayScore ?? virtualHt.away,
         }
       : {}),
     minute:
-      rawRow.source === "manual" && rawRow.status === "live"
-        ? normalizeRealLiveMinuteLabel(rawRow, now)
-        : rawRow.source === "virtual" && rawRow.status === "live"
+      scoredRow.source === "manual" && scoredRow.status === "live"
+        ? normalizeRealLiveMinuteLabel(scoredRow, now)
+        : scoredRow.source === "virtual" && scoredRow.status === "live"
           ? formatVirtualClock(
-              virtualElapsedSeconds(rawRow.startsAt.getTime(), now),
+              virtualElapsedSeconds(scoredRow.startsAt.getTime(), now),
             )
-          : rawRow.status === "finished" && rawRow.source === "virtual"
+          : scoredRow.status === "finished" && scoredRow.source === "virtual"
             ? VIRTUAL_ENDED_LABEL
-            : rawRow.minute,
+            : scoredRow.minute,
     events: cleanEvents,
     redHome: cleanRedHome,
     redAway: cleanRedAway,
