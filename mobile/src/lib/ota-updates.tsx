@@ -163,8 +163,8 @@ const INITIAL_BOOT_CHECK_DELAY_MS = 3_500;
  * - Vérifie et pré-télécharge automatiquement les mises à jour au lancement (après le splash)
  *   ainsi qu'à chaque retour au premier plan (`AppState === "active"`).
  * - Détecte également toute mise à jour déjà téléchargée nativement (`checkAutomatically: "ALWAYS"`).
- * - Affiche une bannière discrète pour appliquer en 1 geste sans jamais interrompre un pari en cours,
- *   et applique automatiquement la mise à jour au passage en arrière-plan hors mini-jeu.
+ * - Affiche une bannière discrète et applique la mise à jour uniquement au clic de l'utilisateur.
+ *   Cela évite de lancer deux reloadAsync concurrents au moment où Android bascule en arrière-plan.
  */
 export function AutoOtaUpdateCoordinator() {
   const insets = useSafeAreaInsets();
@@ -173,6 +173,7 @@ export function AutoOtaUpdateCoordinator() {
   const [reloading, setReloading] = useState(false);
 
   const checkingRef = useRef(false);
+  const reloadStartedRef = useRef(false);
   const lastCheckAtRef = useRef(0);
   const updateReadyRef = useRef(false);
   const markUpdateReady = useCallback(() => {
@@ -247,11 +248,6 @@ export function AutoOtaUpdateCoordinator() {
         prevState === "background" || prevState === "inactive";
       if (wasBackground && nextState === "active") {
         void checkAndPrefetchSilently(false);
-      } else if (nextState === "background" && updateReadyRef.current) {
-        const updates = getSafeUpdatesModule();
-        if (updates) {
-          updates.reloadAsync().catch(() => {});
-        }
       }
       prevState = nextState;
     });
@@ -268,16 +264,20 @@ export function AutoOtaUpdateCoordinator() {
   }, [checkAndPrefetchSilently, markUpdateReady]);
 
   const handleApplyNow = useCallback(async () => {
-    if (reloading) return;
+    if (reloadStartedRef.current) return;
     const updates = getSafeUpdatesModule();
-    if (!updates) return;
+    if (!updates || !updates.isEnabled) return;
+    reloadStartedRef.current = true;
     setReloading(true);
     try {
       await updates.reloadAsync();
     } catch {
+      // Une seule tentative à la fois ; si le natif refuse le reload, l'utilisateur
+      // peut retenter sans que le passage AppState en arrière-plan relance l'opération.
+      reloadStartedRef.current = false;
       setReloading(false);
     }
-  }, [reloading]);
+  }, []);
 
   if (!updateReady || dismissed) {
     return null;

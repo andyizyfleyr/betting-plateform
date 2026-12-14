@@ -95,6 +95,7 @@ function MatchCardInner({
   const [showTracker, setShowTracker] = useState(false);
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
+  const isUpcoming = match.status === "upcoming";
   const isReal = match.source === "manual";
   const realStatsAvailable = isReal && hasAnyRealStats(match.realStats);
   const marketCount = match.marketCount ?? match.markets?.length ?? 0;
@@ -205,7 +206,7 @@ function MatchCardInner({
         <TeamRow
           name={match.homeTeam}
           logo={match.homeLogo}
-          score={match.homeScore}
+          score={isUpcoming ? null : match.homeScore}
           redCards={match.redHome ?? 0}
           winner={isFinished && (match.homeScore ?? 0) > (match.awayScore ?? 0)}
           isLive={isLive}
@@ -213,7 +214,7 @@ function MatchCardInner({
         <TeamRow
           name={match.awayTeam}
           logo={match.awayLogo}
-          score={match.awayScore}
+          score={isUpcoming ? null : match.awayScore}
           redCards={match.redAway ?? 0}
           winner={isFinished && (match.awayScore ?? 0) > (match.homeScore ?? 0)}
           isLive={isLive}

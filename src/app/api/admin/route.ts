@@ -71,6 +71,7 @@ import { logAdminAction } from "@/lib/admin-audit";
 import { settleFinishedBets, settleMatchBets, voidMatchBets } from "@/lib/settle";
 import { resetSyncThrottle, syncPlatformStateThrottled } from "@/lib/sync-throttle";
 import { teamLogo } from "@/lib/team-logos";
+import { VIRTUAL_MATCH_SECONDS } from "@/lib/virtual-match";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -1069,6 +1070,9 @@ async function handleAdminPost(
           awayForm: 1,
           markets,
           source,
+          ...(source === "virtual"
+            ? { virtualDurationSeconds: VIRTUAL_MATCH_SECONDS }
+            : {}),
           externalId,
           externalLeague,
           autoSync,

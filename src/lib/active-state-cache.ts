@@ -75,9 +75,9 @@ interface PlatformMemoryState {
 const MAX_FINISHED_VIRTUAL_RAM = 12;
 const MAX_FINISHED_MANUAL_RAM = 20;
 // Budget transfert réseau Neon (5 Go/projet/mois) : la réconciliation des matchs
-// actifs est la requête la plus fréquente de la plateforme. Elle passe de 8 s à
-// 30 s (÷ 3,75 de lectures) ; les invalidations explicites (pari placé, pari
-// réglé, dépôt crédité, action admin) continuent de forcer une lecture immédiate.
+// actifs est la requête la plus fréquente. Les pools séparés garantissent que
+// la liste virtuelle (10 matchs à venir + le direct) n'est pas masquée par un calendrier réel chargé.
+// Les invalidations explicites continuent de forcer une lecture immédiate.
 const MULTI_INSTANCE_RECONCILE_MS = 30_000;
 // Les résultats corrigibles sont relus au plus toutes les 45 s.
 const FINISHED_RECONCILE_MS = 45_000;
@@ -195,16 +195,28 @@ export async function ensureMatchStoreHydrated(force = false): Promise<void> {
 
   st.hydratePromise = (async () => {
     try {
-      const qActive = db
+      // Keep active real and virtual fixtures in separate bounded pools so a
+      // busy real calendar cannot starve the 10-slot virtual preprogrammed queue.
+      const qActiveManual = db
         .select(displayHydrationColumns)
         .from(matches)
-        .where(ne(matches.status, "finished"))
+        .where(and(eq(matches.source, "manual"), ne(matches.status, "finished")))
         .orderBy(
           asc(sql`CASE ${matches.status} WHEN 'live' THEN 0 ELSE 1 END`),
           asc(matches.startsAt),
           desc(matches.id)
         )
         .limit(120);
+      const qActiveVirtual = db
+        .select(displayHydrationColumns)
+        .from(matches)
+        .where(and(ne(matches.source, "manual"), ne(matches.status, "finished")))
+        .orderBy(
+          asc(sql`CASE ${matches.status} WHEN 'live' THEN 0 ELSE 1 END`),
+          asc(matches.startsAt),
+          desc(matches.id)
+        )
+        .limit(60);
 
       // Quand la fenêtre des résultats est encore fraîche, ne pas retransférer
       // les 32 lignes terminées à chaque réconciliation des matchs actifs.
@@ -233,8 +245,13 @@ export async function ensureMatchStoreHydrated(force = false): Promise<void> {
       };
       const [qFinManual, qFinVirtual] = finishedQueries(refreshFinished);
       // `unionAll` exige des projections de même forme : la projection légère
-      // est utilisée pour les trois branches (actifs, terminés réels, terminés virtuels).
-      const rows = await unionAll(qActive, qFinManual, qFinVirtual);
+      // est utilisée pour les quatre pools actifs/résultats, sans mélanger leurs plafonds.
+      const rows = await unionAll(
+        qActiveManual,
+        qActiveVirtual,
+        qFinManual,
+        qFinVirtual,
+      );
       if (!refreshFinished) {
         const activeIds = new Set(rows.map(r => r.id));
         // Un match qui disparaît des actifs peut venir de se terminer. Relire

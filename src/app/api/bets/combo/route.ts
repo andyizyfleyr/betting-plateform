@@ -395,7 +395,7 @@ export async function POST(req: NextRequest) {
       if (m.status === "live") {
         if (
           m.suspended ||
-          (m.source === "virtual" && isVirtualLateLock(m.startsAt)) ||
+          (m.source === "virtual" && isVirtualLateLock(m.startsAt, Date.now(), m.virtualDurationSeconds)) ||
           (m.source === "manual" && effectiveMatchMinuteNumber(m) >= 88)
         ) {
           return NextResponse.json(
@@ -561,7 +561,7 @@ export async function POST(req: NextRequest) {
           !fm ||
           fm.status === "finished" ||
           fm.suspended ||
-          (fm.source === "virtual" && isVirtualLateLock(fm.startsAt)) ||
+          (fm.source === "virtual" && isVirtualLateLock(fm.startsAt, Date.now(), fm.virtualDurationSeconds)) ||
           (fm.source === "manual" && effectiveMatchMinuteNumber(fm) >= 88)
         ) {
           return {
@@ -635,7 +635,7 @@ export async function POST(req: NextRequest) {
           const a = m.awayScore ?? 0;
           const min =
             m.source === "virtual"
-              ? virtualMinuteNumber(m.startsAt)
+              ? virtualMinuteNumber(m.startsAt, Date.now(), m.virtualDurationSeconds)
               : effectiveMatchMinuteNumber(m);
           const formOpts = {
             homeForm: m.homeForm ?? 1,

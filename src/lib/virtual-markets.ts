@@ -21,8 +21,8 @@ import { VIRTUAL_MATCH_SECONDS } from "./virtual-match";
 const BASE_TOTAL_GOALS = 2.55;
 /** Buts supplémentaires modélisés au-delà du score courant. */
 const MAX_ADDITIONAL_GOALS = 8;
-/** Marge de la maison des virtuels : 25 % fixe sur TOUS les marchés (décision t36). */
-const VIRTUAL_OVERROUND = 1.25;
+/** Marge des virtuels : facteur de surcote fixe 1,20 sur tous les marchés. */
+export const VIRTUAL_OVERROUND = 1.2;
 /**
  * Palier de cotation virtuel : les cotes ne sont réévaluées que toutes les N secondes
  * (comportement bookmaker — fini la dérive seconde par seconde observée : 1.73 → 1.74 →
@@ -31,8 +31,11 @@ const VIRTUAL_OVERROUND = 1.25;
  */
 const VIRTUAL_PRICING_STEP_S = 10;
 
-function quantizeElapsedForPricing(elapsedSeconds: number): number {
-  const clamped = Math.max(0, Math.min(VIRTUAL_MATCH_SECONDS, elapsedSeconds));
+function quantizeElapsedForPricing(
+  elapsedSeconds: number,
+  durationSeconds: number,
+): number {
+  const clamped = Math.max(0, Math.min(durationSeconds, elapsedSeconds));
   return Math.floor(clamped / VIRTUAL_PRICING_STEP_S) * VIRTUAL_PRICING_STEP_S;
 }
 
@@ -54,6 +57,8 @@ export interface VirtualMarketInput {
   elapsedSeconds: number;
   homeForm?: number;
   awayForm?: number;
+  /** Durée réelle du match virtuel (60 s pour les lignes historiques, 300 s pour les nouvelles). */
+  durationSeconds?: number;
 }
 
 function factorial(n: number): number {
@@ -76,16 +81,20 @@ function poissonDistribution(lambda: number): number[] {
   return out;
 }
 
-function remainingShare(elapsedSeconds: number): number {
+function durationOf(input: VirtualMarketInput): number {
+  return Math.max(1, Math.floor(input.durationSeconds ?? VIRTUAL_MATCH_SECONDS));
+}
+
+function remainingShare(elapsedSeconds: number, durationSeconds: number): number {
   const r =
     1 -
-    Math.max(0, Math.min(VIRTUAL_MATCH_SECONDS, elapsedSeconds)) /
-      VIRTUAL_MATCH_SECONDS;
+    Math.max(0, Math.min(durationSeconds, elapsedSeconds)) /
+      durationSeconds;
   return Math.max(0, Math.min(1, r));
 }
 
 function goalRates(input: VirtualMarketInput): { home: number; away: number } {
-  const remaining = remainingShare(input.elapsedSeconds);
+  const remaining = remainingShare(input.elapsedSeconds, durationOf(input));
   const form = Math.max(
     0.8,
     Math.min(1.2, ((input.homeForm ?? 1) + (input.awayForm ?? 1)) / 2),
@@ -97,11 +106,11 @@ function goalRates(input: VirtualMarketInput): { home: number; away: number } {
   return { home: total * homeShare, away: total * (1 - homeShare) };
 }
 
-/** Minute « football » équivalente d'un match virtuel (1 min réelle ≙ 90 min). */
-function equivalentMinute(elapsedSeconds: number): number {
+/** Minute « football » équivalente du chrono virtuel (durée complète ≙ 90 min). */
+function equivalentMinute(elapsedSeconds: number, durationSeconds: number): number {
   const share = Math.max(
     0,
-    Math.min(1, elapsedSeconds / VIRTUAL_MATCH_SECONDS),
+    Math.min(1, elapsedSeconds / durationSeconds),
   );
   return Math.round(share * 90);
 }
@@ -157,7 +166,10 @@ function sanitizeInput(input: VirtualMarketInput): VirtualMarketInput {
     awayScore: Math.max(0, Math.floor(input.awayScore)),
     // Palier de cotation : fige le temps entre deux réévaluations (le clock/affichage
     // du match n'utilise PAS cette valeur — il reste au seconde).
-    elapsedSeconds: quantizeElapsedForPricing(input.elapsedSeconds),
+    elapsedSeconds: quantizeElapsedForPricing(
+      input.elapsedSeconds,
+      durationOf(input),
+    ),
   };
 }
 
@@ -176,11 +188,11 @@ export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
     awayTeam: clean.away,
     homeScore: clean.homeScore,
     awayScore: clean.awayScore,
-    minute: equivalentMinute(clean.elapsedSeconds),
+    minute: equivalentMinute(clean.elapsedSeconds, durationOf(clean)),
     isLive,
     model,
     splitModel: null,
-    // 25 % uniforme : la marge par marché (ratio de la table) est neutralisée.
+    // 20 % uniforme : la marge par marché (ratio de la table) est neutralisée.
     fixedOverround: VIRTUAL_OVERROUND,
     // Seules les familles statistiques sont retirées : les autres marchés « servis par le
     // book » sur un match réel (les deux équipes marquent…) ont un modèle valable en virtuel.

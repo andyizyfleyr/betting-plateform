@@ -17,7 +17,6 @@ import { oddsProviderDebug } from "@/lib/markets";
 import { serializePublicMatch } from "@/lib/match-serializer";
 import { ensureMlLoaded } from "@/lib/ml-engine";
 import { isRealFeedSyncInFlight } from "@/lib/real-sports-feed";
-import { VIRTUAL_MATCH_DURATION_MS } from "@/lib/virtual-match";
 import {
   EDGE_CACHE_TAGS,
   hasUnexpectedSearchParams,
@@ -90,7 +89,8 @@ export async function GET(
           row?.source === "virtual" &&
           row.status === "upcoming" &&
           row.startsAt.getTime() <= now &&
-          now < row.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS;
+          now < row.startsAt.getTime() +
+            (row.virtualDurationSeconds ?? 60) * 1_000;
         if (kickoffDue) {
           await syncLiveMatchesThrottled(false, { manualRefresh }).catch(
             () => undefined,

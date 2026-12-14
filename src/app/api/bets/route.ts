@@ -1123,7 +1123,7 @@ export async function POST(req: NextRequest) {
     if (match.status === "live") {
       if (
         match.suspended ||
-        (match.source === "virtual" && isVirtualLateLock(match.startsAt)) ||
+        (match.source === "virtual" && isVirtualLateLock(match.startsAt, Date.now(), match.virtualDurationSeconds)) ||
         (match.source === "manual" && effectiveMatchMinuteNumber(match) >= 88)
       ) {
         return NextResponse.json(
@@ -1157,7 +1157,7 @@ export async function POST(req: NextRequest) {
           freshMatch.status === "finished" ||
           freshMatch.suspended ||
           (freshMatch.source === "virtual"
-            ? isVirtualLateLock(freshMatch.startsAt)
+            ? isVirtualLateLock(freshMatch.startsAt, Date.now(), freshMatch.virtualDurationSeconds)
             : minuteNumber(freshMatch.minute) >= 85)
         ) {
           return NextResponse.json(
@@ -1204,7 +1204,7 @@ export async function POST(req: NextRequest) {
     // Un match virtuel affiche une horloge mm:ss : sa « minute football » est dérivée.
     const minute =
       pricedMatch.source === "virtual"
-        ? virtualMinuteNumber(pricedMatch.startsAt)
+        ? virtualMinuteNumber(pricedMatch.startsAt, Date.now(), pricedMatch.virtualDurationSeconds)
         : effectiveMatchMinuteNumber(pricedMatch);
     if (
       pricedMatch.status === "live" &&
@@ -1410,14 +1410,19 @@ export async function POST(req: NextRequest) {
 
       const txMinute =
         lockedMatch.source === "virtual"
-          ? virtualMinuteNumber(lockedMatch.startsAt)
+          ? virtualMinuteNumber(lockedMatch.startsAt, Date.now(), lockedMatch.virtualDurationSeconds)
           : effectiveMatchMinuteNumber(lockedMatch);
       const txHomeScore = lockedMatch.homeScore ?? 0;
       const txAwayScore = lockedMatch.awayScore ?? 0;
 
       if (lockedMatch.status === "live") {
         if (
-          (lockedMatch.source === "virtual" && txMinute >= 85) ||
+          (lockedMatch.source === "virtual" &&
+            isVirtualLateLock(
+              lockedMatch.startsAt,
+              Date.now(),
+              lockedMatch.virtualDurationSeconds,
+            )) ||
           (lockedMatch.source === "manual" && txMinute >= 88)
         ) {
           return {
