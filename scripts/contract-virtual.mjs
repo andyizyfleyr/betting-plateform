@@ -1,5 +1,5 @@
 /**
- * Tests de contrat pour le système des matchs virtuels (60 s, grille UTC).
+ * Tests de contrat pour le système des matchs virtuels (5 min, 50 départs/jour UTC).
  *
  * À exécuter après chaque déploiement :
  *   npm run test:virtual
@@ -7,8 +7,8 @@
  *
  * Valide :
  *  - Slim payload borné (< 500 Ko)
- *  - Un seul match live par créneau (plafond 2)
- *  - startsAt aligné sur la grille UTC (multiple de 60 s)
+ *  - Un seul match live
+ *  - Nouveaux startsAt alignés sur la grille UTC (50 créneaux/jour, 28 min 48 s)
  *  - Horloge mm:ss cohérente avec le `serverTime` de CHAQUE réponse
  *  - Statut cohérent avec le coup d'envoi (jamais « à venir » après 0:00)
  *  - Cohérence /api/matches/slim vs /api/matches/[id] (statut, score, minute)
@@ -21,8 +21,9 @@
  * réponses décrivent le même état (tolérance de bascule en fin de match).
  */
 const BASE = process.argv[2] || "https://be-plateform.vercel.app";
-const SLOT_MS = 60_000;
-const MATCH_SECONDS = 60;
+const SLOT_MS = 1_728_000;
+const MATCH_SECONDS = 300;
+const LEGACY_MATCH_SECONDS = 60;
 const CLOCK_TOLERANCE_S = 1;
 let failures = 0;
 
@@ -56,6 +57,7 @@ function clockSeconds(label) {
 
 /** Vérifie que le statut et la minute collent au `serverTime` de la réponse. */
 function checkClockAndStatus(name, match, serverTime) {
+  const durationSeconds = Number(match.virtualDurationSeconds) || LEGACY_MATCH_SECONDS;
   const elapsed = elapsedAt(match.startsAt, serverTime);
   if (elapsed === null) {
     check(`${name} horodatages exploitables`, false);
@@ -75,8 +77,8 @@ function checkClockAndStatus(name, match, serverTime) {
 
   if (match.status === "finished") {
     check(
-      `${name} terminé seulement après 60 s`,
-      elapsed >= MATCH_SECONDS - CLOCK_TOLERANCE_S,
+      `${name} terminé seulement après sa durée`,
+      elapsed >= durationSeconds - CLOCK_TOLERANCE_S,
       `${elapsed.toFixed(1)} s écoulées`,
     );
     check(`${name} minute = Terminé`, match.minute === "Terminé", `« ${match.minute} »`);
@@ -85,13 +87,13 @@ function checkClockAndStatus(name, match, serverTime) {
 
   // live : le tick a droit à quelques secondes de retard, pas plus.
   check(
-    `${name} live entre 0 et 70 s`,
-    elapsed >= -0.5 && elapsed <= MATCH_SECONDS + 10,
+    `${name} live dans sa durée + tolérance`,
+    elapsed >= -0.5 && elapsed <= durationSeconds + 10,
     `${elapsed.toFixed(1)} s écoulées`,
   );
   const shown = clockSeconds(match.minute);
   const expected = Math.floor(
-    Math.max(0, Math.min(MATCH_SECONDS, elapsed)),
+    Math.max(0, Math.min(durationSeconds, elapsed)),
   );
   check(
     `${name} minute cohérente avec serverTime`,
@@ -123,14 +125,19 @@ async function main() {
   const upcoming = virtual.filter((m) => m.status === "upcoming");
 
   check("Au moins 1 match virtuel", virtual.length > 0, `(${virtual.length} trouvés)`);
-  check("Plafond de 2 directs max", live.length <= 2, `(${live.length} live)`);
+  check("Plafond d'un direct", live.length <= 1, `(${live.length} live)`);
 
-  // 2. Grille UTC : startsAt multiple de 60 000 ms (epoch)
-  const gridViolations = virtual.filter(
-    (m) => new Date(m.startsAt).getTime() % SLOT_MS !== 0,
-  );
+  // 2. Grille UTC : les nouveaux matchs durent 300 s et sont alignés sur 28 min 48 s.
+  const newVirtual = virtual.filter((m) => Number(m.virtualDurationSeconds) === MATCH_SECONDS);
+  // A match carrying a wager from the old 100/day grid is deliberately kept
+  // unchanged during rollout; accept that legacy grid as a protected exception.
+  const legacySlotMs = 864_000;
+  const gridViolations = newVirtual.filter((m) => {
+    const startsAt = new Date(m.startsAt).getTime();
+    return startsAt % SLOT_MS !== 0 && startsAt % legacySlotMs !== 0;
+  });
   check(
-    "startsAt aligné grille UTC (60 s)",
+    "Nouveaux départs alignés sur la grille 50/jour UTC (28 min 48 s)",
     gridViolations.length === 0,
     `${gridViolations.length} hors grille`,
   );
@@ -153,7 +160,8 @@ async function main() {
   // 5. Pas de match « à venir » dont le créneau est déjà échu
   const expiredUpcoming = upcoming.filter((m) => {
     const started = new Date(m.startsAt).getTime();
-    return started + SLOT_MS <= Date.parse(slim.serverTime);
+    const durationSeconds = Number(m.virtualDurationSeconds) || LEGACY_MATCH_SECONDS;
+    return started + durationSeconds * 1_000 <= Date.parse(slim.serverTime);
   });
   check(
     "Aucun upcoming expiré",
@@ -190,12 +198,12 @@ async function main() {
       (dm.markets?.length ?? 0) >= 1,
     );
 
-    // Les deux réponses peuvent encadrer une bascule 0:00 ou 60 s : elle est
+    // Les deux réponses peuvent encadrer le coup d'envoi ou la fin du match : elle est
     // légitime. Hors de ces bornes, les statuts doivent être identiques.
     const crossedBoundary =
       slimElapsed !== null &&
       detailElapsed !== null &&
-      [0, MATCH_SECONDS].some(
+      [0, Number(latest.virtualDurationSeconds) || LEGACY_MATCH_SECONDS].some(
         (b) => (slimElapsed < b) !== (detailElapsed < b),
       );
     check(

@@ -16,6 +16,7 @@ import {
   CalendarClock,
   ChevronRight,
   Cpu,
+  History,
   Loader2,
   RefreshCw,
   Search,
@@ -48,12 +49,14 @@ import {
 import {
   matchesSearchAndOdds,
   sortByKickoffAsc,
-  sortFinishedByRecency,
   sortRealLiveByPopularity,
   sortRealUpcomingByPopularity,
   VIRTUAL_FILTER_VALUE,
 } from "@/lib/matches-catalog";
-import { isWithinDisplayWindow } from "@/lib/match-visibility";
+import {
+  isWithinDisplayWindow,
+  VIRTUAL_UPCOMING_DISPLAY_LIMIT,
+} from "@/lib/match-visibility";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { resolveEspnSlugForLeague } from "@/lib/real-leagues";
 import { cn, todayLabel } from "@/lib/format";
@@ -228,9 +231,7 @@ export default function MatchsPage() {
   );
   const virtualMatchesAll = useMemo(
     () =>
-      (matches ?? []).filter(
-        (m) => m.source !== "manual" && isWithinDisplayWindow(m)
-      ),
+      (matches ?? []).filter((m) => m.source !== "manual"),
     [matches]
   );
 
@@ -271,17 +272,12 @@ export default function MatchsPage() {
     () => searchedMatches.filter((m) => m.status !== "finished"),
     [searchedMatches]
   );
-  const finishedMatches = useMemo(
-    () => searchedMatches.filter((m) => m.status === "finished"),
-    [searchedMatches]
-  );
-
   const baseForTab = useMemo(() => {
     if (filter === "live") return activeMatches.filter((m) => m.status === "live");
     if (filter === "upcoming") return activeMatches.filter((m) => m.status === "upcoming");
-    if (filter === "finished") return finishedMatches;
+    if (filter === "finished") return [];
     return activeMatches;
-  }, [activeMatches, finishedMatches, filter]);
+  }, [activeMatches, filter]);
 
   const effectiveLeague =
     leagueFilter === VIRTUAL_FILTER_VALUE
@@ -315,32 +311,25 @@ export default function MatchsPage() {
 
   const upcomingOrdered = useMemo(() => {
     const raw = visible.filter((m) => m.status === "upcoming");
-    return isRealUniverse ? sortRealUpcomingByPopularity(raw) : sortByKickoffAsc(raw);
+    return isRealUniverse
+      ? sortRealUpcomingByPopularity(raw)
+      : sortByKickoffAsc(raw).slice(0, VIRTUAL_UPCOMING_DISPLAY_LIMIT);
   }, [visible, isRealUniverse]);
 
-  const finishedList = useMemo(
-    () => sortFinishedByRecency(visible.filter((m) => m.status === "finished")),
-    [visible]
-  );
-
-  const desktopTotalCount =
-    liveRest.length + upcomingOrdered.length + finishedList.length;
+  const desktopTotalCount = liveRest.length + upcomingOrdered.length;
   const desktopResetKey = `${universe}|${filter}|${effectiveLeague}|${query
     .trim()
     .toLowerCase()}`;
-  const desktopBatch = useInfiniteBatch(desktopTotalCount, desktopResetKey);
+  const desktopBatch = useInfiniteBatch(
+    desktopTotalCount,
+    desktopResetKey,
+    isRealUniverse ? INFINITE_BATCH_STEP : VIRTUAL_UPCOMING_DISPLAY_LIMIT + 1
+  );
 
-  const [visibleLiveRest, visibleUpcomingOrdered, visibleFinishedList] =
-    useMemo(
-      () =>
-        sliceThreeSections(
-          liveRest,
-          upcomingOrdered,
-          finishedList,
-          desktopBatch.visibleCount
-        ),
-      [liveRest, upcomingOrdered, finishedList, desktopBatch.visibleCount]
-    );
+  const [visibleLiveRest, visibleUpcomingOrdered] = useMemo(
+    () => sliceThreeSections(liveRest, upcomingOrdered, [], desktopBatch.visibleCount),
+    [liveRest, upcomingOrdered, desktopBatch.visibleCount]
+  );
 
   // ── Logique Mobile (< lg) dédiée & épurée (sans barre de filtres sur l'accueil) ──
   const mobileRows = useMemo(() => {
@@ -367,7 +356,7 @@ export default function MatchsPage() {
     );
     const vUpcoming = sortByKickoffAsc(
       virtualMatching.filter((m) => m.status === "upcoming")
-    );
+    ).slice(0, VIRTUAL_UPCOMING_DISPLAY_LIMIT);
     const virtualAllActive = [...vLive, ...vUpcoming];
 
     // S'il n'y a aucun match réel en direct, les matchs virtuels en direct prennent le relais
@@ -626,13 +615,12 @@ export default function MatchsPage() {
                     {isRealUniverse && realActiveTotal === 0 && (
                       <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                         {realMatchesAll.length > 0 && filter !== "finished" && (
-                          <button
-                            type="button"
-                            onClick={() => setFilter("finished")}
-                            className="h-9 rounded-full bg-elev px-3.5 font-display text-[10.5px] font-medium text-ink active:scale-95"
+                          <Link
+                            href="/resultats?universe=real"
+                            className="inline-flex h-9 items-center rounded-full bg-elev px-3.5 font-display text-[10.5px] font-medium text-ink active:scale-95"
                           >
-                            Voir les résultats réels 
-                          </button>
+                            Voir les résultats réels
+                          </Link>
                         )}
                         <button
                           type="button"
@@ -650,7 +638,7 @@ export default function MatchsPage() {
                       <section>
                         <SectionHeader
                           label="Populaire EN DIRECT"
-                          count={liveRest.length}
+                          universe="real"
                           live
                           real
                         />
@@ -666,31 +654,10 @@ export default function MatchsPage() {
                       <section>
                         <SectionHeader
                           label="Populaire en avant-match"
-                          count={upcomingOrdered.length}
+                          universe="real"
                         />
                         <div className="mt-2 grid grid-cols-1 items-start gap-3">
                           {visibleUpcomingOrdered.map((m) => (
-                            <MatchCard key={m.id} match={m} />
-                          ))}
-                        </div>
-                      </section>
-                    )}
-
-                    {visibleFinishedList.length > 0 && (
-                      <section>
-                        <div className="flex items-center justify-between px-0.5">
-                          <h2 className="font-display text-[11px] font-bold uppercase tracking-wider text-ink">
-                            Résultats officiels récents
-                          </h2>
-                          <Link
-                            href={`/resultats?universe=${universe}`}
-                            className="font-display text-[10.5px] font-medium text-betclic-red"
-                          >
-                            Tout l&apos;historique →
-                          </Link>
-                        </div>
-                        <div className="mt-2 grid grid-cols-1 items-start gap-3">
-                          {visibleFinishedList.map((m) => (
                             <MatchCard key={m.id} match={m} />
                           ))}
                         </div>
@@ -709,7 +676,7 @@ export default function MatchsPage() {
                       <section>
                         <SectionHeader
                           label="En direct"
-                          count={liveRest.length}
+                          universe="virtual"
                           live
                         />
                         <div className="mt-2 grid grid-cols-1 items-start gap-3">
@@ -724,7 +691,7 @@ export default function MatchsPage() {
                       <section>
                         <SectionHeader
                           label="À venir · Prochains départs"
-                          count={upcomingOrdered.length}
+                          universe="virtual"
                         />
                         <div className="mt-2 grid grid-cols-1 items-start gap-3">
                           {visibleUpcomingOrdered.map((m, idx) => (
@@ -733,27 +700,6 @@ export default function MatchsPage() {
                               match={m}
                               nextUp={idx === 0 && effectiveLeague === "all"}
                             />
-                          ))}
-                        </div>
-                      </section>
-                    )}
-
-                    {visibleFinishedList.length > 0 && (
-                      <section>
-                        <div className="flex items-center justify-between px-0.5">
-                          <h2 className="font-display text-[11px] font-bold uppercase tracking-wider text-ink">
-                            Résultats virtuels récents
-                          </h2>
-                          <Link
-                            href={`/resultats?universe=${universe}`}
-                            className="font-display text-[10.5px] font-medium text-betclic-red"
-                          >
-                            Tout l&apos;historique →
-                          </Link>
-                        </div>
-                        <div className="mt-2 grid grid-cols-1 items-start gap-3">
-                          {visibleFinishedList.map((m) => (
-                            <MatchCard key={m.id} match={m} />
                           ))}
                         </div>
                       </section>
@@ -969,12 +915,12 @@ const RealMatchCarouselRow = memo(function RealMatchCarouselRow({
 
 function SectionHeader({
   label,
-  count,
+  universe,
   live,
   real,
 }: {
   label: string;
-  count: number;
+  universe: Universe;
   live?: boolean;
   real?: boolean;
 }) {
@@ -993,7 +939,13 @@ function SectionHeader({
           {label}
         </h2>
       </div>
-      <span className="text-[10px] font-medium text-dim">{count}</span>
+      <Link
+        href={`/resultats?universe=${universe}`}
+        aria-label={`Historique des matchs ${universe === "real" ? "réels" : "virtuels"}`}
+        className="text-dim hover:text-mist"
+      >
+        <History className="h-4 w-4" strokeWidth={2.1} />
+      </Link>
     </div>
   );
 }

@@ -37,6 +37,7 @@ const CURRENCY_ALIGN_MARKER_KEY = "currency_align_v1";
 // currency...) -> erreur 42703 « column does not exist ». Ce bloc s'exécute donc
 // indépendamment du marqueur v21, une fois pour toutes.
 const COLUMNS_ALIGN_MARKER_KEY = "columns_align_v1";
+const VIRTUAL_DURATION_ALIGN_MARKER_KEY = "virtual_duration_align_v1";
 
 // Marqueur : purge unique du compte de démonstration historique (`demo@pulse.app`).
 const DEMO_PURGE_MARKER_KEY = "demo_purge_v1";
@@ -107,6 +108,7 @@ async function ensureSchemaColumns(): Promise<void> {
       ALTER TABLE "app_user" ADD COLUMN IF NOT EXISTS "currency" text DEFAULT 'EUR' NOT NULL;
       UPDATE "app_user" SET "balance" = 0 WHERE "balance" < 0;
       UPDATE "app_user" SET "bonus_locked" = 0 WHERE "bonus_locked" < 0;
+      ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "virtual_duration_seconds" integer DEFAULT 60 NOT NULL;
       ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "home_logo" text;
       ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "away_logo" text;
       ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "markets" jsonb;
@@ -160,6 +162,28 @@ async function ensureSchemaColumns(): Promise<void> {
  * joué une seule fois (marqueur dédié) : les colonnes restent NULL pour les matchs
  * déjà terminés, l'API retombe alors sur la cote pré-match du modèle.
  */
+async function ensureVirtualDurationColumn(): Promise<void> {
+  try {
+    const check = await db.execute(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM "admin_settings" WHERE "setting_key" = ${VIRTUAL_DURATION_ALIGN_MARKER_KEY}
+      ) AS done
+    `);
+    const done = (check.rows?.[0] as { done?: boolean } | undefined)?.done;
+    if (done) return;
+    await db.execute(sql`
+      ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "virtual_duration_seconds" integer NOT NULL DEFAULT 60;
+    `);
+    await db.execute(sql`
+      INSERT INTO "admin_settings" ("setting_key", "value", "updated_at")
+      VALUES (${VIRTUAL_DURATION_ALIGN_MARKER_KEY}, jsonb_build_object('ready', true), now())
+      ON CONFLICT ("setting_key") DO NOTHING
+    `);
+  } catch {
+    // Base neuve sans tables : le schéma initial ajoute la colonne.
+  }
+}
+
 async function ensureOddsArchiveColumns(): Promise<void> {
   try {
     const colsCheck = await db.execute(sql`
@@ -335,6 +359,7 @@ async function runSeedInternal(): Promise<void> {
     // de toutes les colonnes ajoutées depuis v19, même sur une base déjà marquée
     // v21 sans ALTER. Les ALTER sont idempotents (IF NOT EXISTS) ; une seule passe.
     await ensureSchemaColumns();
+    await ensureVirtualDurationColumn();
     await ensureOddsArchiveColumns();
     await ensureDepositBonusColumns();
     await ensureDepositBonusCap();
@@ -421,7 +446,8 @@ async function runSeedInternal(): Promise<void> {
         ALTER TABLE "app_user" ADD COLUMN IF NOT EXISTS "currency" text DEFAULT 'EUR' NOT NULL;
         UPDATE "app_user" SET "balance" = 0 WHERE "balance" < 0;
         UPDATE "app_user" SET "bonus_locked" = 0 WHERE "bonus_locked" < 0;
-        ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "home_logo" text;
+        ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "virtual_duration_seconds" integer DEFAULT 60 NOT NULL;
+      ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "home_logo" text;
         ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "away_logo" text;
         ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "markets" jsonb;
         ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "scenario_locked" boolean DEFAULT false NOT NULL;
@@ -616,6 +642,7 @@ async function runSeedInternal(): Promise<void> {
       "away_logo" text,
       "markets" jsonb,
       "source" text DEFAULT 'virtual' NOT NULL,
+      "virtual_duration_seconds" integer DEFAULT 60 NOT NULL,
       "scenario_locked" boolean DEFAULT false NOT NULL,
       "scenario_nonce" integer DEFAULT 0 NOT NULL,
       "scripted_events" jsonb,
@@ -692,6 +719,7 @@ async function runSeedInternal(): Promise<void> {
   `);
 
   await db.execute(sql`
+    ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "virtual_duration_seconds" integer DEFAULT 60 NOT NULL;
     ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "home_logo" text;
     ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "away_logo" text;
     ALTER TABLE "matches" ADD COLUMN IF NOT EXISTS "markets" jsonb;

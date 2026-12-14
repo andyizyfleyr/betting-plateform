@@ -37,10 +37,9 @@ import {
   matchesSearchAndOdds,
   type OddsProfile,
   sortByKickoffAsc,
-  sortFinishedByRecency,
   type StatusFilter,
 } from "@/lib/matches-catalog";
-import { isWithinDisplayWindow } from "@/lib/match-visibility";
+import { VIRTUAL_UPCOMING_DISPLAY_LIMIT } from "@/lib/match-visibility";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
@@ -102,13 +101,13 @@ export default function VirtualMatchesScreen() {
     return (matches ?? []).filter(
       (m) =>
         m.source !== "manual" &&
-        isWithinDisplayWindow(m) &&
-        // Un créneau virtuel expiré (coup d'envoi + 1 min dépassé) ne doit
-        // jamais rester affiché comme « à venir » : il est recyclé par le
-        // moteur et ne doit pas figurer dans la liste.
+        // Un match virtuel à venir n'est retiré qu'après sa durée persistée
+        // (5 min pour les nouveaux créneaux), jamais après une minute arbitraire.
         !(
           m.status === "upcoming" &&
-          new Date(m.startsAt ?? 0).getTime() + 60_000 <= now
+          new Date(m.startsAt ?? 0).getTime() +
+            (m.virtualDurationSeconds ?? 300) * 1_000 <=
+            now
         ),
     );
   }, [matches]);
@@ -130,10 +129,6 @@ export default function VirtualMatchesScreen() {
   );
   const upcomingAllCount = useMemo(
     () => searchedPool.filter((m) => m.status === "upcoming").length,
-    [searchedPool]
-  );
-  const finishedAllCount = useMemo(
-    () => searchedPool.filter((m) => m.status === "finished").length,
     [searchedPool]
   );
 
@@ -196,25 +191,24 @@ export default function VirtualMatchesScreen() {
     [filteredPool]
   );
   const upcomingOrdered = useMemo(
-    () => sortByKickoffAsc(filteredPool.filter((m) => m.status === "upcoming")),
+    () =>
+      sortByKickoffAsc(filteredPool.filter((m) => m.status === "upcoming")).slice(
+        0,
+        VIRTUAL_UPCOMING_DISPLAY_LIMIT
+      ),
     [filteredPool]
   );
-  const finishedOrdered = useMemo(
-    () => sortFinishedByRecency(filteredPool.filter((m) => m.status === "finished")),
-    [filteredPool]
-  );
-
   const visible = useMemo(() => {
     if (filter === "live") return liveOrdered;
     if (filter === "upcoming") return upcomingOrdered;
-    if (filter === "finished") return finishedOrdered;
-    return [...liveOrdered, ...upcomingOrdered, ...finishedOrdered];
-  }, [filter, liveOrdered, upcomingOrdered, finishedOrdered]);
+    if (filter === "finished") return [];
+    return [...liveOrdered, ...upcomingOrdered];
+  }, [filter, liveOrdered, upcomingOrdered]);
 
   const resetKey = `${filter}|${leagueFilter}|${oddsProfile}|${qNorm}`;
   const { visibleItems, hasMore, onScrollCheck } = useInfiniteBatch(
     visible,
-    10,
+    VIRTUAL_UPCOMING_DISPLAY_LIMIT + 1,
     resetKey
   );
 
@@ -224,10 +218,6 @@ export default function VirtualMatchesScreen() {
   );
   const visibleUpcomingOrdered = useMemo(
     () => visibleItems.filter((m) => m.status === "upcoming"),
-    [visibleItems]
-  );
-  const visibleFinishedOrdered = useMemo(
-    () => visibleItems.filter((m) => m.status === "finished"),
     [visibleItems]
   );
 
@@ -296,9 +286,9 @@ export default function VirtualMatchesScreen() {
                     MULTIPLEX EN DIRECT
                   </Text>
                 </View>
-                <View style={styles.redCountPill}>
-                  <Text style={styles.redCountText}>{liveOrdered.length}</Text>
-                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Historique des matchs virtuels" hitSlop={10} onPress={() => router.push("/resultats?universe=virtual")}>
+                  <History size={16} color={COLORS.dim} strokeWidth={2.1} />
+                </Pressable>
               </View>
               <View style={styles.cardStack}>
                 {visibleLiveOrdered.map((m) => (
@@ -312,11 +302,9 @@ export default function VirtualMatchesScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHead}>
                 <Text style={styles.sectionHeadTitle}>PROCHAINS DÉPARTS</Text>
-                <View style={styles.grayCountPill}>
-                  <Text style={styles.grayCountText}>
-                    {upcomingOrdered.length}
-                  </Text>
-                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Historique des matchs virtuels" hitSlop={10} onPress={() => router.push("/resultats?universe=virtual")}>
+                  <History size={16} color={COLORS.dim} strokeWidth={2.1} />
+                </Pressable>
               </View>
               <View style={styles.cardStack}>
                 {visibleUpcomingOrdered.map((m, idx) => (
@@ -325,32 +313,6 @@ export default function VirtualMatchesScreen() {
                     match={m}
                     nextUp={idx === 0 && leagueFilter === "all"}
                   />
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {visibleFinishedOrdered.length > 0 ? (
-            <View style={styles.section}>
-              <View style={styles.sectionHead}>
-                <Text style={styles.sectionHeadTitle}>TERMINÉS RÉCEMMENT</Text>
-                <Pressable
-                  onPress={() => router.push("/resultats?universe=virtual")}
-                  style={styles.historyLink}
-                >
-                  <History
-                    size={14}
-                    color={COLORS.betclicRed}
-                    strokeWidth={2.2}
-                  />
-                  <Text style={styles.historyLinkText}>
-                    Tout l&apos;historique
-                  </Text>
-                </Pressable>
-              </View>
-              <View style={styles.cardStack}>
-                {visibleFinishedOrdered.map((m) => (
-                  <MatchCard key={m.id} match={m} />
                 ))}
               </View>
             </View>

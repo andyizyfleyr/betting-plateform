@@ -30,6 +30,7 @@ import {
   getCachedMatchById,
   getCachedPendingBookForMatches,
   invalidateAllActiveCaches,
+  removeCachedMatch,
   upsertCachedMatches,
 } from "@/lib/active-state-cache";
 import { minuteNumber } from "@/lib/markets";
@@ -39,15 +40,19 @@ import {
   VIRTUAL_CONCURRENT_LIVE,
   VIRTUAL_MATCH_DURATION_MS,
   VIRTUAL_MATCH_SECONDS,
+  VIRTUAL_UPCOMING_DISPLAY_LIMIT,
   isVirtualSlotStart,
+  isCurrentVirtualSchedule,
   virtualElapsedSeconds,
   virtualSlotIndex,
   virtualSlotStart,
+  resolveVirtualDurationSeconds,
 } from "@/lib/virtual-match";
 import {
   buildVirtualScenario,
   kickOffVirtualMatch,
   stepVirtualMatchInMemory,
+  plannedScenarioOf,
   virtualOpeningOdds,
 } from "@/db/virtual-sim";
 import { fullHydrationColumns } from "@/lib/match-hydration-projection";
@@ -83,9 +88,9 @@ const INTER_MATCH_GAP_MS = 3_000;
 
 /**
  * Rythme des matchs :
- * - Matchs virtuels automatiques (`source = "virtual"`) : modèle dédié de 1 minute
- *   réelles, un match par créneau de 1 min (1440 par 24 h), chrono mm:ss sans
- *   temps additionnel (voir `src/lib/virtual-match.ts`).
+ * - Matchs virtuels automatiques (`source = "virtual"`) : 5 minutes réelles,
+ *   50 créneaux régulièrement répartis par journée UTC, chrono mm:ss.
+ *   Les lignes existantes conservent leur durée persistée.
  * - Matchs manuels créés par l'admin (`source = "manual"`) : rythme réel confortable (40 s / min)
  *   pour laisser le pilotage complet à l'administrateur.
  */
@@ -95,8 +100,7 @@ export const VIRTUAL_STEP_MIN_MS = 6_240;
 export const VIRTUAL_STEP_MAX_MS = 6_400;
 const TOTAL_CLOCK_STEPS = 95;
 
-/** Directs simultanés : plafond produit (2) — le créneau suivant part sans
- *  attendre la fin du match en cours (évite la dérive « Imminent » → disparu). */
+/** Le nouvel espacement de 28 min 48 s garantit un seul direct à la fois. */
 export function concurrentLiveVirtual(): number {
   return Math.max(1, VIRTUAL_CONCURRENT_LIVE);
 }
@@ -219,13 +223,16 @@ export function stepMsForMatch(
 
 /**
  * Durée totale canonique d'un match (ms) du coup d'envoi au coup de sifflet final.
- * Les matchs virtuels durent 60 s ; les matchs réels conservent l'horloge 95 pas.
+ * Les nouveaux matchs virtuels durent 300 s ; les anciennes lignes conservent leur durée enregistrée.
  */
 export function matchDurationMs(
   matchId: number,
   source?: string | null,
+  virtualDurationSeconds?: number | null,
 ): number {
-  if (source !== "manual") return VIRTUAL_MATCH_DURATION_MS;
+  if (source !== "manual") {
+    return resolveVirtualDurationSeconds(virtualDurationSeconds) * 1_000;
+  }
   return TOTAL_CLOCK_STEPS * stepMsForMatch(matchId, source);
 }
 
@@ -237,20 +244,20 @@ function isUnplannedLegacyVirtual(
 }
 
 /**
- * Durée effective d'une ligne : 60 s pour le moteur virtuel planifié, ancienne
+ * Durée effective d'une ligne : durée persistée pour les virtuels planifiés, ancienne
  * durée (95 pas) uniquement pour les rares lignes de transition sans plan.
  */
 function effectiveMatchDurationMs(
-  m: Pick<MatchRow, "id" | "source" | "startsAt" | "scriptedEvents">,
+  m: Pick<MatchRow, "id" | "source" | "startsAt" | "scriptedEvents" | "virtualDurationSeconds">,
 ): number {
   if (isUnplannedLegacyVirtual(m)) {
     return TOTAL_CLOCK_STEPS * stepMsForMatch(m.id, "virtual");
   }
-  return matchDurationMs(m.id, m.source);
+  return matchDurationMs(m.id, m.source, m.virtualDurationSeconds);
 }
 
 function expectedMatchEndMs(
-  m: Pick<MatchRow, "id" | "source" | "startsAt" | "scriptedEvents">,
+  m: Pick<MatchRow, "id" | "source" | "startsAt" | "scriptedEvents" | "virtualDurationSeconds">,
   now: number,
 ): number {
   return Math.max(
@@ -583,7 +590,7 @@ async function executeTick(now: number): Promise<void> {
   let lastCompletedEndMs = 0;
 
   // Séparation stricte :
-  // - `ramDirtyRows` : mis à jour immédiatement en RAM (horloge minute par minute, cotes contextuelles) -> 0 SQL
+  // - `ramDirtyRows` : mis à jour immédiatement en RAM (horloge virtuelle continue, cotes contextuelles) -> 0 SQL
   // - `dbMilestoneRows` : persisté dans Neon UNIQUEMENT sur jalon réel (coup d'envoi, but, rouge, mi-temps avec pari, fin)
   const ramDirtyRows = new Map<number, MatchRow>();
   const dbMilestoneRows = new Map<number, MatchRow>();
@@ -612,14 +619,16 @@ async function executeTick(now: number): Promise<void> {
   };
 
   // 1. Clôture d'abord en mémoire tout match live dont le temps réglementaire est écoulé.
-  //    - virtuel planifié : 60 s réelles, clôture par `stepVirtualMatchInMemory` ;
+  //    - virtuel planifié : durée persistée, clôture par `stepVirtualMatchInMemory` ;
   //    - réel : horloge de match classique ;
   //    - lignes virtuelles de transition sans plan : ancien moteur, le temps qu'elles sortent.
   const stillLive: MatchRow[] = [];
   for (const m of liveMatches) {
     const legacyVirtual = isUnplannedLegacyVirtual(m);
+    const matchVirtualDuration = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
     const virtualOver =
-      virtualElapsedSeconds(m.startsAt.getTime(), now) >= VIRTUAL_MATCH_SECONDS;
+      virtualElapsedSeconds(m.startsAt.getTime(), now, matchVirtualDuration) >=
+      matchVirtualDuration;
     const clockOver =
       m.source === "virtual" && !legacyVirtual
         ? virtualOver
@@ -640,7 +649,7 @@ async function executeTick(now: number): Promise<void> {
     }
   }
 
-  // 2. Plafond de directs simultanés (2) : au-delà, les extras sont repoussés.
+  // 2. Plafond d'un direct virtuel : les extras sont repoussés sans perdre leurs paris.
   stillLive.sort((a, b) => {
     const betsDiff =
       (betsByMatch.get(b.id)?.length ?? 0) -
@@ -676,8 +685,8 @@ async function executeTick(now: number): Promise<void> {
   }
 
   // 4. Coup d'envoi : le match du créneau part dans ce tick, et uniquement
-  //    lorsque son heure (multiple de 1 min) est atteinte. Un créneau dont la
-  //    minute est déjà écoulée n'est jamais lancé avec du retard : il sera recyclé.
+  //    lorsque son heure prévue est atteinte. Un créneau dont la durée est déjà
+  //    écoulée n'est jamais lancé avec du retard : il sera recyclé.
   let slotsToStart = concurrentLiveVirtual() - activeLives.length;
   const claimedRetry = new Set<number>();
   let staleUpcoming = false;
@@ -685,11 +694,21 @@ async function executeTick(now: number): Promise<void> {
     const due = upcomingMatches.filter(
       (m) => m.source === "virtual" && m.startsAt.getTime() <= now,
     );
-    if (due.some((m) => m.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS <= now)) {
+    if (due.some(
+      (m) =>
+        m.startsAt.getTime() +
+          resolveVirtualDurationSeconds(m.virtualDurationSeconds) * 1_000 <=
+        now,
+    )) {
       staleUpcoming = true;
     }
     const nextDue = due
-      .filter((m) => m.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS > now)
+      .filter(
+        (m) =>
+          m.startsAt.getTime() +
+            resolveVirtualDurationSeconds(m.virtualDurationSeconds) * 1_000 >
+          now,
+      )
       .sort(
         (a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id,
       )[0];
@@ -697,11 +716,17 @@ async function executeTick(now: number): Promise<void> {
     // Le plan complet est tiré avant le verrou : il est écrit atomiquement avec
     // le passage à `live`, donc un autre isolate ne peut jamais voir un direct
     // virtuel sans chronologie (et afficher un faux 0-0).
-    const scenario = buildVirtualScenario(
-      `${nextDue.id}|${nextDue.scenarioNonce ?? 0}`,
-      nextDue.homeTeam,
-      nextDue.awayTeam,
-    );
+    // In locked mode, the exact pre-match script already shown to the admin is
+    // authoritative. Do not replace it with a fresh kickoff draw.
+    const scenario =
+      nextDue.scenarioLocked && Array.isArray(nextDue.scriptedEvents)
+        ? plannedScenarioOf(nextDue)
+        : buildVirtualScenario(
+            `${nextDue.id}|${nextDue.scenarioNonce ?? 0}`,
+            nextDue.homeTeam,
+            nextDue.awayTeam,
+            resolveVirtualDurationSeconds(nextDue.virtualDurationSeconds),
+          );
     let claimed: MatchRow | null = null;
     try {
       claimed = await claimVirtualKickoff(nextDue, now, { scenario });
@@ -741,11 +766,11 @@ async function executeTick(now: number): Promise<void> {
     );
   }
 
-  // 5. Grille : garantit 2 matchs à venir sur les prochains créneaux (30 / 24 h).
+  // 5. Grille : maintient 10 matchs à venir en réserve pour l'affichage joueur.
   const queuedVirtual = upcomingMatches.filter(
     (m) => m.source === "virtual",
   ).length;
-  if (queuedVirtual < VIRTUAL_BATCH_SIZE * 2 || staleUpcoming) {
+  if (queuedVirtual < VIRTUAL_UPCOMING_DISPLAY_LIMIT || staleUpcoming) {
     await ensureActiveSchedule(now);
   }
 
@@ -757,45 +782,75 @@ async function executeTick(now: number): Promise<void> {
 /**
  * Grille des matchs virtuels.
  *
- * Le modèle virtuel est **indépendant du modèle réel** : un match dure 1 minute et
- * un match part à chaque créneau de 1 min, aligné sur l'UTC. Comme
- * 1 min × 1440 = 24 h, chaque journée compte **exactement 1440 matchs** (1440 × 1), ni
- * plus ni moins, sans compteur d'état à maintenir.
+ * Les nouveaux matchs durent 5 minutes ; un match part toutes les 28 min 48 s,
+ * aligné sur la journée UTC. 50 créneaux × 28 min 48 s = exactement 24 h.
+ * Dix places à venir sont préprogrammées (le créneau courant compte s'il est encore à venir).
+ * Les lignes déjà engagées par un pari ne sont jamais recyclées : leur créneau,
+ * durée et affiche restent intacts pendant la transition de cadence.
  */
-const VIRTUAL_GRID_AHEAD_SLOTS = 3;
+const VIRTUAL_GRID_AHEAD_SLOTS = VIRTUAL_UPCOMING_DISPLAY_LIMIT;
 
 async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
   await ensureMatchStoreHydrated();
   const activeVirtual = getCachedActiveVirtualMatches();
   const nowSlot = virtualSlotIndex(now);
-  const lastSlot = nowSlot + VIRTUAL_GRID_AHEAD_SLOTS;
 
   const rowsBySlot = new Map<number, MatchRow[]>();
   const offGrid: MatchRow[] = [];
   for (const m of activeVirtual) {
     const startMs = m.startsAt.getTime();
     if (m.status === "live") {
-      const slot = isVirtualSlotStart(startMs) ? virtualSlotIndex(startMs) : -1;
+      const slot =
+        resolveVirtualDurationSeconds(m.virtualDurationSeconds) === VIRTUAL_MATCH_SECONDS &&
+        isVirtualSlotStart(startMs)
+          ? virtualSlotIndex(startMs)
+          : -1;
       // Même une ligne live hors grille (ancien moteur) doit réserver ses deux
       // équipes : c'est cette omission qui a produit deux matchs simultanés avec
       // les mêmes équipes lors de la transition.
       rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
       continue;
     }
-    if (isVirtualSlotStart(startMs)) {
-      // Créneau déjà échu : la ligne n'a jamais pu partir (tick manqué, canal
-      // saturé). Sans ce recyclage elle restait `upcoming` pour toujours avec un
-      // coup d'envoi dans le passé : match figé et jamais joué.
-      if (startMs + VIRTUAL_MATCH_DURATION_MS <= now) {
-        offGrid.push(m);
-        continue;
-      }
-      const slot = virtualSlotIndex(startMs);
-      rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
-    } else {
+    const durationSeconds = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
+    // Recycle aussi les matchs planifiés avant le changement de cadence/durée,
+    // même si leur ancien horaire tombe par hasard sur la nouvelle grille.
+    // Un créneau déjà échu est également recyclé pour éviter un `upcoming` figé.
+    if (
+      !isCurrentVirtualSchedule(startMs, durationSeconds) ||
+      startMs + durationSeconds * 1_000 <= now
+    ) {
       offGrid.push(m);
+      // Historical-duration rows can start exactly on a new 50/day slot.
+      // Reserve that slot too, rather than creating a duplicate kickoff.
+      if (isVirtualSlotStart(startMs)) {
+        const slot = virtualSlotIndex(startMs);
+        rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
+      }
+      continue;
     }
+    const slot = virtualSlotIndex(startMs);
+    rowsBySlot.set(slot, [...(rowsBySlot.get(slot) ?? []), m]);
   }
+
+  // Ten upcoming rows total: the current slot counts if it is (or can still be)
+  // upcoming; otherwise maintain ten future slots beyond the live/elapsed slot.
+  const currentSlotStart = virtualSlotStart(nowSlot);
+  const currentSlotRows = rowsBySlot.get(nowSlot) ?? [];
+  const currentSlotHasUpcoming =
+    currentSlotRows.some(
+      (m) =>
+        m.status === "upcoming" &&
+        m.startsAt.getTime() +
+          resolveVirtualDurationSeconds(m.virtualDurationSeconds) * 1_000 >
+          now,
+    ) ||
+    (currentSlotRows.length === 0 &&
+      currentSlotStart + VIRTUAL_MATCH_DURATION_MS > now);
+  const aheadSlots = Math.max(
+    0,
+    VIRTUAL_GRID_AHEAD_SLOTS - (currentSlotHasUpcoming ? 1 : 0),
+  );
+  const lastSlot = nowSlot + aheadSlots;
 
   // Créneaux à compléter (le créneau courant compte tant que son match n'est pas fini).
   const needs: number[] = [];
@@ -808,8 +863,8 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
 
   if (needs.length === 0 && offGrid.length === 0) return activeVirtual;
 
-  // Les lignes héritées hors grille sont recyclées : on garde celles qui portent
-  // des paris en cours (elles iront au bout), les autres sont replacées sur la grille.
+  // Les anciennes lignes mal alignées sont recyclées : toute ligne référencée par
+  // un pari simple ou combiné reste intacte ; les autres rejoignent la grille.
   let reusable: MatchRow[] = [];
   if (offGrid.length > 0) {
     const ids = offGrid.map((m) => m.id);
@@ -819,6 +874,16 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
       .from(bets)
       .where(inArray(bets.matchId, ids))) {
       if (row.matchId != null) withBets.add(row.matchId);
+    }
+    const comboRows = await db.execute(sql`
+      SELECT DISTINCT (leg->>'matchId')::integer AS match_id
+      FROM "combo_bets" cb
+      CROSS JOIN LATERAL jsonb_array_elements(cb."legs") AS leg
+      WHERE leg->>'kind' = 'sport'
+        AND leg->>'matchId' IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
+    `);
+    for (const row of comboRows.rows as Array<{ match_id?: number | string | null }>) {
+      if (row.match_id != null) withBets.add(Number(row.match_id));
     }
     reusable = offGrid.filter((m) => !withBets.has(m.id));
   }
@@ -832,11 +897,16 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
       busyTeams.add(virtualTeamIdentity(m.awayTeam));
     }
   }
+  // Ticketed legacy rows remain unchanged during rollout; reserve their teams too.
+  for (const m of offGrid) {
+    busyTeams.add(virtualTeamIdentity(m.homeTeam));
+    busyTeams.add(virtualTeamIdentity(m.awayTeam));
+  }
   const recentFixtures = await db
     .select({ homeTeam: matches.homeTeam, awayTeam: matches.awayTeam })
     .from(matches)
     .where(
-      sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + interval '60 seconds') >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}`,
+      sql`${matches.source} = 'virtual' AND ${matches.status} = 'finished' AND COALESCE(${matches.finishedAt}, ${matches.startsAt} + (${matches.virtualDurationSeconds} * interval '1 second')) >= ${new Date(now - VIRTUAL_REMATCH_GAP_MS - 60 * 60_000)}`,
     );
   const excludedPairs = new Set(
     recentFixtures.map((m) => virtualPairKey(m.homeTeam, m.awayTeam)),
@@ -868,10 +938,13 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     return null;
   };
 
+  const lockNewScenarios = (await getScenarioMode()) === "locked";
+  const neutralPressure: MatchBookPressure = { tickets: [], houseTightness: 1 };
   let netHomeStronger = 0;
   const insertRows: Array<typeof matches.$inferInsert> = [];
   const updates: Array<{
     id: number;
+    previousStartsAtMs: number;
     fixture: FixtureTemplate;
     startsAtMs: number;
     regime: string;
@@ -904,6 +977,7 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     if (recycled) {
       updates.push({
         id: recycled.id,
+        previousStartsAtMs: recycled.startsAt.getTime(),
         fixture,
         startsAtMs: virtualSlotStart(slot),
         regime,
@@ -925,6 +999,7 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
       status: "upcoming",
       minute: null,
       startsAt: new Date(virtualSlotStart(slot)),
+      virtualDurationSeconds: VIRTUAL_MATCH_SECONDS,
       oddsHome: odds.oddsHome,
       oddsDraw: odds.oddsDraw,
       oddsAway: odds.oddsAway,
@@ -947,24 +1022,60 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     });
   });
 
-  // Lignes recyclées qui n'ont pas trouvé de créneau : supprimées si elles sont vides.
+  // Anciennes lignes non réutilisées : suppression transactionnelle uniquement si
+  // elles n'ont aucun pari. Le verrou de ligne empêche un pari simple/combiné de
+  // s'attacher entre le contrôle et la suppression.
   const unused = reusable.filter((m) => !updates.some((u) => u.id === m.id));
-  if (unused.length > 0) {
-    const ids = unused.map((m) => m.id);
-    // Suppression best-effort : une ligne référencée par un historique de paris reste
-    // en place (elle sera simplement laissée hors grille, sans impact sur le quota).
+  const removedIds = new Set<number>();
+  for (const old of unused) {
     try {
-      await db
-        .delete(matches)
-        .where(
-          and(
-            inArray(matches.id, ids),
-            eq(matches.source, "virtual"),
-            eq(matches.status, "upcoming"),
-          ),
-        );
+      const removed = await db.transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL lock_timeout = '2500ms'`);
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`);
+        const [locked] = await tx
+          .select({ id: matches.id })
+          .from(matches)
+          .where(
+            and(
+              eq(matches.id, old.id),
+              eq(matches.source, "virtual"),
+              eq(matches.status, "upcoming"),
+              eq(matches.startsAt, old.startsAt),
+            ),
+          )
+          .for("update");
+        if (!locked) return false;
+        const [singleBet] = await tx
+          .select({ matchId: bets.matchId })
+          .from(bets)
+          .where(eq(bets.matchId, old.id))
+          .limit(1);
+        const comboRefs = await tx.execute(sql`
+          SELECT 1
+          FROM "combo_bets" cb
+          CROSS JOIN LATERAL jsonb_array_elements(cb."legs") AS leg
+          WHERE leg->>'kind' = 'sport' AND leg->>'matchId' = ${String(old.id)}
+          LIMIT 1
+        `);
+        if (singleBet || comboRefs.rows.length > 0) return false;
+        await tx
+          .delete(matches)
+          .where(
+            and(
+              eq(matches.id, old.id),
+              eq(matches.source, "virtual"),
+              eq(matches.status, "upcoming"),
+              eq(matches.startsAt, old.startsAt),
+            ),
+          );
+        return true;
+      });
+      if (removed) {
+        removedIds.add(old.id);
+        removeCachedMatch(old.id);
+      }
     } catch {
-      /* ignoré : la ligne sera réexaminée au prochain tick */
+      /* Réessayé au prochain tick ; aucune ligne référencée n'est supprimée. */
     }
   }
 
@@ -977,7 +1088,7 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
         sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`,
       );
       // Deux instances peuvent viser le même créneau : on recompte sous verrou pour
-      // ne jamais dépasser 1 match par créneau (donc 30 par 24 h).
+      // ne jamais dépasser 1 match par créneau (donc 50 par journée UTC).
       const slotStarts = [
         ...new Set(insertRows.map((r) => (r.startsAt as Date).getTime())),
       ];
@@ -1005,49 +1116,142 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
         return true;
       });
       if (accepted.length === 0) return [];
-      return tx.insert(matches).values(accepted).returning();
+      const inserted = await tx.insert(matches).values(accepted).returning();
+      if (!lockNewScenarios || inserted.length === 0) return inserted;
+
+      const lockedRows: MatchRow[] = [];
+      for (const row of inserted) {
+        const forecast = buildForecastForRow(row, neutralPressure);
+        const [locked] = await tx
+          .update(matches)
+          .set({ scenarioLocked: true, scriptedEvents: forecast.events })
+          .where(eq(matches.id, row.id))
+          .returning();
+        if (locked) lockedRows.push(locked);
+      }
+      return lockedRows;
     });
     created = insertedRows;
   }
   for (const u of updates) {
-    const [row] = await db
-      .update(matches)
-      .set({
-        league: u.fixture.league,
-        homeTeam: u.fixture.home,
-        awayTeam: u.fixture.away,
-        homeLogo: teamLogo(u.fixture.home),
-        awayLogo: teamLogo(u.fixture.away),
-        startsAt: new Date(u.startsAtMs),
-        oddsHome: u.odds.oddsHome,
-        oddsDraw: u.odds.oddsDraw,
-        oddsAway: u.odds.oddsAway,
-        openOddsHome: u.odds.oddsHome,
-        openOddsDraw: u.odds.oddsDraw,
-        openOddsAway: u.odds.oddsAway,
-        closeOddsHome: u.odds.oddsHome,
-        closeOddsDraw: u.odds.oddsDraw,
-        closeOddsAway: u.odds.oddsAway,
-        regime: u.regime,
-        homeForm: u.homeForm,
-        awayForm: u.awayForm,
-        suspended: false,
-        redHome: 0,
-        redAway: 0,
-        events: [],
-        tickHistory: [],
-        markets: null,
-      })
-      .where(and(eq(matches.id, u.id), eq(matches.status, "upcoming")))
-      .returning();
-    if (row) touched.push(row);
+    try {
+      const row = await db.transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL lock_timeout = '2500ms'`);
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`);
+        const [locked] = await tx
+          .select({ id: matches.id, scenarioNonce: matches.scenarioNonce })
+          .from(matches)
+          .where(
+            and(
+              eq(matches.id, u.id),
+              eq(matches.source, "virtual"),
+              eq(matches.status, "upcoming"),
+              eq(matches.startsAt, new Date(u.previousStartsAtMs)),
+            ),
+          )
+          .for("update");
+        if (!locked) return null;
+
+        // Another live/upcoming row may have claimed this slot since planning.
+        const [slotTaken] = await tx
+          .select({ id: matches.id })
+          .from(matches)
+          .where(
+            and(
+              eq(matches.source, "virtual"),
+              ne(matches.id, u.id),
+              ne(matches.status, "finished"),
+              eq(matches.startsAt, new Date(u.startsAtMs)),
+            ),
+          )
+          .limit(1);
+        if (slotTaken) return null;
+
+        // Betting endpoints take FOR SHARE on the match row before inserting a
+        // ticket. With this FOR UPDATE lock, a just-committed ticket is visible
+        // here and the programmed fixture is left completely untouched.
+        const [singleBet] = await tx
+          .select({ matchId: bets.matchId })
+          .from(bets)
+          .where(eq(bets.matchId, u.id))
+          .limit(1);
+        const comboRefs = await tx.execute(sql`
+          SELECT 1
+          FROM "combo_bets" cb
+          CROSS JOIN LATERAL jsonb_array_elements(cb."legs") AS leg
+          WHERE leg->>'kind' = 'sport' AND leg->>'matchId' = ${String(u.id)}
+          LIMIT 1
+        `);
+        if (singleBet || comboRefs.rows.length > 0) return null;
+
+        const nextScenarioNonce = (locked.scenarioNonce ?? 0) + 1;
+        const [updated] = await tx
+          .update(matches)
+          .set({
+            league: u.fixture.league,
+            homeTeam: u.fixture.home,
+            awayTeam: u.fixture.away,
+            homeLogo: teamLogo(u.fixture.home),
+            awayLogo: teamLogo(u.fixture.away),
+            startsAt: new Date(u.startsAtMs),
+            virtualDurationSeconds: VIRTUAL_MATCH_SECONDS,
+            scenarioLocked: false,
+            scenarioNonce: nextScenarioNonce,
+            scriptedEvents: null,
+            oddsHome: u.odds.oddsHome,
+            oddsDraw: u.odds.oddsDraw,
+            oddsAway: u.odds.oddsAway,
+            openOddsHome: u.odds.oddsHome,
+            openOddsDraw: u.odds.oddsDraw,
+            openOddsAway: u.odds.oddsAway,
+            closeOddsHome: u.odds.oddsHome,
+            closeOddsDraw: u.odds.oddsDraw,
+            closeOddsAway: u.odds.oddsAway,
+            regime: u.regime,
+            homeForm: u.homeForm,
+            awayForm: u.awayForm,
+            suspended: false,
+            redHome: 0,
+            redAway: 0,
+            events: [],
+            tickHistory: [],
+            markets: null,
+          })
+          .where(
+            and(
+              eq(matches.id, u.id),
+              eq(matches.source, "virtual"),
+              eq(matches.status, "upcoming"),
+              eq(matches.startsAt, new Date(u.previousStartsAtMs)),
+            ),
+          )
+          .returning();
+        if (!updated || !lockNewScenarios) return updated ?? null;
+
+        const forecast = buildForecastForRow(updated, neutralPressure);
+        const [lockedUpdated] = await tx
+          .update(matches)
+          .set({ scenarioLocked: true, scriptedEvents: forecast.events })
+          .where(eq(matches.id, updated.id))
+          .returning();
+        return lockedUpdated ?? updated;
+      });
+      if (row) touched.push(row);
+    } catch {
+      /* Réessayé au prochain tick ; une échéance déjà engagée reste inchangée. */
+    }
   }
 
   const refreshed = [...created, ...touched];
-  if (refreshed.length === 0) return activeVirtual;
-  upsertCachedMatches(refreshed);
+  if (refreshed.length === 0 && removedIds.size === 0) return activeVirtual;
+  if (refreshed.length > 0) upsertCachedMatches(refreshed);
   const replacedIds = new Set(touched.map((r) => r.id));
-  return [...activeVirtual.filter((m) => !replacedIds.has(m.id)), ...refreshed];
+  return [
+    ...activeVirtual.filter(
+      (m) => !replacedIds.has(m.id) && !removedIds.has(m.id),
+    ),
+    ...refreshed,
+  ];
 }
 
 /** Fait avancer un match réel (flux/admin) avec l'horloge de match classique. */
@@ -1524,7 +1728,7 @@ export async function pruneOldFinishedVirtualMatches(): Promise<void> {
     DELETE FROM "matches" m
     WHERE m."source" = 'virtual'
       AND m."status" = 'finished'
-      AND COALESCE(m."finished_at", m."starts_at" + interval '300 seconds') < now() - interval '7 days 1 hour'
+      AND COALESCE(m."finished_at", m."starts_at" + (m."virtual_duration_seconds" * interval '1 second')) < now() - interval '7 days 1 hour'
       AND m."id" NOT IN (
         SELECT "id"
         FROM "matches"
@@ -1610,9 +1814,11 @@ export interface AdminMatchForecast {
 
 let cachedScenarioMode: { mode: ScenarioMode; ts: number } | null = null;
 
+const SCENARIO_MODE_CACHE_TTL_MS = 5_000;
+
 export async function getScenarioMode(): Promise<ScenarioMode> {
   const now = Date.now();
-  if (cachedScenarioMode && now - cachedScenarioMode.ts < 45_000) {
+  if (cachedScenarioMode && now - cachedScenarioMode.ts < SCENARIO_MODE_CACHE_TTL_MS) {
     return cachedScenarioMode.mode;
   }
   try {
@@ -2007,7 +2213,9 @@ export async function setScenarioMode(
 
   if (nextMode === "locked") {
     for (const m of openVirtual) {
-      if (m.source !== "virtual") continue;
+      // The global locked mode applies before kickoff. Never replace a live
+      // virtual match's already-running score timeline mid-game.
+      if (m.source !== "virtual" || m.status !== "upcoming") continue;
       if (m.scenarioLocked && Array.isArray(m.scriptedEvents)) continue;
       const fc = buildForecastForRow(m, neutral);
       await db
@@ -2371,21 +2579,21 @@ export function hydrateLiveMatchRow(
       ? cached
       : match;
 
-  // Un match de la grille virtuelle dont le créneau UTC est ouvert est en direct,
+  // Un match virtuel dont l'heure prévue est atteinte est en direct,
   // même si le tick n'a pas encore persisté le passage `upcoming` → `live`. Sans
   // cette projection, la fiche match répondait « à venir » plusieurs secondes
   // après le coup d'envoi alors que /api/matches/slim le donnait déjà en direct.
+  const virtualDuration = resolveVirtualDurationSeconds(base.virtualDurationSeconds);
   const virtualKickoffReached =
     base.source === "virtual" &&
     base.status === "upcoming" &&
-    isVirtualSlotStart(base.startsAt.getTime()) &&
     base.startsAt.getTime() <= nowMs &&
-    nowMs < base.startsAt.getTime() + VIRTUAL_MATCH_DURATION_MS;
+    nowMs < base.startsAt.getTime() + virtualDuration * 1_000;
 
   if (base.status !== "live" && !virtualKickoffReached) {
     return base;
   }
-  // Le direct virtuel suit son propre moteur (chronologie figée sur 1 minute).
+  // Le direct virtuel suit son moteur dédié (chronologie figée à son coup d'envoi).
   // Une ligne de transition sans plan conserve l'ancien moteur jusqu'à sa fin.
   if (base.source === "virtual") {
     return isUnplannedLegacyVirtual(base) && base.status === "live"

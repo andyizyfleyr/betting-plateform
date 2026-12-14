@@ -10,37 +10,32 @@ import {
   VIRTUAL_SLOT_MS,
 } from "./virtual-match";
 
-/** Plafond de directs simultanés (2) : le créneau suivant part pendant que le
- *  précédent se termine, sinon les kickoffs dérivent et les lignes échues sont
- *  recyclées (« Imminent » puis disparition). */
+/** Un seul direct virtuel à la fois : l'intervalle entre créneaux dépasse la durée. */
 export const VIRTUAL_MAX_LIVE = VIRTUAL_CONCURRENT_LIVE;
-/** Intervalle entre deux coups d'envoi : un créneau de 1 min (1440 matchs / 24 h). */
+/** Intervalle entre deux coups d'envoi : 28 min 48 s (50 matchs par jour UTC). */
 export const VIRTUAL_KICKOFF_GAP_MS = VIRTUAL_SLOT_MS;
 export const VIRTUAL_REMATCH_GAP_MS = 7 * 24 * 60 * 60_000;
 
-/** Plafond de directs simultanés : toujours le lot du créneau (1 match). */
+/** Plafond d'un seul direct pour les matchs créés par la nouvelle grille. */
 export function virtualMaxLive(): number {
   const s = getAdminSettingSync(
     "virtual_simulator",
   ) as unknown as VirtualSimulatorSettings;
-  // Le plafond de directs (2) est fixe : le réglage admin ne peut que
-  // couper le simulateur, jamais l'élargir.
+  // Le plafond d'un direct est fixe : le réglage admin ne peut que couper le
+  // simulateur, jamais l'élargir.
   return s.enabled ? VIRTUAL_MAX_LIVE : 0;
 }
 
-/** Durée réelle d'un match virtuel complet : 1 minute. */
+/** Durée réelle cible d'un nouveau match virtuel : 5 minutes. */
 export { VIRTUAL_MATCH_DURATION_MS };
 
 /** Valeur effective de l'intervalle entre coups d'envoi (admin configurable).
  *
- * Un créneau plus long que `durée / maxLive` laisse la chaîne vide : avec
- * l'ancien réglage (48 min entre deux coups d'envoi pour 10 min de jeu), le
- * direct virtuel restait muet 38 minutes sur 48. On plafonne donc l'intervalle
- * pour que le nombre de matchs simultanés demandé soit réellement atteint.
+ * La cadence est fixe et dérivée du quota de 50 matchs par journée UTC.
  */
 export function virtualKickoffGapMs(): number {
-  // Grille fixe : 1 min entre deux créneaux, 1440 créneaux × 1 match = 1440 par jour.
-  // Le réglage admin ne peut plus la raccourcir (il casserait le quota quotidien).
+  // Grille fixe : 28 min 48 s entre deux créneaux, 50 créneaux par journée UTC.
+  // Le réglage admin ne peut pas la raccourcir ni la décaler.
   return VIRTUAL_KICKOFF_GAP_MS;
 }
 export interface VirtualFixtureWindow {

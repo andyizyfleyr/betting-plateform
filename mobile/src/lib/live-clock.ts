@@ -11,6 +11,7 @@ export interface LiveClockAnchor {
   syncedAtMs?: number | null;
   exactSync?: boolean;
   phase: LiveClockPhase;
+  durationSeconds?: number;
   stoppageAdded?: number | null;
 }
 
@@ -21,6 +22,7 @@ export interface LiveClockSource {
   minute?: string | null;
   startsAt?: string | Date | null;
   source?: "virtual" | "manual" | string | null;
+  virtualDurationSeconds?: number | null;
   clockAnchor?: LiveClockAnchor | null;
   htHomeScore?: number | null;
   htAwayScore?: number | null;
@@ -43,7 +45,7 @@ export interface LiveClockSnapshot {
   elapsedSeconds: number;
 }
 
-/** Durée réelle d'un match virtuel : 1 minute (même constante que le web/API). */
+/** Durée par défaut des anciennes lignes virtuelles sans durée enregistrée. */
 const VIRTUAL_MATCH_SECONDS = 60;
 const VIRTUAL_ENDED_LABEL = "Terminé";
 const VIRTUAL_STEP_MIN_MS = 6_240;
@@ -155,9 +157,6 @@ export function formatMinuteOnlyLabel(
   if (!trimmed) return periodHint === 2 ? "46’" : "LIVE";
   if (isHalfTimeLabel(trimmed)) return "MT";
   if (isStaticStatusLabel(trimmed)) return trimmed;
-  // Horloge réelle d'un match virtuel (`2:34`) : on l'affiche telle quelle, elle
-  // n'est pas une minute de jeu.
-  if (/^\d{1,2}:\d{2}$/.test(trimmed)) return trimmed;
 
   const stopMatch =
     /^(\d{1,3})\s*['’]?\s*\+\s*(\d{1,2})(?:[:.]\d{1,2})?\s*['’"]?$/.exec(
@@ -470,10 +469,10 @@ function computeVirtualLiveSnapshot(
   matchId: number,
   startsAtIso: string | null,
   fallbackMinute: string | null,
-  customStepMs?: number | null,
+  durationSeconds?: number | null,
   nowMs = getAlignedServerNow(),
 ): LiveClockSnapshot {
-  // Modèle virtuel : 1 minute réelle, horloge mm:ss continue, aucun temps additionnel.
+  // Le temps affiché est une horloge réelle mm:ss sur la durée persistée du match.
   const startsAtMs = startsAtIso ? Date.parse(startsAtIso) : NaN;
   if (!Number.isFinite(startsAtMs)) {
     const label = formatMinuteOnlyLabel(fallbackMinute);
@@ -487,11 +486,11 @@ function computeVirtualLiveSnapshot(
       gameMinute: 1,
     };
   }
-  const elapsed = Math.max(
-    0,
-    Math.min(VIRTUAL_MATCH_SECONDS, (nowMs - startsAtMs) / 1000),
-  );
-  const finished = elapsed >= VIRTUAL_MATCH_SECONDS;
+  const duration = Number.isFinite(durationSeconds) && Number(durationSeconds) > 0
+    ? Math.floor(Number(durationSeconds))
+    : VIRTUAL_MATCH_SECONDS;
+  const elapsed = Math.max(0, Math.min(duration, (nowMs - startsAtMs) / 1000));
+  const finished = elapsed >= duration;
   const label = finished
     ? VIRTUAL_ENDED_LABEL
     : `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, "0")}`;
@@ -501,14 +500,10 @@ function computeVirtualLiveSnapshot(
     isHalfTime: false,
     elapsedSeconds: Math.floor(elapsed),
     isPaused: finished,
-    progressPct: Math.min(100, (elapsed / VIRTUAL_MATCH_SECONDS) * 100),
-    gameMinute: Math.max(
-      1,
-      Math.min(90, Math.ceil((elapsed / VIRTUAL_MATCH_SECONDS) * 90)),
-    ),
+    progressPct: Math.min(100, (elapsed / duration) * 100),
+    gameMinute: Math.max(1, Math.min(90, Math.ceil((elapsed / duration) * 90))),
   };
 }
-
 function parsedSecondsOf(minute: string | null): number {
   const parsed = parseMatchMinuteLabel(minute ?? "");
   const floor = parsed?.expectedFloorSeconds;
@@ -751,7 +746,11 @@ export function computeLiveClockSnapshot(
       (input?.source === "virtual" ||
         input?.clockAnchor?.mode === "virtual" ||
         reg?.source === "virtual");
-    const elapsedSeconds = !finished ? 0 : virtualEnded ? VIRTUAL_MATCH_SECONDS : 5400;
+    const elapsedSeconds = !finished
+      ? 0
+      : virtualEnded
+        ? (input?.virtualDurationSeconds ?? input?.clockAnchor?.durationSeconds ?? reg?.clockAnchor?.durationSeconds ?? VIRTUAL_MATCH_SECONDS)
+        : 5400;
     return {
       display: label,
       badgeLabel: label,
@@ -786,7 +785,7 @@ export function computeLiveClockSnapshot(
       id,
       startsAt,
       minute,
-      anchor?.stepMs ?? null,
+      input?.virtualDurationSeconds ?? anchor?.durationSeconds ?? null,
       nowMs,
     );
   }
@@ -813,7 +812,7 @@ export function computeLiveClockSnapshot(
     id,
     startsAt,
     minute,
-    anchor?.stepMs ?? null,
+    input?.virtualDurationSeconds ?? anchor?.durationSeconds ?? null,
     nowMs,
   );
 }
@@ -862,8 +861,8 @@ function syncSchedulerTimers() {
 
   const active = currentAppState === "active";
 
-  // Matchs virtuels : 1 minute de jeu = ~6,3 s réelles, soit une seconde simulée
-  // toutes les ~105 ms. Un tick de 500 ms faisait sauter le chrono de 4 à 5 s.
+  // Le chrono mm:ss virtuel est recalculé toutes les 100 ms pour rester fluide
+  // autour des changements de seconde.
   if (fastListeners.size > 0 && active) {
     if (!fastTimer) {
       fastTimer = setInterval(() => {

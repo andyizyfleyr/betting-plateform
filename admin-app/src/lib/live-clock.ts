@@ -16,6 +16,7 @@ export interface LiveClockAnchor {
   syncedAtMs?: number | null;
   exactSync?: boolean;
   phase: LiveClockPhase;
+  durationSeconds?: number;
   stoppageAdded?: number | null;
 }
 
@@ -26,6 +27,7 @@ export interface LiveClockSource {
   minute?: string | null;
   startsAt?: string | Date | null;
   source?: "virtual" | "manual" | string | null;
+  virtualDurationSeconds?: number | null;
   clockAnchor?: LiveClockAnchor | null;
   htHomeScore?: number | null;
   htAwayScore?: number | null;
@@ -373,104 +375,38 @@ function computeVirtualLiveSnapshot(
   matchId: number,
   startsAtIso: string | null,
   fallbackMinute: string | null,
-  customStepMs?: number | null,
+  durationSeconds?: number | null,
   nowMs = getAlignedServerNow()
 ): LiveClockSnapshot {
   const startsAtMs = startsAtIso ? Date.parse(startsAtIso) : NaN;
   if (!Number.isFinite(startsAtMs)) {
     const label = formatMinuteOnlyLabel(fallbackMinute);
-    const ht = isHalfTimeLabel(label);
     return {
-      display: ht ? "MT" : label,
-      badgeLabel: ht ? "Mi-temps" : label,
-      isHalfTime: ht,
-      isPaused: ht,
-      progressPct: 50,
-      gameMinute: 45,
-    };
-  }
-
-  const stepMs =
-    customStepMs && customStepMs >= 1_000
-      ? customStepMs
-      : stepMsForVirtualMatch(matchId);
-  const elapsedMs = Math.max(0, nowMs - startsAtMs);
-  const exactStep = elapsedMs / stepMs;
-
-  if (exactStep < 45) {
-    const totalSimSec = Math.min(2699, Math.max(0, Math.floor(exactStep * 60)));
-    const gameMinute = Math.min(45, Math.max(1, Math.floor(exactStep) + 1));
-    const display = `${gameMinute}’`;
-    return {
-      display,
-      badgeLabel: display,
+      display: label,
+      badgeLabel: label,
       isHalfTime: false,
       isPaused: false,
-      progressPct: Math.min(50, Math.max(1.5, (totalSimSec / 5400) * 100)),
-      gameMinute,
+      progressPct: 0,
+      gameMinute: 1,
     };
   }
-
-  if (exactStep < 46) {
-    const stopM = Math.max(1, Math.min(2, Math.floor((exactStep - 45) * 2) + 1));
-    const display = `45+${stopM}’`;
-    return {
-      display,
-      badgeLabel: display,
-      isHalfTime: false,
-      isPaused: false,
-      progressPct: 50,
-      gameMinute: 45,
-    };
-  }
-
-  if (exactStep < 48) {
-    return {
-      display: "MT",
-      badgeLabel: "Mi-temps",
-      isHalfTime: true,
-      isPaused: true,
-      progressPct: 50,
-      gameMinute: 45,
-    };
-  }
-
-  if (exactStep < 93) {
-    const secIn2H = Math.min(
-      2699,
-      Math.max(0, Math.floor((exactStep - 48) * 60))
-    );
-    const totalSimSec = 2700 + secIn2H;
-    const gameMinute = Math.min(
-      90,
-      Math.max(46, Math.floor(exactStep - 48) + 46)
-    );
-    const display = `${gameMinute}’`;
-    return {
-      display,
-      badgeLabel: display,
-      isHalfTime: false,
-      isPaused: false,
-      progressPct: Math.min(99.5, Math.max(50, (totalSimSec / 5400) * 100)),
-      gameMinute,
-    };
-  }
-
-  const stopM = Math.max(
-    1,
-    Math.min(3, Math.floor(((exactStep - 93) / 2) * 3) + 1)
-  );
-  const display = `90+${stopM}’`;
+  const duration = Number.isFinite(durationSeconds) && Number(durationSeconds) > 0
+    ? Math.floor(Number(durationSeconds))
+    : 60;
+  const elapsed = Math.max(0, Math.min(duration, (nowMs - startsAtMs) / 1000));
+  const finished = elapsed >= duration;
+  const label = finished
+    ? "Terminé"
+    : `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, "0")}`;
   return {
-    display,
-    badgeLabel: display,
+    display: label,
+    badgeLabel: label,
     isHalfTime: false,
-    isPaused: false,
-    progressPct: 100,
-    gameMinute: 90,
+    isPaused: finished,
+    progressPct: Math.min(100, (elapsed / duration) * 100),
+    gameMinute: Math.max(1, Math.min(90, Math.ceil((elapsed / duration) * 90))),
   };
 }
-
 function computeRealLiveSnapshot(
   matchId: number,
   minute: string | null,
@@ -685,7 +621,7 @@ export function computeLiveClockSnapshot(
       id,
       startsAt,
       minute,
-      anchor?.stepMs ?? null,
+      input?.virtualDurationSeconds ?? anchor?.durationSeconds ?? null,
       nowMs
     );
   }
@@ -712,7 +648,7 @@ export function computeLiveClockSnapshot(
     id,
     startsAt,
     minute,
-    anchor?.stepMs ?? null,
+    input?.virtualDurationSeconds ?? anchor?.durationSeconds ?? null,
     nowMs
   );
 }

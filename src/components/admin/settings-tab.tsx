@@ -1174,7 +1174,7 @@ function VirtualSimulatorEditor({
       <ToggleRow label="Activer le simulateur virtuel" value={draft.enabled as boolean} onChange={set} keyName="enabled" />
       <div className="rounded-xl border border-edge bg-elev/40 px-3 py-2.5 text-[11.5px] leading-relaxed text-ink">
         Modèle fixe : match de <b>5 minutes</b> (horloge réelle, sans temps additionnel),
-        <b> 1 match</b> par créneau, un créneau toutes les <b>48 min</b> → <b>30 matchs par 24 h</b>, un seul direct à la fois.
+        <b> 1 match</b> toutes les <b>28 min 48 s</b> → <b>50 matchs par journée UTC</b>, un seul direct à la fois. La liste affiche jusqu&apos;à <b>10 matchs à venir</b> en plus du direct.
       </div>
     </>
   );

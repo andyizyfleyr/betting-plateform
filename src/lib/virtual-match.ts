@@ -2,18 +2,26 @@
  * Modèle des matchs virtuels — totalement séparé du modèle des matchs réels.
  *
  * Règles produit :
- * - un match dure **exactement 1 minute réelle** (`VIRTUAL_MATCH_SECONDS`) ;
- * - le chrono affiché est une **horloge réelle mm:ss** de `0:00` à `1:00`, sans
- *   découpage en « pas » et sans temps additionnel ;
- * - un match part toutes les **1 min** (`VIRTUAL_SLOT_MS`), soit
- *   **1440 créneaux et 1440 matchs par jour** (1 min × 1440 = 24 h).
+ * - les nouveaux matchs virtuels durent exactement 5 minutes réelles ;
+ * - les départs suivent une grille UTC de 28 min 48 s, soit exactement 50 créneaux
+ *   par journée UTC ;
+ * - les lignes historiques conservent leur durée enregistrée (60 s avant la migration).
  *
  * Module pur (aucune dépendance serveur) : partagé par le moteur, l'API et les
  * applications web + mobile.
  */
 
-/** Durée réelle d'un match virtuel (secondes). */
-export const VIRTUAL_MATCH_SECONDS = 60;
+/** Durée réelle cible des nouveaux matchs virtuels (secondes). */
+export const VIRTUAL_MATCH_SECONDS = 300;
+/** Durée historique des matchs créés avant le changement de cadence (secondes). */
+export const LEGACY_VIRTUAL_MATCH_SECONDS = 60;
+
+/** Resolve a persisted per-match duration; absent pre-migration values stay legacy-safe. */
+export function resolveVirtualDurationSeconds(value: number | null | undefined): number {
+  return Number.isFinite(value) && Number(value) > 0
+    ? Math.floor(Number(value))
+    : LEGACY_VIRTUAL_MATCH_SECONDS;
+}
 
 /** Durée réelle d'un match virtuel (millisecondes). */
 export const VIRTUAL_MATCH_DURATION_MS = VIRTUAL_MATCH_SECONDS * 1_000;
@@ -21,36 +29,29 @@ export const VIRTUAL_MATCH_DURATION_MS = VIRTUAL_MATCH_SECONDS * 1_000;
 /** Nombre de matchs lancés ensemble à chaque créneau : un seul match par créneau. */
 export const VIRTUAL_BATCH_SIZE = 1;
 
-/**
- * Plafond de directs simultanés : **2**.
- *
- * Avec des créneaux de 1 min et des matchs de 1 min, le créneau suivant doit
- * pouvoir partir pendant que le précédent se termine — sinon chaque kickoff
- * attend la fin du match en cours, dérive de créneau en créneau (coup d'envoi
- * jamais à l'heure) et la ligne échue finit recyclée : « Imminent » puis
- * disparition. Deux directs absorbent la fin du précédent sans dérive.
- */
-export const VIRTUAL_CONCURRENT_LIVE = 2;
+/** Un seul direct : la durée (5 min) est plus courte que l'intervalle (28 min 48 s). */
+export const VIRTUAL_CONCURRENT_LIVE = 1;
 
-/** Intervalle entre deux créneaux : 1 min (divise exactement 24 h). */
-export const VIRTUAL_SLOT_MS = 60_000;
+/** Une journée UTC contient exactement 50 créneaux de 28 min 48 s. */
+export const VIRTUAL_MATCHES_PER_DAY = 50;
+export const VIRTUAL_SLOTS_PER_DAY = VIRTUAL_MATCHES_PER_DAY / VIRTUAL_BATCH_SIZE;
+export const VIRTUAL_SLOT_MS = 24 * 60 * 60_000 / VIRTUAL_SLOTS_PER_DAY;
 
-/** Créneaux par jour (24 h / 1 min). */
-export const VIRTUAL_SLOTS_PER_DAY = 1440;
+/** Nombre maximal de matchs virtuels à venir affichés simultanément (hors direct). */
+export const VIRTUAL_UPCOMING_DISPLAY_LIMIT = 10;
 
-/** Matchs par jour : 30 créneaux × 1 match. */
-export const VIRTUAL_MATCHES_PER_DAY =
-  VIRTUAL_SLOTS_PER_DAY * VIRTUAL_BATCH_SIZE;
-
-/** Libellé d'un match arrivé au terme de sa minute. */
+/** Libellé d'un match virtuel arrivé au terme de sa durée. */
 export const VIRTUAL_ENDED_LABEL = "Terminé";
 
-/** `0:42` — horloge réelle d'un match virtuel (minutes pleines : secondes). */
-export function formatVirtualClock(totalSeconds: number): string {
+/** `4:42` — horloge réelle d'un match virtuel (minutes pleines : secondes). */
+export function formatVirtualClock(
+  totalSeconds: number,
+  durationSeconds: number = VIRTUAL_MATCH_SECONDS,
+): string {
   const sec = Math.max(
     0,
     Math.min(
-      VIRTUAL_MATCH_SECONDS,
+      Math.max(0, durationSeconds),
       Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0),
     ),
   );
@@ -63,26 +64,30 @@ export function formatVirtualClock(totalSeconds: number): string {
 export function virtualElapsedSeconds(
   startsAtMs: number,
   nowMs: number = Date.now(),
+  durationSeconds: number = VIRTUAL_MATCH_SECONDS,
 ): number {
   if (!Number.isFinite(startsAtMs)) return 0;
   const raw = (nowMs - startsAtMs) / 1_000;
-  return Math.max(0, Math.min(VIRTUAL_MATCH_SECONDS, raw));
+  return Math.max(0, Math.min(Math.max(0, durationSeconds), raw));
 }
 
 /**
  * Minute « football » équivalente (1..90), utilisée uniquement pour l'ordre des
  * faits de match et la compatibilité du règlement : elle n'est **jamais affichée**.
  */
-export function virtualGameMinute(elapsedSeconds: number): number {
+export function virtualGameMinute(
+  elapsedSeconds: number,
+  durationSeconds: number = VIRTUAL_MATCH_SECONDS,
+): number {
   const ratio = Math.max(
     0,
-    Math.min(1, elapsedSeconds / VIRTUAL_MATCH_SECONDS),
+    Math.min(1, elapsedSeconds / Math.max(1, durationSeconds)),
   );
   return Math.max(1, Math.min(90, Math.ceil(ratio * 90)));
 }
 
 export interface VirtualClock {
-  /** `0:00` … `0:59`, ou `Terminé`. */
+  /** `0:00` … `4:59`, ou `Terminé`. */
   display: string;
   elapsedSeconds: number;
   isFinished: boolean;
@@ -94,21 +99,22 @@ export interface VirtualClock {
 export function virtualClock(
   startsAtMs: number,
   nowMs: number = Date.now(),
+  durationSeconds: number = VIRTUAL_MATCH_SECONDS,
 ): VirtualClock {
-  const elapsedSeconds = virtualElapsedSeconds(startsAtMs, nowMs);
-  const isFinished = elapsedSeconds >= VIRTUAL_MATCH_SECONDS;
+  const elapsedSeconds = virtualElapsedSeconds(startsAtMs, nowMs, durationSeconds);
+  const isFinished = elapsedSeconds >= durationSeconds;
   return {
     display: isFinished
       ? VIRTUAL_ENDED_LABEL
-      : formatVirtualClock(elapsedSeconds),
+      : formatVirtualClock(elapsedSeconds, durationSeconds),
     elapsedSeconds: Math.floor(elapsedSeconds),
     isFinished,
-    progressPct: Math.min(100, (elapsedSeconds / VIRTUAL_MATCH_SECONDS) * 100),
-    gameMinute: virtualGameMinute(elapsedSeconds),
+    progressPct: Math.min(100, (elapsedSeconds / Math.max(1, durationSeconds)) * 100),
+    gameMinute: virtualGameMinute(elapsedSeconds, durationSeconds),
   };
 }
 
-/** Index du créneau de 1 min contenant `ms` (grille alignée sur l'époque UTC). */
+/** Index du créneau de 28 min 48 s contenant `ms` (grille alignée sur minuit UTC). */
 export function virtualSlotIndex(ms: number): number {
   return Math.floor(ms / VIRTUAL_SLOT_MS);
 }
@@ -128,8 +134,13 @@ export function isVirtualSlotStart(ms: number): boolean {
   return ms % VIRTUAL_SLOT_MS === 0;
 }
 
-/**
- * Fenêtre pendant laquelle le match d'un créneau peut être lancé.
- * Sert à autoriser le second coup d'envoi du lot tout en interdisant un départ isolé.
- */
-export const VIRTUAL_BATCH_WINDOW_MS = 2 * 60_000;
+/** Vrai uniquement pour une programmation conforme à la cadence et durée actuelles. */
+export function isCurrentVirtualSchedule(
+  startsAtMs: number,
+  durationSeconds: number | null | undefined,
+): boolean {
+  return (
+    isVirtualSlotStart(startsAtMs) &&
+    resolveVirtualDurationSeconds(durationSeconds) === VIRTUAL_MATCH_SECONDS
+  );
+}

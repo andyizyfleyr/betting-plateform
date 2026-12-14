@@ -31,20 +31,20 @@ type WindowableMatch = {
   startsAt?: string | null;
 };
 
+/** Maximum upcoming virtual fixtures shown on one match list (live is separate). */
+export const VIRTUAL_UPCOMING_DISPLAY_LIMIT = 10;
+
 /**
- * Fenêtre d'affichage joueur : seules les rencontres d'aujourd'hui et de demain
- * apparaissent dans les listes — les matchs lointains sont masqués. Les
- * rencontres en direct ou terminées ne sont jamais concernées.
+ * Fenêtre d'affichage des matchs réels à venir : les 7 prochains jours glissants.
+ * Les rencontres en direct ou terminées ne sont pas concernées.
  */
-export function isWithinDisplayWindow(m: WindowableMatch): boolean {
+export function isWithinDisplayWindow(
+  m: WindowableMatch,
+  nowMs: number = Date.now(),
+): boolean {
   if (m.status !== "upcoming") return true;
   const start = new Date(m.startsAt ?? "").getTime();
   if (!Number.isFinite(start)) return true;
-  const now = new Date();
-  const endOfTomorrow = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() + 2,
-  ).getTime();
-  return start < endOfTomorrow;
+  const sevenDaysMs = 7 * 24 * 60 * 60_000;
+  return start >= nowMs && start < nowMs + sevenDaysMs;
 }
