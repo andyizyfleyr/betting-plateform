@@ -355,8 +355,14 @@ function ComboBetTicket({
         onPress={openComboDetail}
         style={({ pressed }) => (pressed ? { opacity: 0.94 } : undefined)}
       >
-        {/* En-tête */}
-        <View style={styles.headRow}>
+        {/* Bandeau d'en-tête teinté (statut) — coupon */}
+        <View
+          style={[
+            styles.headBand,
+            { backgroundColor: headToneBg(bet.status, anyLive) },
+          ]}
+        >
+          <View style={styles.headRow}>
           <View style={styles.headLeft}>
             <Layers size={14} color={COLORS.betclicRed} strokeWidth={2.3} />
             <Text style={styles.comboLabel}>Combiné</Text>
@@ -401,6 +407,7 @@ function ComboBetTicket({
                   : null
               }
             />
+          </View>
           </View>
         </View>
 
@@ -470,8 +477,10 @@ function ComboBetTicket({
           </View>
         </View>
 
-        {/* Montants en ligne */}
-        <View style={styles.amountsRow}>
+        {/* Pied de coupon : montants sous une ligne pointillée avec encoches */}
+        <View style={styles.amountsFooter}>
+          <TicketDash />
+          <View style={styles.amountsRow}>
           <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
             label="Cote"
@@ -509,9 +518,40 @@ function ComboBetTicket({
               tone="pot"
             />
           )}
+          </View>
         </View>
       </Pressable>
 
+    </View>
+  );
+}
+
+/**
+ * Bandeau d'en-tête teinté selon le statut — aspect coupon/ticket :
+ * la couleur raconte le résultat d'un coup d'œil.
+ */
+function headToneBg(status: BetStatus, live: boolean): string {
+  if (status === "won") return "#e9f6ef";
+  if (status === "lost") return "#fdecec";
+  if (status === "cashed") return "#e8f5fd";
+  if (status === "void") return "#fdf3e3";
+  return live ? "#fdeeee" : "#f4f5f7";
+}
+
+/**
+ * Ligne pointillée du coupon avec encoches de découpe latérales
+ * (cercles couleur page qui mordent sur les bords de la carte).
+ */
+function TicketDash() {
+  return (
+    <View style={styles.dashWrap}>
+      <View style={[styles.dashNotch, { left: -8 }]} />
+      <View style={[styles.dashNotch, { right: -8 }]} />
+      <View style={styles.dashLine}>
+        {Array.from({ length: 80 }).map((_, i) => (
+          <View key={i} style={styles.dashTick} />
+        ))}
+      </View>
     </View>
   );
 }
@@ -554,8 +594,14 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
         onPress={openSingleDetail}
         style={({ pressed }) => (pressed ? { opacity: 0.94 } : undefined)}
       >
-        {/* En-tête */}
-        <View style={styles.headRow}>
+        {/* Bandeau d'en-tête teinté (statut) — coupon */}
+        <View
+          style={[
+            styles.headBand,
+            { backgroundColor: headToneBg(bet.status, live) },
+          ]}
+        >
+          <View style={styles.headRow}>
           <View style={styles.headLeft}>
             {isPrediction ? (
               <TrendingUp
@@ -607,6 +653,7 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
               }
             />
           </View>
+          </View>
         </View>
 
         {/* Corps */}
@@ -650,8 +697,10 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
           </View>
         </View>
 
-        {/* Montants en ligne */}
-        <View style={styles.amountsRow}>
+        {/* Pied de coupon : montants sous une ligne pointillée avec encoches */}
+        <View style={styles.amountsFooter}>
+          <TicketDash />
+          <View style={styles.amountsRow}>
           <Amount label="Mise" value={eur(bet.stake)} tone="neutral" />
           <Amount
             label="Cote"
@@ -689,6 +738,7 @@ function SingleBetTicket({ bet }: { bet: ClientBet }) {
               tone="pot"
             />
           )}
+          </View>
         </View>
       </Pressable>
 
@@ -708,6 +758,49 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
+    overflow: "hidden",
+  },
+  headBand: {
+    marginHorizontal: -12,
+    marginTop: -12,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  amountsFooter: {
+    marginHorizontal: -12,
+    marginBottom: -12,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    backgroundColor: "#f8f9fb",
+  },
+  dashWrap: {
+    position: "relative",
+    height: 1,
+    marginBottom: 10,
+  },
+  dashLine: {
+    flexDirection: "row",
+    gap: 4,
+    height: 1,
+    overflow: "hidden",
+    alignItems: "center",
+  },
+  dashTick: {
+    width: 4,
+    height: 1,
+    backgroundColor: "#d7dbe2",
+    borderRadius: 1,
+  },
+  dashNotch: {
+    position: "absolute",
+    top: -8,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: COLORS.deep,
+    zIndex: 2,
   },
   headRow: {
     flexDirection: "row",
@@ -799,7 +892,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.betclicRed,
   },
   bodyWrap: {
-    marginTop: 10,
+    marginTop: 8,
   },
   previewRow: {
     flexDirection: "row",
@@ -916,10 +1009,6 @@ const styles = StyleSheet.create({
     color: COLORS.betclicRed,
   },
   amountsRow: {
-    marginTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.edge,
-    paddingTop: 10,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "baseline",
