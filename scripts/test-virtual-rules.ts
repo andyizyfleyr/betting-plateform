@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import {
+  LEGACY_VIRTUAL_MATCH_SECONDS,
+  VIRTUAL_MATCH_SECONDS,
+  VIRTUAL_MATCH_DURATION_MS,
+  VIRTUAL_MATCHES_PER_DAY,
+  VIRTUAL_SLOT_MS,
+  formatVirtualClock,
+  isVirtualSlotStart,
+  virtualElapsedSeconds,
+  virtualGameMinute,
+  virtualSlotStart,
+} from "@/lib/virtual-match";
+import { buildVirtualMarkets, VIRTUAL_OVERROUND } from "@/lib/virtual-markets";
+import { buildVirtualScenario } from "@/db/virtual-sim";
+
+assert.equal(VIRTUAL_MATCH_SECONDS, 300);
+assert.equal(LEGACY_VIRTUAL_MATCH_SECONDS, 60);
+assert.equal(VIRTUAL_MATCH_DURATION_MS, 300_000);
+assert.equal(VIRTUAL_MATCHES_PER_DAY, 100);
+assert.equal(VIRTUAL_SLOT_MS, 864_000);
+assert.equal(VIRTUAL_SLOT_MS * VIRTUAL_MATCHES_PER_DAY, 86_400_000);
+
+const utcDayMs = 86_400_000;
+for (let day = 0; day < 4; day++) {
+  const midnight = day * utcDayMs;
+  for (let index = 0; index < 100; index++) {
+    const start = virtualSlotStart(midnight / VIRTUAL_SLOT_MS + index);
+    assert.equal(start, midnight + index * 864_000);
+    assert(isVirtualSlotStart(start));
+  }
+}
+
+const start = 1_800_000_000_000;
+assert.equal(virtualElapsedSeconds(start, start + 299_999), 299.999);
+assert.equal(virtualElapsedSeconds(start, start + 300_000), 300);
+assert.equal(virtualElapsedSeconds(start, start + 90_000, 60), 60);
+assert.equal(formatVirtualClock(299.9), "4:59");
+assert.equal(formatVirtualClock(300), "5:00");
+assert.equal(virtualGameMinute(150), 45);
+assert.equal(virtualGameMinute(30, 60), 45);
+
+for (const durationSeconds of [60, 300]) {
+  const scenario = buildVirtualScenario("virtual-rules-test", "Paris SG", "Marseille", durationSeconds);
+  assert(scenario.every((event) => event.atSecond >= 4 && event.atSecond < durationSeconds - 5));
+  assert.equal(new Set(scenario.map((event) => event.atSecond)).size, scenario.length);
+}
+
+assert.equal(VIRTUAL_OVERROUND, 1.2);
+const result = buildVirtualMarkets({
+  home: "Paris SG",
+  away: "Marseille",
+  homeScore: 0,
+  awayScore: 0,
+  elapsedSeconds: 0,
+  durationSeconds: 300,
+}).find((group) => group.key === "result");
+assert(result, "virtual result market exists");
+const resultOverround = result.outcomes.reduce((sum, outcome) => sum + 1 / outcome.odds, 0);
+assert(Math.abs(resultOverround - 1.2) < 0.03, `expected 20% overround, got ${resultOverround}`);
+
+console.log("Matchs virtuels : durée, 100 créneaux UTC, horloge, scénario et marge 20% OK");

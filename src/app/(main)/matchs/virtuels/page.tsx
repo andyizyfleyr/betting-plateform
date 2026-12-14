@@ -103,23 +103,26 @@ export default function VirtualMatchesPage() {
     }
   }, [queryClient, setFeedMatches]);
 
-  // Flux vivant : chaque tick de 1 minute doit remplacer la manche précédente.
+  // Flux vivant : chaque créneau de 14 min 24 s doit remplacer la manche précédente.
   // L'ancien gel de « manche » conservait un snapshot contenant un match à venir
   // et ne se débloquait donc jamais (page figée sur un 0-0).
   const virtualMatchesAll = useMemo(() => {
-    const now = Date.now();
+    const now = Date.parse(matchesQuery.data?.serverTime ?? "");
     return (matches ?? []).filter(
       (m) =>
         m.source !== "manual" &&
-        // Un créneau virtuel expiré (coup d'envoi + 1 min dépassé) ne doit
+        // Un match virtuel expiré (coup d'envoi + sa durée dépassée) ne doit
         // jamais rester affiché comme « à venir » : il est recyclé par le
         // moteur et ne doit pas figurer dans la liste.
         !(
           m.status === "upcoming" &&
-          new Date(m.startsAt).getTime() + VIRTUAL_MATCH_DURATION_MS <= now
+          new Date(m.startsAt).getTime() +
+            (m.virtualDurationSeconds ?? VIRTUAL_MATCH_DURATION_MS / 1_000) *
+              1_000 <=
+            now
         ),
     );
-  }, [matches]);
+  }, [matches, matchesQuery.data?.serverTime]);
 
   const qNorm = query.trim().toLowerCase();
   const selectedSlug = useMemo(

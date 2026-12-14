@@ -679,10 +679,9 @@ export interface VirtualSimulatorSettings {
 
 export const DEFAULT_VIRTUAL_SIMULATOR: VirtualSimulatorSettings = {
   enabled: true,
-  // Un match part toutes les 1 min → 1440 matchs par 24 h, 2 directs max en
-  // parallèle (le créneau suivant part pendant que le précédent se termine).
+  // Les nouveaux matchs durent 5 min ; 100 départs réguliers par journée UTC.
   maxLive: 1,
-  kickoffGapMs: 60_000,
+  kickoffGapMs: 864_000,
 };
 
 export interface BrandingSettings {
@@ -819,7 +818,7 @@ export const ADMIN_SETTINGS_CATALOG: Record<
   },
   virtual_simulator: {
     label: "Simulateur virtuel",
-    description: "Nombre de matchs live simultanés et fréquence des coups d'envoi",
+    description: "Activation du simulateur virtuel ; durée et cadence fixées par le contrat produit",
     default: DEFAULT_VIRTUAL_SIMULATOR as unknown as Record<string, unknown>,
     validate: (v) => !!v && typeof v === "object",
   },

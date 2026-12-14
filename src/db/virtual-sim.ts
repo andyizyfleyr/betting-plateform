@@ -4,8 +4,8 @@
  * Principe : dès le coup d'envoi, la **chronologie complète** du match est tirée
  * (buts, seconde exacte, buteur) et figée dans `scripted_events`. Le tick serveur
  * ne fait ensuite que *révéler* les faits déjà planifiés en fonction du temps réel
- * écoulu. Conséquences :
- * - le match dure exactement 1 minute, sans dérive ni temps additionnel ;
+ * écoulé. Conséquences :
+ * - les nouveaux matchs durent exactement 5 minutes ; les anciennes lignes conservent leur durée ;
  * - le score ne peut plus « bouger » entre deux ticks de la même seconde ;
  * - aucun carton, aucune simulation de momentum : rien de commun avec le direct réel.
  */
@@ -15,15 +15,15 @@ import { pickScorerName, teamStrength } from "@/db/fixtures";
 import type { MatchRow } from "@/db/schema";
 import {
   VIRTUAL_ENDED_LABEL,
-  VIRTUAL_MATCH_DURATION_MS,
   VIRTUAL_MATCH_SECONDS,
   formatVirtualClock,
   virtualElapsedSeconds,
   virtualGameMinute,
+  resolveVirtualDurationSeconds,
 } from "@/lib/virtual-match";
 import { buildVirtualMarkets, virtualHeadline1x2 } from "@/lib/virtual-markets";
 
-/** Un fait de match planifié à une seconde précise (0 → 299). */
+/** Un fait de match planifié à une seconde précise du match. */
 export interface VirtualPlannedEvent {
   type: "goal";
   team: "home" | "away";
@@ -58,8 +58,10 @@ export function buildVirtualScenario(
   seedKey: string,
   home: string,
   away: string,
+  durationSeconds: number = VIRTUAL_MATCH_SECONDS,
 ): VirtualPlannedEvent[] {
-  const rng = createServerRng(`virtual-v5|${seedKey}`);
+  const duration = Math.max(1, Math.floor(durationSeconds));
+  const rng = createServerRng(`virtual-v6|${seedKey}|${duration}`);
   const total = drawGoalCount(rng);
   // Buts à domicile tirés binomialement (part de buts domicile).
   const share = homeGoalShare(home, away);
@@ -72,9 +74,11 @@ export function buildVirtualScenario(
   const events: VirtualPlannedEvent[] = [];
   const usedSeconds = new Set<number>();
   const push = (team: "home" | "away") => {
-    let second = 4 + Math.floor(rng() * (VIRTUAL_MATCH_SECONDS - 9));
+    const firstGoalSecond = Math.min(4, Math.max(0, duration - 1));
+    const goalSecondCount = Math.max(1, duration - 9);
+    let second = firstGoalSecond + Math.floor(rng() * goalSecondCount);
     while (usedSeconds.has(second)) {
-      second = 4 + ((second - 4 + 1) % (VIRTUAL_MATCH_SECONDS - 9));
+      second = firstGoalSecond + ((second - firstGoalSecond + 1) % goalSecondCount);
     }
     usedSeconds.add(second);
     const player = pickScorerName(
@@ -92,6 +96,7 @@ export function buildVirtualScenario(
 /** Chronologie déjà figée sur la ligne (`scripted_events`), en secondes réelles. */
 export function plannedScenarioOf(m: MatchRow): VirtualPlannedEvent[] {
   const raw = Array.isArray(m.scriptedEvents) ? m.scriptedEvents : [];
+  const duration = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
   return raw
     .map((e) => ({
       type: "goal" as const,
@@ -99,9 +104,9 @@ export function plannedScenarioOf(m: MatchRow): VirtualPlannedEvent[] {
       atSecond: Math.max(
         0,
         Math.min(
-          VIRTUAL_MATCH_SECONDS - 1,
+          duration - 1,
           e.atSecond ??
-            Math.round(((Number(e.minute) || 0) / 90) * VIRTUAL_MATCH_SECONDS),
+            Math.round(((Number(e.minute) || 0) / 90) * duration),
         ),
       ),
       player: e.player,
@@ -143,6 +148,7 @@ export function virtualScoreAt(
 export function virtualQuote(
   m: Pick<
     MatchRow,
+    | "virtualDurationSeconds"
     | "homeTeam"
     | "awayTeam"
     | "homeScore"
@@ -156,8 +162,11 @@ export function virtualQuote(
   selection: string,
   now: number = Date.now(),
 ): { odds: number; label: string } | null {
+  const duration = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
   const elapsed =
-    m.status === "live" ? virtualElapsedSeconds(m.startsAt.getTime(), now) : 0;
+    m.status === "live"
+      ? virtualElapsedSeconds(m.startsAt.getTime(), now, duration)
+      : 0;
   const live = m.status === "live";
   const groups = buildVirtualMarkets({
     home: m.homeTeam,
@@ -167,6 +176,7 @@ export function virtualQuote(
     elapsedSeconds: live ? elapsed : 0,
     homeForm: m.homeForm ?? 1,
     awayForm: m.awayForm ?? 1,
+    durationSeconds: duration,
   });
   const outcome = groups
     .find((g) => g.key === market)
@@ -178,20 +188,22 @@ export function virtualQuote(
 export function virtualMinuteNumber(
   startsAt: Date | string,
   now: number = Date.now(),
+  durationSeconds: number = VIRTUAL_MATCH_SECONDS,
 ): number {
   const ms =
     startsAt instanceof Date ? startsAt.getTime() : Date.parse(startsAt);
-  return virtualGameMinute(virtualElapsedSeconds(ms, now));
+  return virtualGameMinute(virtualElapsedSeconds(ms, now, durationSeconds), durationSeconds);
 }
 
 /** Vrai dans les dernières secondes d'un match virtuel (marché verrouillé). */
 export function isVirtualLateLock(
   startsAt: Date | string,
   now: number = Date.now(),
+  durationSeconds: number = VIRTUAL_MATCH_SECONDS,
 ): boolean {
   const ms =
     startsAt instanceof Date ? startsAt.getTime() : Date.parse(startsAt);
-  return virtualElapsedSeconds(ms, now) >= VIRTUAL_MATCH_SECONDS - 30;
+  return virtualElapsedSeconds(ms, now, durationSeconds) >= Math.max(0, durationSeconds - 30);
 }
 
 /** Cotes d'ouverture (bandeau 1x2) utilisées à la création du match. */
@@ -225,14 +237,15 @@ export function stepVirtualMatchInMemory(
   scenarioOverride?: readonly VirtualPlannedEvent[],
 ): { changed: boolean; finished: boolean; row: MatchRow } {
   const startsAtMs = m.startsAt.getTime();
-  const elapsed = virtualElapsedSeconds(startsAtMs, now);
+  const duration = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
+  const elapsed = virtualElapsedSeconds(startsAtMs, now, duration);
   const scenario =
     scenarioOverride && scenarioOverride.length > 0
       ? scenarioOverride
       : plannedScenarioOf(m);
 
-  // Compatibilité de transition : les lignes créées avant le moteur 1 minute
-  // n'ont pas de plan persisté. On conserve leur score/chronologie courants au
+  // Compatibilité de transition : les lignes créées avant la chronologie persistée
+  // n'ont pas de plan de scénario. On conserve leur score/chronologie courants au
   // lieu de les réinitialiser à 0-0, puis elles se terminent normalement.
   const hasPlan =
     (scenarioOverride?.length ?? 0) > 0 || Array.isArray(m.scriptedEvents);
@@ -244,7 +257,7 @@ export function stepVirtualMatchInMemory(
     ? revealed.map((e) => ({
         type: "goal" as const,
         team: e.team,
-        minute: virtualGameMinute(e.atSecond),
+        minute: virtualGameMinute(e.atSecond, duration),
         atSecond: e.atSecond,
         ...(e.player ? { player: e.player } : {}),
       }))
@@ -252,16 +265,17 @@ export function stepVirtualMatchInMemory(
       ? m.events
       : [];
 
-  const finished = elapsed >= VIRTUAL_MATCH_SECONDS;
-  const minute = finished ? VIRTUAL_ENDED_LABEL : formatVirtualClock(elapsed);
+  const finished = elapsed >= duration;
+  const minute = finished ? VIRTUAL_ENDED_LABEL : formatVirtualClock(elapsed, duration);
   const odds = virtualHeadline1x2({
     home: m.homeTeam,
     away: m.awayTeam,
     homeScore: score.home,
     awayScore: score.away,
-    elapsedSeconds: finished ? VIRTUAL_MATCH_SECONDS : elapsed,
+    elapsedSeconds: finished ? duration : elapsed,
     homeForm: m.homeForm ?? 1,
     awayForm: m.awayForm ?? 1,
+    durationSeconds: duration,
   });
 
   const prevEvents = Array.isArray(m.events) ? m.events : [];
@@ -302,7 +316,7 @@ export function stepVirtualMatchInMemory(
         ? new Date(startsAtMs + revealed[revealed.length - 1].atSecond * 1_000)
         : m.lastGoalAt,
     finishedAt: finished
-      ? (m.finishedAt ?? new Date(startsAtMs + VIRTUAL_MATCH_DURATION_MS))
+      ? (m.finishedAt ?? new Date(startsAtMs + duration * 1_000))
       : m.finishedAt,
   };
 
@@ -338,6 +352,7 @@ export function kickOffVirtualMatch(
       elapsedSeconds: 0,
       homeForm: m.homeForm ?? 1,
       awayForm: m.awayForm ?? 1,
+      durationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
     }),
   };
 }

@@ -27,6 +27,7 @@ import {
   VIRTUAL_ENDED_LABEL,
   formatVirtualClock,
   virtualElapsedSeconds,
+  resolveVirtualDurationSeconds,
 } from "@/lib/virtual-match";
 import { buildVirtualMarkets } from "@/lib/virtual-markets";
 
@@ -250,7 +251,12 @@ export function serializePublicMatch(
         ? normalizeRealLiveMinuteLabel(scoredRow, now)
         : scoredRow.source === "virtual" && scoredRow.status === "live"
           ? formatVirtualClock(
-              virtualElapsedSeconds(scoredRow.startsAt.getTime(), now),
+              virtualElapsedSeconds(
+                scoredRow.startsAt.getTime(),
+                now,
+                resolveVirtualDurationSeconds(scoredRow.virtualDurationSeconds),
+              ),
+              resolveVirtualDurationSeconds(scoredRow.virtualDurationSeconds),
             )
           : scoredRow.status === "finished" && scoredRow.source === "virtual"
             ? VIRTUAL_ENDED_LABEL
@@ -401,6 +407,7 @@ export function serializePublicMatch(
           elapsedSeconds: 0,
           homeForm: formOpts.homeForm,
           awayForm: formOpts.awayForm,
+          durationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
         })
       : m.status === "live"
         ? buildVirtualMarkets({
@@ -408,9 +415,14 @@ export function serializePublicMatch(
             away: m.awayTeam,
             homeScore: m.homeScore ?? 0,
             awayScore: m.awayScore ?? 0,
-            elapsedSeconds: virtualElapsedSeconds(m.startsAt.getTime(), now),
+            elapsedSeconds: virtualElapsedSeconds(
+              m.startsAt.getTime(),
+              now,
+              resolveVirtualDurationSeconds(m.virtualDurationSeconds),
+            ),
             homeForm: formOpts.homeForm,
             awayForm: formOpts.awayForm,
+            durationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
           })
         : buildVirtualMarkets({
             home: m.homeTeam,
@@ -420,6 +432,7 @@ export function serializePublicMatch(
             elapsedSeconds: 0,
             homeForm: formOpts.homeForm,
             awayForm: formOpts.awayForm,
+            durationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
           }),
   );
 
@@ -445,6 +458,7 @@ export function serializePublicMatch(
     startsAt: toIsoString(m.startsAt),
     finishedAt: toNullableIso(m.finishedAt),
     source: "virtual" as const,
+    virtualDurationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
     homeLogo: teamLogo(m.homeTeam, m.homeLogo),
     awayLogo: teamLogo(m.awayTeam, m.awayLogo),
     oddsHome: clampDisplayOdds(oddsHome) ?? oddsHome,

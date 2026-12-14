@@ -140,6 +140,8 @@ export const matches = pgTable("matches", {
   >(),
   /** Marqueur du moteur virtuel : seules les lignes "virtual" sont affichées. */
   source: text("source").notNull().default("virtual"),
+  /** Durée contractuelle enregistrée pour compatibilité des matchs existants. */
+  virtualDurationSeconds: integer("virtual_duration_seconds").notNull().default(60),
   /** Verrouillage individuel du scénario final (Mode 1 verrouillé ou score forcé par l'admin). */
   scenarioLocked: boolean("scenario_locked").notNull().default(false),
   /** Nonce incrémenté lorsque l'admin relance un tirage de scénario avant/pendant le match. */
