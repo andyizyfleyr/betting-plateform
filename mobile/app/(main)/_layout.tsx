@@ -34,7 +34,8 @@ export function MainShellLayout({ children }: { children: React.ReactNode }) {
     root === "betslip" ||
     root === "paris" ||
     root === "parametres" ||
-    root === "resultats";
+    root === "resultats" ||
+    root === "matchs";
   // Hors fiches gérées par leur hero, un bandeau blanc (12px) remplace la topbar.
   const needsTopInset = hideTopbar && !isMatchDetail;
 
