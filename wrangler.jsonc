@@ -1,46 +1,29 @@
+// Worker Next.js (OpenNext). `main` et `assets` pointent vers la sortie de
+// `opennextjs-cloudflare build` (.open-next/) : build obligatoire avant
+// `wrangler deploy` ou `npm run deploy`.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "pulse-bet",
-  "main": "party/index.ts",
-  "compatibility_date": "2026-04-07",
-  // Conserver les secrets et variables configurés dans le tableau de bord.
+  "name": "pulse-bet-web",
+  "main": "cloudflare-worker.ts",
+  "upload_source_maps": true,
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_als"
+  ],
   "keep_vars": true,
-  "vars": {
-    "APP_URL": "https://be-plateform.vercel.app"
+  "observability": {
+    "enabled": true
   },
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "Main",
-        "class_name": "Main"
-      }
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "triggers": {
+    "crons": [
+      "15 3 * * *"
     ]
   },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": [
-        "Main"
-      ]
-    }
-  ],
-  "previews": {
-    "vars": {
-      "APP_URL": ""
-    },
-    "durable_objects": {
-      "bindings": [
-        {
-          "name": "Main",
-          "class_name": "Main"
-        }
-      ]
-    },
-    "hyperdrive": []
-  },
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

@@ -1,11 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { ensureSeeded } from "@/db/seed";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { verifySmsGatewayRequest } from "@/lib/sms-payment/signature";
 import { recordDeviceHeartbeat } from "@/lib/sms-payment/service";
 import { sweepAdminAlertsThrottled } from "@/lib/admin-push";
-import { waitUntil } from "@vercel/functions";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +45,7 @@ export async function POST(req: NextRequest) {
 
     // Chaque signal de vie est aussi l'occasion de faire partir les alertes en
     // attente (dépôt à valider, autre passerelle muette), sans bloquer la réponse.
-    waitUntil(sweepAdminAlertsThrottled().catch((e) => console.error("[admin-push] heartbeat", e)));
+    after(sweepAdminAlertsThrottled().catch((e) => console.error("[admin-push] heartbeat", e)));
 
     return NextResponse.json({ ok: true, serverTime: new Date().toISOString() });
   } catch (err) {

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 /** Hôte R2 public (logos personnalisés) — origin exact, jamais affiché. */
 function r2RemotePattern(): { protocol: "https"; hostname: string; pathname: string } | null {
@@ -77,5 +78,11 @@ const nextConfig: NextConfig = {
     ];
   },
 };
+
+// Nécessaire uniquement pour que `next dev` expose les bindings Cloudflare
+// (Hyperdrive, etc.) au lieu d'un environnement Node nu.
+if (process.env.NODE_ENV === "development") {
+  initOpenNextCloudflareForDev();
+}
 
 export default nextConfig;

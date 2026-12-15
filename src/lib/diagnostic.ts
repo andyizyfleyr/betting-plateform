@@ -7,7 +7,7 @@
  */
 
 import { sql } from "drizzle-orm";
-import { db } from "@/db";
+import { db, getDatabaseUrl } from "@/db";
 import playerMeta from "@/lib/expo-sdk52-meta.json";
 import adminMeta from "@/lib/admin-expo-meta.json";
 import { getMaintenanceSettings } from "@/lib/admin-settings-server";
@@ -85,7 +85,7 @@ async function checkDatabase(): Promise<DiagnosticCheck> {
       label: "Base de données",
       status: "error",
       detail: `Injoignable : ${err instanceof Error ? err.message : "erreur inconnue"}`,
-      hint: "Vérifie DATABASE_URL dans les réglages Vercel. Sans base, rien ne fonctionne.",
+      hint: "Vérifie DATABASE_URL ou le binding Hyperdrive Cloudflare. Sans base, rien ne fonctionne.",
     };
   }
 }
@@ -463,8 +463,7 @@ async function checkBackup(): Promise<DiagnosticCheck> {
 
 function checkEnv(): DiagnosticCheck {
   const missing: string[] = [];
-  if (!process.env.DATABASE_URL) missing.push("DATABASE_URL");
-  if (!process.env.VERCEL_TOKEN) missing.push("VERCEL_TOKEN");
+  if (!getDatabaseUrl()) missing.push("DATABASE_URL / Hyperdrive");
   if (!process.env.CRON_SECRET) missing.push("CRON_SECRET");
   if (!process.env.SMS_INGEST_SECRET && !process.env.SMS_RELAY_SECRET) {
     // secret facultatif selon le déploiement : signalé sans bloquer
@@ -482,7 +481,7 @@ function checkEnv(): DiagnosticCheck {
     label: "Réglages serveur",
     status: "warn",
     detail: `Il manque : ${missing.join(", ")}.`,
-    hint: "Ces variables se règlent dans Vercel (Settings → Environment Variables).",
+    hint: "Ces variables se règlent dans Cloudflare Workers (Settings → Variables) ou dans .dev.vars pour le développement local.",
   };
 }
 

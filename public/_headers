@@ -1,0 +1,13 @@
+# Les en-têtes de next.config.ts ne s'appliquent pas aux assets servis par le
+# binding ASSETS de Cloudflare : les retrouver ici.
+/expo-sdk52/:file*.hbc
+  Content-Type: application/javascript
+  Cache-Control: public, max-age=31536000, immutable
+
+/expo-sdk52/assets/:asset*
+  Cache-Control: public, max-age=31536000, immutable
+
+/Pulse-Bet-Android.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="Pulse-Bet-Android.apk"
+  Cache-Control: public, max-age=3600, must-revalidate

@@ -15,9 +15,11 @@ jobs:
       - name: Déclencher le moteur en mode léger
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PULSE_ORIGIN: ${{ vars.PULSE_ORIGIN }}
         run: |
           args=()
           if [ -n "$CRON_SECRET" ]; then
             args=(-H "Authorization: Bearer $CRON_SECRET")
           fi
-          curl --fail --silent --show-error --retry 2 --max-time 70 "${args[@]}" 'https://be-plateform.vercel.app/api/cron/tick?mode=light'
+          origin="${PULSE_ORIGIN:-https://be-plateform.vercel.app}"
+          curl --fail --silent --show-error --retry 2 --max-time 70 "${args[@]}" "$origin/api/cron/tick?mode=light" 

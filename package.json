@@ -5,8 +5,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "party:dev": "wrangler dev -c wrangler.jsonc --port 1999",
-    "party:deploy": "wrangler deploy -c wrangler.jsonc --autoconfig=false",
+    "party:dev": "wrangler dev -c wrangler.party.jsonc --port 1999",
+    "party:deploy": "wrangler deploy -c wrangler.party.jsonc --autoconfig=false",
     "party:setup": "node scripts/setup-partykit.mjs",
     "ota:export": "npm --prefix mobile run export:sdk52",
     "lint": "eslint .",
@@ -20,18 +20,21 @@
     "r2:verify-public": "node scripts/r2-public.cjs --verify-public",
     "prebuild": "node scripts/r2-vercel-build.cjs && node scripts/r2-private-vercel-check.cjs && node scripts/r2-private-pilot.cjs && node scripts/check-database-at-build.cjs && node scripts/purge-demo-data.cjs",
     "db:check": "node scripts/check-prisma-postgres.cjs",
-    "db:migrate": "tsx scripts/db-migrate.ts"
+    "db:migrate": "tsx scripts/db-migrate.ts",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1160.0",
     "@fontsource-variable/roboto": "^5.3.1",
+    "@opennextjs/cloudflare": "^1.21.0",
     "@tanstack/react-query": "^5.105.0",
-    "@vercel/functions": "^3.10.3",
     "dotenv": "17.3.1",
     "drizzle-orm": "0.45.2",
     "framer-motion": "^12.43.0",
     "lucide-react": "^1.27.0",
-    "next": "16.2.6",
+    "next": "^16.5.1",
     "partyserver": "^0.5.10",
     "partysocket": "^1.3.0",
     "pg": "8.20.0",
@@ -51,11 +54,11 @@
     "@types/react-dom": "19.2.3",
     "drizzle-kit": "0.31.10",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "^16.5.1",
     "postcss": "8.5.8",
     "tailwindcss": "4.1.17",
     "tsx": "^4.23.11",
     "typescript": "5.9.3",
-    "wrangler": "^4.153.0"
+    "wrangler": "^4.173.1"
   }
 }

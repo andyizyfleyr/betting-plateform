@@ -96,11 +96,11 @@ export function classifyServerError(err: unknown): ClassifiedServerError {
   const { combinedText, rootReason } = extractErrorChain(err);
   const lower = combinedText.toLowerCase();
 
-  if (lower.includes("database_url is required")) {
+  if (/database_url.*required|DATABASE_URL or Hyperdrive/i.test(combinedText)) {
     return {
       code: "MISSING_DATABASE_URL",
       message:
-        "Aucune base PostgreSQL n'est connectée à ce projet Vercel (variable DATABASE_URL absente). Allez dans Vercel → be-plateform → Storage → Connect Database puis redéployez.",
+        "Aucune base PostgreSQL n'est connectée (variable DATABASE_URL absente ou binding Hyperdrive non configuré). Vérifiez les réglages Cloudflare Workers puis redéployez.",
       detail: rootReason,
       status: 503,
     };
@@ -169,7 +169,7 @@ export function classifyServerError(err: unknown): ClassifiedServerError {
       code: "DB_TIMEOUT",
       message: `Connexion à la base PostgreSQL interrompue${
         rootReason ? ` (${rootReason})` : ""
-      } — appuyez sur Réessayer ou vérifiez l'onglet Storage sur Vercel.`,
+      } — appuyez sur Réessayer ou vérifiez la configuration de la base dans Cloudflare.`,
       detail: rootReason,
       status: 503,
     };

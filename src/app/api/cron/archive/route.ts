@@ -22,9 +22,11 @@ function safeBearerEquals(headerValue: string | null, expectedSecret: string): b
 /**
  * GET /api/cron/archive — archivage quotidien de l'historique vers R2.
  *
- * Appelé une fois par jour par le cron Vercel (`vercel.json`, 03h15 UTC) qui envoie
- * `Authorization: Bearer $CRON_SECRET`. Un administrateur connecté peut aussi le
- * déclencher à la main (`?dry=1` pour une estimation sans écriture).
+ * Appelé une fois par jour à 03h15 UTC : le cron du Worker Cloudflare
+ * (`wrangler.jsonc` → `triggers.crons`) appelle ce handler via
+ * `cloudflare-worker.ts`, avec `Authorization: Bearer $CRON_SECRET`.
+ * Un administrateur connecté peut aussi le déclencher à la main
+ * (`?dry=1` pour une estimation sans écriture).
  *
  * Les lignes ne sont supprimées qu'après vérification de l'objet R2 ; en cas d'échec,
  * rien n'est perdu et le passage suivant reprend le retard.

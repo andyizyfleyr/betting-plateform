@@ -7,6 +7,7 @@ import "./globals.css";
 import { BottomNav } from "@/components/bottom-nav";
 import { Providers } from "@/components/providers";
 import { getBrandingSettings } from "@/lib/admin-settings-server";
+import { appOrigin } from "@/lib/app-origin";
 
 export async function generateMetadata(): Promise<Metadata> {
   // Branding configurable par l'admin (nom, tagline) — sans redéploiement.
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
     ? `${b.siteName} — ${tagline}`
     : "Pulse Bet — Paris sportifs & Prédictions Live";
   return {
-    metadataBase: new URL("https://be-plateform.vercel.app"),
+    metadataBase: new URL(appOrigin()),
     title: {
       default: titleDefault,
       template: `%s | ${b.siteName}`,
