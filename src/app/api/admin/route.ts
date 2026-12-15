@@ -79,7 +79,6 @@ export const maxDuration = 60;
 const ADMIN_NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
   "CDN-Cache-Control": "private, no-store",
-  "Vercel-CDN-Cache-Control": "private, no-store",
   Vary: "Cookie, Accept-Encoding",
   "X-Content-Type-Options": "nosniff",
 } as const;
@@ -362,7 +361,8 @@ export async function POST(req: NextRequest) {
   const res = await handleAdminPost(body, action, auth);
 
   // Toute mutation admin invalide immédiatement les caches RAM et déclenche en arrière-plan
-  // la purge `Vercel-Cache-Tag` (sans émettre d'en-tête HTTP synchrone trompeur).
+  // l'invalidation des caches mémoire publics (la purge CDN par tag n'existe pas
+  // sur Cloudflare ; les TTL courts bornent la fraîcheur).
   invalidateAllActiveCaches();
   invalidateAdminPanelCache();
   invalidatePublicApiCaches(true, true);

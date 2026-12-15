@@ -141,7 +141,7 @@ async function main() {
         "wrangler",
         "deploy",
         "-c",
-        "wrangler.jsonc",
+        "wrangler.party.jsonc",
         "--autoconfig=false",
         "--var",
         `APP_URL:${DEFAULT_APP_URL}`,

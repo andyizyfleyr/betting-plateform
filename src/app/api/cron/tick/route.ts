@@ -1,9 +1,8 @@
 import { timingSafeEqual } from "crypto";
-import { waitUntil } from "@vercel/functions";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { flushPushNotifications } from "@/lib/push-notifications";
 import { count, eq } from "drizzle-orm";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { db } from "@/db";
 import { consumeRecentEngineMilestone, runLiveEngine } from "@/db/engine";
 import { ensureSeeded } from "@/db/seed";
@@ -56,7 +55,8 @@ function safeBearerEquals(headerValue: string | null, expectedSecret: string): b
  * cron-job.org (le GitHub Actions `virtual-heartbeat.yml` n'est qu'un secours manuel,
  * aucun `schedule:` dans les workflows — un seul scheduler automatique, cf. #8)
  * tout en préservant ~75 % du quota mensuel gratuit de calcul Neon PostgreSQL :
- *  - Zéro ré-entraînement ML lourd (réservé au cron nocturne 03h00 UTC de `vercel.json`).
+ *  - Zéro ré-entraînement ML lourd (réservé au mode `full` nocturne, déclenché par un
+ *    planificateur externe : `?mode=full` ou le header `X-Cron-Mode: full`).
  *  - Zéro requête ESPN si aucun match réel n'est en cours, en attente de fin ou à moins de 3h.
  *  - Clôture immédiate des matchs terminés, règlement des paris / combinés / prédictions
  *    et purge ciblée du cache Edge CDN uniquement en cas de changement réel.
@@ -96,30 +96,28 @@ async function runLightCronTick() {
   // tick cron-job.org existant (~25 min) — non bloquant : la réponse part immédiatement et
   // settlements/push ne sont jamais retardés par un timeout du provider. Le throttle interne
   // (TTL12 s /300 s) évite tout travail superflu quand du trafic vient de rafraîchir.
-  waitUntil(
-    (async () => {
-      await refreshOddsProvider().catch(() => undefined);
-      // Trace persistante AVEC l'état des flux : le refresh tourne dans l'isolate du cron
-      // (RAM par isolate) — seule la DB permet de prouver son passage et son résultat
-      // depuis /api/health (autre isolate). lineQuotes/liveQuotes >0 = flux récupérés.
-      const st = oddsProviderStats();
-      const value = {
-        at: new Date().toISOString(),
-        lineQuotes: st.line.quotes,
-        liveQuotes: st.live.quotes,
-        lineError: st.line.lastError,
-        liveError: st.live.lastError,
-      };
-      await db
-        .insert(adminSettings)
-        .values({ settingKey: ODDS_REFRESH_KEY, value, updatedAt: new Date() })
-        .onConflictDoUpdate({
-          target: adminSettings.settingKey,
-          set: { value, updatedAt: new Date() },
-        })
-        .catch(() => undefined);
-    })(),
-  );
+  after(async () => {
+    await refreshOddsProvider().catch(() => undefined);
+    // Trace persistante AVEC l'état des flux : le refresh tourne dans l'isolate du cron
+    // (RAM par isolate) — seule la DB permet de prouver son passage et son résultat
+    // depuis /api/health (autre isolate). lineQuotes/liveQuotes >0 = flux récupérés.
+    const st = oddsProviderStats();
+    const value = {
+      at: new Date().toISOString(),
+      lineQuotes: st.line.quotes,
+      liveQuotes: st.live.quotes,
+      lineError: st.line.lastError,
+      liveError: st.live.lastError,
+    };
+    await db
+      .insert(adminSettings)
+      .values({ settingKey: ODDS_REFRESH_KEY, value, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: adminSettings.settingKey,
+        set: { value, updatedAt: new Date() },
+      })
+      .catch(() => undefined);
+  });
 
   await ensureSeeded();
   await ensureMlLoaded();
@@ -173,9 +171,13 @@ async function runLightCronTick() {
 }
 
 /**
- * Point d'entrée autonome pour Vercel Cron (03h00 UTC, mode `full`), GitHub Actions
- * (toutes les 20 min de 11h00 à 00h15 UTC, mode `light` via `X-Cron-Mode: light`) ou tout
- * moniteur externe (`cron-job.org`, UptimeRobot).
+ * Point d'entrée autonome des planificateurs externes :
+ * - `cron-job.org` toutes les ~25 min, en mode `light` (par défaut) ;
+ * - GitHub Actions `virtual-heartbeat.yml` (secours manuel), mode `light` ;
+ * - un appel nocturne explicite en mode `full` (`?mode=full` ou `X-Cron-Mode: full`).
+ *
+ * Sur Cloudflare, le cron quotidien du Worker ne couvre que `/api/cron/archive`
+ * (`wrangler.jsonc`) ; le tick reste volontairement piloté en externe.
  */
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
@@ -190,10 +192,11 @@ export async function GET(req: NextRequest) {
 
   const headerMode = req.headers.get("x-cron-mode")?.trim().toLowerCase();
   const ua = req.headers.get("user-agent")?.toLowerCase() ?? "";
-  const isVercelNightlyCron = ua.includes("vercel-cron");
+  const isVercelNightlyCron = ua.includes("vercel-cron"); // compatibilité Vercel
   // Par défaut, tout moniteur externe (cron-job.org, UptimeRobot…) exécute le mode `light`
-  // économe en quota Neon sans nécessiter ni header ni paramètre d'URL. Le cron nocturne
-  // Vercel (`03h00 UTC`, `vercel-cron/1.0`) ou `mode=full` exécute la maintenance complète + ML.
+  // économe en quota Neon sans nécessiter ni header ni paramètre d'URL. Un appel explicite
+  // (`mode=full`, `X-Cron-Mode: full`) — ou l'ancien UA `vercel-cron/1.0` — exécute la
+  // maintenance complète + ML.
   const isFullMode =
     queryMode === "full" ||
     headerMode === "full" ||

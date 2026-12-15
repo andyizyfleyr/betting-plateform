@@ -1,5 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
-import { waitUntil } from "@vercel/functions";
+import { after } from "next/server";
 import {
   consumeRecentEngineMilestone,
   hydrateLiveMatchRow,
@@ -139,7 +139,7 @@ export async function syncPlatformStateThrottled(
             }
           });
           try {
-            waitUntil(continuation);
+            after(continuation);
           } catch {
             void continuation;
           }

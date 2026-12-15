@@ -1,6 +1,7 @@
 import { otaAssetUrl } from "@/lib/public-assets";
 import { NextRequest, NextResponse } from "next/server";
 import sdk52Meta from "@/lib/expo-sdk52-meta.json";
+import { appOrigin } from "@/lib/app-origin";
 
 const MULTIPART_BOUNDARY = "pulse-expo-ota-v1";
 const EAS_PROJECT_ID = "eccf1ced-02f9-44bd-84a9-50e9c0e4197f";
@@ -18,11 +19,12 @@ function resolvePublicOrigin(req: NextRequest): {
   const rawHost =
     xfHost?.split(",")[0]?.trim() ||
     req.headers.get("host")?.trim() ||
-    "be-plateform.vercel.app";
+    appOrigin();
   const cleanHost = rawHost.replace(/:443$/, "");
   const xfProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const isHttps =
     cleanHost.endsWith(".vercel.app") ||
+    cleanHost.endsWith(".workers.dev") ||
     cleanHost.endsWith(".e2b.app") ||
     xfProto === "https" ||
     req.nextUrl.protocol === "https:";

@@ -1,3 +1,4 @@
+import "./lib/after-server";
 import { NextRequest, NextResponse } from "next/server";
 import { AUTH_UID_COOKIE, extractAuthToken, verifyJwt } from "@/lib/jwt";
 
@@ -52,7 +53,6 @@ function syncUidHintCookie(
 
 function withPrivateApiSecurityHeaders(res: NextResponse): NextResponse {
   res.headers.set("CDN-Cache-Control", "private, no-store");
-  res.headers.set("Vercel-CDN-Cache-Control", "private, no-store");
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("X-Frame-Options", "DENY");
   res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");

@@ -1,4 +1,4 @@
-import { waitUntil } from "@vercel/functions";
+import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { adminSettings } from "@/db/schema";
@@ -84,7 +84,7 @@ export function recordVisitorActivity(nowMs = Date.now()): void {
     });
 
   try {
-    waitUntil(task);
+    after(task);
   } catch {
     void task;
   }

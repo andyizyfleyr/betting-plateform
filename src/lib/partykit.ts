@@ -1,11 +1,11 @@
 import { createHmac, timingSafeEqual } from "crypto";
-import { waitUntil } from "@vercel/functions";
+import { after } from "next/server";
 
 /**
  * Pont serveur Next.js -> PartyKit :
  * - Découverte dynamique de l'hôte (`PARTYKIT_HOST` ou `NEXT_PUBLIC_PARTYKIT_HOST`).
  * - Signature HMAC-SHA256 des jetons d'accès aux salons privés `user-<id>`.
- * - Publication asynchrone non bloquante (`waitUntil`) avec coalescence anti-rafale (100 ms)
+ * - Publication asynchrone non bloquante (`after`) avec coalescence anti-rafale (100 ms)
  *   pour pousser instantanément les scores, cotes, Cash Out et règlements de paris.
  */
 
@@ -39,7 +39,7 @@ export function getPartyKitConfig(): PartyKitConfig {
     ""
   ).trim();
   const fallbackHost =
-    process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL)
+    process.env.NODE_ENV === "production"
       ? DEFAULT_PRODUCTION_PARTYKIT_HOST
       : "";
   const rawHost = (explicitHost || fallbackHost)
@@ -164,9 +164,8 @@ async function postToPartyRoom(
 }
 
 /**
- * Publie un événement vers un salon PartyKit avec coalescence courte (100 ms) et `waitUntil`
- * enregistré immédiatement dans le contexte de requête actif afin que Vercel Serverless
- * ne gèle jamais le conteneur avant l'envoi effectif vers le Durable Object.
+ * Publie un événement vers un salon PartyKit avec coalescence courte (100 ms) et `after()`
+ * enregistré dans le contexte de requête actif afin que l'envoi survit à la réponse.
  */
 export function publishPartyRoomEvent(
   roomId: string,
@@ -185,7 +184,7 @@ export function publishPartyRoomEvent(
     }
     const p = postToPartyRoom(cfg, roomId, event);
     try {
-      waitUntil(p);
+      after(p);
     } catch {
       void p;
     }
@@ -222,7 +221,7 @@ export function publishPartyRoomEvent(
   });
 
   try {
-    waitUntil(backgroundPromise);
+    after(backgroundPromise);
   } catch {
     void backgroundPromise;
   }

@@ -1,10 +1,9 @@
-import { invalidateByTag, waitUntil } from "@vercel/functions";
 import { NextResponse } from "next/server";
 import { PARTY_LIVE_MATCHES_ROOM, publishPartyRoomEvent } from "@/lib/partykit";
 
 /**
  * Empreinte ETag ultra-légère (double FNV-1a 32 bits + taille), caches mémoire, Singleflight
- * et diffusion CDN Edge Vercel avec purge par tags (`Vercel-Cache-Tag`).
+ * et diffusion CDN avec en-têtes de cache contrôlés.
  */
 export function computeWeakEtag(json: string): string {
   let h1 = 0x811c9dc5;
@@ -35,11 +34,10 @@ export interface CachedJsonPayload {
 export interface EdgeCachePolicy {
   /** Durée navigateur locale très courte (par défaut 1 s). */
   maxAge?: number;
-  /** Durée de fraîcheur partagée dans chaque PoP régional du CDN Edge Vercel (en secondes). */
+  /** Durée de fraîcheur partagée dans chaque PoP régional du CDN (en secondes). */
   sMaxAge: number;
   /** Fenêtre pendant laquelle l'Edge sert le cache tout en revalidant en tâche de fond. */
   staleWhileRevalidate: number;
-  /** Tags `Vercel-Cache-Tag` permettant une purge ciblée lors d'actions Admin ou règlements. */
   tags?: readonly string[];
 }
 
@@ -217,38 +215,19 @@ export function setPredictionsCatalogCache(data: unknown): CachedJsonPayload {
 }
 
 /**
- * Purge asynchrone non bloquante des tags CDN Edge Vercel (`invalidateByTag`).
- * Note d'architecture : `@vercel/functions` `invalidateByTag` renvoie `Promise<void>` sans exposer
- * d'acquittement synchrone de propagation PoP (et résout silencieusement si `getContext().purge`
- * n'est pas injecté par le plan/runtime actif). Aucun en-tête trompeur n'est donc émis côté HTTP ;
- * en cas d'absence de purge par tag, le TTL court (`s-maxage=5`) borne la fraîcheur maximale.
+ * Purge par tag CDN.
+ *
+ * Vercel fournit `invalidateByTag`. Cloudflare Workers n'expose pas l'équivalent
+ * global pour une application OpenNext : les réponses publiques restent donc
+ * bornées par leur TTL (`s-maxage`) et par le cache mémoire du process. Les
+ * invalidations applicatives (changement de marché, règlement, admin) continuent
+ * de vider immédiatement les caches mémoire via `invalidatePublicApiCaches`.
  */
 export function purgeEdgeCacheTags(
-  tags: readonly string[],
-  force = false
+  _tags: readonly string[],
+  _force = false
 ): void {
-  if (process.env.VERCEL !== "1" || tags.length === 0) return;
-  const now = Date.now();
-  const s = store();
-  const dueTags: string[] = [];
-  for (const t of tags) {
-    const prev = s.lastTagPurgeAt.get(t) ?? 0;
-    if (force || now - prev >= TAG_PURGE_COOLDOWN_MS) {
-      s.lastTagPurgeAt.set(t, now);
-      dueTags.push(t);
-    }
-  }
-  if (dueTags.length === 0) return;
-
-  try {
-    waitUntil(
-      invalidateByTag(dueTags).catch(() => {
-        /* silencieux si le plan Vercel courant limite ou désactive la purge par tag */
-      })
-    );
-  } catch {
-    /* hors contexte de requête Vercel : aucun impact */
-  }
+  // Pas de purge CDN par tag sur Cloudflare : le TTL court borne l'obsolescence.
 }
 
 export function invalidatePredictionsCatalogCache(
@@ -286,8 +265,7 @@ export function invalidatePublicApiCaches(
 
 /**
  * Rejette immédiatement (`400 Bad Request`) tout paramètre d'URL non autorisé sur une route
- * publique canonique avant toute allocation mémoire ou appel base de données (défense en profondeur
- * derrière la règle Vercel Firewall).
+ * publique canonique avant toute allocation mémoire ou appel base de données (défense en profondeur).
  */
 export function rejectUnexpectedQueryParams(message = "Paramètres d'URL non autorisés sur cette route publique"): NextResponse {
   return NextResponse.json(
@@ -297,7 +275,6 @@ export function rejectUnexpectedQueryParams(message = "Paramètres d'URL non aut
       headers: {
         "Cache-Control": "private, no-store, max-age=0",
         "CDN-Cache-Control": "private, no-store",
-        "Vercel-CDN-Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     }
@@ -354,7 +331,6 @@ export function jsonWithEtag(
       ? "private, no-store, max-age=0"
       : "private, max-age=0, must-revalidate",
     "CDN-Cache-Control": "private, no-store",
-    "Vercel-CDN-Cache-Control": "private, no-store",
     Vary: "Cookie, Authorization, Accept-Encoding",
     "X-Content-Type-Options": "nosniff",
   };
@@ -376,8 +352,8 @@ export function jsonWithEtag(
 }
 
 /**
- * Réponse JSON PUBLIQUE mutualisée par région sur le CDN Edge Vercel
- * (ou strictement `no-store` lors d'un rafraîchissement manuel `?refresh=1`).
+ * Réponse JSON PUBLIQUE mutualisée par le CDN (ou strictement `no-store` lors d'un
+ * rafraîchissement manuel `?refresh=1`).
  */
 export function publicJsonWithEdgeCache(
   req: Request,
@@ -395,8 +371,7 @@ export function publicJsonWithEdgeCache(
       ETag: etag,
       "Cache-Control": "private, no-store, max-age=0",
       "CDN-Cache-Control": "private, no-store",
-      "Vercel-CDN-Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff",
+        "X-Content-Type-Options": "nosniff",
     };
     return new NextResponse(json, {
       status: 200,
@@ -421,14 +396,9 @@ export function publicJsonWithEdgeCache(
     ETag: etag,
     "Cache-Control": browserDirective,
     "CDN-Cache-Control": cdnDirective,
-    "Vercel-CDN-Cache-Control": cdnDirective,
     Vary: "Accept-Encoding",
     "X-Content-Type-Options": "nosniff",
   };
-
-  if (policy.tags && policy.tags.length > 0) {
-    edgeHeaders["Vercel-Cache-Tag"] = policy.tags.join(",");
-  }
 
   if (ifNoneMatch && ifNoneMatch === etag) {
     return new NextResponse(null, {

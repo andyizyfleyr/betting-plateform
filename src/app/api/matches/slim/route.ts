@@ -114,7 +114,6 @@ export async function GET(req: NextRequest) {
           ETag: stored.etag,
           "Cache-Control": "no-store, max-age=0",
           "CDN-Cache-Control": "no-store",
-          "Vercel-CDN-Cache-Control": "no-store",
           "X-Content-Type-Options": "nosniff",
         },
       });

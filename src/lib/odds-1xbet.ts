@@ -22,7 +22,7 @@
  * le modèle interne reprend la main sans que l'utilisateur voie d'erreur.
  */
 
-import { waitUntil } from "@vercel/functions";
+import { scheduleAfter } from "@/lib/after-registry";
 
 const FEED_BASE = {
   live: "https://1xbet.com/service-api/main-live-feed/v3/games1x2",
@@ -1403,13 +1403,9 @@ export function warmGameLines(quotes: ProviderQuote[], force = false): void {
   const task = Promise.all(
     targets.map((t) => loadGameLines(cache, t.id, t.preMatch)),
   ).then(() => undefined);
-  // Traité après la réponse via `waitUntil` (Vercel) : le pricage ne dépend jamais de ce flux,
-  // mais le rafraîchissement survit bien à la fin de la requête.
-  try {
-    waitUntil(task);
-  } catch {
-    void task;
-  }
+  // Le pricage est traité après la réponse : il ne dépend jamais de ce flux, mais
+  // le rafraîchissement survit bien à la fin de la requête.
+  scheduleAfter(task);
 }
 
 /** Cotation en cache pour une affiche (live d'abord, puis avant-match). */
@@ -1450,11 +1446,7 @@ export async function ensureGameLinesForMatch(
   const task = loadGameLines(cache, gameId, !quote.isLive);
   // Le téléchargement du catalogue (plusieurs centaines de Ko) survit à la réponse : la fiche
   // suivante est alors complète même si celle-ci a dépassé son budget.
-  try {
-    waitUntil(task);
-  } catch {
-    void task;
-  }
+  scheduleAfter(task);
   await Promise.race([
     task,
     new Promise<void>((resolve) => setTimeout(resolve, budgetMs)),

@@ -1,0 +1,52 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pulse-bet",
+  "main": "party/index.ts",
+  "compatibility_date": "2026-04-07",
+  // Conserver les secrets et variables configurés dans le tableau de bord.
+  "keep_vars": true,
+  // À mettre à jour au cutover : les alarmes du salon `live-matches` y POSTent
+  // `/api/realtime/tick` (voir docs/migration-cloudflare.md).
+  "vars": {
+    "APP_URL": "https://be-plateform.vercel.app"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "Main",
+        "class_name": "Main"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Main"
+      ]
+    }
+  ],
+  "previews": {
+    "vars": {
+      "APP_URL": ""
+    },
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "Main",
+          "class_name": "Main"
+        }
+      ]
+    },
+    "hyperdrive": []
+  },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "b02d5785f63b4fecbbf36b45c883b4bc"
+    }
+  ]
+}

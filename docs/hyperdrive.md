@@ -33,7 +33,7 @@ L'API existante `/api/matches/history` conserve son contrat pour le web et les
 APK existantes. Si `HYPERDRIVE_HISTORY_ENABLED=true` en production, elle tente
 une requête serveur authentifiée au Worker pour les 120 derniers résultats par
 source puis applique le même mapping. Le cache Worker dure 10 s ; le cache CDN
-Vercel existant peut ajouter sa propre durée. Un rafraîchissement manuel ignore
+de l'hébergement peut ajouter sa propre durée. Un rafraîchissement manuel ignore
 le cache Worker. Le secret `PARTYKIT_SECRET` doit être identique sur Vercel et
 Cloudflare, sans secret de développement implicite. L'accès est borné et
 retombe sur Neon en cas de secret absent, erreur, délai ou réponse invalide ;
