@@ -6,7 +6,7 @@ Les nouveaux matchs virtuels durent exactement 300 secondes réelles et partent 
 
 ```bash
 npm run test:virtual
-node scripts/contract-virtual.mjs https://be-plateform.vercel.app
+node scripts/contract-virtual.mjs https://betting-plateform.netlify.app
 ```
 
 Le script interroge `/api/matches/slim` puis `/api/matches/[id]` et vérifie :

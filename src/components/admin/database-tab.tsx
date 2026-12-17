@@ -347,7 +347,7 @@ export function DatabaseTab() {
         {info && (
           <p className="mt-2 text-[10px] leading-relaxed text-dim">
             {info.serverVersion}
-            {info.usesPooler ? " · connexion poolée" : ""} · URL lue depuis `DATABASE_URL` ou le binding Hyperdrive{" "}
+            {info.usesPooler ? " · connexion poolée" : ""} · URL lue depuis la variable Vercel{" "}
             <code className="rounded bg-elev px-1 py-0.5 text-[9.5px]">DATABASE_URL</code>
           </p>
         )}
@@ -447,8 +447,8 @@ export function DatabaseTab() {
           Colle l&apos;URL d&apos;une autre base PostgreSQL pour la tester, puis copier les données dans
           un sens ou dans l&apos;autre. L&apos;URL n&apos;est jamais enregistrée. Pour que le site
           utilise cette base, remplace ensuite{" "}
-          <code className="rounded bg-elev px-1 py-0.5 text-[9.5px]">DATABASE_URL</code>{" "}
-          (dans les variables du Worker, ou le binding Hyperdrive) puis redéploie.
+          <code className="rounded bg-elev px-1 py-0.5 text-[9.5px]">DATABASE_URL</code> dans les
+          variables d&apos;environnement Vercel, puis redéploie.
         </p>
         <input
           type="text"
@@ -512,12 +512,12 @@ export function DatabaseTab() {
             {direction === "pull" ? "Importer dans la base active" : "Copier vers cette base"}
           </button>
           <a
-            href="https://dash.cloudflare.com/workers"
+            href="https://vercel.com/ltds2/be-plateform/settings/environment-variables"
             target="_blank"
             rel="noreferrer"
             className="inline-flex h-9 items-center gap-1 rounded-xl border border-edge px-3 font-display text-[10.5px] font-medium text-ink"
           >
-            Variables Cloudflare
+            Variables Vercel
           </a>
         </div>
 

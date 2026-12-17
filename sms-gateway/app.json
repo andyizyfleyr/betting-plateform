@@ -23,7 +23,7 @@
     },
     "plugins": ["./plugins/withSmsGateway.js"],
     "extra": {
-      "defaultEndpoint": "https://be-plateform.vercel.app"
+      "defaultEndpoint": "https://betting-plateform.netlify.app"
     }
   }
 }

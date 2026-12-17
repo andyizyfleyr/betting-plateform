@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { after } from "next/server";
+import { waitUntil } from "@vercel/functions";
 import { db } from "@/db";
 import { getNotificationSettings } from "@/lib/admin-settings-server";
 
@@ -198,5 +198,5 @@ export function schedulePushNotifications(): void {
   if (Date.now() - lastScheduledAt < 30_000) return;
   lastScheduledAt = Date.now();
   const task = flushPushNotifications().catch((e) => console.error("[push] arrière-plan", e));
-  try { after(task); } catch { void task; }
+  try { waitUntil(task); } catch { void task; }
 }

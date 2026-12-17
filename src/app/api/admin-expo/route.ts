@@ -1,7 +1,7 @@
 import { adminOtaAssetUrl } from "@/lib/public-assets";
 import { NextRequest, NextResponse } from "next/server";
 import adminMeta from "@/lib/admin-expo-meta.json";
-import { appOrigin } from "@/lib/app-origin";
+import { appOriginHost, isAppOriginHost } from "@/lib/app-origin";
 
 /**
  * Canal OTA **dédié à l'app admin** (`admin-app/`), séparé de `/api/expo`
@@ -49,11 +49,12 @@ function resolvePublicOrigin(req: NextRequest): string {
   const rawHost =
     xfHost?.split(",")[0]?.trim() ||
     req.headers.get("host")?.trim() ||
-    appOrigin();
+    appOriginHost();
   const cleanHost = rawHost.replace(/:443$/, "");
   const proto =
+    isAppOriginHost(cleanHost) ||
+    cleanHost.endsWith(".netlify.app") ||
     cleanHost.endsWith(".vercel.app") ||
-    cleanHost.endsWith(".workers.dev") ||
     cleanHost.endsWith(".e2b.app") ||
     req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https" ||
     req.nextUrl.protocol === "https:"

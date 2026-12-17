@@ -1,8 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { installDbEgressMeter } from "@/lib/db-egress-meter";
-import "../lib/after-server";
 
 type Db = ReturnType<typeof drizzle>;
 
@@ -13,9 +11,9 @@ export interface CandidateDbEnv {
 }
 
 /**
- * Taille stricte du pool TCP `pg` par instance (1 à 2 connexions max).
- * Évite toute saturation des connexions PostgreSQL lors des pics de concurrence
- * multi-instances, tout en s'appuyant sur le pooler côté hébergeur (Prisma Postgres / PgBouncer).
+ * Taille stricte du pool TCP `pg` par instance Vercel Serverless (1 à 2 connexions max).
+ * Évite toute saturation des connexions PostgreSQL lors des pics de concurrence multi-instances,
+ * tout en s'appuyant sur le pooler côté hébergeur (Prisma Postgres / PgBouncer).
  */
 const parsedPoolMax = Number(process.env.PG_POOL_MAX ?? "2");
 export const PG_SERVERLESS_POOL_MAX =
@@ -38,29 +36,14 @@ export function isPooledDatabaseUrl(connectionString: string): boolean {
 }
 
 /**
- * Source de vérité unique :
- * 1. `DATABASE_URL` (URL PostgreSQL explicite, utilisée en dev/CI et si fournie en production).
- * 2. Le binding `HYPERDRIVE` de Cloudflare Workers (recommandé en production) : son
- *    `connectionString` est provisionné par Cloudflare et ne doit pas être recopié
- *    dans le fichier de configuration.
- *
- * Aucun fallback vers une autre variable : on évite une bascule silencieuse vers
- * une ancienne base après un cutover.
+ * Source de vérité unique : `DATABASE_URL` (URL poolée Prisma Postgres).
+ * Aucune découverte automatique d'autres variables : évite toute bascule silencieuse
+ * vers une ancienne base (Neon) après le cutover.
  */
 export function getDatabaseUrl(): string | null {
   const raw = process.env.DATABASE_URL?.trim();
-  if (raw && /^postgres(?:ql)?:\/\//i.test(raw)) return raw;
-
-  try {
-    const env = getCloudflareContext().env as {
-      HYPERDRIVE?: { connectionString?: string };
-    };
-    const url = env.HYPERDRIVE?.connectionString?.trim();
-    if (url && /^postgres(?:ql)?:\/\//i.test(url)) return url;
-  } catch {
-    // Hors d'un contexte Workers (build, tests locaux) : pas de binding.
-  }
-  return null;
+  if (!raw || !/^postgres(?:ql)?:\/\//i.test(raw)) return null;
+  return raw;
 }
 
 export function getCandidateDatabaseUrls(): CandidateDbEnv[] {
@@ -116,7 +99,7 @@ function getDb(): Db {
   if (!globalForDb.__arenaNextJsPostgresqlPool) {
     const candidates = getCandidateDatabaseUrls();
     if (candidates.length === 0) {
-      throw new Error("DATABASE_URL or Hyperdrive binding is required");
+      throw new Error("DATABASE_URL is required");
     }
     const primary = candidates[0];
     globalForDb.__arenaNextJsPostgresqlPool = createPoolForUrl(primary.url);

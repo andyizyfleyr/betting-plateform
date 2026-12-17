@@ -36,7 +36,8 @@ export async function GET(req: NextRequest) {
       headers: {
         "Cache-Control": "private, no-store, max-age=0",
         "CDN-Cache-Control": "private, no-store",
-        },
+        "Vercel-CDN-Cache-Control": "private, no-store",
+      },
     }
   );
 }

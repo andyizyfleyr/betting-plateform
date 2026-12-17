@@ -7,7 +7,7 @@
     "runtimeVersion": "pulse-admin-sdk52-v2",
     "updates": {
       "enabled": true,
-      "url": "https://be-plateform.vercel.app/api/admin-expo",
+      "url": "https://betting-plateform.netlify.app/api/admin-expo",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
       "requestHeaders": {
@@ -87,7 +87,7 @@
       ]
     ],
     "extra": {
-      "apiBaseUrl": "https://be-plateform.vercel.app",
+      "apiBaseUrl": "https://betting-plateform.netlify.app",
       "partykitHost": "pulse-bet.matiasanauld.workers.dev",
       "eas": {
         "projectId": "50f060f9-1590-483a-810b-61770a24146c"

@@ -1,21 +1,38 @@
-// Origine publique du site. Le build Cloudflare peut la surcharger
-// (`APP_ORIGIN`) pour pointer vers le domaine final ; la valeur par défaut
-// garde l'ancien domaine Vercel pendant la bascule.
-const DEFAULT_APP_ORIGIN = "https://be-plateform.vercel.app";
+/**
+ * Origine publique centralisée de l'application (site Next.js, routes OTA Expo,
+ * métadonnées et liens partagés). Source unique de vérité : la variable
+ * d'environnement `APP_ORIGIN` définie sur la plateforme d'hébergement (Netlify).
+ *
+ * En son absence (build local, aperçu), on retombe sur le domaine Netlify de
+ * production afin de ne jamais casser le build ni pointer vers un ancien domaine.
+ */
+export const DEFAULT_APP_ORIGIN = "https://betting-plateform.netlify.app";
 
 export function appOrigin(): string {
-  return (process.env.APP_ORIGIN?.trim().replace(/\/+$/, "") || DEFAULT_APP_ORIGIN);
+  const raw = process.env.APP_ORIGIN?.trim();
+  if (!raw) return DEFAULT_APP_ORIGIN;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      return DEFAULT_APP_ORIGIN;
+    }
+    return url.origin;
+  } catch {
+    return DEFAULT_APP_ORIGIN;
+  }
 }
 
-/** Vrai quand l'hôte demandé est l'un des noms d'origine connus de l'app. */
+export function appOriginHost(): string {
+  return new URL(appOrigin()).host;
+}
+
+/** Vrai quand l'hôte demandé correspond au domaine public de l'application. */
 export function isAppOriginHost(host: string): boolean {
   const clean = host.replace(/:\d+$/, "").toLowerCase();
-  const origins = [DEFAULT_APP_ORIGIN, appOrigin()];
-  return origins.some((origin) => {
-    try {
-      return new URL(origin).host.toLowerCase() === clean;
-    } catch {
-      return false;
-    }
-  });
+  const configured = new URL(appOrigin()).hostname.toLowerCase();
+  if (clean === configured) return true;
+  if (process.env.NODE_ENV === "development") {
+    return clean === "localhost" || clean === "127.0.0.1";
+  }
+  return false;
 }

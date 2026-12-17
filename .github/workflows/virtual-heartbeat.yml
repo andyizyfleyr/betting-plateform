@@ -21,5 +21,5 @@ jobs:
           if [ -n "$CRON_SECRET" ]; then
             args=(-H "Authorization: Bearer $CRON_SECRET")
           fi
-          origin="${PULSE_ORIGIN:-https://be-plateform.vercel.app}"
-          curl --fail --silent --show-error --retry 2 --max-time 70 "${args[@]}" "$origin/api/cron/tick?mode=light" 
+          origin="${PULSE_ORIGIN:-https://betting-plateform.netlify.app}"
+          curl --fail --silent --show-error --retry 2 --max-time 70 "${args[@]}" "$origin/api/cron/tick?mode=light"

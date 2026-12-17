@@ -32,7 +32,7 @@ module.exports = ({ config }) => {
   const resolvedApiBaseUrl = (
     process.env.EXPO_PUBLIC_API_URL ||
     config?.extra?.apiBaseUrl ||
-    "https://be-plateform.vercel.app"
+    "https://betting-plateform.netlify.app"
   ).replace(/\/$/, "");
 
   const resolvedUpdatesUrl = (

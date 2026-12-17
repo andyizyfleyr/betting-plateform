@@ -49,16 +49,12 @@ next-env.d.ts
 /mobile/ios/
 /mobile/.env.local
 
-# OpenNext build output
-/.open-next/
-
 # PartyServer / Cloudflare Wrangler local artifacts
 /.partykit/
 /.wrangler/
 .dev.vars
 .wrangler-secrets*.json
 .wrangler-deploy*.jsonl
-cloudflare-env.d.ts
 
 # Root APK copy (canonical downloadable copy lives in public/Pulse-Bet-Android.apk)
 /Pulse-Bet-Android.apk

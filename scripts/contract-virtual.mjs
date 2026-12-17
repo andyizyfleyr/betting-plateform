@@ -3,7 +3,7 @@
  *
  * À exécuter après chaque déploiement :
  *   npm run test:virtual
- *   node scripts/contract-virtual.mjs https://be-plateform.vercel.app
+ *   node scripts/contract-virtual.mjs https://betting-plateform.netlify.app
  *
  * Valide :
  *  - Slim payload borné (< 500 Ko)
@@ -20,7 +20,7 @@
  * `serverTime - startsAt` pour la réponse qui le porte, puis que les deux
  * réponses décrivent le même état (tolérance de bascule en fin de match).
  */
-const BASE = process.argv[2] || "https://be-plateform.vercel.app";
+const BASE = process.argv[2] || "https://betting-plateform.netlify.app";
 const SLOT_MS = 1_728_000;
 const MATCH_SECONDS = 300;
 const LEGACY_MATCH_SECONDS = 60;

@@ -15,7 +15,7 @@ async function run(env = process.env) {
     const meta = async () => (await db.query(`SELECT updated_at, octet_length(payload::text)::integer AS bytes,
        jsonb_array_length(payload->'items')::integer AS items FROM public.pulse_public_history_cache WHERE cache_key='history-v1'`)).rows[0] ?? null;
     const before = await meta();
-    const url = `https://be-plateform.vercel.app/api/matches/history?_=${Date.now()}`;
+    const url = `https://betting-plateform.netlify.app/api/matches/history?_=${Date.now()}`;
     const response = await fetch(url, {signal: AbortSignal.timeout(20000), redirect:'error', headers:{'cache-control':'no-cache'}});
     if (!response.ok) throw Error('api');
     const payload = await response.json();
