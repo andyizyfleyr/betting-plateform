@@ -162,7 +162,7 @@ export function MobilePartyRealtimeBridge({
       return;
     }
 
-    const WS_SNAPSHOT_LIVENESS_MS = 9_000;
+    const WS_SNAPSHOT_LIVENESS_MS = 24_000;
     let lastSnapshotAt = 0;
     let deltaSnapshot: ClientMatch[] | null = null;
     let deltaSequence: number | null = null;
@@ -587,7 +587,7 @@ export function useMobileMatchDetailQuery(
     isFinished?: boolean;
   }
 ) {
-  const detailMs = Math.round(5_000 * (options?.dataSaver ? 2.2 : 1));
+  const dataSaver = options?.dataSaver ? 2.2 : 1;
   const initialIsSlim =
     Boolean(options?.initialMatch) &&
     options?.initialMatch?.status !== "finished" &&
@@ -615,9 +615,14 @@ export function useMobileMatchDetailQuery(
       }
       return failureCount < 2;
     },
-    // Rafraîchit toujours `/api/matches/[id]` toutes les 5 s pour maintenir les 19 marchés,
-    // les stats réelles et la télémétrie 2D en direct.
-    refetchInterval: options?.isFinished ? false : detailMs,
+    // Cadence adaptée au statut : live 8 s, à venir 25 s, terminé : aucun poll.
+    refetchInterval: (q) => {
+      if (options?.isFinished) return false;
+      const match = q.state.data?.match ?? options?.initialMatch;
+      if (match?.status === "finished") return false;
+      const base = match?.status === "live" ? 8_000 : 25_000;
+      return Math.round(base * dataSaver);
+    },
     refetchIntervalInBackground: false,
   });
 }
