@@ -92,7 +92,7 @@ export async function backfillCorruptFinishedOdds(): Promise<void> {
 
     await db.execute(sql`
       INSERT INTO "admin_settings" ("setting_key", "value", "updated_at")
-      VALUES (${BACKFILL_MARKER_KEY}, jsonb_build_object('rows', ${rows.length}), now())
+      VALUES (${BACKFILL_MARKER_KEY}, jsonb_build_object('rows', ${rows.length}::int), now())
       ON CONFLICT ("setting_key") DO NOTHING
     `);
   } catch (err) {
