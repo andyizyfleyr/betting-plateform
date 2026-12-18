@@ -145,12 +145,7 @@ export default function MatchDetailScreen() {
   const detailQuery = useMobileMatchDetailQuery(matchId, {
     enabled: !invalidId,
     dataSaver: dataSaverMode,
-    initialMatch:
-      cachedInitial &&
-      (cachedInitial.status === "finished" ||
-        (cachedInitial.markets?.length ?? 0) > 1)
-        ? cachedInitial
-        : null,
+    initialMatch: cachedInitial ?? null,
     isFinished: cachedInitial?.status === "finished",
   });
 

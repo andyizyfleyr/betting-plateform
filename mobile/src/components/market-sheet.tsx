@@ -527,12 +527,7 @@ export function MarketSheet() {
   const detailQuery = useMobileMatchDetailQuery(marketMatch?.id ?? 0, {
     enabled: Boolean(marketMatch),
     dataSaver: dataSaverMode,
-    initialMatch:
-      marketMatch &&
-      (marketMatch.status === "finished" ||
-        (marketMatch.markets?.length ?? 0) > 1)
-        ? marketMatch
-        : null,
+    initialMatch: marketMatch ?? null,
     isFinished:
       marketMatch?.status === "finished" ||
       sharedFromFeed?.status === "finished",
