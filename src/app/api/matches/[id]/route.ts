@@ -82,9 +82,6 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> }
 ) {
   enterDbEgressRoute("GET /api/matches/[id]");
-  // Cotes live réelles : rafraîchies au plus toutes les 12 s, **sans bloquer la réponse**
-  // (la fiche doit peindre les marchés tout de suite, les cotes arrivent au tick suivant).
-  void refreshOddsProvider().catch(() => undefined);
   try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {
       return rejectUnexpectedQueryParams();
@@ -99,6 +96,11 @@ export async function GET(
     if (!Number.isInteger(matchId) || matchId <= 0 || matchId > 2_147_483_647) {
       return NextResponse.json({ error: "Identifiant de match hors plage" }, { status: 400 });
     }
+
+    // Cotes live réelles : rafraîchies au plus toutes les 12 s, **sans bloquer la réponse**
+    // (la fiche doit peindre les marchés tout de suite, les cotes arrivent au tick suivant).
+    // Déclenché seulement après validation de l'identifiant (pas de travail sur requête invalide).
+    void refreshOddsProvider().catch(() => undefined);
 
     const result = await runSingleflight(
       manualRefresh ? `api:match:${matchId}:refresh` : `api:match:${matchId}`,
