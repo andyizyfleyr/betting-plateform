@@ -23,7 +23,10 @@ import {
   syncRealMatchesThrottled,
   type RealSyncSummary,
 } from "@/lib/real-sports-feed";
-import { invalidatePublicApiCaches } from "@/lib/response-cache";
+import {
+  claimLiveSnapshotBroadcast,
+  invalidatePublicApiCaches,
+} from "@/lib/response-cache";
 import { settleFinishedBets } from "@/lib/settle";
 import { recordVisitorActivity } from "@/lib/visitor-activity";
 
@@ -55,6 +58,7 @@ function broadcastCurrentSlimSnapshot(): void {
   const nowMs = Date.now();
   const rows = getCachedAllMatchesForFeed().filter(isPubliclyOfferedMatch);
   if (rows.length === 0) return;
+  if (!claimLiveSnapshotBroadcast(1_500)) return;
   const slim = rows.map((r) =>
     serializeSlimPublicMatch(hydrateLiveMatchRow(r, nowMs), nowMs)
   );

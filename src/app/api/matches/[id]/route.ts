@@ -1,5 +1,9 @@
 import { eq } from "drizzle-orm";
-import { ensureGameLinesForMatch, refreshOddsProvider } from "@/lib/odds-1xbet";
+import {
+  ensureGameLinesForMatch,
+  oddsProviderVersion,
+  refreshOddsProvider,
+} from "@/lib/odds-1xbet";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -13,7 +17,10 @@ import {
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { isMatchHeavyFresh, loadMatchHeavyRow } from "@/lib/match-heavy-cache";
 import { fullHydrationColumns } from "@/lib/match-hydration-projection";
-import { oddsProviderDebug } from "@/lib/markets";
+import {
+  marketsCatalogFingerprint,
+  oddsProviderDebug,
+} from "@/lib/markets";
 import { serializePublicMatch } from "@/lib/match-serializer";
 import { ensureMlLoaded } from "@/lib/ml-engine";
 import { isRealFeedSyncInFlight } from "@/lib/real-sports-feed";
@@ -42,6 +49,28 @@ const SINGLE_MATCH_FINISHED_POLICY = {
   staleWhileRevalidate: 60,
   tags: [EDGE_CACHE_TAGS.matches, EDGE_CACHE_TAGS.history],
 } as const;
+
+type DetailCacheEntry = {
+  signature: string;
+  match: Awaited<ReturnType<typeof serializePublicMatch>>;
+  oddsDebug: ReturnType<typeof oddsProviderDebug>;
+  at: number;
+};
+
+const matchDetailCache = new Map<number, DetailCacheEntry>();
+const MATCH_DETAIL_CACHE_MAX = 250;
+
+function detailStateSignature(row: Parameters<typeof serializePublicMatch>[0], now: number): string {
+  const rowJson = JSON.stringify(row, (key, value) =>
+    key === "updatedAt" ? undefined : value,
+  );
+  return [
+    rowJson,
+    row.status === "live" ? Math.floor(now / 1000) : 0,
+    oddsProviderVersion(),
+    marketsCatalogFingerprint(),
+  ].join("|");
+}
 
 /**
  * GET /api/matches/[id] — Flux ultra-léger (~3 Ko au lieu de ~180 Ko) pour la page
@@ -123,6 +152,24 @@ export async function GET(
 
         if (!row) return null;
 
+        const initialSignature = detailStateSignature(row, now);
+        const cached = manualRefresh ? undefined : matchDetailCache.get(matchId);
+        const cacheTtlMs = row.status === "finished" ? 300_000 : 90_000;
+        if (
+          cached &&
+          cached.signature === initialSignature &&
+          now - cached.at < cacheTtlMs
+        ) {
+          matchDetailCache.delete(matchId);
+          matchDetailCache.set(matchId, { ...cached, at: now });
+          return {
+            match: cached.match,
+            serverTime: new Date(now).toISOString(),
+            catchingUp: isRealFeedSyncInFlight(),
+            oddsDebug: cached.oddsDebug,
+          };
+        }
+
         // Fiche match : on garantit les lignes complètes du book (échelle des totaux,
         // handicaps, totaux par équipe) avant de sérialiser, pour que la première vue soit
         // déjà alignée sur le bookmaker. Budget court : la requête continue en arrière-plan
@@ -131,11 +178,24 @@ export async function GET(
           () => undefined,
         );
 
+        const match = serializePublicMatch(row, now);
+        const debug = oddsProviderDebug(row);
+        matchDetailCache.delete(matchId);
+        matchDetailCache.set(matchId, {
+          signature: detailStateSignature(row, now),
+          match,
+          oddsDebug: debug,
+          at: now,
+        });
+        if (matchDetailCache.size > MATCH_DETAIL_CACHE_MAX) {
+          const oldest = matchDetailCache.keys().next().value;
+          if (oldest != null) matchDetailCache.delete(oldest);
+        }
         return {
-          match: serializePublicMatch(row, now),
+          match,
           serverTime: new Date(now).toISOString(),
           catchingUp: isRealFeedSyncInFlight(),
-          oddsDebug: oddsProviderDebug(row),
+          oddsDebug: debug,
         };
       }
     );

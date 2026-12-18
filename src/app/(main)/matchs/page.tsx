@@ -43,8 +43,8 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useApp } from "@/components/providers";
 import {
-  forceRefreshMatchesFeed,
-  useMatchesFeedQuery,
+  forceRefreshMatchesSlimFeed,
+  useMatchesSlimFeedQuery,
 } from "@/lib/party-realtime";
 import {
   matchesSearchAndOdds,
@@ -122,7 +122,7 @@ export default function MatchsPage() {
       ? 18_000
       : POLL_INTERVAL;
 
-  const matchesQuery = useMatchesFeedQuery({
+  const matchesQuery = useMatchesSlimFeedQuery({
     baseFallbackIntervalMs: baseMatchesPollMs,
   });
 
@@ -161,7 +161,7 @@ export default function MatchsPage() {
 
   const handlePullRefresh = useCallback(async () => {
     try {
-      const res = await forceRefreshMatchesFeed(queryClient);
+      const res = await forceRefreshMatchesSlimFeed(queryClient);
       setFeedMatches(res.matches);
     } catch {
       /* conserve l'affichage en cours si le réseau mobile est instable */

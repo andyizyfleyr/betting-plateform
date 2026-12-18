@@ -248,16 +248,10 @@ export function mergeSlimIntoFullMatches(
   newlyFinishedIds: number[];
 } {
   if (!prevMatches || prevMatches.length === 0) {
-    const needsFullMarkets = slimList.some(
-      (m) =>
-        m.status !== "finished" &&
-        (m.marketCount ?? 0) > 1 &&
-        (m.markets?.length ?? 0) <= 1
-    );
     return {
       merged: slimList,
       hasNewMatch: slimList.length > 0,
-      needsFullMarkets: slimList.length > 0 || needsFullMarkets,
+      needsFullMarkets: false,
       newlyFinishedIds: [],
     };
   }
@@ -268,38 +262,21 @@ export function mergeSlimIntoFullMatches(
   }
 
   let hasNewMatch = false;
-  let needsFullMarkets = false;
   const newlyFinishedIds: number[] = [];
 
   const merged = slimList.map((slim) => {
     const existing = prevById.get(slim.id);
     if (!existing) {
       hasNewMatch = true;
-      if (
-        slim.status !== "finished" &&
-        (slim.marketCount ?? 0) > 1 &&
-        (slim.markets?.length ?? 0) <= 1
-      ) {
-        needsFullMarkets = true;
-      }
       return slim;
     }
     if (existing.status !== "finished" && slim.status === "finished") {
       newlyFinishedIds.push(slim.id);
     }
-
-    const combined = mergeSingleSlimIntoFullMatch(existing, slim);
-    if (
-      combined.status !== "finished" &&
-      (combined.marketCount ?? 0) > 1 &&
-      (combined.markets?.length ?? 0) <= 1
-    ) {
-      needsFullMarkets = true;
-    }
-    return combined;
+    return mergeSingleSlimIntoFullMatch(existing, slim);
   });
 
-  return { merged, hasNewMatch, needsFullMarkets, newlyFinishedIds };
+  return { merged, hasNewMatch, needsFullMarkets: false, newlyFinishedIds };
 }
 
 /* ============================================================================

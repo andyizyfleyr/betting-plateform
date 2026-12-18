@@ -1,6 +1,6 @@
 import { hyperdriveHistory } from "./history-hyperdrive";
 import { getPublicResults } from "./public-results";
-import { buildLiveDelta, isLiveSnapshot, type LiveSnapshot } from "./live-delta";
+import { buildLiveDelta, isLiveSnapshot, type LiveMatch, type LiveSnapshot } from "./live-delta";
 import {
   routePartykitRequest,
   Server,
@@ -32,8 +32,10 @@ export interface Env {
 }
 
 const LIVE_ROOM_ID = "live-matches";
-const ALARM_INTERVAL_MS = 3_500;
-const SNAPSHOT_MAX_AGE_MS = 15_000;
+const ALARM_INTERVAL_MS = 4_000;
+const MIN_ALARM_INTERVAL_MS = 1_500;
+const MAX_ALARM_INTERVAL_MS = 12_000;
+const SNAPSHOT_MAX_AGE_MS = 25_000;
 
 function getSecret(env: Env): string {
   const s = env.PARTYKIT_SECRET;
@@ -100,6 +102,7 @@ export class Main extends Server<Env> {
   private lastSnapshotJson: string | null = null;
   private lastSnapshotAt = 0;
   private snapshotSequence = 0;
+  private lastApiToken: string | null = null;
 
   /** Les anciens clients reçoivent toujours les snapshots ; delta = opt-in. */
   private publishSnapshot(snapshot: LiveSnapshot): void {
@@ -207,6 +210,7 @@ export class Main extends Server<Env> {
     if (!appUrl) return;
 
     const secret = getSecret(this.env);
+    let nextDelayMs = ALARM_INTERVAL_MS;
     try {
       const res = await fetch(`${appUrl}/api/realtime/tick`, {
         method: "POST",
@@ -214,26 +218,76 @@ export class Main extends Server<Env> {
           Authorization: `Bearer ${secret}`,
           "Content-Type": "application/json",
         },
+        body: JSON.stringify(
+          this.lastApiToken ? { token: this.lastApiToken } : {},
+        ),
       });
       if (res.ok) {
         const data = (await res.json()) as {
+          delta?: boolean;
+          token?: string;
           matches?: unknown[];
+          order?: unknown[];
           serverTime?: string;
+          nextTickMs?: number;
         };
-        if (Array.isArray(data.matches)) {
+        if (
+          typeof data.nextTickMs === "number" &&
+          Number.isFinite(data.nextTickMs)
+        ) {
+          nextDelayMs = Math.max(
+            MIN_ALARM_INTERVAL_MS,
+            Math.min(MAX_ALARM_INTERVAL_MS, Math.round(data.nextTickMs)),
+          );
+        }
+        if (
+          data.delta === true &&
+          this.lastSnapshotJson &&
+          typeof data.token === "string" &&
+          Array.isArray(data.matches) &&
+          Array.isArray(data.order)
+        ) {
+          try {
+            const prev = JSON.parse(this.lastSnapshotJson) as LiveSnapshot;
+            const byId = new Map<number, LiveMatch>();
+            for (const match of prev.matches) byId.set(match.id, match);
+            for (const raw of data.matches as LiveMatch[]) {
+              if (raw && typeof raw === "object" && Number.isSafeInteger(raw.id)) {
+                byId.set(raw.id, raw);
+              }
+            }
+            const ordered: LiveMatch[] = [];
+            for (const id of data.order) {
+              if (typeof id !== "number") continue;
+              const found = byId.get(id);
+              if (found) ordered.push(found);
+            }
+            this.publishSnapshot({
+              type: "MATCHES_SNAPSHOT",
+              matches: ordered,
+              serverTime: data.serverTime ?? new Date().toISOString(),
+              ts: Date.now(),
+            });
+            this.lastApiToken = data.token;
+          } catch {
+            this.lastApiToken = null;
+          }
+        } else if (Array.isArray(data.matches)) {
           this.publishSnapshot({
             type: "MATCHES_SNAPSHOT",
             matches: data.matches as LiveSnapshot["matches"],
             serverTime: data.serverTime ?? new Date().toISOString(),
             ts: Date.now(),
           });
+          this.lastApiToken =
+            typeof data.token === "string" ? data.token : null;
         }
       }
     } catch {
       /* Tolérance réseau : la prochaine alarme reprendra automatiquement */
     } finally {
       if (this.hasActiveConnections()) {
-        await this.ctx.storage.setAlarm(Date.now() + ALARM_INTERVAL_MS);
+        await this.ctx.storage.setAlarm(Date.now() + nextDelayMs);
       }
     }
   }

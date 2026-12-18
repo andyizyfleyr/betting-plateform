@@ -36,8 +36,8 @@ import {
 } from "@/components/pulse-flash-loader";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  forceRefreshMatchesFeed,
-  useMatchesFeedQuery,
+  forceRefreshMatchesSlimFeed,
+  useMatchesSlimFeedQuery,
 } from "@/lib/party-realtime";
 import {
   deduplicateLeagueNames,
@@ -88,7 +88,7 @@ function AllMatchesContent() {
   const basePollMs =
     filter === "finished" || filter === "upcoming" ? 18_000 : POLL_INTERVAL;
 
-  const matchesQuery = useMatchesFeedQuery({
+  const matchesQuery = useMatchesSlimFeedQuery({
     baseFallbackIntervalMs: basePollMs,
   });
 
@@ -112,7 +112,7 @@ function AllMatchesContent() {
 
   const handlePullRefresh = useCallback(async () => {
     try {
-      const res = await forceRefreshMatchesFeed(queryClient);
+      const res = await forceRefreshMatchesSlimFeed(queryClient);
       setFeedMatches(res.matches);
     } catch {
       /* conserve l'affichage actuel sur réseau mobile instable */
