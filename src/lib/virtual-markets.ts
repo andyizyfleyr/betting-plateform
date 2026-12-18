@@ -14,7 +14,13 @@
 
 import { teamStrength } from "@/db/fixtures";
 import type { LiveScoreModel } from "@/db/fixtures";
-import { STAT_BOOK_MARKETS, buildScoreModelMarkets, type MarketGroup } from "./markets";
+import {
+  STAT_BOOK_MARKETS,
+  buildScoreModelMarkets,
+  buildScoreModelResultMarket,
+  marketsCatalogFingerprint,
+  type MarketGroup,
+} from "./markets";
 import { VIRTUAL_MATCH_SECONDS } from "./virtual-match";
 
 /** Buts attendus sur un match virtuel complet (moyenne football réaliste). */
@@ -200,14 +206,50 @@ export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
   });
 }
 
+/** Version « result seul » pour le flux slim et les cartes match. */
+export function buildVirtualResultMarket(input: VirtualMarketInput): {
+  result: MarketGroup | null;
+  marketCount: number;
+} {
+  const clean = sanitizeInput(input);
+  const model = virtualScoreModel(clean);
+  const isLive = clean.elapsedSeconds > 0;
+  const duration = durationOf(clean);
+  const params = {
+    homeTeam: clean.home,
+    awayTeam: clean.away,
+    homeScore: clean.homeScore,
+    awayScore: clean.awayScore,
+    minute: equivalentMinute(clean.elapsedSeconds, duration),
+    isLive,
+    model,
+    splitModel: null,
+    fixedOverround: VIRTUAL_OVERROUND,
+    excludeMarkets: [...VIRTUAL_EXCLUDED_MARKETS, ...STAT_BOOK_MARKETS],
+  };
+  const cacheKey = isLive
+    ? [
+        clean.home,
+        clean.away,
+        clean.homeScore,
+        clean.awayScore,
+        clean.elapsedSeconds,
+        clean.homeForm ?? 1,
+        clean.awayForm ?? 1,
+        duration,
+        marketsCatalogFingerprint(),
+      ].join("|")
+    : undefined;
+  return buildScoreModelResultMarket(params, cacheKey);
+}
+
 /** Cotes du bandeau 1x2 (identiques à la grille `result`). */
 export function virtualHeadline1x2(input: VirtualMarketInput): {
   oddsHome: number;
   oddsDraw: number;
   oddsAway: number;
 } {
-  const groups = buildVirtualMarkets(input);
-  const res = groups.find((g) => g.key === "result");
+  const res = buildVirtualResultMarket(input).result;
   const odds = (key: string, fallback: number) =>
     res?.outcomes.find((o) => o.key === key)?.odds ?? fallback;
   return {

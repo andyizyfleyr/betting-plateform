@@ -13,7 +13,7 @@ import { archiveConfig, encryptArchive, putArchiveObject } from "@/lib/r2-archiv
 export const ARCHIVE_STATUS_KEY = "history_archive_status_v1";
 const BATCH_SIZE = 400;
 const MAX_ROWS_PER_TABLE = 5_000;
-const DEFAULT_BUDGET_MS = 200_000;
+const DEFAULT_BUDGET_MS = 60_000;
 
 /** Tables archivées : nom SQL fixe (jamais d'entrée utilisateur) + condition de sélection. */
 const PLANS = [

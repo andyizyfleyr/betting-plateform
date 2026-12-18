@@ -9,6 +9,7 @@ import {
   buildLiveMarkets,
   buildMarkets,
   buildRealMatchMarkets,
+  buildRealMatchResultMarket,
   BOOK_ONLY_MARKETS,
   computeRealLiveHeadline1x2Odds,
   isRealMatchKickoffReached,
@@ -29,7 +30,7 @@ import {
   virtualElapsedSeconds,
   resolveVirtualDurationSeconds,
 } from "@/lib/virtual-match";
-import { buildVirtualMarkets } from "@/lib/virtual-markets";
+import { buildVirtualMarkets, buildVirtualResultMarket } from "@/lib/virtual-markets";
 
 function toIsoString(v: Date | string | null | undefined): string {
   if (!v) return new Date().toISOString();
@@ -208,9 +209,10 @@ function deriveScoreFromEvents(
   return { home, away };
 }
 
-export function serializePublicMatch(
+function serializePublicMatchInternal(
   rawRow: MatchRow,
-  now = Date.now(),
+  now: number,
+  slim: boolean,
 ): ClientMatch {
   // Score jamais persisté (NULL) mais chronologie présente : on sert le score
   // déduit des buts — un « 0:0 » ne doit jamais contredire la timeline des buteurs.
@@ -318,25 +320,41 @@ export function serializePublicMatch(
             : feedStale
               ? "feed_stale"
               : "late_lock";
-    const markets = clampMarketOdds(buildRealMatchMarkets(m, now));
+    let markets: MarketGroup[];
+    let marketCount: number;
+    if (slim) {
+      const built = buildRealMatchResultMarket(m, now);
+      markets = clampMarketOdds(built.result ? [built.result] : []);
+      marketCount = built.marketCount;
+    } else {
+      markets = clampMarketOdds(buildRealMatchMarkets(m, now));
+      marketCount = markets.length;
+    }
     const resGroup = markets.find((g) => g.key === "result");
-    const liveHeadline =
-      m.status === "live"
+    const missingResultOdds =
+      !resGroup ||
+      !resGroup.outcomes.some((o) => o.key === "home") ||
+      !resGroup.outcomes.some((o) => o.key === "away") ||
+      (m.oddsDraw != null &&
+        !resGroup.outcomes.some((o) => o.key === "draw"));
+    const liveHeadline = missingResultOdds
+      ? m.status === "live"
         ? computeRealLiveHeadline1x2Odds(m)
         : {
             oddsHome: m.oddsHome,
             oddsDraw: m.oddsDraw,
             oddsAway: m.oddsAway,
-          };
+          }
+      : null;
     const oddsHome =
       resGroup?.outcomes.find((o) => o.key === "home")?.odds ??
-      liveHeadline.oddsHome;
+      liveHeadline!.oddsHome;
     const oddsDraw =
       resGroup?.outcomes.find((o) => o.key === "draw")?.odds ??
-      liveHeadline.oddsDraw;
+      liveHeadline!.oddsDraw;
     const oddsAway =
       resGroup?.outcomes.find((o) => o.key === "away")?.odds ??
-      liveHeadline.oddsAway;
+      liveHeadline!.oddsAway;
 
     const {
       feedSyncedAt: _feedSyncedAt,
@@ -369,14 +387,14 @@ export function serializePublicMatch(
       redAway: m.redAway ?? 0,
       events: m.events ?? [],
       country: matchCountry(m),
-      realStats: m.realStats ?? null,
+      realStats: slim ? null : (m.realStats ?? null),
       htHomeScore: m.htHomeScore ?? m.realStats?.htHomeScore ?? null,
       htAwayScore: m.htAwayScore ?? m.realStats?.htAwayScore ?? null,
       externalId: m.externalId ?? null,
       autoSync: Boolean(m.autoSync ?? true),
       ...(clockAnchor ? { clockAnchor } : {}),
       markets,
-      marketCount: markets.length,
+      marketCount,
     };
   }
 
@@ -397,9 +415,9 @@ export function serializePublicMatch(
   // Deux familles de marchés, comme deux moteurs :
   // - virtuel : grille courte et pricing propre, recalculés sur le temps réel restant ;
   // - réel : grille complète historique.
-  const markets = clampMarketOdds(
-    m.status === "finished"
-      ? buildVirtualMarkets({
+  const virtualInput =
+    m.status === "finished" || (m.status !== "live" && m.source === "virtual")
+      ? {
           home: m.homeTeam,
           away: m.awayTeam,
           homeScore: 0,
@@ -408,9 +426,9 @@ export function serializePublicMatch(
           homeForm: formOpts.homeForm,
           awayForm: formOpts.awayForm,
           durationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
-        })
+        }
       : m.status === "live"
-        ? buildVirtualMarkets({
+        ? {
             home: m.homeTeam,
             away: m.awayTeam,
             homeScore: m.homeScore ?? 0,
@@ -423,8 +441,8 @@ export function serializePublicMatch(
             homeForm: formOpts.homeForm,
             awayForm: formOpts.awayForm,
             durationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
-          })
-        : buildVirtualMarkets({
+          }
+        : {
             home: m.homeTeam,
             away: m.awayTeam,
             homeScore: 0,
@@ -433,8 +451,17 @@ export function serializePublicMatch(
             homeForm: formOpts.homeForm,
             awayForm: formOpts.awayForm,
             durationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
-          }),
-  );
+          };
+  let markets: MarketGroup[];
+  let marketCount: number;
+  if (slim) {
+    const built = buildVirtualResultMarket(virtualInput);
+    markets = clampMarketOdds(built.result ? [built.result] : []);
+    marketCount = built.marketCount;
+  } else {
+    markets = clampMarketOdds(buildVirtualMarkets(virtualInput));
+    marketCount = markets.length;
+  }
 
   const resGroup = markets.find((g) => g.key === "result");
   const oddsHome =
@@ -470,32 +497,30 @@ export function serializePublicMatch(
     redAway: m.redAway ?? 0,
     events: m.events ?? [],
     country: matchCountry(m),
-    ...(telemetry ? { telemetry } : {}),
+    ...(slim ? { realStats: null } : {}),
+    ...(telemetry && !slim ? { telemetry } : {}),
     ...(clockAnchor ? { clockAnchor } : {}),
     markets,
-    marketCount: markets.length,
+    marketCount,
   };
+}
+
+export function serializePublicMatch(
+  rawRow: MatchRow,
+  now = Date.now(),
+): ClientMatch {
+  return serializePublicMatchInternal(rawRow, now, false);
 }
 
 /**
  * Version ultra-légère (~88 % d'octets en moins) pour le polling 5 s mobile (`GET /api/matches/slim`).
- * Conserve l'intégralité des cotes 1X2 live, scores, minute, cartons rouges, logos, `marketCount`
- * et uniquement le groupe `result` dans `markets`, tandis que `GET /api/matches/[id]` sert les
- * 18–19 groupes complets + `realStats` + `telemetry` à la demande.
+ * Construit réellement le seul groupe `result` (sans pricer les ~100 autres marchés), tout en
+ * conservant le `marketCount` exact, les scores, la minute, les cartons rouges et les logos.
+ * `GET /api/matches/[id]` sert les marchés complets + `realStats` + `telemetry` à la demande.
  */
 export function serializeSlimPublicMatch(
   rawRow: MatchRow,
   now = Date.now(),
 ): ClientMatch {
-  const full = serializePublicMatch(rawRow, now);
-  const resGroup = full.markets.find((g) => g.key === "result");
-  const { telemetry: _telemetry, realStats: _realStats, ...rest } = full;
-  void _telemetry;
-  void _realStats;
-  return {
-    ...rest,
-    realStats: null,
-    marketCount: full.markets.length,
-    markets: resGroup ? [resGroup] : [],
-  };
+  return serializePublicMatchInternal(rawRow, now, true);
 }

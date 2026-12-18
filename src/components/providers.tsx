@@ -53,7 +53,6 @@ import {
 } from "@/lib/party-realtime";
 import {
   getBrowserQueryClient,
-  preferFresherDetailCaches,
   preferNewerServerTime,
   pulseQueryKeys,
 } from "@/lib/query-client";
@@ -361,8 +360,8 @@ function ProvidersRealtimeQueries({
 }) {
   const { wsConnected } = useRealtimeStatus();
   const { isConstrained, isOffline } = useNetworkQuality();
-  const bgMatchesIntervalMs = getAdaptiveIntervalMs(6_000, isConstrained);
-  const bgWsFullSyncMs = getAdaptiveIntervalMs(12_000, isConstrained);
+  const bgMatchesIntervalMs = getAdaptiveIntervalMs(10_000, isConstrained);
+  const bgWsFullSyncMs = getAdaptiveIntervalMs(20_000, isConstrained);
   const bgBetsActiveMs = getAdaptiveIntervalMs(8_000, isConstrained);
   const bgBetsIdleMs = getAdaptiveIntervalMs(20_000, isConstrained);
 
@@ -388,19 +387,16 @@ function ProvidersRealtimeQueries({
   const queryClient = useQueryClient();
 
   const bgMatchesQuery = useQuery({
-    queryKey: pulseQueryKeys.matches,
+    queryKey: pulseQueryKeys.matchesSlim,
     // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
     // plus récent ne doit pas écraser le cache (course → flash de score).
     queryFn: async () =>
-      preferFresherDetailCaches(
-        queryClient,
-        preferNewerServerTime(
-          queryClient.getQueryData<{
-            matches: ClientMatch[];
-            serverTime?: string;
-          }>(pulseQueryKeys.matches),
-          await api.matches(),
-        ),
+      preferNewerServerTime(
+        queryClient.getQueryData<{
+          matches: ClientMatch[];
+          serverTime?: string;
+        }>(pulseQueryKeys.matchesSlim),
+        await api.matchesSlim(),
       ),
     enabled: shouldSyncBgMatches,
     refetchInterval: (q) => {

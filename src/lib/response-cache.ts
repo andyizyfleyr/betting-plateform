@@ -43,19 +43,22 @@ export interface EdgeCachePolicy {
   tags?: readonly string[];
 }
 
-const MATCHES_CACHE_TTL_MS = 4_000;
+const MATCHES_CACHE_TTL_MS = 8_000;
+const MATCHES_FULL_CACHE_TTL_MS = 15_000;
 // L'historique est reconstruit à partir de 240 matchs terminés (événements
 // compris) : c'est l'une des lectures les plus lourdes de la plateforme.
-// 30 s de fraîcheur suffisent — un match se termine rarement entre deux clics,
+// 30 s de fraîcheur suffisent - un match se termine rarement entre deux clics,
 // et la fiche d'un match précis est toujours relue individuellement.
 const HISTORY_CACHE_TTL_MS = 30_000;
 const PREDICTIONS_CATALOG_TTL_MS = 30_000;
 const TAG_PURGE_COOLDOWN_MS = 1_500;
+const LIVE_SNAPSHOT_DEDUPE_MS = 2_500;
 
 interface GlobalResponseCacheStore {
   matchesPayload: CachedJsonPayload | null;
   matchesSlimPayload: CachedJsonPayload | null;
   lastPublishedSlimEtag: string | null;
+  lastLiveSnapshotPublishAt: number;
   historyBasePayload: CachedJsonPayload | null;
   historyParsedItems: unknown[] | null;
   historyServerTime: string | null;
@@ -74,6 +77,7 @@ function store(): GlobalResponseCacheStore {
       matchesPayload: null,
       matchesSlimPayload: null,
       lastPublishedSlimEtag: null,
+      lastLiveSnapshotPublishAt: 0,
       historyBasePayload: null,
       historyParsedItems: null,
       historyServerTime: null,
@@ -108,7 +112,7 @@ export async function runSingleflight<T>(
 export function getMatchesPayloadCache(allowStaleFallback = false): CachedJsonPayload | null {
   const entry = store().matchesPayload;
   if (!entry) return null;
-  if (allowStaleFallback || Date.now() - entry.at < MATCHES_CACHE_TTL_MS) {
+  if (allowStaleFallback || Date.now() - entry.at < MATCHES_FULL_CACHE_TTL_MS) {
     return entry;
   }
   return null;
@@ -134,7 +138,25 @@ export function getMatchesSlimPayloadCache(allowStaleFallback = false): CachedJs
   return null;
 }
 
-export function setMatchesSlimPayloadCache(data: unknown): CachedJsonPayload {
+export function markLiveSnapshotPublished(at = Date.now()): void {
+  store().lastLiveSnapshotPublishAt = at;
+}
+
+/** Anti-duplication : le tick PartyKit pousse déjà le snapshot complet juste avant. */
+export function claimLiveSnapshotBroadcast(
+  minIntervalMs = LIVE_SNAPSHOT_DEDUPE_MS,
+): boolean {
+  const s = store();
+  const now = Date.now();
+  if (now - s.lastLiveSnapshotPublishAt < minIntervalMs) return false;
+  s.lastLiveSnapshotPublishAt = now;
+  return true;
+}
+
+export function setMatchesSlimPayloadCache(
+  data: unknown,
+  publish = true,
+): CachedJsonPayload {
   const json = JSON.stringify(data);
   const entry: CachedJsonPayload = {
     json,
@@ -145,8 +167,12 @@ export function setMatchesSlimPayloadCache(data: unknown): CachedJsonPayload {
   s.matchesSlimPayload = entry;
   if (s.lastPublishedSlimEtag !== entry.etag && data && typeof data === "object") {
     s.lastPublishedSlimEtag = entry.etag;
+    if (!publish) return entry;
     const candidate = data as { matches?: unknown[]; serverTime?: string };
-    if (Array.isArray(candidate.matches)) {
+    if (
+      Array.isArray(candidate.matches) &&
+      claimLiveSnapshotBroadcast()
+    ) {
       publishPartyRoomEvent(PARTY_LIVE_MATCHES_ROOM, {
         type: "MATCHES_SNAPSHOT",
         matches: candidate.matches,

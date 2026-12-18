@@ -112,11 +112,18 @@ type Cache = {
   quotes: ProviderQuote[];
   inFlight: Promise<void> | null;
   lastError: string | null;
+  /** Échecs consécutifs : pilote le backoff exponentiel anti-martèlement. */
+  fails?: number;
   /** Taille de page réellement servie (50 = repli sur la page standard). */
   count: number | null;
   /** Raison du repli quand la page élargie n'a pas été servie (diagnostic). */
   countError: string | null;
 };
+
+let oddsMutationVersion = 1;
+export function oddsProviderVersion(): number {
+  return oddsMutationVersion;
+}
 
 const liveKey = "__pulse1xbetLiveFeed";
 const lineKey = "__pulse1xbetLineFeed";
@@ -638,10 +645,11 @@ async function refresh(
 ): Promise<void> {
   if (!isOddsProviderEnabled()) return;
   const c = cacheFor(cacheKey);
-  // Cache vide (échec réseau, démarrage à froid, nouvelle instance) : on retente tout de suite
-  // plutôt que d'attendre le TTL complet — sinon la fiche match reste sans cotes du book pendant
-  // plusieurs minutes. Le délai court évite de marteler le flux.
-  const wait = c.quotes.length > 0 ? ttl : EMPTY_CACHE_RETRY_MS;
+  const wait = c.lastError
+    ? Math.min(30_000 * 2 ** Math.min((c.fails ?? 1) - 1, 4), 300_000)
+    : c.quotes.length > 0
+      ? ttl
+      : EMPTY_CACHE_RETRY_MS;
   if (!force && Date.now() - c.at < wait) return;
   if (c.inFlight) return c.inFlight;
   c.inFlight = (async () => {
@@ -667,12 +675,14 @@ async function refresh(
         c.countError = `${wide}: ${wideErr instanceof Error ? wideErr.message : String(wideErr)}`;
       }
       c.lastError = null;
+      c.fails = 0;
     } catch (err) {
       c.lastError = err instanceof Error ? err.message : String(err);
+      c.fails = (c.fails ?? 0) + 1;
     } finally {
-      // Même en cas d'échec on repousse la prochaine tentative : pas de martèlement du flux.
       c.at = Date.now();
       c.inFlight = null;
+      oddsMutationVersion++;
     }
   })();
   return c.inFlight;
@@ -682,7 +692,12 @@ async function refresh(
 async function refreshLineExtra(force = false): Promise<void> {
   if (!isOddsProviderEnabled()) return;
   const c = cacheFor(lineExtraKey);
-  if (!force && Date.now() - c.at < LINE_TTL_MS) return;
+  const wait = c.lastError
+    ? Math.min(60_000 * 2 ** Math.min((c.fails ?? 1) - 1, 4), 600_000)
+    : c.quotes.length > 0
+      ? LINE_TTL_MS
+      : EMPTY_CACHE_RETRY_MS;
+  if (!force && Date.now() - c.at < wait) return;
   if (c.inFlight) return c.inFlight;
   c.inFlight = (async () => {
     try {
@@ -691,11 +706,14 @@ async function refreshLineExtra(force = false): Promise<void> {
       );
       c.count = 0;
       c.lastError = null;
+      c.fails = 0;
     } catch (err) {
       c.lastError = err instanceof Error ? err.message : String(err);
+      c.fails = (c.fails ?? 0) + 1;
     } finally {
       c.at = Date.now();
       c.inFlight = null;
+      oddsMutationVersion++;
     }
   })();
   return c.inFlight;
@@ -1333,6 +1351,7 @@ async function loadGameLines(
       if (quote) entry!.quote = quote;
       entry!.lastError = quote ? null : describeGamePayload(payload, gameId);
       entry!.fails = quote ? 0 : (entry!.fails ?? 0) + 1;
+      oddsMutationVersion++;
     } catch (err) {
       entry!.lastError = err instanceof Error ? err.message : String(err);
       entry!.fails = (entry!.fails ?? 0) + 1;

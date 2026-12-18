@@ -312,6 +312,14 @@ export function DesktopBetslipSidebar() {
   } | null>(null);
   const inFlightRef = useRef(false);
   const idempotencySlotRef = useRef<{ key: string; sig: string } | null>(null);
+  const finishedSecondaryIdsRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const finished = new Set<number>();
+    for (const m of feedMatches ?? []) {
+      if (m.status === "finished") finished.add(m.id);
+    }
+    finishedSecondaryIdsRef.current = finished;
+  }, [feedMatches]);
 
   const hasPredLegs = comboLegs.some((l) => l.kind === "prediction");
   const secondarySportIdsKey = useMemo(
@@ -354,14 +362,24 @@ export function DesktopBetslipSidebar() {
           })
           .catch(() => undefined);
       }
-      if (secondaryIds.length > 0) {
+      const activeSecondaryIds = secondaryIds.filter(
+        (id) => !finishedSecondaryIdsRef.current.has(id),
+      );
+      if (activeSecondaryIds.length > 0) {
         void Promise.all(
-          secondaryIds.map((id) => api.matchById(id).catch(() => null))
+          activeSecondaryIds.map((id) =>
+            api.matchById(id).catch(() => null),
+          ),
         ).then((results) => {
           if (!active) return;
           const next: Record<number, ClientMatch> = {};
           for (const r of results) {
-            if (r?.match) next[r.match.id] = r.match;
+            if (r?.match) {
+              next[r.match.id] = r.match;
+              if (r.match.status === "finished") {
+                finishedSecondaryIdsRef.current.add(r.match.id);
+              }
+            }
           }
           if (Object.keys(next).length > 0) {
             setDetailMatchesById((prev) => ({ ...prev, ...next }));
@@ -372,7 +390,7 @@ export function DesktopBetslipSidebar() {
     };
 
     refreshSidebarLive();
-    const id = setInterval(refreshSidebarLive, 3_500);
+    const id = setInterval(refreshSidebarLive, 12_000);
     return () => {
       active = false;
       clearInterval(id);

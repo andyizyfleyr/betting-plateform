@@ -27,7 +27,6 @@ import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import {
   mergeSingleSlimIntoFullMatch,
   mergeSlimIntoFullMatches,
-  preferFresherDetailCaches,
   preferNewerServerTime,
   pulseQueryKeys,
   writeMatchEverywhere,
@@ -74,8 +73,6 @@ export function PartyRealtimeBridge({
   const queryClient = useQueryClient();
   const [wsConnected, setWsConnected] = useState(false);
   const [userWsConnected, setUserWsConnected] = useState(false);
-  const lastFullHydrateAtRef = useRef<number>(0);
-  const hydratingFullRef = useRef<boolean>(false);
   const onMatchesUpdatedRef = useRef(onMatchesUpdated);
   useEffect(() => {
     onMatchesUpdatedRef.current = onMatchesUpdated;
@@ -117,7 +114,7 @@ export function PartyRealtimeBridge({
       protocol: partyProtocol,
     });
 
-    const WS_SNAPSHOT_LIVENESS_MS = 9_000;
+    const WS_SNAPSHOT_LIVENESS_MS = 24_000;
     let lastSnapshotAt = 0;
     let deltaSnapshot: ClientMatch[] | null = null;
     let deltaSequence: number | null = null;
@@ -225,16 +222,10 @@ export function PartyRealtimeBridge({
           const listFresh =
             !emptyWipe && !isOlderThanCache(prevData?.serverTime);
 
-          const hasActiveMatchesObserver =
-            (queryClient
-              .getQueryCache()
-              .find({ queryKey: pulseQueryKeys.matches })
-              ?.getObserversCount() ?? 0) > 0;
-
-          const { merged, hasNewMatch, needsFullMarkets, newlyFinishedIds } =
+          const { merged, newlyFinishedIds } =
             mergeSlimIntoFullMatches(prevData?.matches, msg.matches);
 
-          if ((prevData || hasActiveMatchesObserver) && listFresh) {
+          if (prevData && listFresh) {
             queryClient.setQueryData<{
               matches: ClientMatch[];
               serverTime?: string;
@@ -312,46 +303,6 @@ export function PartyRealtimeBridge({
             });
           }
 
-          if (
-            hasActiveMatchesObserver &&
-            listFresh &&
-            (!prevData || hasNewMatch || needsFullMarkets)
-          ) {
-            void queryClient.invalidateQueries({
-              queryKey: pulseQueryKeys.matches,
-            });
-            const now = Date.now();
-            if (
-              !hydratingFullRef.current &&
-              now - lastFullHydrateAtRef.current >= 4_000
-            ) {
-              hydratingFullRef.current = true;
-              lastFullHydrateAtRef.current = now;
-              void queryClient
-                .fetchQuery({
-                  queryKey: pulseQueryKeys.matches,
-                  queryFn: async () =>
-                    preferNewerServerTime(
-                      queryClient.getQueryData<{
-                        matches: ClientMatch[];
-                        serverTime?: string;
-                      }>(pulseQueryKeys.matches),
-                      await api.matches(),
-                    ),
-                  staleTime: 2_000,
-                })
-                .then((fullRes) => {
-                  if (fullRes?.matches) {
-                    rememberMatches(fullRes.matches);
-                    onMatchesUpdatedRef.current?.(fullRes.matches);
-                  }
-                })
-                .catch(() => undefined)
-                .finally(() => {
-                  hydratingFullRef.current = false;
-                });
-            }
-          }
           if (newlyFinishedIds.length > 0) {
             void queryClient.invalidateQueries({
               queryKey: pulseQueryKeys.matchHistory,
@@ -361,9 +312,6 @@ export function PartyRealtimeBridge({
         }
 
         if (msg.type === "MATCHES_INVALIDATE") {
-          void queryClient.invalidateQueries({
-            queryKey: pulseQueryKeys.matches,
-          });
           void queryClient.invalidateQueries({
             queryKey: pulseQueryKeys.matchesSlim,
           });
@@ -513,9 +461,14 @@ export function PartyRealtimeBridge({
 export async function forceRefreshMatchesFeed(
   queryClient: QueryClient
 ): Promise<{ matches: ClientMatch[]; serverTime?: string }> {
-  const res = await api.matches({ forceRefresh: true });
-  const fresh = preferFresherDetailCaches(queryClient, res);
-  queryClient.setQueryData(pulseQueryKeys.matches, fresh);
+  const res = await api.matchesSlim({ forceRefresh: true });
+  const fresh = preferNewerServerTime(
+    queryClient.getQueryData<{
+      matches: ClientMatch[];
+      serverTime?: string;
+    }>(pulseQueryKeys.matchesSlim),
+    res
+  );
   queryClient.setQueryData(pulseQueryKeys.matchesSlim, fresh);
   return fresh;
 }
@@ -584,48 +537,7 @@ export function useMatchesFeedQuery(options?: {
   baseFallbackIntervalMs?: number;
   initialMatches?: ClientMatch[];
 }) {
-  const { wsConnected } = useRealtimeStatus();
-  const { isConstrained, isOffline } = useNetworkQuality();
-  const queryClient = useQueryClient();
-  const baseMs = options?.baseFallbackIntervalMs ?? 5_000;
-  const fallbackMs = getAdaptiveIntervalMs(baseMs, isConstrained);
-  const wsFullSyncMs = getAdaptiveIntervalMs(12_000, isConstrained);
-
-  return useQuery({
-    queryKey: pulseQueryKeys.matches,
-    // Garde `serverTime` : une réponse plus ancienne résolue après un snapshot WS
-    // plus récent ne doit pas écraser le cache (course → flash de score).
-    queryFn: async () =>
-      preferFresherDetailCaches(
-        queryClient,
-        preferNewerServerTime(
-          queryClient.getQueryData<{
-            matches: ClientMatch[];
-            serverTime?: string;
-          }>(pulseQueryKeys.matches),
-          await api.matches(),
-        ),
-      ),
-    enabled: (options?.enabled ?? true) && !isOffline,
-    initialData:
-      options?.initialMatches && options.initialMatches.length > 0
-        ? { matches: options.initialMatches }
-        : undefined,
-    initialDataUpdatedAt:
-      options?.initialMatches && options.initialMatches.length > 0
-        ? () => Date.now() - 2_000
-        : undefined,
-    // Même quand le flux WebSocket slim (1X2/score/minute) est actif, resynchronise
-    // les 18 marchés secondaires toutes les 12 s (et bascule à 5 s hors WS).
-    refetchInterval: (q) => {
-      const base = wsConnected ? wsFullSyncMs : fallbackMs;
-      const failures = q.state.fetchFailureCount;
-      // Backoff exponentiel sur erreurs (idem Providers) : ×2 par échec,30 s max.
-      if (failures <= 0) return base;
-      return Math.min(base * 2 ** Math.min(failures, 5), 30_000);
-    },
-    refetchIntervalInBackground: false,
-  });
+  return useMatchesSlimFeedQuery(options);
 }
 
 /**
@@ -682,9 +594,9 @@ export function useMatchDetailQuery(
     isFinished?: boolean;
   }
 ) {
+  const { wsConnected } = useRealtimeStatus();
   const { isConstrained, isOffline } = useNetworkQuality();
   const queryClient = useQueryClient();
-  const detailIntervalMs = getAdaptiveIntervalMs(5_000, isConstrained);
   const initialIsSlim =
     Boolean(options?.initialMatch) &&
     options?.initialMatch?.status !== "finished" &&
@@ -728,9 +640,17 @@ export function useMatchDetailQuery(
       }
       return failureCount < 2;
     },
-    // Rafraîchit toujours `/api/matches/[id]` (~3 Ko) toutes les 5 s pour maintenir
-    // les 19 marchés complets, les stats réelles et la télémétrie 2D en direct.
-    refetchInterval: options?.isFinished ? false : detailIntervalMs,
+    // Cadence adaptée au statut : live 8 s (15 s avec WS), à venir 20 s (45 s avec WS),
+    // terminé : plus aucun poll. Le WS pousse déjà les changements en direct.
+    refetchInterval: (q) => {
+      if (options?.isFinished) return false;
+      const match = q.state.data?.match ?? options?.initialMatch;
+      if (match?.status === "finished") return false;
+      if (match?.status === "live") {
+        return getAdaptiveIntervalMs(wsConnected ? 15_000 : 8_000, isConstrained);
+      }
+      return getAdaptiveIntervalMs(wsConnected ? 45_000 : 20_000, isConstrained);
+    },
     refetchIntervalInBackground: false,
   });
 }

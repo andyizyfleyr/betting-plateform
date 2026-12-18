@@ -20,9 +20,9 @@ function safeBearerEquals(headerValue: string | null, expectedSecret: string): b
 }
 
 /**
- * GET /api/cron/archive — archivage quotidien de l'historique vers R2.
+ * GET /api/cron/archive — archivage hebdomadaire de l'historique vers R2.
  *
- * Appelé une fois par jour par le cron Vercel (`vercel.json`, 03h15 UTC) qui envoie
+ * Appelé une fois par semaine par le cron Vercel (`vercel.json`, dimanche 03h15 UTC) qui envoie
  * `Authorization: Bearer $CRON_SECRET`. Un administrateur connecté peut aussi le
  * déclencher à la main (`?dry=1` pour une estimation sans écriture).
  *
