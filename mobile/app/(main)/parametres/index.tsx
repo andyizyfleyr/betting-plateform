@@ -37,7 +37,7 @@ import { TransferCodeSheet } from "@/components/transfer-code-sheet";
 import { useApp } from "@/context/app-context";
 import { api, type ClientUser, type ClientWalletData } from "@/lib/api";
 import { getCachedWallet } from "@/lib/entity-cache";
-import { eur, formatPlacedAt } from "@/lib/format";
+import { availableBalance, eur, formatPlacedAt } from "@/lib/format";
 import { writeUserPreferences } from "@/lib/user-preferences";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
 import { createIdempotencyKey, isBiometricLoginEnabled, requestJson, setBiometricLoginEnabled } from "@/lib/http";
@@ -423,7 +423,7 @@ export default function ParametresScreen() {
           <View style={styles.walletTopRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.walletLabelWhite}>Solde disponible</Text>
-              <Text style={styles.walletAmountWhite}>{balanceVisible ? eur(user.balance) : "••••••"}</Text>
+              <Text style={styles.walletAmountWhite}>{balanceVisible ? availableBalance(user.balance) : "••••••"}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel={balanceVisible ? "Masquer le solde du portefeuille" : "Afficher le solde du portefeuille"} onPress={toggleBalanceHidden} style={styles.eyeButtonWhite}>
               {balanceVisible ? <Eye size={18} color={COLORS.ink} /> : <EyeOff size={18} color={COLORS.ink} />}

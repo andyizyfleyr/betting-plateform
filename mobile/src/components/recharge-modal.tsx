@@ -28,7 +28,7 @@ import {
   formatPresetChip,
   localToEur,
 } from "@/lib/countries";
-import { eur } from "@/lib/format";
+import { eur, availableBalance } from "@/lib/format";
 import { BALANCE_MASK, useBalanceHidden } from "@/lib/balance-visibility";
 import { openInAppUrl } from "@/lib/external-url";
 import { useRouter } from "@/lib/router";
@@ -211,7 +211,7 @@ export function RechargeModal() {
           <View style={styles.topRow}>
             <View>
               <Text style={styles.title}>Recharger mon compte</Text>
-              <Text style={styles.sub}>Solde actuel: {balanceHidden ? BALANCE_MASK : eur(balance)}</Text>
+              <Text style={styles.sub}>Solde actuel: {balanceHidden ? BALANCE_MASK : availableBalance(balance)}</Text>
             </View>
             <Pressable onPress={closeRecharge} style={styles.closeBtn}>
               <X size={17} color={COLORS.mist} strokeWidth={2.2} />

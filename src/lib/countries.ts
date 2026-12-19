@@ -1107,6 +1107,11 @@ export function formatPresetChip(localAmount: number, currency: unknown): string
   });
 }
 
+/** Solde utilisable en unités locales, sans modifier le solde pivot ni arrondir au-dessus des fonds. */
+export function formatSpendableBalance(balanceEur: number, currency: unknown): string {
+  return formatLocalAmount(maxSpendableLocalFromEur(balanceEur, currency), currency);
+}
+
 /** Chaîne propre pour pré-remplir un champ de saisie locale (ex: "500" ou "12.5"). */
 export function formatLocalInputString(
   localAmount: number,
