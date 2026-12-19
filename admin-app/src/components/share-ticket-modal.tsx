@@ -112,7 +112,7 @@ export function ShareTicketModal({
   const handleNativeShare = async () => {
     try {
       await Share.share({
-        message: `Ticket PULSE #${bet.id}\n${title}\n${bet.selectionLabel} @ ${formatOdds(bet.odds, oddsFormat)}\nMise : ${eur(bet.stake)} · Gain potentiel : ${eur(bet.potentialWin)}${couponMessage}\nhttps://betting-plateform.netlify.app`,
+        message: `Ticket PULSE #${bet.id}\n${title}\n${bet.selectionLabel} @ ${formatOdds(bet.odds, oddsFormat)}\nMise : ${eur(bet.stake)} · Gain potentiel : ${eur(bet.potentialWin)}${couponMessage}\nhttps://be-plateform.vercel.app`,
       });
     } catch {
       /* annulé */

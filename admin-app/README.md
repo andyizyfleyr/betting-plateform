@@ -74,11 +74,11 @@ npm install
 npm run android          # Expo Go / appareil branché
 ```
 
-Par défaut l'API visée est `https://betting-plateform.netlify.app`. Pour une autre
+Par défaut l'API visée est `https://be-plateform.vercel.app`. Pour une autre
 cible :
 
 ```bash
-EXPO_PUBLIC_API_URL=https://betting-plateform.netlify.app npx expo start --android
+EXPO_PUBLIC_API_URL=https://be-plateform.vercel.app npx expo start --android
 ```
 
 ## Build APK (EAS)
@@ -139,7 +139,7 @@ L'OTA est **activé** et pointe sur le canal dédié `/api/admin-expo` (jamais
 
 | Élément | Valeur |
 |---|---|
-| URL OTA | `https://betting-plateform.netlify.app/api/admin-expo` |
+| URL OTA | `https://be-plateform.vercel.app/api/admin-expo` |
 | Projet EAS | `pulseadmin-android` · `50f060f9-1590-483a-810b-61770a24146c` (owner `andyizyfleur`) |
 | runtimeVersion | `pulse-admin-sdk52-v1` |
 | Canal (`expo-channel-name`) | `admin` |
@@ -154,7 +154,7 @@ git add ../public/admin-expo ../src/lib/admin-expo-meta.json && git commit -m "O
 
 Après le déploiement Vercel, l'app installée télécharge la mise à jour au
 prochain lancement. Contrôle du canal : ouvrir
-`https://betting-plateform.netlify.app/api/admin-expo` dans un navigateur.
+`https://be-plateform.vercel.app/api/admin-expo` dans un navigateur.
 
 Un APK d'un autre `runtimeVersion` (app joueur incluse) reçoit `204 no-update` :
 aucun mélange de bundles n'est possible.
