@@ -22,6 +22,7 @@ interface CardOverlayLinkProps {
   href: string;
   label: string;
   onBeforeNavigate?: () => void;
+  onIntent?: () => void;
   className?: string;
 }
 
@@ -37,11 +38,13 @@ export function CardOverlayLink({
   href,
   label,
   onBeforeNavigate,
+  onIntent,
   className,
 }: CardOverlayLinkProps) {
   const router = useRouter();
   const prefetchedRef = useRef(false);
   const timersRef = useRef<number[]>([]);
+  const hoverTimerRef = useRef<number | null>(null);
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -53,6 +56,7 @@ export function CardOverlayLink({
   useEffect(() => {
     return () => {
       clearTimers();
+      if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
     };
   }, [clearTimers]);
 
@@ -122,7 +126,22 @@ export function CardOverlayLink({
       prefetch={false}
       aria-label={label}
       onTouchStart={warmTarget}
-      onPointerEnter={warmTarget}
+      onPointerEnter={(event) => {
+        warmTarget();
+        if (event.pointerType === "mouse" && onIntent) {
+          if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+          hoverTimerRef.current = window.setTimeout(() => {
+            hoverTimerRef.current = null;
+            onIntent();
+          }, 200);
+        }
+      }}
+      onPointerLeave={() => {
+        if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }}
+      onPointerDown={onIntent}
+      onFocus={onIntent}
       onClick={handleClick}
       className={cn(
         "absolute inset-0 z-0 block overflow-hidden rounded-2xl transition-colors hover:bg-elev/15 active:bg-elev/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-betclic-red/70",

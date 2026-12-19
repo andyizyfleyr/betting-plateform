@@ -16,6 +16,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import PartySocket from "partysocket";
+import { fetchMobileMatchDetail } from "@/lib/match-detail-prefetch";
 import {
   ApiHttpError,
   api,
@@ -639,18 +640,7 @@ export function useMobileMatchDetailQuery(
 
   return useQuery({
     queryKey: mobileQueryKeys.matchDetail(matchId),
-    // Garde `serverTime` : ne jamais écraser une fiche plus récente (anti-flash but).
-    queryFn: async () => {
-      const payload = preferNewerServerTime(
-        queryClient.getQueryData<{
-          match: ClientMatch;
-          serverTime?: string;
-        }>(mobileQueryKeys.matchDetail(matchId)),
-        await api.matchById(matchId),
-      );
-      if (payload?.match) writeMatchEverywhere(queryClient, payload);
-      return payload;
-    },
+    queryFn: () => fetchMobileMatchDetail(queryClient, matchId),
     enabled:
       (options?.enabled ?? true) && Number.isInteger(matchId) && matchId > 0,
     initialData: options?.initialMatch

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { prefetchMatchDetail } from "@/lib/match-detail-prefetch";
 import { BarChart3, ChevronRight, Lock, Radio } from "lucide-react";
 import type { ClientMatch } from "@/lib/api";
 import { rememberSingleMatch } from "@/lib/client-entity-cache";
@@ -14,6 +16,7 @@ import { cn, formatKickoff } from "@/lib/format";
 
 export function FeaturedMatch({ match }: { match: ClientMatch }) {
   const [showTracker, setShowTracker] = useState(true);
+  const queryClient = useQueryClient();
   const isLive = match.status === "live";
   const isReal = match.source === "manual";
   const realStatsAvailable = isReal && hasAnyRealStats(match.realStats);
@@ -33,7 +36,13 @@ export function FeaturedMatch({ match }: { match: ClientMatch }) {
       <CardOverlayLink
         href={`/matchs/${match.id}`}
         label={`${match.homeTeam} – ${match.awayTeam}`}
-        onBeforeNavigate={() => rememberSingleMatch(match)}
+        onBeforeNavigate={() => {
+          rememberSingleMatch(match);
+          if (match.status !== "finished") prefetchMatchDetail(queryClient, match.id);
+        }}
+        onIntent={() => {
+          if (match.status !== "finished") prefetchMatchDetail(queryClient, match.id);
+        }}
       />
 
       <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">

@@ -220,6 +220,11 @@ export default function MatchDetailScreen() {
     });
   }, [match, marketsLocked, marketsUnplayableSince]);
 
+  // Le flux liste ne contient que le 1X2 ; les autres marchés arrivent avec la fiche.
+  const partialMarkets = Boolean(match && (match.marketCount ?? 0) > 1 && groups.length <= 1);
+  const loadingAdditionalMarkets = partialMarkets && detailQuery.isFetching;
+  const additionalMarketsFailed = partialMarkets && detailQuery.isError && !detailQuery.isFetching;
+
   if (match && match.id !== initializedMatchId && groups.length > 0) {
     setInitializedMatchId(match.id);
     if (groups.length > 1) setFullMarketsOpenedId(match.id);
@@ -598,6 +603,19 @@ export default function MatchDetailScreen() {
           </>
         )}
 
+        {topTab === "info" && loadingAdditionalMarkets ? (
+          <View accessibilityLabel="Chargement des autres marchés" style={{ marginHorizontal: 8, marginTop: 8, padding: 12, borderRadius: 16, backgroundColor: "#ffffff", gap: 8 }}>
+            <Text style={{ fontSize: 12, color: "#6b7280" }}>Chargement des autres marchés…</Text>
+            <View style={{ height: 36, borderRadius: 12, backgroundColor: "#e8eaee" }} />
+          </View>
+        ) : null}
+        {topTab === "info" && additionalMarketsFailed ? (
+          <View accessibilityRole="alert" style={{ marginHorizontal: 8, marginTop: 8, padding: 12, borderRadius: 16, backgroundColor: "#ffffff", gap: 6 }}>
+            <Text style={{ fontSize: 12, color: "#6b7280" }}>Les autres marchés n’ont pas pu être chargés.</Text>
+            <Pressable onPress={() => void detailQuery.refetch()} accessibilityRole="button"><Text style={{ color: COLORS.betclicRed, fontWeight: "600" }}>Réessayer</Text></Pressable>
+          </View>
+        ) : null}
+
         {topTab === "info" && isFinished ? (
           <View style={{ paddingHorizontal: 8, paddingTop: 8 }}>
             <Pressable
@@ -643,7 +661,11 @@ export default function MatchDetailScreen() {
             });
           }}
         />
-        {categoryItems.length > 1 ? (
+        {loadingAdditionalMarkets ? (
+          <View accessibilityLabel="Chargement des filtres" style={{ height: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, backgroundColor: "#ffffff" }}>
+            {[0, 1, 2, 3].map((i) => <View key={i} style={{ height: 28, width: 60, borderRadius: 14, backgroundColor: "#e8eaee" }} />)}
+          </View>
+        ) : categoryItems.length > 1 ? (
           <MatchFilterPanel
             items={categoryItems}
             activeKey={effectiveCategory}

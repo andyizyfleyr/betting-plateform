@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import PartySocket from "partysocket";
+import { fetchMatchDetail } from "@/lib/match-detail-prefetch";
 import {
   ApiRequestError,
   api,
@@ -604,20 +605,7 @@ export function useMatchDetailQuery(
 
   return useQuery({
     queryKey: pulseQueryKeys.matchDetail(matchId),
-    // Garde `serverTime` : ne jamais écraser une fiche plus récente (anti-flash but).
-    queryFn: async () => {
-      const payload = preferNewerServerTime(
-        queryClient.getQueryData<{
-          match: ClientMatch;
-          serverTime?: string;
-        }>(pulseQueryKeys.matchDetail(matchId)),
-        await api.matchById(matchId),
-      );
-      // Source unique : la fiche fraîche est propagée à la liste pour que la
-      // même sélection affiche la même valeur sur toutes les pages.
-      if (payload?.match) writeMatchEverywhere(queryClient, payload);
-      return payload;
-    },
+    queryFn: () => fetchMatchDetail(queryClient, matchId),
     enabled:
       (options?.enabled ?? true) &&
       Number.isInteger(matchId) &&
