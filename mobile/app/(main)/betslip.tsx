@@ -19,7 +19,6 @@ import {
   Lock,
   X,
 } from "lucide-react-native";
-import { AnimatedNumber } from "@/components/animated-number";
 import { BetslipCouponActions } from "@/components/betslip-coupon-actions";
 import { LiveMatchClock } from "@/components/live-match-clock";
 import { OddsLockControls } from "@/components/odds-lock-controls";
@@ -35,6 +34,7 @@ import { useApp } from "@/context/app-context";
 import {
   api,
   ApiHttpError,
+  roundOdds2,
   type ClientMatch,
   type ClientPrediction,
   type OddsChangedDetails,
@@ -248,7 +248,7 @@ export default function BetslipScreen() {
         if (!m) {
           return {
             ...leg,
-            liveOdds: activeOverrides?.[leg.uid] ?? leg.odds,
+            liveOdds: roundOdds2(activeOverrides?.[leg.uid] ?? leg.odds),
             suspended: false,
             closed: false,
             matchObj: null as ClientMatch | null,
@@ -286,7 +286,7 @@ export default function BetslipScreen() {
         }
         return {
           ...leg,
-          liveOdds,
+          liveOdds: roundOdds2(liveOdds),
           suspended,
           closed,
           isLive: m.status === "live",
@@ -300,7 +300,7 @@ export default function BetslipScreen() {
         if (!q) {
           return {
             ...leg,
-            liveOdds: activeOverrides?.[leg.uid] ?? leg.odds,
+            liveOdds: roundOdds2(activeOverrides?.[leg.uid] ?? leg.odds),
             suspended: false,
             closed: false,
             matchObj: null as ClientMatch | null,
@@ -320,7 +320,7 @@ export default function BetslipScreen() {
         }
         return {
           ...leg,
-          liveOdds,
+          liveOdds: roundOdds2(liveOdds),
           suspended: false,
           closed,
           startsAt: q.resolvesAt,
@@ -330,7 +330,7 @@ export default function BetslipScreen() {
 
       return {
         ...leg,
-        liveOdds: activeOverrides?.[leg.uid] ?? leg.odds,
+        liveOdds: roundOdds2(activeOverrides?.[leg.uid] ?? leg.odds),
         suspended: false,
         closed: false,
         matchObj: null as ClientMatch | null,
@@ -358,7 +358,7 @@ export default function BetslipScreen() {
         ? Math.round(rawStake)
         : Math.round(rawStake * 100) / 100
       : 0;
-  const stake = localToEur(localStake, currency, balance);
+  const stake = localToEur(localStake, currency);
 
   const isCombo = enrichedLegs.length >= 2;
 
@@ -397,7 +397,7 @@ export default function BetslipScreen() {
     return sources.size > 1;
   }, [enrichedLegs]);
 
-  const overBalance = Boolean(user) && stake > balance + 1e-5;
+  const overBalance = Boolean(user) && stake > balance;
   const belowMin = localStake > 0 && localStake < currencyConfig.minStakeLocal;
   const canSubmit =
     enrichedLegs.length >= 1 &&
@@ -926,11 +926,9 @@ export default function BetslipScreen() {
               <Text style={styles.summaryMuted}>
                 {isCombo ? "Cote totale" : "Cote"}
               </Text>
-              <AnimatedNumber
-                value={quote.totalOdds}
-                format={(n) => formatOdds(n, oddsFormat)}
-                style={styles.summaryOddsVal}
-              />
+              <Text style={styles.summaryOddsVal}>
+                {formatOdds(quote.totalOdds, oddsFormat)}
+              </Text>
             </View>
 
             {quote.boostAmount > 0 ? (

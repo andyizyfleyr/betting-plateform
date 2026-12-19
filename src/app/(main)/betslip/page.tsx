@@ -37,7 +37,6 @@ import {
   roundOdds2,
   type OddsChangedDetails,
 } from "@/lib/odds-lock";
-import { AnimatedNumber } from "@/components/animated-number";
 import { CouponCodeBox } from "@/components/coupon-code-box";
 import { BetslipMobileActions } from "@/components/betslip-mobile-actions";
 import { OddsLockControls } from "@/components/odds-lock-controls";
@@ -45,7 +44,6 @@ import {
   OddsTrendCorner,
   oddsTrendTextClass,
   useOddsTrend,
-  useOddsDisplay,
 } from "@/components/odds-trend-corner";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { TeamAvatar } from "@/components/team-avatar";
@@ -69,16 +67,17 @@ function LegLiveOddsBadge({
   odds: number;
   oddsFormat: "decimal" | "fractional";
 }) {
-  const { shown, trend } = useOddsDisplay(odds);
+  const trend = useOddsTrend(odds);
   return (
     <span
+      data-testid="betslip-leg-odds"
       className={cn(
         "relative shrink-0 rounded-md bg-white px-2 py-0.5 font-display text-[10.5px] font-semibold tabular-nums shadow-2xs transition-colors duration-200",
         oddsTrendTextClass(trend)
       )}
     >
       <OddsTrendCorner trend={trend} />
-      {formatOdds(shown, oddsFormat)}
+      {formatOdds(odds, oddsFormat)}
     </span>
   );
 }
@@ -408,8 +407,8 @@ export default function BetslipPage() {
         ? Math.round(parsed)
         : Math.round(parsed * 100) / 100
       : 0;
-  const stake = localToEur(localStake, currency, balance);
-  const overBalance = Boolean(user) && stake > balance + 1e-5;
+  const stake = localToEur(localStake, currency);
+  const overBalance = Boolean(user) && stake > balance;
   const belowMin = localStake > 0 && localStake < currencyConfig.minStakeLocal;
   const isCombo = enrichedLegs.length >= 2;
   const hasClosedLeg = enrichedLegs.some((l) => l.closed);
@@ -924,11 +923,8 @@ export default function BetslipPage() {
             <div className="space-y-1.5 border-t border-edge pt-2.5 text-[11px]">
               <div className="flex items-center justify-between text-mist">
                 <span>{isCombo ? "Cote totale" : "Cote"}</span>
-                <span className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
-                  <AnimatedNumber
-                    value={quote.totalOdds}
-                    format={(n) => formatOdds(n, oddsFormat)}
-                  />
+                <span data-testid="betslip-total-odds" className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
+                  {formatOdds(quote.totalOdds, oddsFormat)}
                 </span>
               </div>
               {quote.boostAmount > 0 && (
@@ -944,7 +940,7 @@ export default function BetslipPage() {
                   Gain potentiel
                 </span>
                 <span className="font-display text-[13.5px] font-semibold tabular-nums text-win">
-                  <AnimatedNumber value={quote.potentialWin} format={eur} />
+                  {eur(quote.potentialWin)}
                 </span>
               </div>
               {maxPayoutEur > 0 && (

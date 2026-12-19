@@ -538,7 +538,7 @@ function WonStage({
       const tick = () => {
         const progress = Math.min(1, (Date.now() - startedAt) / duration);
         const eased = 1 - Math.pow(1 - progress, 3);
-        setShown(Math.round(amount * eased));
+        setShown(amount * eased);
         if (progress < 1) {
           countTimer = setTimeout(tick, 36);
         } else {
@@ -1038,17 +1038,17 @@ export function CouponCelebration({
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: exit }]}>
         {kind === "won" ? (
           <WonStage
-            amount={Math.max(0, Math.round(bet.potentialWin))}
+            amount={Math.max(0, bet.potentialWin)}
             odds={typeof bet.odds === "number" && Number.isFinite(bet.odds) ? bet.odds : 0}
-            stake={Math.max(0, Math.round(bet.stake))}
+            stake={Math.max(0, bet.stake)}
             firstName={firstName}
             onClose={close}
           />
         ) : (
           <LostStage
-            stake={Math.max(0, Math.round(bet.stake))}
+            stake={Math.max(0, bet.stake)}
             odds={typeof bet.odds === "number" && Number.isFinite(bet.odds) ? bet.odds : 0}
-            potentialWin={Math.max(0, Math.round(bet.potentialWin))}
+            potentialWin={Math.max(0, bet.potentialWin)}
             firstName={firstName}
             onClose={close}
             onRetry={onRetry}

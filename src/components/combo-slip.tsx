@@ -18,7 +18,6 @@ import {
   roundOdds2,
   type OddsChangedDetails,
 } from "@/lib/odds-lock";
-import { AnimatedNumber } from "./animated-number";
 import { CardOverlayLink } from "./card-overlay-link";
 import { OddsLockControls } from "./odds-lock-controls";
 import { TeamAvatar } from "./team-avatar";
@@ -32,7 +31,6 @@ import { triggerRouteLoader } from "./pulse-flash-loader";
 import { cn, eur, formatOdds } from "@/lib/format";
 import { getBrowserQueryClient, writeMatchEverywhere } from "@/lib/query-client";
 import { useComboLegs, useComboOpen, useComboQuickMode, useComboStore } from "@/lib/combo-store";
-import { oddsStableThreshold } from "@/components/odds-trend-corner";
 
 export interface ComboSelection {
   uid: string; // ex: "sport-12" ou "pred-5" (1 seule par événement)
@@ -82,7 +80,7 @@ export function ComboFloatingBar() {
   }
 
   const quote = computeComboQuote(
-    comboLegs.map((l) => l.odds),
+    comboLegs.map((l) => roundOdds2(l.odds)),
     10
   );
 
@@ -274,8 +272,9 @@ export function ComboSheet() {
             }
             if (
               nextOdds != null &&
-              Math.abs(roundOdds2(nextOdds) - leg.odds) >=
-                oddsStableThreshold(leg.odds)
+              Number.isFinite(nextOdds) &&
+              roundOdds2(nextOdds) > 1 &&
+              roundOdds2(nextOdds) !== roundOdds2(leg.odds)
             ) {
               updates.push({
                 kind: "sport",
@@ -299,8 +298,9 @@ export function ComboSheet() {
                     null);
             if (
               optOdds != null &&
-              Math.abs(roundOdds2(optOdds) - leg.odds) >=
-                oddsStableThreshold(leg.odds)
+              Number.isFinite(optOdds) &&
+              roundOdds2(optOdds) > 1 &&
+              roundOdds2(optOdds) !== roundOdds2(leg.odds)
             ) {
               updates.push({
                 kind: "prediction",
@@ -351,13 +351,13 @@ export function ComboSheet() {
         ? Math.round(parsed)
         : Math.round(parsed * 100) / 100
       : 0;
-  const stake = localToEur(localStake, currency, balance);
-  const overBalance = Boolean(user) && stake > balance + 1e-5;
+  const stake = localToEur(localStake, currency);
+  const overBalance = Boolean(user) && stake > balance;
   const belowMin = localStake > 0 && localStake < currencyConfig.minStakeLocal;
   const enoughLegs = comboLegs.length >= MIN_COMBO_LEGS;
 
   const quote = computeComboQuote(
-    comboLegs.map((l) => l.odds),
+    comboLegs.map((l) => roundOdds2(l.odds)),
     stake, maxPayoutEur
   );
   const nextBoost = nextComboBoostTier(quote.eligibleLegs);
@@ -661,7 +661,7 @@ export function ComboSheet() {
                             {leg.selectionLabel}
                           </span>
                           <span className="shrink-0 font-display text-[11.5px] font-semibold tabular-nums text-betclic-red">
-                            {formatOdds(leg.odds, oddsFormat)}
+                            {formatOdds(roundOdds2(leg.odds), oddsFormat)}
                           </span>
                         </div>
                       </div>
@@ -744,11 +744,9 @@ export function ComboSheet() {
                     <span className="font-display text-[11px] font-semibold text-ink">
                       Gain potentiel
                                         </span>
-                    <AnimatedNumber
-                      value={enoughLegs ? quote.potentialWin : 0}
-                      format={eur}
-                      className="font-display text-[14.5px] font-semibold tabular-nums text-win"
-                    />
+                    <span className="font-display text-[14.5px] font-semibold tabular-nums text-win">
+                      {eur(enoughLegs ? quote.potentialWin : 0)}
+                    </span>
                   </div>
                 </div>
 

@@ -50,7 +50,7 @@ export function SlideToCashOut({
   const triggeredRef = useRef(false);
 
   const { shown, trend } = useOddsDisplay(amount, 4200);
-  const profit = Math.round((amount - stake) * 100) / 100;
+  const profit = Math.round((amount - stake) * 1_000_000) / 1_000_000;
   const inProfit = stake > 0 && profit >= 0.01;
 
   const maxTravel = Math.max(0, trackWidth - THUMB_WIDTH - TRACK_PAD * 2);

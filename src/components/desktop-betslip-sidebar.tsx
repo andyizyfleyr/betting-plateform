@@ -14,7 +14,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { AnimatedNumber } from "@/components/animated-number";
 import { CouponCodeBox } from "@/components/coupon-code-box";
 import { LiveMatchClock } from "@/components/live-match-clock";
 import { OddsLockControls } from "@/components/odds-lock-controls";
@@ -22,7 +21,6 @@ import {
   OddsTrendCorner,
   oddsTrendTextClass,
   useOddsTrend,
-  useOddsDisplay,
 } from "@/components/odds-trend-corner";
 import { TeamAvatar } from "@/components/team-avatar";
 import { CardOverlayLink } from "@/components/card-overlay-link";
@@ -62,7 +60,7 @@ function DesktopLegLiveOddsBadge({
   odds: number;
   oddsFormat?: "decimal" | "fractional";
 }) {
-  const { shown, trend } = useOddsDisplay(odds);
+  const trend = useOddsTrend(odds);
   return (
     <span
       className={cn(
@@ -71,7 +69,7 @@ function DesktopLegLiveOddsBadge({
       )}
     >
       <OddsTrendCorner trend={trend} />
-      {formatOdds(shown, oddsFormat)}
+      {formatOdds(odds, oddsFormat)}
     </span>
   );
 }
@@ -288,7 +286,7 @@ export function DesktopBetslipSidebar() {
     setPrevCur(currency);
     setLocalStake(currencyConfig.defaultStakeLocal);
   }
-  const stake = localToEur(localStake, currency, balance);
+  const stake = localToEur(localStake, currency);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [oddsChanged, setOddsChanged] = useState<OddsChangedDetails | null>(null);
@@ -507,7 +505,7 @@ export function DesktopBetslipSidebar() {
       .map((l) => l.matchSource)
   );
   const hasMixedMatchSources = sportSourcesInSlip.size > 1;
-  const insufficient = user !== null && stake > balance + 1e-5;
+  const insufficient = user !== null && stake > balance;
   const maxLocalAllowed = currencyConfig.maxComboStakeLocal;
   const belowMin = localStake > 0 && localStake < currencyConfig.minStakeLocal;
 
@@ -1094,11 +1092,9 @@ export function DesktopBetslipSidebar() {
                   <span className="text-[11px] font-medium text-ink">
                     Gains possibles
                   </span>
-                  <AnimatedNumber
-                    value={quote.potentialWin}
-                    format={eur}
-                    className="font-display text-[13.5px] font-medium tabular-nums text-win"
-                  />
+                  <span className="font-display text-[13.5px] font-medium tabular-nums text-win">
+                    {eur(quote.potentialWin)}
+                  </span>
                 </div>
                 {maxPayoutEur > 0 && (
                   <div className="flex items-center justify-between text-[10px] text-dim">

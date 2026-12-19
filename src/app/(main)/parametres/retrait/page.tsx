@@ -189,9 +189,9 @@ export default function WithdrawPage() {
         ? Math.round(parsed)
         : Math.round(parsed * 100) / 100
       : 0;
-  const amount = localToEur(localAmount, currency, withdrawable);
-  const overWithdrawable = amount > withdrawable + 1e-5;
-  const overBalance = amount > balance + 1e-5;
+  const amount = localToEur(localAmount, currency);
+  const overWithdrawable = amount > withdrawable;
+  const overBalance = amount > balance;
   /** Tout retrait avant la fin des mises annule le bonus restant (confirmation obligatoire). */
   const forfeitNeeded = bonusRemaining > 0;
   const belowMin = localAmount > 0 && localAmount < currencyConfig.minWithdrawalLocal;
