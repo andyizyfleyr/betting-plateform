@@ -186,18 +186,16 @@ export default function BetslipPage() {
         ]);
 
         const nextDetails: Record<number, ClientMatch> = {};
-        const freshList: ClientMatch[] = [];
         for (const r of detailResults) {
           if (r?.match) {
+            const serverAt = r.serverTime ? Date.parse(r.serverTime) : 0;
+            const validAt = Number.isFinite(serverAt) ? serverAt : 0;
+            if (validAt < (detailAtRef.current.get(r.match.id) ?? 0)) continue;
+            detailAtRef.current.set(r.match.id, validAt);
             nextDetails[r.match.id] = r.match;
-            freshList.push(r.match);
           }
         }
         if (Object.keys(nextDetails).length > 0) {
-          const receivedAtMs = Date.now();
-          for (const idStr of Object.keys(nextDetails)) {
-            detailAtRef.current.set(Number(idStr), receivedAtMs);
-          }
           // Source unique : chaque fiche fraîche est propagée vers les caches
           // partagés (`matchDetail` + `matches`) pour que toutes les pages
           // affichent la même valeur sur cette sélection.
@@ -216,10 +214,6 @@ export default function BetslipPage() {
             }
             return changed ? { ...prev, ...nextDetails } : prev;
           });
-        }
-        if (forceRefresh && freshList.length > 0 && feedMatches) {
-          const byFresh = new Map(freshList.map((m) => [m.id, m]));
-          setFeedMatches(feedMatches.map((m) => byFresh.get(m.id) ?? m));
         }
         if (hasPredLegs) setLivePredictions(pRes.questions);
         setNowMs(Date.now());
@@ -256,8 +250,10 @@ export default function BetslipPage() {
     }
     // Âge du cache liste partagé : un snapshot de liste plus ancien que la
     // fiche détail locale ne doit pas écraser le groupe « résultat ».
-    const feedAtMs =
-      queryClient.getQueryState(pulseQueryKeys.matches)?.dataUpdatedAt ?? 0;
+    const feedServerTime = queryClient.getQueryData<{ serverTime?: string }>(
+      pulseQueryKeys.matchesSlim,
+    )?.serverTime;
+    const feedAtMs = feedServerTime ? Date.parse(feedServerTime) || 0 : 0;
     for (const slimOrFull of feedMatches ?? []) {
       const prev = map.get(slimOrFull.id);
       map.set(

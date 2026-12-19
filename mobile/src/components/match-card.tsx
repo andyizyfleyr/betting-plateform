@@ -14,7 +14,7 @@ import { useLiveMatchClock } from "./live-match-clock";
 import {
   OddsTrendCorner,
   oddsTrendTextColor,
-  useOddsDisplay,
+  useOddsTrend,
 } from "./odds-trend-corner";
 import { SportIcon } from "./sport-icon";
 import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
@@ -89,7 +89,8 @@ function OddsCell({
 }) {
   const { oddsFormat, toast, hapticsEnabled } = useApp();
   const toggleComboLeg = useComboStore((s) => s.toggle);
-  const { shown, trend } = useOddsDisplay(odds);
+  const shown = odds;
+  const trend = useOddsTrend(shown);
   const active = Boolean(selected || inCombo);
 
   const handleLongPress = () => {

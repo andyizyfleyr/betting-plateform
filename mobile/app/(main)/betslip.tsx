@@ -22,7 +22,7 @@ import {
 import { BetslipCouponActions } from "@/components/betslip-coupon-actions";
 import { LiveMatchClock } from "@/components/live-match-clock";
 import { OddsLockControls } from "@/components/odds-lock-controls";
-import { mergeSlimIntoMobileMatch } from "@/lib/query-client";
+import { mergeSlimIntoMobileMatch, mobileQueryClient, mobileQueryKeys } from "@/lib/query-client";
 import {
   OddsTrendCorner,
   oddsTrendTextColor,
@@ -130,6 +130,7 @@ export default function BetslipScreen() {
     byUid: Record<string, number>;
   } | null>(null);
   const [matchesMap, setMatchesMap] = useState<Record<number, ClientMatch>>({});
+  const matchTimesRef = useRef<Map<number, number>>(new Map());
   const [predsMap, setPredsMap] = useState<Record<number, ClientPrediction>>(
     {}
   );
@@ -167,11 +168,17 @@ export default function BetslipScreen() {
 
   useEffect(() => {
     if (!feedMatches) return;
+    const feedTime = mobileQueryClient.getQueryData<{ serverTime?: string }>(
+      mobileQueryKeys.matchesSlim,
+    )?.serverTime;
+    const feedAt = feedTime ? Date.parse(feedTime) || 0 : 0;
     setMatchesMap((prev) => {
       const next = { ...prev };
       for (const m of feedMatches) {
+        if (feedAt < (matchTimesRef.current.get(m.id) ?? 0)) continue;
         const existing = next[m.id];
         next[m.id] = existing ? mergeSlimIntoMobileMatch(existing, m) : m;
+        matchTimesRef.current.set(m.id, feedAt);
       }
       return next;
     });
@@ -197,7 +204,11 @@ export default function BetslipScreen() {
         setNowMs(Date.now());
         const nextDetails: Record<number, ClientMatch> = {};
         for (const r of detailResults) {
-          if (r?.match) nextDetails[r.match.id] = r.match;
+          if (!r?.match) continue;
+          const detailAt = r.serverTime ? Date.parse(r.serverTime) || 0 : 0;
+          if (detailAt < (matchTimesRef.current.get(r.match.id) ?? 0)) continue;
+          matchTimesRef.current.set(r.match.id, detailAt);
+          nextDetails[r.match.id] = r.match;
         }
         if (Object.keys(nextDetails).length > 0) {
           setMatchesMap((prev) => ({ ...prev, ...nextDetails }));

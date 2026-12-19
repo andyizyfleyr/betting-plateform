@@ -30,7 +30,7 @@ import { formatGoalSummary, LiveStatusBadge } from "./match-card";
 import {
   OddsTrendCorner,
   oddsTrendTextColor,
-  useOddsDisplay,
+  useOddsTrend,
 } from "./odds-trend-corner";
 import { hasAnyRealStats, RealMatchStatsCard } from "./real-match-stats-card";
 import { SportIcon } from "./sport-icon";
@@ -236,7 +236,8 @@ function OutcomeCell({
   const { toast, hapticsEnabled } = useApp();
   const toggleComboLeg = useComboStore((s) => s.toggle);
   const active = Boolean(selected || inCombo);
-  const { shown, trend } = useOddsDisplay(o.odds);
+  const shown = o.odds;
+  const trend = useOddsTrend(shown);
 
   const handleLongPress = () => {
     if (suspended) return;

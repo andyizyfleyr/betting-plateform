@@ -1445,20 +1445,17 @@ export function realMatchScoreModel(params: {
     const sourceUpdatedAtMs = fp?.sourceUpdatedAt
       ? Date.parse(fp.sourceUpdatedAt)
       : NaN;
-    // Beaucoup de matchs n'exposent pas `sourceUpdatedAt` : la fraîcheur est alors portée par
-    // `updatedAtSec` comparé à l'horloge officielle du match (contrôle plus bas).
+    // Une horloge de match seule ne prouve pas la fraîcheur du signal à la mi-temps.
     const sourceFresh =
-      !fp?.sourceUpdatedAt ||
-      (Number.isFinite(sourceUpdatedAtMs) &&
-        Date.now() - sourceUpdatedAtMs >= 0 &&
-        Date.now() - sourceUpdatedAtMs <= 300_000);
+      Number.isFinite(sourceUpdatedAtMs) &&
+      Date.now() - sourceUpdatedAtMs >= 0 &&
+      Date.now() - sourceUpdatedAtMs <= 240_000;
     const feedOk =
       fp != null &&
       sourceFresh &&
-      // Le flux ESPN publie `scoreHome`/`scoreAway` à `null` : le score de référence est alors
-      // celui du match synchronisé, ce qui suffit à garantir la cohérence de la cotation.
-      (fp.scoreHome == null || fp.scoreHome === homeScore) &&
-      (fp.scoreAway == null || fp.scoreAway === awayScore) &&
+      // Sans score explicite on ne peut pas certifier que le signal est encore compatible.
+      fp.scoreHome === homeScore &&
+      fp.scoreAway === awayScore &&
       Number.isFinite(fp.pHome) &&
       Number.isFinite(fp.pDraw) &&
       Number.isFinite(fp.pAway) &&

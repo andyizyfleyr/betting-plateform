@@ -737,6 +737,18 @@ export async function refreshOddsProvider(force = false): Promise<void> {
   );
 }
 
+/** Attend brièvement le flux avant de publier une cote, sans bloquer indéfiniment. */
+export async function refreshOddsProviderForRead(): Promise<void> {
+  const task = refreshOddsProvider().catch(() => undefined);
+  try { waitUntil(task); } catch { /* hors Vercel (tests/dev) */ }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([task, new Promise<void>((resolve) => { timer = setTimeout(resolve, 4_000); })]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export function oddsProviderStats() {
   const live = cacheFor(liveKey);
   const line = cacheFor(lineKey);
@@ -1484,10 +1496,11 @@ export async function ensureGameLinesForMatch(
 export function getGameLines(gameId: number | null | undefined): GameLinesQuote | null {
   if (gameId == null) return null;
   const entry = gameLinesCache().get(gameId);
-  if (!entry?.quote) return null;
-  // Au-delà de 10 minutes, les lignes du book ne sont plus représentatives du marché.
-  const ttl = entry.quote.preMatch ? GAME_LINES_PREMATCH_TTL_MS * 2 : GAME_LINES_LIVE_TTL_MS * 5;
-  return Date.now() - entry.quote.at <= ttl ? entry.quote : null;
+  if (!entry?.quote || entry.lastError) return null;
+  // La date du dernier succès, et non celle de la dernière tentative, fait foi.
+  const ttl = entry.quote.preMatch ? GAME_LINES_PREMATCH_TTL_MS * 2 : GAME_LINES_LIVE_TTL_MS;
+  const age = Date.now() - entry.quote.at;
+  return age >= 0 && age <= ttl ? entry.quote : null;
 }
 
 
@@ -1647,9 +1660,9 @@ export function getGameMarkets(
 ): GameMarketQuote | null {
   if (gameId == null || !isOddsProviderEnabled()) return null;
   const entry = gameCache().get(gameId);
-  if (!entry?.quote) return null;
+  if (!entry?.quote || entry.lastError) return null;
   const maxAge = entry.quote.preMatch ? GAME_PREMATCH_TTL_MS : 60_000;
-  if (Date.now() - entry.at > maxAge) return null;
+  if (Date.now() - entry.quote.at > maxAge || Date.now() < entry.quote.at) return null;
   return entry.quote;
 }
 
@@ -1749,9 +1762,15 @@ export function getLiveQuote(
 ): ProviderQuote | null {
   if (!isOddsProviderEnabled()) return null;
   const c = cacheFor(liveKey);
-  if (!c.quotes.length || Date.now() - c.at > 120_000) return null;
+  if (!c.quotes.length || c.lastError) return null;
   const q = findQuote(c.quotes, home, away, { homeScore, awayScore });
-  return q && !q.blocked ? q : null;
+  // `c.at` est l'heure de la dernière tentative, y compris en cas d'échec.
+  // Seule la date de la citation elle-même permet de juger sa fraîcheur.
+  if (!q || q.blocked || !Number.isFinite(q.fetchedAt)) return null;
+  const age = Date.now() - q.fetchedAt;
+  if (age < 0 || age > 30_000) return null;
+  if (q.homeScore !== homeScore || q.awayScore !== awayScore) return null;
+  return q;
 }
 
 /** Cote avant-match du bookmaker pour ce match (heure de coup d'envoi contrôlée), ou `null`. */
