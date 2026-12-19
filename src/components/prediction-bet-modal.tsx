@@ -169,8 +169,8 @@ function PredictionBetSheet({
         ? Math.round(parsed)
         : Math.round(parsed * 100) / 100
       : 0;
-  const stake = localToEur(localStake, currency, balance);
-  const overBalance = Boolean(user) && stake > balance + 1e-5;
+  const stake = localToEur(localStake, currency);
+  const overBalance = Boolean(user) && stake > balance;
   const belowMin = localStake > 0 && localStake < currencyConfig.minStakeLocal;
   const payout = Math.min(maxPayoutEur, stake * odds);
   const profit = payout - stake;

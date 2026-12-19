@@ -123,7 +123,7 @@ export function PredictionBetModal({
     currencyConfig.decimals === 0
       ? Math.round(rawLocalStake)
       : Math.round(rawLocalStake * 100) / 100;
-  const numericStake = localToEur(localStake, currency, balance);
+  const numericStake = localToEur(localStake, currency);
   const potentialWin = Math.min(maxPayoutEur, numericStake * lockedOdds);
   const uid = `pred-${question.id}`;
   const inCombo = isInCombo(uid, "prediction", selection);
@@ -170,7 +170,7 @@ export function PredictionBetModal({
       );
       return;
     }
-    if (numericStake > balance + 1e-5) {
+    if (numericStake > balance) {
       setErrorMsg("Solde insuffisant pour cette mise.");
       return;
     }
