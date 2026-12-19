@@ -939,12 +939,6 @@ export default function BetslipPage() {
                   {eur(quote.potentialWin)}
                 </span>
               </div>
-              {maxPayoutEur > 0 && (
-                <div className="flex items-center justify-between text-[10px] text-dim">
-                  <span>Plafond de gain</span>
-                  <span className="font-display tabular-nums">{eur(maxPayoutEur)}</span>
-                </div>
-              )}
             </div>
 
             {/* Alertes éventuelles */}
