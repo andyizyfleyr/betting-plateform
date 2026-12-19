@@ -1,5 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
-import { refreshOddsProvider } from "@/lib/odds-1xbet";
+import { refreshOddsProviderForRead } from "@/lib/odds-1xbet";
 import { isPostponedMatch } from "@/lib/match-visibility";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
   // Cotes live réelles du bookmaker : rafraîchies au plus toutes les 12 s, jamais bloquantes
   // (le modèle interne prend le relais en cas d'indisponibilité du flux).
   // Non bloquant : la réponse part sans attendre le provider (voir GET /api/matches).
-  void refreshOddsProvider().catch(() => undefined);
+  await refreshOddsProviderForRead();
   enterDbEgressRoute("GET /api/matches/slim");
   try {
     if (hasUnexpectedSearchParams(req.nextUrl.searchParams)) {

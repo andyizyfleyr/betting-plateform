@@ -6,7 +6,6 @@ import type { MarketGroup, MarketOutcome } from "@/lib/api";
 import {
   oddsTrendTextClass,
   useOddsTrend,
-  useStableOdds,
 } from "@/components/odds-trend-corner";
 import { cn, formatOdds } from "@/lib/format";
 import { ShrinkToFit } from "./shrink-to-fit";
@@ -146,7 +145,7 @@ function OddsCell({
   onPick: () => void;
   onLongPick?: () => void;
 }) {
-  const shown = useStableOdds(odds ?? 0);
+  const shown = odds ?? 0;
   const trend = useOddsTrend(shown);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longFired = useRef(false);

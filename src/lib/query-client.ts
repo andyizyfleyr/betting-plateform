@@ -146,12 +146,8 @@ export function mergeSingleSlimIntoFullMatch(
       marketCount: 0,
       realStats: slim.realStats ?? existing.realStats,
     };
-    // Idempotence : rien ne change réellement → même référence (aucun re-render).
-    return deepEqualJson(finished.markets, existing.markets) &&
-      finished.status === existing.status &&
-      finished.marketCount === existing.marketCount
-      ? existing
-      : finished;
+    // La suspension, le score et les autres champs doivent aussi être propagés.
+    return deepEqualJson(finished, existing) ? existing : finished;
   }
 
   const slimHasFullMarkets =

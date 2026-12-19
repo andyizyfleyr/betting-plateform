@@ -1,5 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
-import { refreshOddsProvider } from "@/lib/odds-1xbet";
+import { refreshOddsProviderForRead } from "@/lib/odds-1xbet";
 import { isPostponedMatch } from "@/lib/match-visibility";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
     // immédiatement la publication pour que le sync interne ne double-pousse pas.
     markLiveSnapshotPublished(Date.now());
     // Rafraîchissement bookmaker après authentification, jamais bloquant.
-    void refreshOddsProvider().catch(() => undefined);
+    await refreshOddsProviderForRead();
     recordVisitorActivity();
     await ensureSeeded();
     await ensureMlLoaded();

@@ -19,7 +19,6 @@ import {
   OddsTrendCorner,
   oddsTrendTextClass,
   useOddsTrend,
-  useOddsDisplay,
 } from "./odds-trend-corner";
 import { useApp, useFeedMatches } from "./providers";
 import { TeamAvatar } from "./team-avatar";
@@ -940,7 +939,8 @@ function OutcomeCell({
   onPick: () => void;
 }) {
   const active = selected || inCombo;
-  const { shown, trend } = useOddsDisplay(o.odds);
+  const shown = o.odds;
+  const trend = useOddsTrend(shown);
   const { pressing, handlers, style } = useLongPressOdds({
     disabled: suspended,
     comboSelection,

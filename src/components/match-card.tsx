@@ -11,7 +11,6 @@ import {
   OddsTrendCorner,
   oddsTrendTextClass,
   useOddsTrend,
-  useOddsDisplay,
 } from "./odds-trend-corner";
 import { useApp } from "./providers";
 import { TeamAvatar } from "./team-avatar";
@@ -533,7 +532,8 @@ function OddsCell({
   onPick: () => void;
 }) {
   const { oddsFormat } = useApp();
-  const { shown, trend } = useOddsDisplay(odds);
+  const shown = odds;
+  const trend = useOddsTrend(shown);
   const active = selected || inCombo;
   const { pressing, handlers, style } = useLongPressOdds({
     disabled: suspended,

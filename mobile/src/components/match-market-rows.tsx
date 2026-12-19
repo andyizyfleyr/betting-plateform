@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronDown, Lock, Pin } from "lucide-react-native";
 import { useApp } from "@/context/app-context";
 import type { MarketGroup, MarketOutcome } from "@/lib/api";
-import { useOddsTrend, useStableOdds } from "@/components/odds-trend-corner";
+import { useOddsTrend } from "@/components/odds-trend-corner";
 import { formatOdds } from "@/lib/format";
 import { triggerHaptic } from "@/theme/tokens";
 
@@ -36,7 +36,7 @@ function OddsCell({
   onPick: () => void;
   onLongPick: () => void;
 }) {
-  const shown = useStableOdds(odds ?? 0);
+  const shown = odds ?? 0;
   const trend = useOddsTrend(shown);
   const { hapticsEnabled } = useApp();
   // Libellés longs : `adjustsFontSizeToFit` réduit la police pour tenir sur
