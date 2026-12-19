@@ -395,8 +395,7 @@ export async function POST(req: NextRequest) {
       if (m.status === "live") {
         if (
           m.suspended ||
-          (m.source === "virtual" && isVirtualLateLock(m.startsAt, Date.now(), m.virtualDurationSeconds)) ||
-          (m.source === "manual" && effectiveMatchMinuteNumber(m) >= 88)
+          (m.source === "virtual" && isVirtualLateLock(m.startsAt, Date.now(), m.virtualDurationSeconds))
         ) {
           return NextResponse.json(
             { error: `Marché verrouillé sur ${m.homeTeam} – ${m.awayTeam}` },
@@ -561,8 +560,7 @@ export async function POST(req: NextRequest) {
           !fm ||
           fm.status === "finished" ||
           fm.suspended ||
-          (fm.source === "virtual" && isVirtualLateLock(fm.startsAt, Date.now(), fm.virtualDurationSeconds)) ||
-          (fm.source === "manual" && effectiveMatchMinuteNumber(fm) >= 88)
+          (fm.source === "virtual" && isVirtualLateLock(fm.startsAt, Date.now(), fm.virtualDurationSeconds))
         ) {
           return {
             kind: "error",
