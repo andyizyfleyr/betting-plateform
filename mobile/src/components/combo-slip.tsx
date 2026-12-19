@@ -553,7 +553,6 @@ export function ComboSheet() {
                   </Text>
                 </View>
 
-                <Text style={styles.quoteLabel}>Plafond de gain: {eur(maxPayoutEur)}</Text>
                 <Pressable
                   disabled={!canSubmit}
                   onPress={() => void submitCombo()}

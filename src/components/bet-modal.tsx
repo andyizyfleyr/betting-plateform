@@ -598,7 +598,6 @@ function BetModalSheet({
                     className="font-display text-[14px] font-bold tabular-nums text-win"
                   />
                 </div>
-                <p className="mt-1 text-[10px] text-mist">Plafond de gain: {eur(maxPayoutEur)}</p>
               </div>
               <div className="flex items-center gap-2">
                 {!marketClosed && !marketSuspended && (

@@ -315,7 +315,6 @@ export function PredictionBetModal({
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={styles.summaryLabel}>Gain potentiel</Text>
                 <Text style={styles.summaryWin}>{eur(potentialWin)}</Text>
-                <Text style={styles.summaryLabel}>Plafond: {eur(maxPayoutEur)}</Text>
               </View>
             </View>
 

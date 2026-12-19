@@ -444,7 +444,6 @@ function PredictionBetSheet({
                 />
               </div>
 
-              <p className="mb-1 text-[10px] text-mist">Plafond de gain: {eur(maxPayoutEur)}</p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"

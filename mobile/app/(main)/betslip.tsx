@@ -961,7 +961,7 @@ export default function BetslipScreen() {
             ) : null}
 
             <View style={[styles.summaryLine, { paddingTop: 2 }]}>
-              <Text style={styles.potentialLabel}>Gain potentiel · plafond {eur(maxPayoutEur)}</Text>
+              <Text style={styles.potentialLabel}>Gain potentiel</Text>
               <Text style={styles.potentialValue}>
                 {eur(quote.potentialWin)}
               </Text>
