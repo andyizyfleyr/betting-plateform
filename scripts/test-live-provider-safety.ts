@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { buildRealMatchMarkets, buildRealMatchResultMarket, realMatchOddsFor } from "../src/lib/markets";
 import { getLiveQuote } from "../src/lib/odds-1xbet";
-import { serializeSlimPublicMatch } from "../src/lib/match-serializer";
+import { serializePublicMatch, serializeSlimPublicMatch } from "../src/lib/match-serializer";
 
 const now = Date.now();
 const match = {
@@ -43,6 +43,30 @@ try {
   const updated = { ...quote, oddsHome: 1.42, fetchedAt: Date.now() };
   install(updated);
   assert.equal(buildRealMatchResultMarket(match, Date.now()).result?.outcomes[0].odds, 1.42, "new provider prices are immediate");
+  // Les marchés réels restent ouverts en fin de match si le fournisseur et le flux sont fiables.
+  for (const minute of ["87'", "88'", "90'", "90+5'"]) {
+    install({ fetchedAt: Date.now() });
+    const late = { ...match, minute, startsAt: new Date(now - 100 * 60_000) };
+    const lateSlim = buildRealMatchResultMarket(late, now);
+    const lateFull = buildRealMatchMarkets(late, now);
+    assert.deepEqual(lateSlim.result?.outcomes.map((o) => o.odds), [1.41, 4.8, 12], minute);
+    assert.deepEqual(lateFull.find((g) => g.key === "result")?.outcomes, lateSlim.result?.outcomes, minute);
+    assert.equal(realMatchOddsFor(late, "result", "home", now)?.odds, 1.41, minute);
+    for (const serialized of [serializePublicMatch(late as never, now), serializeSlimPublicMatch(late as never, now)]) {
+      assert.equal(serialized.suspended, false, minute);
+      assert.equal(serialized.suspendReason, null, minute);
+      assert.equal(serialized.markets.find((g) => g.key === "result")?.outcomes[0]?.odds, 1.41, minute);
+    }
+    assert.equal(serializeSlimPublicMatch({ ...late, suspended: true } as never, now).suspended, true, "operator suspension remains active");
+    assert.equal(serializeSlimPublicMatch({ ...late, lastGoalAt: new Date(now - 1_000) } as never, now).suspendReason, "post_incident");
+    assert.equal(serializeSlimPublicMatch({ ...late, feedSyncedAt: new Date(now - 91_000) } as never, now).suspendReason, "feed_stale");
+    install({ blocked: true });
+    assert.equal(serializeSlimPublicMatch(late as never, now).suspendReason, "provider_unavailable");
+    assert.equal(realMatchOddsFor(late, "result", "home", now), null, "blocked provider remains unavailable");
+    install();
+    assert.equal(buildRealMatchMarkets({ ...late, status: "finished" }, now).length, 0, "finished match remains closed");
+    assert.equal(realMatchOddsFor({ ...late, status: "finished" }, "result", "home", now), null);
+  }
   install({ oddsAway: 48 });
   const large = serializeSlimPublicMatch(match as never, now);
   assert.equal(large.oddsAway, 48, "live quotes are not silently clamped");

@@ -639,7 +639,7 @@ export default function MatchDetailScreen() {
           }}
           onShare={() => {
             void Share.share({
-              message: `${match.homeTeam} – ${match.awayTeam} · Pulse Bet\nhttps://betting-plateform.netlify.app/matchs/${match.id}`,
+              message: `${match.homeTeam} – ${match.awayTeam} · Pulse Bet\nhttps://be-plateform.vercel.app/matchs/${match.id}`,
             });
           }}
         />

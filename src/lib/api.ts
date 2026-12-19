@@ -148,7 +148,7 @@ export interface ClientMatch {
   oddsDraw: number | null;
   oddsAway: number;
   suspended: boolean;
-  /** Motif de la suspension (diagnostic) : admin, kickoff_reached, post_incident, feed_stale, late_lock. */
+  /** Motif de la suspension (diagnostic) : admin, kickoff_reached, post_incident, feed_stale, provider_unavailable. */
   suspendReason?: string | null;
   kickoffReached?: boolean;
   /** Match officiellement reporté / interrompu (jamais « coup d'envoi atteint »). */

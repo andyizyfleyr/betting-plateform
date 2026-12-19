@@ -10,10 +10,10 @@ npm install
 npx expo start --android
 ```
 
-Par défaut, l'application consomme `https://betting-plateform.netlify.app`. Pour cibler une autre URL d'API Next.js :
+Par défaut, l'application consomme `https://be-plateform.vercel.app`. Pour cibler une autre URL d'API Next.js :
 
 ```bash
-EXPO_PUBLIC_API_URL=https://betting-plateform.netlify.app npx expo start --android
+EXPO_PUBLIC_API_URL=https://be-plateform.vercel.app npx expo start --android
 ```
 
 ## Build APK Natif Android Production (Expo EAS / Codemagic)

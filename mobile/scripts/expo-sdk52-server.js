@@ -158,7 +158,7 @@ function buildSdk52Manifest(origin, host) {
           },
         },
         extra: {
-          apiBaseUrl: "https://betting-plateform.netlify.app",
+          apiBaseUrl: "https://be-plateform.vercel.app",
         },
       },
       expoGo: {
@@ -174,7 +174,7 @@ function buildSdk52Manifest(origin, host) {
 }
 
 async function renderLauncherHtml() {
-  const permanentExpUrl = "exp://betting-plateform.netlify.app:443/api/expo";
+  const permanentExpUrl = "exp://be-plateform.vercel.app:443/api/expo";
   const qrSvg = await QRCode.toString(permanentExpUrl, {
     type: "svg",
     margin: 1,
@@ -397,6 +397,6 @@ server.listen(PORT, HOST, () => {
   console.log(" Serveur Expo Go SDK 52 (Android · Hermes) démarré !");
   console.log(` - Écoute locale    : http://${HOST}:${PORT}`);
   console.log(` - Aperçu Arena     : https://${DEFAULT_PUBLIC_HOST}`);
-  console.log(` - Lien Expo Go 24/7: exp://betting-plateform.netlify.app:443/api/expo`);
+  console.log(` - Lien Expo Go 24/7: exp://be-plateform.vercel.app:443/api/expo`);
   console.log("==========================================================");
 });

@@ -14,7 +14,6 @@ import {
   computeRealLiveHeadline1x2Odds,
   isRealMatchKickoffReached,
   isRealMatchPostIncidentSuspended,
-  minuteNumber,
   type MarketGroup,
 } from "@/lib/markets";
 import { clampDisplayOdds } from "@/db/fixtures";
@@ -304,14 +303,12 @@ function serializePublicMatchInternal(
     const providerUnavailable = m.status === "live" && !getLiveQuote(
       m.homeTeam, m.awayTeam, m.homeScore ?? 0, m.awayScore ?? 0,
     );
-    const lateLock = m.status === "live" && minuteNumber(m.minute) >= 88;
     const effectiveSuspended =
       Boolean(m.suspended) ||
       kickoffReached ||
       postIncidentSuspended ||
       feedStale ||
-      providerUnavailable ||
-      lateLock;
+      providerUnavailable;
     // Motif exposé au client (diagnostic « marchés grisés ») : une seule raison, la première
     // rencontrée dans l'ordre de priorité ci-dessus.
     const suspendReason = !effectiveSuspended
@@ -324,9 +321,7 @@ function serializePublicMatchInternal(
             ? "post_incident"
             : feedStale
               ? "feed_stale"
-              : providerUnavailable
-                ? "provider_unavailable"
-                : "late_lock";
+              : "provider_unavailable";
     let markets: MarketGroup[];
     let marketCount: number;
     if (slim) {

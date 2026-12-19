@@ -74,7 +74,7 @@ requête. La bascule fiable est donc « variable Vercel + nouveau déploiement �
 
 | Élément | Valeur |
 |---|---|
-| URL | `https://betting-plateform.netlify.app/api/admin-expo` |
+| URL | `https://be-plateform.vercel.app/api/admin-expo` |
 | Route | `src/app/api/admin-expo/route.ts` |
 | Meta | `src/lib/admin-expo-meta.json` (généré) |
 | Bundle | `public/admin-expo/AppEntry-*.hbc` |
@@ -106,7 +106,7 @@ Variables utiles :
 
 | Variable | Effet |
 |---|---|
-| `EXPO_PUBLIC_API_URL` | URL de l'API (défaut `https://betting-plateform.netlify.app`) |
+| `EXPO_PUBLIC_API_URL` | URL de l'API (défaut `https://be-plateform.vercel.app`) |
 | `EXPO_PUBLIC_ADMIN_EAS_PROJECT_ID` | projet EAS de l'app admin |
 | `EXPO_PUBLIC_ADMIN_UPDATES_URL` | cible un autre canal OTA (défaut : `/api/admin-expo`) |
 

@@ -1123,8 +1123,7 @@ export async function POST(req: NextRequest) {
     if (match.status === "live") {
       if (
         match.suspended ||
-        (match.source === "virtual" && isVirtualLateLock(match.startsAt, Date.now(), match.virtualDurationSeconds)) ||
-        (match.source === "manual" && effectiveMatchMinuteNumber(match) >= 88)
+        (match.source === "virtual" && isVirtualLateLock(match.startsAt, Date.now(), match.virtualDurationSeconds))
       ) {
         return NextResponse.json(
           { error: "Marché verrouillé (fin de match ou action en cours)" },
@@ -1422,8 +1421,7 @@ export async function POST(req: NextRequest) {
               lockedMatch.startsAt,
               Date.now(),
               lockedMatch.virtualDurationSeconds,
-            )) ||
-          (lockedMatch.source === "manual" && txMinute >= 88)
+            ))
         ) {
           return {
             kind: "error",

@@ -5540,7 +5540,6 @@ export function buildRealMatchMarkets(
     ? effectiveRealMinuteLabel(m, now)
     : (m.minute ?? null);
   const minute = isLive ? minuteNumber(effMinuteLabel) : 0;
-  if (isLive && minute >= 88) return [];
 
   const opts: MarketModelOpts = {
     redHome: m.redHome ?? 0,
@@ -5843,7 +5842,6 @@ export function buildRealMatchResultMarket(
     ? effectiveRealMinuteLabel(m, now)
     : (m.minute ?? null);
   const minute = isLive ? minuteNumber(effMinuteLabel) : 0;
-  if (isLive && minute >= 88) return { result: null, marketCount: 0 };
 
   const opts: MarketModelOpts = {
     redHome: m.redHome ?? 0,

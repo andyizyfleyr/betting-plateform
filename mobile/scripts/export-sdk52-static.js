@@ -127,7 +127,7 @@ async function main() {
       }
     }
 
-    const expoGoUrl = "exp://betting-plateform.netlify.app:443/api/expo";
+    const expoGoUrl = "exp://be-plateform.vercel.app:443/api/expo";
     const qrSvg = await QRCode.toString(expoGoUrl, {
       type: "svg",
       margin: 1,
