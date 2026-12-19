@@ -260,6 +260,12 @@ export default function MatchDetailPage() {
     });
   }, [match, marketsLocked, marketsUnplayableSince]);
 
+  // La liste ne transporte que le 1X2 : signaler explicitement la fiche en cours
+  // sans inventer de marchés ni de cotes pendant la requête.
+  const partialMarkets = Boolean(match && (match.marketCount ?? 0) > 1 && groups.length <= 1);
+  const loadingAdditionalMarkets = partialMarkets && detailQuery.isFetching;
+  const additionalMarketsFailed = partialMarkets && detailQuery.isError && !detailQuery.isFetching;
+
   if (match && groups.length > 0 && initializedMatchId !== match.id) {
     setInitializedMatchId(match.id);
     if (groups.length > 1) {
@@ -486,7 +492,11 @@ export default function MatchDetailPage() {
               onRefresh={() => void fetchMatch()}
               onShare={handleShare}
             />
-            {categoryItems.length > 1 && (
+            {loadingAdditionalMarkets ? (
+              <div aria-hidden="true" className="flex h-12 items-center gap-2 bg-white px-3">
+                {[0, 1, 2, 3].map((i) => <span key={i} className="h-7 w-16 animate-pulse rounded-full bg-[#e8eaee]" />)}
+              </div>
+            ) : categoryItems.length > 1 && (
               <MatchFilterPanel
                 items={categoryItems}
                 activeKey={category}
@@ -630,6 +640,19 @@ export default function MatchDetailPage() {
                   onLongPick={handleLongPick}
                 />
               </>
+            )}
+
+            {topTab === "info" && loadingAdditionalMarkets && (
+              <div role="status" className="mx-2 mt-2 rounded-2xl bg-white p-3">
+                <p className="mb-2 text-xs text-[#6b7280]">Chargement des autres marchés…</p>
+                <div aria-hidden="true" className="h-9 animate-pulse rounded-xl bg-[#e8eaee]" />
+              </div>
+            )}
+            {topTab === "info" && additionalMarketsFailed && (
+              <div role="alert" className="mx-2 mt-2 rounded-2xl bg-white p-3 text-xs text-[#6b7280]">
+                Les autres marchés n’ont pas pu être chargés. {" "}
+                <button type="button" className="font-semibold text-[#d92d3a]" onClick={() => void detailQuery.refetch()}>Réessayer</button>
+              </div>
             )}
 
             {topTab === "info" && isFinished && (

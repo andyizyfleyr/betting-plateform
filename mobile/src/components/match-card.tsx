@@ -1,4 +1,6 @@
 import React, { memo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { prefetchMobileMatchDetail } from "@/lib/match-detail-prefetch";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronRight, Lock } from "lucide-react-native";
@@ -382,12 +384,14 @@ function MatchCardInner({
   homeCard?: boolean;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
   const isUpcoming = match.status === "upcoming";
   const isReal = match.source === "manual";
 
   const navigateDetail = () => {
+    if (!isFinished) prefetchMobileMatchDetail(queryClient, match.id);
     if (isFinished) {
       router.push(`/resultats/${match.id}`);
     } else {
@@ -405,6 +409,9 @@ function MatchCardInner({
       ]}
     >
       <Pressable
+        onPressIn={() => {
+          if (!isFinished) prefetchMobileMatchDetail(queryClient, match.id);
+        }}
         onPress={navigateDetail}
         style={({ pressed }) => [pressed && { opacity: 0.82 }]}
       >

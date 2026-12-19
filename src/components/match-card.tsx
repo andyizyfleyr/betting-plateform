@@ -1,6 +1,8 @@
 "use client";
 
 import { memo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { prefetchMatchDetail } from "@/lib/match-detail-prefetch";
 import { BarChart3, ChevronRight, Lock, Radio } from "lucide-react";
 import type { ClientMatch, ClientMatchEvent } from "@/lib/api";
 import { rememberSingleMatch } from "@/lib/client-entity-cache";
@@ -92,6 +94,7 @@ function MatchCardInner({
   className?: string;
 }) {
   const [showTracker, setShowTracker] = useState(false);
+  const queryClient = useQueryClient();
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
   const isUpcoming = match.status === "upcoming";
@@ -113,7 +116,13 @@ function MatchCardInner({
       <CardOverlayLink
         href={detailHref}
         label={`${match.homeTeam} – ${match.awayTeam}`}
-        onBeforeNavigate={() => rememberSingleMatch(match)}
+        onBeforeNavigate={() => {
+          rememberSingleMatch(match);
+          if (!isFinished) prefetchMatchDetail(queryClient, match.id);
+        }}
+        onIntent={() => {
+          if (!isFinished) prefetchMatchDetail(queryClient, match.id);
+        }}
       />
 
       {/* En-tête : ligue + statut (compact sur mobile, sans bouton Stats mobile) */}
