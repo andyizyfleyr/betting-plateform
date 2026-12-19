@@ -24,7 +24,7 @@ import {
 import { playUiSound, triggerHaptic } from "@/lib/feedback";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { useApp } from "@/components/providers";
-import { cn, eur } from "@/lib/format";
+import { cn, eur, availableBalance } from "@/lib/format";
 import { BALANCE_MASK, useBalanceHidden } from "@/lib/balance-visibility";
 import {
   GIFT_CARDS,
@@ -365,7 +365,7 @@ function RechargeSheet({ onClose }: { onClose: () => void }) {
                 <h2 className="font-display text-[13.5px] font-bold tracking-tight text-ink">
                   Recharger mon solde
                 </h2>
-                <p className="text-[10.5px] text-dim">Actuel: {balanceHidden ? BALANCE_MASK : eur(balance)}</p>
+                <p className="text-[10.5px] text-dim">Actuel: {balanceHidden ? BALANCE_MASK : availableBalance(balance)}</p>
               </div>
               <button
                 type="button"

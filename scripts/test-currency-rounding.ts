@@ -14,6 +14,20 @@ for (const [name, lib] of [["web", web], ["mobile", mobile]] as const) {
   assert.equal(lib.maxSpendableLocalFromEur(0, "XOF"), 0);
   assert.equal(lib.maxSpendableLocalFromEur(NaN, "XOF"), 0);
 
+  // Une somme issue d'un gain EUR peut être comprise entre deux francs entiers.
+  // L'ancien affichage arrondissait à 81 049 alors que 81 048 seulement sont dépensables.
+  const fractionalBalance = 123.557947;
+  assert.equal(lib.formatEurAsCurrency(fractionalBalance, "XOF"), "81\u202f049 ₣");
+  assert.equal(lib.maxSpendableLocalFromEur(fractionalBalance, "XOF"), 81048);
+  assert.equal(lib.formatSpendableBalance(fractionalBalance, "XOF"), "81\u202f048 ₣");
+  assert.ok(lib.localToEur(81048, "XOF") <= fractionalBalance);
+  assert.ok(lib.localToEur(81049, "XOF") > fractionalBalance);
+  const fullBalance = lib.localToEur(81049, "XOF");
+  assert.equal(lib.maxSpendableLocalFromEur(fullBalance, "XOF"), 81049);
+  assert.equal(lib.formatSpendableBalance(fullBalance, "XOF"), "81\u202f049 ₣");
+  assert.equal(lib.formatSpendableBalance(0.995, "EUR"), "0,99 €");
+  assert.equal(lib.formatSpendableBalance(0, "XOF"), "0 ₣");
+
   for (const code of Object.keys(lib.CURRENCIES) as Array<keyof typeof lib.CURRENCIES>) {
     const cfg = lib.getCurrencyConfig(code);
     const step = cfg.decimals === 0 ? 1 : 0.01;

@@ -1,6 +1,7 @@
 import {
   DEFAULT_CURRENCY_CODE,
   formatEurAsCurrency,
+  formatSpendableBalance,
   normalizeCurrencyCode,
   type CurrencyCode,
 } from "./countries";
@@ -41,6 +42,11 @@ export function eur(value: number, currencyOverride?: CurrencyCode): string {
     value,
     currencyOverride ?? activeDisplayCurrency
   );
+}
+
+/** Affiche le solde réellement utilisable, sans arrondir au-dessus des fonds. */
+export function availableBalance(value: number, currencyOverride?: CurrencyCode): string {
+  return formatSpendableBalance(value, currencyOverride ?? activeDisplayCurrency);
 }
 
 /** Formate explicitement en pivot comptable EUR (ex: reporting global Admin). */

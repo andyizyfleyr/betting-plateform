@@ -8,7 +8,7 @@ import {
   type CurrencyCode,
 } from "@/lib/countries";
 import { triggerHaptic } from "@/lib/feedback";
-import { cn, eur } from "@/lib/format";
+import { cn, availableBalance } from "@/lib/format";
 import { BALANCE_MASK, useBalanceHidden } from "@/lib/balance-visibility";
 import { useApp } from "./providers";
 
@@ -130,7 +130,7 @@ export function TouchStakePad({
           {label}
         </label>
         <span className="text-dim">
-          Solde: <strong className="font-semibold text-ink">{balanceHidden ? BALANCE_MASK : eur(balance)}</strong>
+          Solde disponible: <strong className="font-semibold text-ink">{balanceHidden ? BALANCE_MASK : availableBalance(balance)}</strong>
         </span>
       </div>
 
