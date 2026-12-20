@@ -237,6 +237,9 @@ function asRec(v: unknown): Rec | null {
   return v && typeof v === "object" ? (v as Rec) : null;
 }
 function asNum(v: unknown): number | null {
+  // Number(null), Number("") and Number(false) all equal zero. None of those
+  // values proves a 0-0 score, zero line, identifier or timestamp.
+  if (typeof v !== "number" && (typeof v !== "string" || v.trim() === "")) return null;
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? n : null;
 }
@@ -386,7 +389,8 @@ function handicapsFromEvents(events: RawEvent[]): HandicapLine[] {
     if (e.blocked === true) continue;
     const cf = asNum(e.cf);
     if (cf == null || cf <= 1.01) continue;
-    const line = asNum(e.parameter) ?? 0;
+    const line = asNum(e.parameter);
+    if (line == null) continue;
     const type = asNum(e.type);
     if (type === 7) homeByLine.set(line, cf);
     else if (type === 8) awayByLine.set(line, cf);
@@ -422,7 +426,8 @@ function parseHandicaps(game: Rec, flat: GroupEvent[] | null): HandicapLine[] {
     if (e.blocked === true) continue;
     const cf = asNum(e.cf);
     if (cf == null || cf <= 1.01) continue;
-    const line = asNum(e.parameter) ?? 0;
+    const line = asNum(e.parameter);
+    if (line == null) continue;
     const type = asNum(e.type);
     if (type === 7) homeByLine.set(line, cf);
     else if (type === 8) awayByLine.set(line, cf);
@@ -860,7 +865,7 @@ export function oddsCoverage(rows: CoverageRow[]) {
     const isLive = r.status === "live";
     const coveredRow = isLive
       ? Boolean(
-          getLiveQuote(r.homeTeam, r.awayTeam, r.homeScore ?? 0, r.awayScore ?? 0),
+          getLiveQuote(r.homeTeam, r.awayTeam, r.homeScore, r.awayScore),
         )
       : Boolean(getPreMatchQuote(r.homeTeam, r.awayTeam, r.startsAt));
     if (coveredRow) {
@@ -1789,10 +1794,14 @@ function findQuote(
 export function getLiveQuote(
   home: string,
   away: string,
-  homeScore: number,
-  awayScore: number,
+  homeScore: number | null | undefined,
+  awayScore: number | null | undefined,
 ): ProviderQuote | null {
   if (!isOddsProviderEnabled()) return null;
+  // Do not match a live price to a guessed or malformed local match score.
+  if (homeScore == null || awayScore == null ||
+      !Number.isSafeInteger(homeScore) || !Number.isSafeInteger(awayScore) ||
+      homeScore < 0 || awayScore < 0) return null;
   const c = cacheFor(liveKey);
   if (!c.quotes.length || c.lastError) return null;
   const q = findQuote(c.quotes, home, away, { homeScore, awayScore });

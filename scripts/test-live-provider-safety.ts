@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildRealMatchMarkets, buildRealMatchResultMarket, realMatchOddsFor } from "../src/lib/markets";
+import { betOutcomeAlreadyDecided, buildRealMatchMarkets, buildRealMatchResultMarket, realMatchOddsFor } from "../src/lib/markets";
 import { getLiveQuote } from "../src/lib/odds-1xbet";
 import { serializePublicMatch, serializeSlimPublicMatch } from "../src/lib/match-serializer";
 
@@ -52,6 +52,9 @@ try {
     assert.deepEqual(lateSlim.result?.outcomes.map((o) => o.odds), [1.41, 4.8, 12], minute);
     assert.deepEqual(lateFull.find((g) => g.key === "result")?.outcomes, lateSlim.result?.outcomes, minute);
     assert.equal(realMatchOddsFor(late, "result", "home", now)?.odds, 1.41, minute);
+    for (const outcome of ["home", "draw", "away"]) {
+      assert.equal(betOutcomeAlreadyDecided("manual", "result", outcome, 1, 0, minute), false, `${minute} ${outcome}`);
+    }
     for (const serialized of [serializePublicMatch(late as never, now), serializeSlimPublicMatch(late as never, now)]) {
       assert.equal(serialized.suspended, false, minute);
       assert.equal(serialized.suspendReason, null, minute);
@@ -67,6 +70,51 @@ try {
     assert.equal(buildRealMatchMarkets({ ...late, status: "finished" }, now).length, 0, "finished match remains closed");
     assert.equal(realMatchOddsFor({ ...late, status: "finished" }, "result", "home", now), null);
   }
+  // No artificial cap on the number of possible future goals in a real 1X2.
+  assert.equal(betOutcomeAlreadyDecided("manual", "result", "away", 20, 0, 89), false);
+  // Virtual markets retain their previous lock and unknown selections still fail lookup.
+  assert.equal(betOutcomeAlreadyDecided("virtual", "result", "home", 1, 0, 90), true);
+  assert.equal(realMatchOddsFor(match, "result", "unknown", now), null);
+  assert.equal(betOutcomeAlreadyDecided("manual", "first_team_to_score", "home", 1, 0, 60), true);
+
+  // Provider quarter handicaps cannot be settled by the existing win/loss/push engine.
+  install({ handicaps: [
+    { line: -1.25, home: 1.8, away: 2.0 },
+    { line: -1.5, home: 2.2, away: 1.7 },
+  ] });
+  const handicap = buildRealMatchMarkets(match, now).find((g) => g.key === "handicap_asian");
+  assert(handicap?.outcomes.some((o) => o.key === "ha_m1_5_home"));
+  assert(!handicap?.outcomes.some((o) => o.key.includes("1_25")), "quarter lines are not offered");
+  assert.equal(realMatchOddsFor(match, "handicap_asian", "ha_m1_25_home", now), null);
+  install({ handicaps: [{ line: -1.25, home: 1.8, away: 2.0 }] });
+  assert(!buildRealMatchMarkets(match, now).some((g) => g.key === "handicap_asian"));
+  install();
+  // The same quarter-line guard applies before kickoff; it must not alter the
+  // provider's supported full/half lines or create a model price for the quarter.
+  const lineKey = "__pulse1xbetLineFeed";
+  const oldLine = globalCache[lineKey];
+  try {
+    const startsAt = new Date(now + 60 * 60_000);
+    globalCache[lineKey] = { at: now, quotes: [{ ...quote, isLive:false, startTs:startsAt.getTime()/1000,
+      homeScore:null, awayScore:null, handicaps:[
+        {line: -1.25, home:1.8, away:2}, {line:-1.5, home:2.2, away:1.7},
+      ], fetchedAt:now }], inFlight:null, lastError:null };
+    const prematch = { ...match, status:"upcoming", startsAt };
+    const preHandicap = buildRealMatchMarkets(prematch, now).find(g => g.key === "handicap_asian");
+    assert(preHandicap?.outcomes.some(o => o.key === "ha_m1_5_home"));
+    assert(!preHandicap?.outcomes.some(o => o.key.includes("1_25")));
+    assert.equal(realMatchOddsFor(prematch, "handicap_asian", "ha_m1_25_home", now), null);
+  } finally { globalCache[lineKey] = oldLine; }
+  // A local missing/invalid score cannot be guessed as 0-0 even if the provider is at 0-0.
+  install({ homeScore: 0, awayScore: 0 });
+  for (const invalid of [null, undefined, -1, 1.5, NaN]) {
+    const missing = { ...match, homeScore: invalid, awayScore: 0 };
+    assert.deepEqual(buildRealMatchMarkets(missing, now), []);
+    assert.equal(buildRealMatchResultMarket(missing, now).marketCount, 0);
+    assert.equal(realMatchOddsFor(missing, "result", "home", now), null);
+    assert.equal(serializeSlimPublicMatch(missing as never, now).suspendReason, "provider_unavailable");
+  }
+  install();
   install({ oddsAway: 48 });
   const large = serializeSlimPublicMatch(match as never, now);
   assert.equal(large.oddsAway, 48, "live quotes are not silently clamped");

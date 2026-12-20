@@ -2948,6 +2948,26 @@ export function marketOutcomeSettled(
 }
 
 /**
+ * Guard for new live bets. A football 1X2 result cannot be determined from the
+ * clock or from an assumed maximum number of remaining goals while play is live.
+ * The real-market quote, suspension and feed freshness are checked separately.
+ * Preserve the existing virtual and other-market rules until individually audited.
+ */
+export function betOutcomeAlreadyDecided(
+  source: string | null | undefined,
+  market: string,
+  outcome: string,
+  homeScore: number,
+  awayScore: number,
+  minute: string | number | null | undefined,
+  opts?: MarketModelOpts,
+): boolean {
+  if (source === "manual" && market === "result" &&
+      (outcome === "home" || outcome === "draw" || outcome === "away")) return false;
+  return marketOutcomeSettled(market, outcome, homeScore, awayScore, minute, opts);
+}
+
+/**
  * Fabrique des marchés Mi-Temps / 2ème mi-temps : la probabilité est lue directement dans la
  * grille jointe de la période (`htGrid` / `h2Grid`) du modèle de demi, déjà cohérente avec
  * `ht_result`, `ht_total_ou` et `ht_ft`. Le règlement s'appuie sur la même grille via le score
@@ -4738,7 +4758,6 @@ export interface RealMatchInput {
   markets?: CustomMarketGroup[] | null;
 }
 
-/** Fenêtre de suspension automatique des cotes live après un but / carton rouge sur match réel (25 s). */
 /** Fenêtre post-incident (but / rouge) : bornée à 12 s (spec 10-15 s) — couvre la latence
  * d'affichage des cotes (push < 1 s + marge) sans bloquer les paris plus que nécessaire. */
 export const REAL_POST_INCIDENT_SUSPEND_MS = 12_000;
@@ -4848,7 +4867,7 @@ export function computeRealLiveHeadline1x2Odds(m: RealMatchInput): {
   const homeScore = m.homeScore ?? 0;
   const awayScore = m.awayScore ?? 0;
   // Cote live du bookmaker de référence : reprise telle quelle (c'est le marché).
-  const bookQuote = getLiveQuote(m.homeTeam, m.awayTeam, homeScore, awayScore);
+  const bookQuote = getLiveQuote(m.homeTeam, m.awayTeam, m.homeScore, m.awayScore);
   if (bookQuote) {
     return {
       oddsHome: round2(bookQuote.oddsHome),
@@ -5479,8 +5498,14 @@ function applyProviderPrices(
   // interne n'en propose que quelques-unes : on reconstruit le marché avec exactement ses lignes
   // et son ordre, sinon des marchés réellement cotés disparaissent faute d'issue correspondante.
   const handicapGroup = groups.find((g) => g.key === "handicap_asian");
+  // Quarter/split lines need half-win / half-loss settlement, including in combos.
+  // Do not offer provider lines that the existing full win/loss/push settlement
+  // cannot represent. This does not alter the settlement of historical tickets.
+  const supportedHandicaps = handicaps.filter((h) =>
+    Number.isFinite(h.line) && Number.isInteger(h.line * 2),
+  );
   if (handicapGroup && handicaps.length > 0) {
-    handicapGroup.outcomes = handicaps.flatMap((h) => {
+    handicapGroup.outcomes = supportedHandicaps.flatMap((h) => {
       const token = asianToken(h.line);
       const homeSign = h.line > 0 ? `+${h.line}` : String(h.line);
       const awaySign = h.line > 0 ? `-${h.line}` : `+${Math.abs(h.line)}`;
@@ -5639,7 +5664,7 @@ export function buildRealMatchMarkets(
   const isLive = m.status === "live";
   const homeScore = m.homeScore ?? 0;
   const awayScore = m.awayScore ?? 0;
-  const liveQuote = isLive ? getLiveQuote(m.homeTeam, m.awayTeam, homeScore, awayScore) : null;
+  const liveQuote = isLive ? getLiveQuote(m.homeTeam, m.awayTeam, m.homeScore, m.awayScore) : null;
   // Sans citation fiable, aucun marché réel live ne doit être coté par le modèle.
   if (isLive && !liveQuote) return [];
   const effMinuteLabel = isLive
@@ -5959,7 +5984,7 @@ export function buildRealMatchResultMarket(
   const isLive = m.status === "live";
   const homeScore = m.homeScore ?? 0;
   const awayScore = m.awayScore ?? 0;
-  const liveQuote = isLive ? getLiveQuote(m.homeTeam, m.awayTeam, homeScore, awayScore) : null;
+  const liveQuote = isLive ? getLiveQuote(m.homeTeam, m.awayTeam, m.homeScore, m.awayScore) : null;
   if (isLive && !liveQuote) return { result: null, marketCount: 0 };
   const effMinuteLabel = isLive
     ? effectiveRealMinuteLabel(m, now)
@@ -6282,7 +6307,7 @@ export function oddsProviderDebug(m: RealMatchInput): {
 } {
   const isLive = m.status === "live";
   const quote = isLive
-    ? getLiveQuote(m.homeTeam, m.awayTeam, m.homeScore ?? 0, m.awayScore ?? 0)
+    ? getLiveQuote(m.homeTeam, m.awayTeam, m.homeScore, m.awayScore)
     : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
   const rich = quote ? getGameLines(quote.gameId) : null;
   const coverage = providerCoverage(m.homeTeam, m.awayTeam);

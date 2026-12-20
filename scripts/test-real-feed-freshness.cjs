@@ -11,6 +11,6 @@ assert.equal(isRealMatchFeedStale({...m, feedSyncedAt:new Date(now - 1000)}, now
 assert.equal(isRealMatchFeedStale({...m, feedSyncedAt:new Date(now - 200000)}, now), true);
 assert.equal(isRealMatchFeedStale({...m, feedSyncedAt:new Date(now + 10000)}, now), true);
 assert.equal(isRealMatchFeedStale({...m, autoSync:false, feedSyncedAt:null}, now), false);
-assert.equal(isRealMatchPostIncidentSuspended({status:'live', lastGoalAt:new Date(now - 24000)}, now), true);
-assert.equal(isRealMatchPostIncidentSuspended({status:'live', lastGoalAt:new Date(now - 25000)}, now), false);
-console.log('Flux réel : synchro absente/périmée et fenêtre incident 25 s OK');
+assert.equal(isRealMatchPostIncidentSuspended({status:'live', lastGoalAt:new Date(now - 11999)}, now), true);
+assert.equal(isRealMatchPostIncidentSuspended({status:'live', lastGoalAt:new Date(now - 12000)}, now), false);
+console.log('Flux réel : synchro absente/périmée et fenêtre incident existante 12 s OK');
