@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {hasNewerFeedSync} from "../src/lib/match-feed-recency";
+const now = Date.now();
+const row = (time: number | null) => ({feedSyncedAt: time == null ? null : new Date(time)});
+assert.equal(hasNewerFeedSync(row(now), row(now - 120000), now), true);
+assert.equal(hasNewerFeedSync(row(now - 120000), row(now), now), false);
+assert.equal(hasNewerFeedSync(row(now), row(now), now), false);
+assert.equal(hasNewerFeedSync(row(null), row(now), now), false);
+assert.equal(hasNewerFeedSync(row(NaN), row(now), now), false);
+assert.equal(hasNewerFeedSync(row(now + 6000), row(now), now), false);
+assert.equal(hasNewerFeedSync(row(now), row(null), now), true);
+console.log("Récupération ciblée : seule une synchronisation de match plus récente et valide est retenue");

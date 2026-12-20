@@ -52,6 +52,7 @@ import { ApiHttpError, api, type ClientMatch } from "@/lib/api";
 import { getCachedClientMatch } from "@/lib/entity-cache";
 import { formatEventMinute, sanitizeMatchEvents } from "@/lib/match-events";
 import { loadPinnedMarkets, savePinnedMarkets } from "@/lib/pinned-markets";
+import { emptyMarketMessage } from "@/lib/match-market-status";
 import { useParams, useRouter } from "@/lib/router";
 import { useComboLegs, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { COLORS } from "@/theme/tokens";
@@ -545,9 +546,27 @@ export default function MatchDetailScreen() {
         ) : groups.length === 0 ? (
           <View style={{ paddingHorizontal: 8, paddingTop: 8 }}>
             <View style={styles.closedMarketsCard}>
-              <Text style={styles.closedMarketsTitle}>
-                Aucun marché ouvert pour le moment.
+              <Text style={styles.closedMarketsTitle} accessibilityRole="alert">
+                {emptyMarketMessage({
+                  status: match.status,
+                  fetching: detailQuery.isFetching,
+                  error: detailQuery.isError,
+                  suspended: Boolean(match.suspended),
+                  suspendReason: match.suspendReason,
+                })}
               </Text>
+              {!isFinished ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Actualiser les marchés"
+                  disabled={detailQuery.isFetching}
+                  onPress={() => void fetchMatch()}
+                  style={[styles.retryGrayBtn, { alignSelf: "center", marginTop: 10, opacity: detailQuery.isFetching ? 0.5 : 1 }]}
+                >
+                  <RefreshCw size={12} color={COLORS.ink} strokeWidth={2.2} />
+                  <Text style={styles.retryGrayText}>Actualiser</Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         ) : filteredGroups.length === 0 ? (

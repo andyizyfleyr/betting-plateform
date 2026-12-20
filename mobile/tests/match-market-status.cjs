@@ -1,0 +1,10 @@
+const assert = require('node:assert/strict');
+const {emptyMarketMessage} = require('../src/lib/match-market-status.ts');
+const base = {status:'live', fetching:false, error:false, suspended:false};
+assert.match(emptyMarketMessage({...base, fetching:true}), /Chargement/);
+assert.match(emptyMarketMessage({...base, error:true}), /connexion/);
+assert.match(emptyMarketMessage({...base, suspended:true, suspendReason:'feed_stale'}), /informations du match/);
+assert.match(emptyMarketMessage({...base, suspended:true, suspendReason:'provider_unavailable'}), /cotes.*indisponibles/i);
+assert.match(emptyMarketMessage({...base, suspended:true}), /suspendus/);
+assert.match(emptyMarketMessage({...base, status:'finished', error:true}), /terminée/);
+console.log('Marchés vides : chargement, erreur, suspension et clôture distingués');

@@ -1014,6 +1014,8 @@ type GameLinesEntry = {
   lastError: string | null;
   /** Nombre consécutif d'échecs — pilote le backoff de re-tentative. */
   fails?: number;
+  /** Le catalogue live est rattaché au score du flux au moment de sa demande. */
+  liveContext?: { home: string; away: string; homeScore: number; awayScore: number } | null;
 };
 
 const GAME_LINES_CACHE_KEY = "__pulse1xbetGameLines";
@@ -1169,6 +1171,9 @@ export function parseGameLines(
   now = Date.now(),
   preMatch = false,
 ): GameLinesQuote | null {
+  const record = gamePayloadRecord(payload);
+  const responseId = asNum(record?.id);
+  if (responseId != null && responseId !== gameId) return null;
   const groupsFound = mainGameGroups(payload, gameId);
   if (!groupsFound) return null;
   const groups = groupsFound;
@@ -1328,14 +1333,12 @@ async function loadGameLines(
     cache.set(gameId, entry);
   }
   if (entry.inFlight) return entry.inFlight;
-  // Backoff sur échec : un flux déjà en erreur (corps vide, timeout) n'est re-tenté
-  // qu'après un délai croissant (30 s → 300 s). Sans cela, chaque vue de fiche et
-  // chaque cycle de rafraîchissement rejoue une requête connue pour échouer.
+  // Limite le trafic pendant une panne, sans maintenir une fiche live vide
+  // pendant cinq minutes après le retour du fournisseur.
   if (entry.lastError) {
-    const cooldownMs = Math.min(
-      30_000 * 2 ** Math.min((entry.fails ?? 1) - 1, 5),
-      300_000,
-    );
+    const cooldownMs = preMatch
+      ? Math.min(30_000 * 2 ** Math.min((entry.fails ?? 1) - 1, 5), 300_000)
+      : Math.min(20_000 * 2 ** Math.min((entry.fails ?? 1) - 1, 2), 60_000);
     if (Date.now() - entry.at < cooldownMs) return;
   }
   entry.inFlight = (async () => {
@@ -1346,21 +1349,53 @@ async function loadGameLines(
       // Résiduel (4) : `main-line-feed` renvoie parfois un corps vide (HTTP 204) → backoff
       // et `rich=null` (repli modèle non reproductible, ex. Kairat). Repli immédiat sur
       // `main-live-feed` (même parser) quand la ligne principale est vide ou illisible.
-      let payload = await fetchFeed(buildUrl(GAME_LINES_URL), GAME_LINES_TIMEOUT_MS);
-      let quote = parseGameLines(payload, gameId, Date.now(), preMatch);
+      // Ne jamais réutiliser les lignes live après un changement de score ou une
+      // indisponibilité du 1X2 de référence, y compris si la requête finit en retard.
+      const reference = preMatch ? null : cacheFor(liveKey).quotes.find((q) =>
+        q.gameId === gameId && q.homeScore != null && q.awayScore != null &&
+        getLiveQuote(q.homeName, q.awayName, q.homeScore, q.awayScore)?.gameId === gameId,
+      );
+      const liveContext = reference && reference.homeScore != null && reference.awayScore != null
+        ? { home: reference.homeName, away: reference.awayName, homeScore: reference.homeScore, awayScore: reference.awayScore }
+        : null;
+      if (!preMatch && !liveContext) throw new Error("Citation live de référence indisponible");
+      const matchesLiveScore = (data: unknown) => {
+        if (!liveContext) return true;
+        const scores = asRec(gamePayloadRecord(data)?.scores);
+        const home = asNum(scores?.scoreOpp1);
+        const away = asNum(scores?.scoreOpp2);
+        return (home == null || home === liveContext.homeScore) &&
+          (away == null || away === liveContext.awayScore);
+      };
+      let payload: unknown = null;
+      let quote: GameLinesQuote | null = null;
+      let primaryError: unknown;
+      try {
+        payload = await fetchFeed(buildUrl(GAME_LINES_URL), GAME_LINES_TIMEOUT_MS);
+        quote = matchesLiveScore(payload) ? parseGameLines(payload, gameId, Date.now(), preMatch) : null;
+      } catch (err) {
+        primaryError = err;
+      }
       if (!quote) {
         try {
           const fb = await fetchFeed(buildUrl(GAME_URL), GAME_LINES_TIMEOUT_MS);
-          const fbQuote = parseGameLines(fb, gameId, Date.now(), preMatch);
+          const fbQuote = matchesLiveScore(fb) ? parseGameLines(fb, gameId, Date.now(), preMatch) : null;
           if (fbQuote) {
             payload = fb;
             quote = fbQuote;
           }
-        } catch {
-          // repli best-effort : on conserve l'erreur de la ligne principale
+        } catch (err) {
+          if (primaryError) throw primaryError;
+          throw err;
         }
       }
-      if (quote) entry!.quote = quote;
+      if (liveContext && getLiveQuote(liveContext.home, liveContext.away, liveContext.homeScore, liveContext.awayScore)?.gameId !== gameId) {
+        throw new Error("Score ou citation live changé pendant le chargement");
+      }
+      if (quote) {
+        entry!.quote = quote;
+        entry!.liveContext = liveContext;
+      }
       entry!.lastError = quote ? null : describeGamePayload(payload, gameId);
       entry!.fails = quote ? 0 : (entry!.fails ?? 0) + 1;
       oddsMutationVersion++;
@@ -1443,22 +1478,6 @@ export function warmGameLines(quotes: ProviderQuote[], force = false): void {
   }
 }
 
-/** Cotation en cache pour une affiche (live d'abord, puis avant-match). */
-function quoteForTeams(homeTeam: string, awayTeam: string): ProviderQuote | null {
-  const home = teamKey(homeTeam);
-  const away = teamKey(awayTeam);
-  const pools = [
-    cacheFor(liveKey).quotes,
-    cacheFor(lineKey).quotes,
-    cacheFor(lineExtraKey).quotes,
-  ];
-  for (const pool of pools) {
-    const hit = pool.find((q) => q.homeKey === home && q.awayKey === away && q.gameId != null);
-    if (hit) return hit;
-  }
-  return null;
-}
-
 /**
  * Garantit les lignes complètes du book pour **une** affiche (fiche match) : une requête au
  * plus toutes les 20 s, budget court, jamais d'échec remonté. Appelée avant la sérialisation
@@ -1467,10 +1486,17 @@ function quoteForTeams(homeTeam: string, awayTeam: string): ProviderQuote | null
 export async function ensureGameLinesForMatch(
   homeTeam: string,
   awayTeam: string,
-  budgetMs = 6_000,
+  budgetMs: number,
+  context: { status: string; homeScore: number | null; awayScore: number | null; startsAt: Date | string },
 ): Promise<void> {
   if (!isOddsProviderEnabled()) return;
-  const quote = quoteForTeams(homeTeam, awayTeam);
+  const quote = context.status === "live"
+    ? context.homeScore == null || context.awayScore == null
+      ? null
+      : getLiveQuote(homeTeam, awayTeam, context.homeScore, context.awayScore)
+    : context.status === "upcoming"
+      ? getPreMatchQuote(homeTeam, awayTeam, context.startsAt)
+      : null;
   if (!quote) return;
   const gameId = quote.gameId;
   if (gameId == null) return;
@@ -1497,6 +1523,12 @@ export function getGameLines(gameId: number | null | undefined): GameLinesQuote 
   if (gameId == null) return null;
   const entry = gameLinesCache().get(gameId);
   if (!entry?.quote || entry.lastError) return null;
+  // Une grille pré-match ne doit jamais être servie comme une grille live.
+  if (entry.quote.preMatch && cacheFor(liveKey).quotes.some((q) => q.gameId === gameId)) return null;
+  if (!entry.quote.preMatch) {
+    const context = entry.liveContext;
+    if (!context || getLiveQuote(context.home, context.away, context.homeScore, context.awayScore)?.gameId !== gameId) return null;
+  }
   // La date du dernier succès, et non celle de la dernière tentative, fait foi.
   const ttl = entry.quote.preMatch ? GAME_LINES_PREMATCH_TTL_MS * 2 : GAME_LINES_LIVE_TTL_MS;
   const age = Date.now() - entry.quote.at;
