@@ -30,7 +30,6 @@ import {
 } from "@/components/pulse-flash-loader";
 import { AnimatedNumber } from "@/components/animated-number";
 import { Toggle } from "@/components/toggle";
-import { TransferCodeSheet } from "@/components/transfer-code-sheet";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { writeUserPreferences } from "@/lib/user-preferences";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
@@ -51,7 +50,6 @@ export default function ParametresPage() {
   const router = useRouter();
   const [wallet, setWallet] = useState<ClientWalletData | null>(() => getCachedWallet());
   const [cancellingId, setCancellingId] = useState<number | null>(null);
-  const [transferOpen, setTransferOpen] = useState(false);
   const balanceVisible = !useBalanceHidden();
   const [profilName, setProfilName] = useState("");
   const [profilEmail, setProfilEmail] = useState("");
@@ -286,7 +284,7 @@ export default function ParametresPage() {
           <Link href="/parametres/depot" className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-edge bg-white font-display text-[10.5px] font-medium text-betclic-red active:bg-elev"><Plus size={17} />Déposer</Link>
           <Link href="/parametres/retrait" className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-edge bg-white font-display text-[10.5px] font-medium text-ink active:bg-elev"><ArrowUpRight size={17} />Retirer</Link>
           {transferCodesEnabled && (
-            <button type="button" onClick={() => setTransferOpen(true)} className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-edge bg-white font-display text-[10.5px] font-medium text-ink active:bg-elev"><ArrowLeftRight size={17} />Transférer</button>
+            <Link href="/parametres/transfert" className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-edge bg-white font-display text-[10.5px] font-medium text-ink active:bg-elev"><ArrowLeftRight size={17} />Transférer</Link>
           )}
         </div>
       </section>
@@ -434,7 +432,6 @@ export default function ParametresPage() {
         </section>
       </div>
 
-      {transferOpen && <TransferCodeSheet open onClose={() => setTransferOpen(false)} withdrawable={wallet?.summary.withdrawable == null ? "indisponible" : eur(wallet.summary.withdrawable)} withdrawableEur={wallet?.summary.withdrawable} />}
       <p className="mt-3 flex items-start gap-2 rounded-xl bg-white p-3 text-[10px] leading-relaxed text-mist lg:mt-6 lg:block lg:bg-transparent lg:p-0 lg:text-center lg:text-dim">
         <Info className="h-4 w-4 shrink-0 lg:hidden" /> <span>18+ · Jouer comporte des risques: endettement, isolement, dépendance.</span>
       </p>

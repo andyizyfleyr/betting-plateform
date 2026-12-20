@@ -47,6 +47,7 @@ import ResultatDetailScreen from "./app/(main)/resultats/[id]";
 import ParametresScreen from "./app/(main)/parametres/index";
 import DepotScreen from "./app/(main)/parametres/depot";
 import RetraitScreen from "./app/(main)/parametres/retrait";
+import TransfertScreen from "./app/(main)/parametres/transfert";
 import TransactionsScreen from "./app/(main)/parametres/transactions";
 import AdminScreen from "./app/(main)/admin";
 
@@ -115,6 +116,9 @@ function screenForPathname(pathname: string): React.ReactNode {
   }
   if (pathname === "/parametres/depot") {
     return <DepotScreen />;
+  }
+  if (pathname === "/parametres/transfert") {
+    return <TransfertScreen />;
   }
   if (pathname === "/parametres/retrait") {
     return <RetraitScreen />;

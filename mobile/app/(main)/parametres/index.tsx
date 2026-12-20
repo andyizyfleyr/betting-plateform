@@ -33,7 +33,6 @@ import {
   X,
 } from "lucide-react-native";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
-import { TransferCodeSheet } from "@/components/transfer-code-sheet";
 import { useApp } from "@/context/app-context";
 import { api, type ClientUser, type ClientWalletData } from "@/lib/api";
 import { getCachedWallet } from "@/lib/entity-cache";
@@ -94,7 +93,6 @@ export default function ParametresScreen() {
   );
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [transferOpen, setTransferOpen] = useState(false);
   const [promoCode, setPromoCode] = useState("");
   const [promoBusy, setPromoBusy] = useState(false);
 
@@ -434,11 +432,10 @@ export default function ParametresScreen() {
             <Pressable accessibilityRole="button" onPress={() => router.push("/parametres/depot")} style={styles.depositBtn}><Plus size={16} color={COLORS.betclicRed} /><Text style={styles.depositBtnText}>Déposer</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={() => router.push("/parametres/retrait")} style={styles.withdrawBtnWhite}><ArrowUpRight size={16} color={COLORS.ink} /><Text style={styles.withdrawBtnTextWhite}>Retirer</Text></Pressable>
             {transferCodesEnabled ? (
-              <Pressable accessibilityRole="button" onPress={() => setTransferOpen(true)} style={styles.withdrawBtnWhite}><ArrowLeftRight size={16} color={COLORS.ink} /><Text style={styles.withdrawBtnTextWhite}>Transférer</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => router.push("/parametres/transfert")} style={styles.withdrawBtnWhite}><ArrowLeftRight size={16} color={COLORS.ink} /><Text style={styles.withdrawBtnTextWhite}>Transférer</Text></Pressable>
             ) : null}
           </View>
         </View>
-        {transferCodesEnabled && transferOpen && <TransferCodeSheet open onClose={() => setTransferOpen(false)} withdrawable={wallet?.summary.withdrawable == null ? "indisponible" : eur(wallet.summary.withdrawable)} withdrawableEur={wallet?.summary.withdrawable} />}
       </View>
 
       <View style={styles.sectionStack}>
