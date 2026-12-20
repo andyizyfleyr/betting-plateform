@@ -101,6 +101,10 @@ export type ProviderQuote = {
   teamTotals: { home: TotalLine[]; away: TotalLine[] };
   /** Échelle des handicaps signés (famille 2 du bookmaker). */
   handicaps: HandicapLine[];
+  /** Explicitly suspended main-event market groups in the current list update. */
+  blockedGroupIds?: number[];
+  /** Individually blocked total/handicap lines observed in the current update. */
+  blockedLines?: Array<{ groupId: number; line: number }>;
   blocked: boolean;
   fetchedAt: number;
 };
@@ -218,7 +222,7 @@ export function teamKey(raw: string | null | undefined): string {
     .toLowerCase()
     .replace(/[^a-z0-9 ]+/g, " ")
     .split(/\s+/)
-    .filter((t) => t && !NOISE_TOKENS.has(t) && !/^\d+$/.test(t))
+    .filter((t) => t && !NOISE_TOKENS.has(t))
     .join(" ")
     .trim();
   return TEAM_ALIASES[key] ?? key;
@@ -252,9 +256,12 @@ function groupEvents(game: Rec, listKey: string, groupId: number): RawEvent[] {
     const g = asRec(raw);
     if (!g || asNum(g.groupId) !== groupId) continue;
     const events = Array.isArray(g.events) ? g.events : [];
-    return events.flatMap((pair) =>
+    const parsed = events.flatMap((pair) =>
       Array.isArray(pair) ? pair.map((e) => (asRec(e) ?? {}) as RawEvent) : [],
     );
+    // A group-level suspension overrides every child. Preserve a marker even
+    // for an empty group so the alternate list cannot resurrect its old odds.
+    return g.blocked === true ? (parsed.length ? parsed.map((e) => ({ ...e, blocked: true })) : [{ blocked: true }]) : parsed;
   }
   return [];
 }
@@ -353,9 +360,10 @@ function eventsInGroups(groups: unknown[], groupId: number): RawEvent[] {
     const g = asRec(raw);
     if (!g || asNum(g.groupId) !== groupId) continue;
     const events = Array.isArray(g.events) ? (g.events as unknown[]) : [];
-    return events.flatMap((pair) =>
+    const parsed = events.flatMap((pair) =>
       Array.isArray(pair) ? pair.map((e) => (asRec(e) ?? {}) as RawEvent) : [],
     );
+    return g.blocked === true ? (parsed.length ? parsed.map((e) => ({ ...e, blocked: true })) : [{ blocked: true }]) : parsed;
   }
   return [];
 }
@@ -454,7 +462,7 @@ export function parseFlatFeed(payload: unknown): ProviderQuote[] {
   const out: ProviderQuote[] = [];
   for (const raw of games) {
     const game = asRec(raw);
-    if (!game) continue;
+    if (!game || game.blocked === true) continue;
     if (asNum(asRec(game.sport)?.id) !== 1) continue;
     const o1 = asRec(game.opponent1);
     const o2 = asRec(game.opponent2);
@@ -547,6 +555,32 @@ export function parseFlatFeed(payload: unknown): ProviderQuote[] {
   return out;
 }
 
+function explicitMarketSuspensions(game: Rec): {
+  groups: number[];
+  lines: Array<{ groupId: number; line: number }>;
+} {
+  const groups = new Set<number>();
+  const lines: Array<{ groupId: number; line: number }> = [];
+  for (const key of ["eventGroups", "centralBlockEventGroups"]) {
+    const rawGroups = Array.isArray(game[key]) ? game[key] as unknown[] : [];
+    for (const raw of rawGroups) {
+      const group = asRec(raw);
+      const id = asNum(group?.groupId);
+      if (id == null) continue;
+      if (group?.blocked === true) { groups.add(id); continue; }
+      const rows = Array.isArray(group?.events) ? group.events as unknown[] : [];
+      for (const item of rows.flatMap(row => Array.isArray(row) ? row : [row])) {
+        const event = asRec(item);
+        if (event?.blocked !== true) continue;
+        const line = asNum(event.parameter);
+        if ([2, 15, 17, 62].includes(id) && line != null) lines.push({groupId:id,line});
+        else groups.add(id);
+      }
+    }
+  }
+  return {groups:[...groups], lines};
+}
+
 /** Transforme une réponse brute (live ou avant-match) en cotation exploitable. */
 export function parseFeed(
   payload: unknown,
@@ -557,7 +591,7 @@ export function parseFeed(
   const out: ProviderQuote[] = [];
   for (const raw of games) {
     const game = asRec(raw);
-    if (!game) continue;
+    if (!game || game.blocked === true) continue;
     const sport = asRec(game.sport);
     if (asNum(sport?.id) !== 1) continue; // football uniquement
 
@@ -567,6 +601,10 @@ export function parseFeed(
     const awayName = String(o2?.fullNameEng ?? o2?.fullName ?? "");
     if (!homeName || !awayName) continue;
 
+    const { groups: blockedGroupIds, lines: blockedLines } = explicitMarketSuspensions(game);
+    const lineBlocked = (groupId: number, line: number) => blockedLines.some(b => b.groupId === groupId &&
+      (groupId === 2 ? Math.abs(b.line) === Math.abs(line) : b.line === line));
+    if (blockedGroupIds.includes(1)) continue;
     const x1 = groupEvents(game, "eventGroups", 1);
     const oddsHome = oddOf(x1, 1);
     const oddsDraw = oddOf(x1, 2);
@@ -598,15 +636,16 @@ export function parseFeed(
       oddsDraw,
       oddsAway,
       doubleChance:
-        dc1X != null && dc12 != null && dcX2 != null
+        !blockedGroupIds.includes(8) && dc1X != null && dc12 != null && dcX2 != null
           ? { "1X": dc1X, "12": dc12, X2: dcX2 }
           : null,
-      totals: parseTotals(game),
+      totals: blockedGroupIds.includes(17) ? [] : parseTotals(game).filter(t => !lineBlocked(17, t.line)),
       teamTotals: {
-        home: parseSideTotals(groupEventsAny(game, 15), 11, 12),
-        away: parseSideTotals(groupEventsAny(game, 62), 13, 14),
+        home: blockedGroupIds.includes(15) ? [] : parseSideTotals(groupEventsAny(game, 15), 11, 12).filter(t => !lineBlocked(15, t.line)),
+        away: blockedGroupIds.includes(62) ? [] : parseSideTotals(groupEventsAny(game, 62), 13, 14).filter(t => !lineBlocked(62, t.line)),
       },
-      handicaps: parseHandicaps(game, null),
+      handicaps: blockedGroupIds.includes(2) ? [] : parseHandicaps(game, null).filter(h => !lineBlocked(2, h.line)),
+      blockedGroupIds, blockedLines,
       blocked: x1.some((e) => e.blocked === true),
       fetchedAt: now,
     });
@@ -1178,7 +1217,7 @@ export function parseGameLines(
 ): GameLinesQuote | null {
   const record = gamePayloadRecord(payload);
   const responseId = asNum(record?.id);
-  if (responseId != null && responseId !== gameId) return null;
+  if (record?.blocked === true || (responseId != null && responseId !== gameId)) return null;
   const groupsFound = mainGameGroups(payload, gameId);
   if (!groupsFound) return null;
   const groups = groupsFound;
@@ -1190,7 +1229,7 @@ export function parseGameLines(
       : [];
     for (const rawSub of subs) {
       const sg = asRec(rawSub);
-      if (!sg) continue;
+      if (!sg || sg.blocked === true) continue;
       const name = subGameNameOf(sg);
       // Replis structurels (aucun nom publié) : `gameTypeId` constaté, ou `period: 2` sans
       // `gameTypeId` — c'est alors la seconde mi-temps du jeu principal, nommée par nous.
@@ -1238,9 +1277,10 @@ export function parseGameLines(
       const g = asRec(raw);
       if (!g || asNum(g.groupId) !== groupId) continue;
       const events = Array.isArray(g.events) ? (g.events as unknown[]) : [];
-      return events.flatMap((pair) =>
+      const parsed = events.flatMap((pair) =>
         Array.isArray(pair) ? pair.map((e) => (asRec(e) ?? {}) as RawEvent) : [],
       );
+      return g.blocked === true ? (parsed.length ? parsed.map((e) => ({ ...e, blocked: true })) : [{ blocked: true }]) : parsed;
     }
     return [];
   };
@@ -1566,7 +1606,7 @@ export function parseGameEvents(
   let otherScoreOdds: number | null = null;
   for (const rawGroup of groups) {
     const group = asRec(rawGroup);
-    if (!group || asNum(group.groupId) !== 136) continue;
+    if (!group || group.blocked === true || rec?.blocked === true || asNum(group.groupId) !== 136) continue;
     const rows = Array.isArray(group.events) ? (group.events as unknown[]) : [];
     for (const row of rows) {
       const list = Array.isArray(row) ? row : [row];
@@ -1727,8 +1767,10 @@ function editDistanceAtMostOne(a: string, b: string): boolean {
   return diff + (a.length - i) + (b.length - j) <= 1;
 }
 
+const WOMENS_MARKERS = new Set(["w", "women", "woman", "ladies", "femmes", "feminine", "femenino", "femenina", "feminino"]);
+
 function tokenMatches(a: string, b: string): boolean {
-  if (a === b) return true;
+  if (a === b || (WOMENS_MARKERS.has(a) && WOMENS_MARKERS.has(b))) return true;
   // Préfixe partagé (« lyon »/« lyonnais », « paris »/« parisien ») : rapproche les noms
   // dérivés ou tronqués que l'édition seule ne relie pas (couverture book ~29 % → plus).
   if (a.length >= 4 && b.length >= 4 && (b.startsWith(a) || a.startsWith(b))) return true;
@@ -1740,6 +1782,19 @@ function tokensMatch(a: string, b: string): boolean {
   if (a === b) return true;
   const at = a.split(" ");
   const bt = b.split(" ");
+  // Fuzzy subset matching must not merge a senior team with a women's,
+  // reserve or age-restricted side, nor discard a meaningful numeric name.
+  const qualifiers = (tokens: string[]) => {
+    const result = new Set<string>();
+    for (const t of tokens) {
+      if (WOMENS_MARKERS.has(t)) result.add("women");
+      if (["b", "ii", "iii", "reserve", "reserves"].includes(t)) result.add(`reserve:${t}`);
+      if (/^u\d{1,2}$/.test(t)) result.add(`age:${t}`);
+      if (/^\d+$/.test(t)) result.add(`number:${t}`);
+    }
+    return [...result].sort().join("|");
+  };
+  if (qualifiers(at) !== qualifiers(bt)) return false;
   // Sous-ensemble strict (« real betis » ⊂ « real betis balompie »)…
   const subset = (small: string[], big: string[]) =>
     small.length > 0 && small.every((t) => big.some((x) => tokenMatches(t, x)));
@@ -1787,6 +1842,9 @@ function findQuote(
     .sort((a, b) => b.score - a.score);
 
   const best = scored[0];
+  // Do not price a match against an arbitrary fixture when two candidates are
+  // equally plausible (for example simultaneous fixtures with similar names).
+  if (best && scored[1]?.score === best.score) return null;
   return best && best.score > 0 ? best.q : null;
 }
 

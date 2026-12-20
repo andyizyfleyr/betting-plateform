@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { getLiveQuote, parseFeed, parseFlatFeed, parseGameLines } from "../src/lib/odds-1xbet";
+import { getLiveQuote, parseFeed, parseFlatFeed, parseGameLines, parseGameEvents, teamKey } from "../src/lib/odds-1xbet";
 
 const now = Date.now();
 const game = {
@@ -41,5 +41,39 @@ try {
     { type:7, cf:2, parameter:0 }, { type:8, cf:2, parameter:0 },
   ]] }] }, 123, now);
   assert.deepEqual(detailed?.handicaps, [{line:0,home:2,away:2}], "detailed feed requires an explicit line");
+  const pair = [[{ type:9, parameter:2.5, cf:1.9 }, { type:10, parameter:2.5, cf:1.9 }]];
+  const suspended = { ...game, eventGroups:[...game.eventGroups, {groupId:17, events:pair}],
+    centralBlockEventGroups:[{groupId:17, blocked:true, events:pair}] };
+  assert.deepEqual(parseFeed([suspended], true, now)[0]?.totals, [], "blocked central group must not fall back to open list");
+  assert.equal(parseFeed([{...game, blocked:true}], true, now).length, 0, "blocked event");
+  assert.equal(parseFeed([{...game, eventGroups:[{...game.eventGroups[0], blocked:true}]}], true, now).length, 0, "blocked 1X2");
+  const oneBlocked = { ...game,
+    eventGroups:[...game.eventGroups,{groupId:17,events:[[{type:9,parameter:2.5,cf:1.9,blocked:true}]]}],
+    centralBlockEventGroups:[{groupId:17,events:[...pair,[{type:9,parameter:3.5,cf:2},{type:10,parameter:3.5,cf:1.8}]]}],
+  };
+  const one = parseFeed([oneBlocked],true,now)[0];
+  assert.deepEqual(one.totals.map(t=>t.line),[3.5], "blocked line must not be revived from central list");
+  assert.deepEqual(one.blockedLines,[{groupId:17,line:2.5}]);
+  const blockedDetails = { id:123, eventGroups:[
+    {groupId:17, blocked:true, events:pair},
+    {groupId:136, blocked:true, events:[[{type:731, cf:4, eventParams:{params:[0,0]}}]]},
+  ] };
+  assert.deepEqual(parseGameLines(blockedDetails, 123, now)?.totals, []);
+  assert.deepEqual(parseGameLines(blockedDetails, 123, now)?.exactScore, []);
+  assert.deepEqual(parseGameEvents(blockedDetails, 123, now).exactScore, []);
+  assert.equal(parseGameLines({...blockedDetails, blocked:true}, 123, now), null);
+  assert.equal(teamKey("TSV 1860 Munich"), "tsv 1860 munich", "numeric team name is meaningful");
+  const baseQuote = {...parsed[0], homeScore:0, awayScore:0, fetchedAt:Date.now(), gameId:123};
+  const setQuotes = (quotes: typeof baseQuote[]) => { g[key] = {at:Date.now(),quotes,inFlight:null,lastError:null}; };
+  for (const suffix of ["women", "w", "u19", "b", "ii", "2"]) {
+    setQuotes([{...baseQuote,homeKey:`alpha ${suffix}`}]);
+    assert.equal(getLiveQuote("Alpha", "Beta", 0, 0), null, `must distinguish qualifier ${suffix}`);
+  }
+  setQuotes([{...baseQuote,homeKey:"alpha women"}]);
+  assert(getLiveQuote("Alpha W", "Beta", 0, 0), "common women's notation matches");
+  setQuotes([baseQuote, {...baseQuote,gameId:456}]);
+  assert.equal(getLiveQuote("Alpha", "Beta", 0, 0), null, "ambiguous simultaneous fixtures must not be guessed");
+  setQuotes([baseQuote, {...baseQuote,gameId:456,homeScore:1}]);
+  assert.equal(getLiveQuote("Alpha", "Beta", 0, 0)?.gameId, 123, "a unique matching score remains usable");
   console.log("Real provider parsing: missing scores and missing handicap lines fail closed");
 } finally { g[key] = previous; }

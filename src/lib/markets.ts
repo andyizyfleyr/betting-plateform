@@ -2948,10 +2948,9 @@ export function marketOutcomeSettled(
 }
 
 /**
- * Guard for new live bets. A football 1X2 result cannot be determined from the
- * clock or from an assumed maximum number of remaining goals while play is live.
- * The real-market quote, suspension and feed freshness are checked separately.
- * Preserve the existing virtual and other-market rules until individually audited.
+ * Placement guard for live matches. Real 1X2, double chance and goal totals
+ * cannot be decided using a guessed bound on future goals. Provider prices,
+ * feed freshness and suspensions are validated separately.
  */
 export function betOutcomeAlreadyDecided(
   source: string | null | undefined,
@@ -2962,8 +2961,33 @@ export function betOutcomeAlreadyDecided(
   minute: string | number | null | undefined,
   opts?: MarketModelOpts,
 ): boolean {
-  if (source === "manual" && market === "result" &&
-      (outcome === "home" || outcome === "draw" || outcome === "away")) return false;
+  if (source !== "manual") {
+    return marketOutcomeSettled(market, outcome, homeScore, awayScore, minute, opts);
+  }
+  if (market === "result" && ["home", "draw", "away"].includes(outcome)) return false;
+  if (market === "double_chance" && ["1X", "12", "X2"].includes(outcome)) return false;
+  if (market === "btts" && ["oui", "non"].includes(outcome)) return homeScore > 0 && awayScore > 0;
+  if (market === "score_exact") {
+    if (outcome === "other") return homeScore > 5 || awayScore > 5;
+    const score = /^(\d+)_(\d+)$/.exec(outcome);
+    return score ? homeScore > Number(score[1]) || awayScore > Number(score[2]) : true;
+  }
+  if (market === "ht_result" || market === "ht_total_ou") {
+    // A numeric 45 does not distinguish stoppage time from half-time. Do not
+    // open a half market without an identifiable period label.
+    if (typeof minute !== "string" || !/^(?:\d|MT|HT|MI-TEMPS|FIN|TERMINÉ)/i.test(minute.trim())) return true;
+    if (isFirstHalfCompleted(minute, "live")) return true;
+    if (market === "ht_result") return false;
+    const line = /^ht_ou_(\d+(?:_\d+)?)_(?:over|under)$/.exec(outcome);
+    return line ? homeScore + awayScore > Number(line[1].replace("_", ".")) : true;
+  }
+  const total = /^(ou|h|a)_(\d+(?:_\d+)?)_(?:over|under)$/.exec(outcome);
+  if (total && ((market === "total_ou" && total[1] === "ou") ||
+      (market === "home_total" && total[1] === "h") ||
+      (market === "away_total" && total[1] === "a"))) {
+    const current = total[1] === "h" ? homeScore : total[1] === "a" ? awayScore : homeScore + awayScore;
+    return current > Number(total[2].replace("_", "."));
+  }
   return marketOutcomeSettled(market, outcome, homeScore, awayScore, minute, opts);
 }
 
@@ -4947,13 +4971,39 @@ export function computeRealLiveHeadline1x2Odds(m: RealMatchInput): {
  * Score exact : quand le catalogage complet du match est disponible (`gameEvents`), les issues
  * reprennent **les cotes du bookmaker** (groupId 136, `params` = [buts domicile, buts extérieur]).
  */
+/** A fresh explicit group suspension must override older detailed caches. */
+function usableProviderLines(quote: ProviderQuote): GameLinesQuote | null {
+  const lines = getGameLines(quote.gameId);
+  if (!lines || (!quote.blockedGroupIds?.length && !quote.blockedLines?.length)) return lines;
+  const blocked = new Set(quote.blockedGroupIds);
+  const lineBlocked = (groupId: number, line: number) => quote.blockedLines?.some(b => b.groupId === groupId &&
+    (groupId === 2 ? Math.abs(b.line) === Math.abs(line) : b.line === line)) ?? false;
+  return {
+    ...lines,
+    totals: blocked.has(17) ? [] : lines.totals.filter(t => !lineBlocked(17, t.line)),
+    handicaps: blocked.has(2) ? [] : lines.handicaps.filter(h => !lineBlocked(2, h.line)),
+    teamTotals: {
+      home: blocked.has(15) ? [] : lines.teamTotals.home.filter(t => !lineBlocked(15, t.line)),
+      away: blocked.has(62) ? [] : lines.teamTotals.away.filter(t => !lineBlocked(62, t.line)),
+    },
+    btts: blocked.has(19) ? null : lines.btts,
+    resultBtts: blocked.has(11212) ? {home:null,draw:null,away:null} : lines.resultBtts,
+    dcBtts: blocked.has(11412) ? {"1X":null,"12":null,"X2":null} : lines.dcBtts,
+    exactScore: blocked.has(136) ? [] : lines.exactScore,
+    otherScoreOdds: blocked.has(136) ? null : lines.otherScoreOdds,
+  };
+}
+function usableProviderGameMarkets(quote: ProviderQuote) {
+  return quote.blockedGroupIds?.includes(136) ? null : getGameMarkets(quote.gameId);
+}
+
 function applyProviderExactScore(
   groups: MarketGroup[],
   quote: ProviderQuote,
 ): void {
   // Catalogue complet (famille 136 + « autre score ») prioritaire sur le flux « Goals ».
-  const rich = getGameLines(quote.gameId);
-  const game = getGameMarkets(quote.gameId);
+  const rich = usableProviderLines(quote);
+  const game = usableProviderGameMarkets(quote);
   const lines =
     rich && rich.exactScore.length > 0
       ? rich.exactScore
@@ -5451,7 +5501,7 @@ function applyProviderPrices(
   const lineKey = (line: number) => String(line).replace(".", "_");
   // Échelles du book : celles du catalogue complet quand il est chaud (toutes les lignes),
   // sinon celles des flux de liste (ligne principale de chaque famille).
-  const rich = getGameLines(quote.gameId);
+  const rich = usableProviderLines(quote);
   const totals =
     rich && rich.totals.length >= quote.totals.length
       ? rich.totals
@@ -5647,6 +5697,58 @@ function capEquivalentModelOdds(groups: MarketGroup[], providerKeys: Set<string>
   }
 }
 
+/** Build supported live provider lines directly rather than suppressing them
+ * because a model thinks too little time or too few possible goals remain. */
+function liveProviderCoreMarkets(quote: ProviderQuote, home: string, away: string): MarketGroup[] {
+  const rich = usableProviderLines(quote);
+  const out: MarketGroup[] = [];
+  const dc = quote.doubleChance;
+  const def = MARKET_BY_KEY.get("double_chance")!;
+  if (dc && isMarketActive(def.key)) {
+    const outcomes = def.outcomes(home, away).flatMap((spec) => {
+      const price = dc[spec.key as "1X" | "12" | "X2"];
+      return Number.isFinite(price) && price > 1 ? [{...spec, odds:round2(price)}] : [];
+    });
+    if (outcomes.length) out.push({key:def.key,label:def.label,short:def.short,category:def.category,outcomes});
+  }
+  const totals = rich && rich.totals.length >= quote.totals.length ? rich.totals : quote.totals;
+  const h = rich && rich.teamTotals.home.length >= quote.teamTotals.home.length ? rich.teamTotals.home : quote.teamTotals.home;
+  const a = rich && rich.teamTotals.away.length >= quote.teamTotals.away.length ? rich.teamTotals.away : quote.teamTotals.away;
+  for (const [key, prefix, lines] of [["total_ou", "ou", totals], ["home_total", "h", h], ["away_total", "a", a]] as const) {
+    const d = MARKET_BY_KEY.get(key)!;
+    if (!isMarketActive(key) || !d.rows) continue;
+    const specs = new Map(d.outcomes(home, away).map(spec => [spec.key, spec]));
+    const prices = new Map(lines.map(line => [lineToken(line.line), line]));
+    const rows = d.rows(home, away).flatMap(row => {
+      const token = new RegExp(`^${prefix}_(.+)_(?:over|under)$`).exec(row.keys[0])?.[1];
+      const line = token ? prices.get(token) : undefined;
+      if (!line) return [];
+      const outcomes = row.keys.flatMap(k => {
+        const spec = specs.get(k);
+        const price = k.endsWith("_over") ? line.over : line.under;
+        return spec && Number.isFinite(price) && price > 1 ? [{...spec, odds:round2(price)}] : [];
+      });
+      return outcomes.length ? [{label:row.label,outcomes}] : [];
+    });
+    if (rows.length) out.push({key:d.key,label:d.label,short:d.short,category:d.category,rows,outcomes:rows.flatMap(r=>r.outcomes)});
+  }
+  // Use only score-checked detailed live lines; the separate game-markets cache
+  // has no score context and must not resurrect stale exact-score quotes.
+  const exactDef = MARKET_BY_KEY.get("score_exact")!;
+  if (rich && isMarketActive(exactDef.key)) {
+    const prices = new Map(rich.exactScore.map(line => [`${line.home}_${line.away}`, line.odds]));
+    if (prices.size === SCORE_EXACT_LISTED.size && [...SCORE_EXACT_LISTED].every(k => prices.has(k)) && rich.otherScoreOdds != null) {
+      prices.set("other", rich.otherScoreOdds);
+    }
+    const outcomes = exactDef.outcomes(home,away).flatMap(spec => {
+      const price = prices.get(spec.key);
+      return price != null && Number.isFinite(price) && price > 1 ? [{...spec,odds:round2(price)}] : [];
+    });
+    if (outcomes.length) out.push({key:exactDef.key,label:exactDef.label,short:exactDef.short,category:exactDef.category,outcomes});
+  }
+  return out;
+}
+
 /**
  * Construit les marchés d'un match réel (`source === "manual"`) :
  * - en avant-match, `1x2` (`result`) reprend les cotes pré-match synchronisées (ou celles de l'admin) ;
@@ -5835,14 +5937,14 @@ export function buildRealMatchMarkets(
       if (idx < 0) generated.unshift(providerResultMarket(m, quote));
       else generated[idx] = providerResultMarket(m, quote);
     }
-    if ((getGameLines(quote.gameId)?.exactScore.length ?? 0) > 0 ||
-        (getGameMarkets(quote.gameId)?.exactScore.length ?? 0) > 0 ||
-        getGameMarkets(quote.gameId)?.otherScoreOdds != null ||
-        getGameLines(quote.gameId)?.otherScoreOdds != null) {
+    if ((usableProviderLines(quote)?.exactScore.length ?? 0) > 0 ||
+        (usableProviderGameMarkets(quote)?.exactScore.length ?? 0) > 0 ||
+        usableProviderGameMarkets(quote)?.otherScoreOdds != null ||
+        usableProviderLines(quote)?.otherScoreOdds != null) {
       providerKeys.add("score_exact");
     }
     providerKeys.add("result");
-    if (getGameLines(quote.gameId)?.btts) providerKeys.add("btts");
+    if (usableProviderLines(quote)?.btts) providerKeys.add("btts");
     if (coverage.doubleChance) providerKeys.add("double_chance");
     if (coverage.totals > 0) providerKeys.add("total_ou");
     if (coverage.teamTotals > 0) {
@@ -5859,7 +5961,7 @@ export function buildRealMatchMarkets(
     // inattendue (cache d'une version précédente, sous-jeux absents), on continue sans elle.
     try {
       const bookOnly = buildBookOnlyMarkets(
-        getGameLines(quote.gameId),
+        usableProviderLines(quote),
         m.homeTeam,
         m.awayTeam,
       );
@@ -5889,6 +5991,18 @@ export function buildRealMatchMarkets(
    * Aucune cote n'est tirée au hasard : une famille que le modèle ne sait pas priser n'est
    * publiée que si le book la cote (les statistiques : corners, cartons, tirs, fautes…).
    */
+  if (isLive && quote) {
+    // Exact-score live pricing is only trusted from score-checked detailed lines.
+    const oldExact = generated.findIndex(g => g.key === "score_exact");
+    if (oldExact >= 0) generated.splice(oldExact, 1);
+    const core = liveProviderCoreMarkets(quote, m.homeTeam, m.awayTeam);
+    for (const g of core) {
+      const index = generated.findIndex(existing => existing.key === g.key);
+      if (index >= 0) generated.splice(index, 1);
+      generated.push(g);
+      providerKeys.add(g.key);
+    }
+  }
   capEquivalentModelOdds(generated, providerKeys);
 
   const adminKeys = new Set<string>();
@@ -5901,7 +6015,8 @@ export function buildRealMatchMarkets(
       h2_btts_total: new Set(["h2_bt_under_oui", "h2_bt_under_non"]),
     };
     for (const group of groups) {
-      const usable = (o: MarketOutcome) => !impossible[group.key]?.has(o.key) && Number.isFinite(o.odds) && o.odds > 1;
+      const usable = (o: MarketOutcome) => !impossible[group.key]?.has(o.key) && Number.isFinite(o.odds) && o.odds > 1 &&
+        (!isLive || !betOutcomeAlreadyDecided("manual", group.key, o.key, homeScore, awayScore, effMinuteLabel, opts));
       group.outcomes = group.outcomes.filter(usable).map((o) => clarifyCombinationOutcome(group.key, o));
       if (group.rows) group.rows = group.rows.map((r) => ({ ...r, outcomes: r.outcomes.filter(usable).map((o) => clarifyCombinationOutcome(group.key, o)) })).filter((r) => r.outcomes.length > 0);
     }
@@ -6101,7 +6216,7 @@ export function buildRealMatchResultMarket(
   if (!isLive && !adminLockedOdds && quote) {
     try {
       const bookOnly = buildBookOnlyMarkets(
-        getGameLines(quote.gameId),
+        usableProviderLines(quote),
         m.homeTeam,
         m.awayTeam,
       );
@@ -6171,7 +6286,7 @@ export function buildRealMatchResultMarket(
 
     const providerKeys = new Set<string>();
     if (quote && !adminLockedOdds) {
-      const rich = getGameLines(quote.gameId);
+      const rich = usableProviderLines(quote);
       const totals =
         rich && rich.totals.length >= quote.totals.length
           ? rich.totals
@@ -6268,7 +6383,7 @@ export function buildRealMatchResultMarket(
       adminLockedOdds ? 1 : 0,
       [...activeKeys].join(","),
       quote ? `${quote.gameId}:${quote.fetchedAt}` : "noq",
-      quote ? (getGameLines(quote.gameId)?.at ?? "nor") : "nor",
+      quote ? (usableProviderLines(quote)?.at ?? "nor") : "nor",
       JSON.stringify(m.events ?? null),
       JSON.stringify(m.realStats ?? null),
       JSON.stringify(m.markets ?? null),
@@ -6309,7 +6424,7 @@ export function oddsProviderDebug(m: RealMatchInput): {
   const quote = isLive
     ? getLiveQuote(m.homeTeam, m.awayTeam, m.homeScore, m.awayScore)
     : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
-  const rich = quote ? getGameLines(quote.gameId) : null;
+  const rich = quote ? usableProviderLines(quote) : null;
   const coverage = providerCoverage(m.homeTeam, m.awayTeam);
   return {
     providerEnabled: isOddsProviderEnabled(),
