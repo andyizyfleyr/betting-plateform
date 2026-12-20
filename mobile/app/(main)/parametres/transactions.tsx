@@ -20,9 +20,13 @@ import {
   ArrowDownLeft,
   ArrowLeft,
   ArrowUpRight,
+  History,
+  RefreshCw,
   X,
 } from "lucide-react-native";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { filterTransactions, paymentStatus, transactionGroup, TRANSACTION_FILTERS, type TransactionFilter } from "@/lib/transaction-display";
 import {
   InfiniteScrollLoader,
   useInfiniteBatch,
@@ -42,74 +46,17 @@ import { createIdempotencyKey } from "@/lib/http";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
-type TxKindFilter = "all" | "credits" | "debits" | "withdrawals" | "deposits" | "stakes" | "wins";
-
 function walletTxSignature(w: ClientWalletData | null): string {
   if (!w) return "";
   return JSON.stringify([w.balance, w.entries]);
 }
 
-const TransactionRow = memo(function TransactionRow({
-  item,
-  cancelling,
-  onCancel,
-}: {
-  item: ClientWalletEntry;
-  cancelling: boolean;
-  onCancel: (rawId: number) => void;
-}) {
-  const positive = item.amount >= 0;
-  const canCancel = Boolean(
-    item.type === "withdrawal" && item.canCancel && item.rawId != null
-  );
-
-  return (
-    <View style={styles.txRow}>
-      <View style={styles.txLeft}>
-        <View
-          style={[
-            styles.txIconCircle,
-            positive ? styles.txIconPos : styles.txIconNeg,
-          ]}
-        >
-          {positive ? (
-            <ArrowDownLeft size={14} color={COLORS.win} strokeWidth={2.3} />
-          ) : (
-            <ArrowUpRight size={14} color={COLORS.betclicRed} strokeWidth={2.3} />
-          )}
-        </View>
-
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={styles.txTitle}>
-            {item.title}
-          </Text>
-          <Text numberOfLines={1} style={styles.txSub}>
-            {item.subtitle} · {formatPlacedAt(item.createdAt)}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.txRight}>
-        <Text style={[styles.txAmount, { color: positive ? COLORS.win : COLORS.betclicRed }]}>
-          {positive ? `+${eur(item.amount)}` : `-${eur(Math.abs(item.amount))}`}
-        </Text>
-        {canCancel ? (
-          <Pressable
-            disabled={cancelling}
-            onPress={() => item.rawId != null && onCancel(item.rawId)}
-            style={styles.cancelBtn}
-          >
-            {cancelling ? (
-              <ActivityIndicator size="small" color={COLORS.ink} />
-            ) : (
-              <X size={12} color={COLORS.betclicRed} strokeWidth={2.4} />
-            )}
-            <Text style={styles.cancelBtnText}>Annuler</Text>
-          </Pressable>
-        ) : isPendingPayment(item) ? <Text style={styles.pendingBadge}>En attente</Text> : null}
-      </View>
-    </View>
-  );
+const TransactionRow = memo(function TransactionRow({ item, cancelling, busy, onCancel }: { item: ClientWalletEntry; cancelling: boolean; busy: boolean; onCancel: (rawId: number) => void }) {
+  const positive = item.amount > 0;
+  const negative = item.amount < 0;
+  const canCancel = item.type === "withdrawal" && item.canCancel && item.rawId != null;
+  const status = paymentStatus(item);
+  return <View style={styles.txRow}><View style={styles.txLeft}><View style={[styles.txIconCircle, positive ? styles.txIconPos : negative ? styles.txIconNeg : styles.txIconNeutral]}>{positive ? <ArrowDownLeft size={16} color={COLORS.win} /> : <ArrowUpRight size={16} color={negative ? COLORS.betclicRed : "#7b8492"} />}</View><View style={{flex: 1, minWidth: 0}}><Text numberOfLines={2} style={styles.txTitle}>{item.title}</Text><Text numberOfLines={2} style={styles.txSub}>{item.subtitle} · {formatPlacedAt(item.createdAt)}</Text>{status ? <Text style={[styles.statusBadge, status === "En attente" ? styles.pendingBadge : styles.neutralBadge]}>{status}</Text> : null}</View></View><View style={styles.txRight}><Text style={[styles.txAmount, {color: positive ? COLORS.win : negative ? COLORS.betclicRed : "#667080"}]}>{positive ? `+${eur(item.amount)}` : negative ? `-${eur(Math.abs(item.amount))}` : eur(0)}</Text>{canCancel ? <Pressable accessibilityRole="button" accessibilityLabel="Annuler ce retrait" disabled={busy} onPress={() => item.rawId != null && onCancel(item.rawId)} style={[styles.cancelBtn, busy && {opacity: 0.5}]}>{cancelling ? <ActivityIndicator size="small" color={COLORS.ink} /> : <X size={12} color={COLORS.betclicRed} />}<Text style={styles.cancelBtnText}>Annuler</Text></Pressable> : null}</View></View>;
 });
 
 export default function TransactionsScreen() {
@@ -127,7 +74,10 @@ export default function TransactionsScreen() {
   const [wallet, setWallet] = useState<ClientWalletData | null>(() =>
     getCachedWallet()
   );
-  const [kindFilter, setKindFilter] = useState<TxKindFilter>("all");
+  const [kindFilter, setKindFilter] = useState<TransactionFilter>("all");
+  const [loadError, setLoadError] = useState(false);
+  const [selectedCancelId, setSelectedCancelId] = useState<number | null>(null);
+  const [now] = useState(() => Date.now());
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -156,8 +106,9 @@ export default function TransactionsScreen() {
         ) {
           setBalance(w.balance);
         }
+        setLoadError(false);
       } catch {
-        /* silencieux */
+        setLoadError(true);
       }
     },
     [sessionRestoring, setBalance, userId]
@@ -220,30 +171,8 @@ export default function TransactionsScreen() {
     [cancellingId, load, setBalance, toast]
   );
 
-  const filteredTx = useMemo(() => {
-    const src = wallet?.entries;
-    if (!src || src.length === 0) return [];
-    const list = [...src].sort((a, b) =>
-      a.createdAt === b.createdAt ? 0 : a.createdAt < b.createdAt ? 1 : -1
-    );
-    if (kindFilter === "stakes") return list.filter((t) => t.type === "stake").sort(pendingFirst);
-    if (kindFilter === "wins") return list.filter((t) => t.type === "win").sort(pendingFirst);
-    if (kindFilter === "credits") return list.filter((t) => t.amount > 0);
-    if (kindFilter === "debits") return list.filter((t) => t.amount < 0);
-    if (kindFilter === "withdrawals") {
-      return list.filter((t) => t.type === "withdrawal").sort(pendingFirst);
-    }
-    if (kindFilter === "deposits") {
-      return list.filter((t) => t.type === "deposit").sort(pendingFirst);
-    }
-    return list.sort(pendingFirst);
-  }, [wallet, kindFilter]);
-
-  const { visibleItems: visibleTx, hasMore, onScrollCheck } = useInfiniteBatch(
-    filteredTx,
-    10,
-    kindFilter
-  );
+  const filteredTx = useMemo(() => filterTransactions(wallet?.entries ?? [], kindFilter), [wallet, kindFilter]);
+  const { visibleItems: visibleTx, hasMore, loadMore, onScrollCheck } = useInfiniteBatch(filteredTx, 10, kindFilter);
 
   if ((!authReady || sessionRestoring) && !user) {
     return (
@@ -271,217 +200,64 @@ export default function TransactionsScreen() {
     );
   }
 
-  return (
-        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
-    <ScrollView
-      style={styles.page}
-      contentContainerStyle={styles.content}
-      stickyHeaderIndices={[1]}
-      showsVerticalScrollIndicator={false}
-      overScrollMode="never"
-      onScroll={onScrollCheck}
-      scrollEventThrottle={16}
-      
-    >
-      {/* 0 : En-tête compact identique à src/app/(main)/parametres/transactions/page.tsx */}
-      <View style={styles.headerRow}>
-        <Pressable
-          onPress={() => router.back("/parametres")}
-          style={({ pressed }) => [
-            styles.roundBackBtn,
-            pressed && { transform: [{ scale: 0.95 }] },
-          ]}
-        >
-          <ArrowLeft size={14} color={COLORS.ink} strokeWidth={2.3} />
-        </Pressable>
-        <View style={{ flex: 1 }}><Text numberOfLines={1} style={styles.headerTitle}>Mouvements</Text>{wallet ? <Text style={styles.headerSubtitle}>{wallet.entries.length} mouvement{wallet.entries.length > 1 ? "s" : ""} chargé{wallet.entries.length > 1 ? "s" : ""}</Text> : null}</View>
-      </View>
-
-      <View style={styles.stickyFilterWrap}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {([ ["all", "Tout"], ["deposits", "Dépôts"], ["withdrawals", "Retraits"], ["stakes", "Mises"], ["wins", "Gains"] ] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: kindFilter === value }} onPress={() => setKindFilter(value)} style={[styles.filterPill, kindFilter === value && styles.filterPillActive]}><Text style={[styles.filterText, kindFilter === value && { color: "#ffffff" }]}>{label}</Text></Pressable>)}
-        </ScrollView>
-      </View>
-
-      {/* 2 : Liste */}
-      {wallet === null ? (
-        <PulseFlashLoader />
-      ) : visibleTx.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>
-            Aucun mouvement dans cette catégorie
-          </Text>
+  return <>
+    <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
+      <ScrollView style={styles.page} contentContainerStyle={styles.content} stickyHeaderIndices={[1]} showsVerticalScrollIndicator={false} overScrollMode="never" onScroll={onScrollCheck} scrollEventThrottle={16}>
+        <View style={styles.headerRow}><Pressable accessibilityRole="button" accessibilityLabel="Retour au compte" onPress={() => router.back("/parametres")} style={styles.roundBackBtn}><ArrowLeft size={16} color={COLORS.ink} /></Pressable><View style={{flex: 1}}><Text style={styles.eyebrow}>PORTEFEUILLE</Text><Text style={styles.headerTitle}>Dernières opérations</Text><Text style={styles.headerSubtitle}>Vos mouvements récents, en un coup d’œil</Text></View></View>
+        <View style={styles.stickyFilterWrap}><View style={styles.filterCard}><View style={styles.filterHeader}><View style={{flex: 1}}><Text style={styles.filterTitle}>Historique</Text><Text style={styles.filterSubtitle}>{wallet ? `${wallet.entries.length} mouvement${wallet.entries.length > 1 ? "s" : ""} chargé${wallet.entries.length > 1 ? "s" : ""} · Historique récent` : "Historique récent"}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Actualiser les opérations" onPress={() => void load(true)} style={styles.refreshBtn}><RefreshCw size={16} color="#697385" /></Pressable></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{TRANSACTION_FILTERS.map(({value,label}) => <Pressable key={value} accessibilityRole="button" accessibilityState={{selected: kindFilter === value}} onPress={() => setKindFilter(value)} style={[styles.filterPill, kindFilter === value && styles.filterPillActive]}><Text style={[styles.filterText, kindFilter === value && {color:"#fff"}]}>{label}</Text></Pressable>)}</ScrollView></View></View>
+        <View style={styles.listArea}>
+          {loadError ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{wallet ? "Actualisation impossible : les données affichées peuvent ne pas être à jour." : "Impossible de charger les opérations."}</Text><Pressable accessibilityRole="button" onPress={() => void load(true)}><Text style={styles.retryText}>Réessayer</Text></Pressable></View> : null}
+          {wallet === null ? (!loadError ? <PulseFlashLoader compact /> : null) : visibleTx.length === 0 ? <View style={styles.emptyCard}><View style={styles.emptyIcon}><History size={20} color="#8b93a0" /></View><Text style={styles.emptyTitle}>Aucune opération {kindFilter !== "all" ? "dans cette catégorie" : "pour le moment"}</Text><Text style={styles.emptySub}>{kindFilter !== "all" ? "Essayez un autre filtre." : "Vos mouvements récents apparaîtront ici."}</Text>{kindFilter !== "all" ? <Pressable accessibilityRole="button" onPress={() => setKindFilter("all")}><Text style={styles.resetText}>Voir toutes les opérations</Text></Pressable> : null}</View> : <><View style={{gap: 8}}>{visibleTx.map((t,index) => <View key={t.id}>{(index === 0 || transactionGroup(visibleTx[index - 1], now) !== transactionGroup(t, now)) ? <Text style={styles.groupTitle}>{transactionGroup(t, now)}</Text> : null}<TransactionRow item={t} cancelling={cancellingId === t.rawId} busy={cancellingId != null} onCancel={setSelectedCancelId} /></View>)}</View><InfiniteScrollLoader hasMore={hasMore} />{hasMore ? <Pressable accessibilityRole="button" onPress={loadMore} style={styles.moreBtn}><Text style={styles.moreText}>Afficher plus</Text></Pressable> : null}</>}
         </View>
-      ) : (
-        <View style={{ gap: 6 }}>
-          {visibleTx.map((t, index) => (
-            <View key={t.id}>
-              {(index === 0 || movementGroup(visibleTx[index - 1]) !== movementGroup(t)) && <Text style={styles.groupTitle}>{movementGroup(t)}</Text>}
-              <TransactionRow item={t} cancelling={cancellingId === t.rawId} onCancel={cancelWithdrawal} />
-            </View>
-          ))}
-          <InfiniteScrollLoader hasMore={hasMore} />
-        </View>
-      )}
-    </ScrollView>
+      </ScrollView>
     </PullToRefresh>
-  );
+    <ConfirmDialog visible={selectedCancelId != null} title="Annuler ce retrait ?" description="Le retrait en attente sera annulé et le montant recrédité sur votre solde." confirmLabel="Confirmer l’annulation" cancelLabel="Retour" onCancel={() => setSelectedCancelId(null)} onConfirm={() => { const id = selectedCancelId; setSelectedCancelId(null); if (id != null) void cancelWithdrawal(id); }} />
+  </>;
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: COLORS.deep,
-  },
-  content: {
-    paddingHorizontal: 8,
-    paddingTop: 10,
-    paddingBottom: 28,
-  },
-  guestWrap: {
-    paddingHorizontal: 8,
-    paddingTop: 16,
-  },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  roundBackBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: COLORS.edge,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  headerSubtitle: { marginTop: 2, fontSize: 10, color: COLORS.mist },
-  filterRow: { gap: 6, paddingVertical: 8 },
-  filterPill: { height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: COLORS.edge, backgroundColor: "#ffffff", justifyContent: "center" },
-  filterPillActive: { borderColor: COLORS.betclicRed, backgroundColor: COLORS.betclicRed },
-  filterText: { fontSize: 10.5, color: COLORS.ink },
-  groupTitle: { marginTop: 12, marginBottom: 6, paddingHorizontal: 2, fontSize: 9.5, fontWeight: "700", letterSpacing: 0.5, textTransform: "uppercase", color: COLORS.mist },
-  pendingBadge: { overflow: "hidden", borderRadius: 12, backgroundColor: "#fef3c7", color: "#92400e", paddingHorizontal: 8, paddingVertical: 2, fontSize: 9 },
-  stickyFilterWrap: {
-    backgroundColor: COLORS.deep,
-  },
-  loaderBox: {
-    paddingVertical: 44,
-    alignItems: "center",
-  },
-  emptyCard: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.edge,
-    backgroundColor: "#ffffff",
-    padding: 16,
-    alignItems: "center",
-  },
-  emptyTitle: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: COLORS.ink,
-    textAlign: "center",
-  },
-  redBtn: {
-    marginTop: 12,
-    borderRadius: 12,
-    backgroundColor: COLORS.betclicRed,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  redBtnText: {
-    fontSize: 10.5,
-    fontWeight: "500",
-    color: "#ffffff",
-  },
-  txRow: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.edge,
-    backgroundColor: "#ffffff",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  txLeft: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  txIconCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  txIconPos: {
-    backgroundColor: "rgba(21,128,61,0.12)",
-  },
-  txIconNeg: {
-    backgroundColor: "rgba(225,0,20,0.12)",
-  },
-  txTitle: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  txSub: {
-    fontSize: 10,
-    color: COLORS.dim,
-  },
-  txRight: {
-    alignItems: "flex-end",
-    gap: 4,
-  },
-  txAmount: {
-    fontSize: 11,
-    fontWeight: "500",
-    color: COLORS.ink,
-    fontVariant: ["tabular-nums"],
-  },
-  cancelBtn: {
-    height: 26,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: COLORS.edge,
-    backgroundColor: COLORS.elev,
-    paddingHorizontal: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  cancelBtnText: {
-    fontSize: 9.5,
-    fontWeight: "500",
-    color: COLORS.ink,
-  },
+  page: { flex: 1, backgroundColor: COLORS.deep },
+  content: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 32 },
+  guestWrap: { paddingHorizontal: 8, paddingTop: 16 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 20 },
+  roundBackBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e7e9ee", alignItems: "center", justifyContent: "center" },
+  eyebrow: { color: "#b81d2b", fontWeight: "700", fontSize: 9, letterSpacing: 1.5 },
+  headerTitle: { color: "#151b2b", fontWeight: "700", fontSize: 20, letterSpacing: -0.4 },
+  headerSubtitle: { marginTop: 4, fontSize: 11, color: "#88909d" },
+  stickyFilterWrap: { backgroundColor: COLORS.deep, paddingBottom: 8 },
+  filterCard: { borderRadius: 20, borderWidth: 1, borderColor: "#e8eaf0", backgroundColor: "#fff", padding: 14 },
+  filterHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  filterTitle: { fontSize: 14, fontWeight: "700", color: "#151b2b" },
+  filterSubtitle: { marginTop: 4, fontSize: 10.5, color: "#89919e" },
+  refreshBtn: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: "#e8eaf0", alignItems: "center", justifyContent: "center" },
+  filterRow: { gap: 6, paddingTop: 12, paddingBottom: 2 },
+  filterPill: { height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: "#e8eaf0", backgroundColor: "#fff", justifyContent: "center" },
+  filterPillActive: { borderColor: "#d7192d", backgroundColor: "#d7192d" },
+  filterText: { fontSize: 11, fontWeight: "600", color: "#667080" },
+  listArea: { gap: 8, paddingTop: 4 },
+  groupTitle: { marginTop: 12, marginBottom: 8, paddingHorizontal: 2, fontSize: 10, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", color: "#8e97a5" },
+  errorBox: { borderRadius: 12, backgroundColor: "#fffbeb", padding: 12, gap: 8 },
+  errorText: { color: "#92400e", fontSize: 11, lineHeight: 16 },
+  retryText: { color: "#92400e", fontSize: 11, fontWeight: "700", textDecorationLine: "underline" },
+  emptyCard: { borderRadius: 20, borderWidth: 1, borderColor: "#e8eaf0", backgroundColor: "#fff", padding: 28, alignItems: "center" },
+  emptyIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: "#f4f5f7", alignItems: "center", justifyContent: "center" },
+  emptyTitle: { marginTop: 12, fontSize: 14, fontWeight: "700", color: "#151b2b", textAlign: "center" },
+  emptySub: { marginTop: 5, fontSize: 11, color: "#89919e", textAlign: "center" },
+  resetText: { marginTop: 16, color: COLORS.betclicRed, fontSize: 11, fontWeight: "700" },
+  redBtn: { marginTop: 12, borderRadius: 12, backgroundColor: COLORS.betclicRed, paddingHorizontal: 16, paddingVertical: 8 },
+  redBtnText: { fontSize: 10.5, fontWeight: "500", color: "#fff" },
+  txRow: { borderRadius: 16, borderWidth: 1, borderColor: "#e8eaf0", backgroundColor: "#fff", paddingHorizontal: 14, paddingVertical: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  txLeft: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 },
+  txIconCircle: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  txIconPos: { backgroundColor: "#eaf8f0" }, txIconNeg: { backgroundColor: "#fff1f2" }, txIconNeutral: { backgroundColor: "#f3f4f7" },
+  txTitle: { fontSize: 12, fontWeight: "700", color: "#151b2b" },
+  txSub: { marginTop: 4, fontSize: 10.5, lineHeight: 15, color: "#89919e" },
+  statusBadge: { overflow: "hidden", alignSelf: "flex-start", marginTop: 6, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 2, fontSize: 10, fontWeight: "600" },
+  pendingBadge: { backgroundColor: "#fffbeb", color: "#92400e" }, neutralBadge: { backgroundColor: "#f3f4f7", color: "#667080" },
+  txRight: { alignItems: "flex-end", gap: 8 },
+  txAmount: { fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  cancelBtn: { minHeight: 32, borderRadius: 8, borderWidth: 1, borderColor: "#e8eaf0", paddingHorizontal: 10, flexDirection: "row", alignItems: "center", gap: 4 },
+  cancelBtnText: { fontSize: 10.5, fontWeight: "600", color: "#667080" },
+  moreBtn: { borderRadius: 12, borderWidth: 1, borderColor: "#e8eaf0", backgroundColor: "#fff", alignItems: "center", padding: 12 },
+  moreText: { color: "#525b6a", fontSize: 11, fontWeight: "700" },
 });
-
-function isPendingPayment(t: { type: string; status: string }) {
-  return (t.type === "deposit" && (t.status === "pending" || t.status === "pending_review")) || (t.type === "withdrawal" && t.status === "pending");
-}
-function pendingFirst(a: ClientWalletEntry, b: ClientWalletEntry) {
-  return Number(isPendingPayment(b)) - Number(isPendingPayment(a));
-}
-function movementGroup(t: { type: string; status: string; createdAt: string }) {
-  if (isPendingPayment(t)) return "En attente";
-  const date = new Date(t.createdAt);
-  if (!Number.isFinite(date.getTime())) return "Date inconnue";
-  if (Date.now() - date.getTime() < 24 * 60 * 60 * 1000) return "Récents";
-  return date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
-}
