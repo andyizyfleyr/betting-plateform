@@ -1664,6 +1664,7 @@ async function flushMatchUpdatesBatch(
         home_logo, away_logo, starts_at, finished_at, clear_scripted, scripted_events
       )
       WHERE m."id" = v.id
+        AND (m."source" <> 'virtual' OR m."status" <> 'finished')
     `);
   }
 

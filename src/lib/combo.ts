@@ -198,6 +198,7 @@ export async function settlePendingCombos(): Promise<void> {
   interface LegsOnlyPatch {
     id: number;
     legsJson: string;
+    previousLegsJson: string;
   }
   interface StatusTransitionPatch {
     id: number;
@@ -227,6 +228,7 @@ export async function settlePendingCombos(): Promise<void> {
       legsOnlyPatches.push({
         id: cb.id,
         legsJson: JSON.stringify(updatedLegs),
+        previousLegsJson: JSON.stringify(cb.legs ?? []),
       });
     }
   }
@@ -309,6 +311,7 @@ export async function settlePendingCombos(): Promise<void> {
       legsOnlyPatches.push({
         id: cb.id,
         legsJson: JSON.stringify(nextLegs),
+        previousLegsJson: JSON.stringify(cb.legs ?? []),
       });
     }
   }
@@ -316,14 +319,14 @@ export async function settlePendingCombos(): Promise<void> {
   // Exécute les mises à jour de `legs` (sans transition de statut) en 1 seul lot SQL
   if (legsOnlyPatches.length > 0) {
     const legValues = sql.join(
-      legsOnlyPatches.map((p) => sql`(${p.id}::int, ${p.legsJson}::jsonb)`),
+      legsOnlyPatches.map((p) => sql`(${p.id}::int, ${p.legsJson}::jsonb, ${p.previousLegsJson}::jsonb)`),
       sql`, `
     );
     await db.execute(sql`
       UPDATE "combo_bets" AS cb
       SET "legs" = v.legs
-      FROM (VALUES ${legValues}) AS v(id, legs)
-      WHERE cb."id" = v.id
+      FROM (VALUES ${legValues}) AS v(id, legs, previous_legs)
+      WHERE cb."id" = v.id AND cb."legs" = v.previous_legs
     `);
   }
 
