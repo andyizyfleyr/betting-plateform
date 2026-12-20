@@ -1,5 +1,3 @@
-import { correctVirtualScore } from "@/lib/virtual-score-correction-server";
-import { ScoreCorrectionError } from "@/lib/virtual-score-correction";
 import { schedulePushNotifications } from "@/lib/push-notifications";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
@@ -378,15 +376,6 @@ async function handleAdminPost(
 ): Promise<NextResponse> {
   try {
     resetSyncThrottle();
-    if (action === "correctVirtualScore") {
-      try {
-        const result = await correctVirtualScore(body, actorId);
-        return NextResponse.json({ ok: true, result });
-      } catch (err) {
-        if (err instanceof ScoreCorrectionError) return NextResponse.json({ error: err.message }, { status: 409 });
-        throw err;
-      }
-    }
     if (action === "setBettingLimits") {
       const limits = validateBettingLimits(body.limits);
       if (!limits) return NextResponse.json({ error: "Limites de paris invalides" }, { status: 400 });
