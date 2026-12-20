@@ -53,6 +53,11 @@ import {
   kickOffVirtualMatch,
   stepVirtualMatchInMemory,
   virtualOpeningOdds,
+  virtualScenarioForMatch,
+  virtualScenarioForecast,
+  virtualScenarioToScriptedEvents,
+  forcedVirtualScenario,
+  plannedScenarioOf,
 } from "@/db/virtual-sim";
 import { fullHydrationColumns } from "@/lib/match-hydration-projection";
 import { ensureMlLoaded, recordMatchesFinishedBatchMl } from "@/lib/ml-engine";
@@ -712,18 +717,11 @@ async function executeTick(now: number): Promise<void> {
         (a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id - b.id,
       )[0];
     if (!nextDue) break;
-    // Le plan complet est tiré avant le verrou : il est écrit atomiquement avec
-    // le passage à `live`, donc un autre isolate ne peut jamais voir un direct
-    // virtuel sans chronologie (et afficher un faux 0-0).
-    const scenario = buildVirtualScenario(
-      `${nextDue.id}|${nextDue.scenarioNonce ?? 0}`,
-      nextDue.homeTeam,
-      nextDue.awayTeam,
-      resolveVirtualDurationSeconds(nextDue.virtualDurationSeconds),
-    );
+    // Le plan est relu et écrit sous verrou avec le passage en direct :
+    // un scénario verrouillé ne peut pas être remplacé par un tick périmé.
     let claimed: MatchRow | null = null;
     try {
-      claimed = await claimVirtualKickoff(nextDue, now, { scenario });
+      claimed = await claimVirtualKickoff(nextDue, now);
     } catch {
       claimed = null;
     }
@@ -739,7 +737,7 @@ async function executeTick(now: number): Promise<void> {
     claimedRetry.delete(nextDue.id);
     const index = upcomingMatches.findIndex((u) => u.id === nextDue.id);
     if (index >= 0) upcomingMatches.splice(index, 1);
-    const started = startVirtualMatch(claimed, scenario);
+    const started = startVirtualMatch(claimed, virtualScenarioForMatch(claimed));
     recordStepResult(claimed, started);
     if (!started.finished) activeLives.push(started.row);
     slotsToStart--;
@@ -784,7 +782,7 @@ async function executeTick(now: number): Promise<void> {
  */
 const VIRTUAL_GRID_AHEAD_SLOTS = VIRTUAL_UPCOMING_DISPLAY_LIMIT;
 
-async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
+export async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
   await ensureMatchStoreHydrated();
   const activeVirtual = getCachedActiveVirtualMatches();
   const nowSlot = virtualSlotIndex(now);
@@ -809,8 +807,11 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
     // Recycle aussi les matchs planifiés avant le changement de cadence/durée,
     // même si leur ancien horaire tombe par hasard sur la nouvelle grille.
     // Un créneau déjà échu est également recyclé pour éviter un `upcoming` figé.
+    // Un ancien scénario verrouillé déplacé sur la grille garde sa durée d'origine :
+    // le considérer aligné évite de le déplacer à nouveau indéfiniment.
     if (
-      !isCurrentVirtualSchedule(startMs, durationSeconds) ||
+      (!isCurrentVirtualSchedule(startMs, durationSeconds) &&
+        !(m.scenarioLocked && isVirtualSlotStart(startMs))) ||
       startMs + durationSeconds * 1_000 <= now
     ) {
       offGrid.push(m);
@@ -1025,7 +1026,7 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
         await tx.execute(sql`SET LOCAL lock_timeout = '2500ms'`);
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`);
         const [locked] = await tx
-          .select({ id: matches.id })
+          .select({ id: matches.id, scenarioLocked: matches.scenarioLocked })
           .from(matches)
           .where(
             and(
@@ -1036,7 +1037,7 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
             ),
           )
           .for("update");
-        if (!locked) return false;
+        if (!locked || locked.scenarioLocked) return false;
         const [singleBet] = await tx
           .select({ matchId: bets.matchId })
           .from(bets)
@@ -1108,7 +1109,16 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
         return true;
       });
       if (accepted.length === 0) return [];
-      return tx.insert(matches).values(accepted).returning();
+      const inserted = await tx.insert(matches).values(accepted).returning();
+      const [setting] = await tx.select({ value: adminSettings.value }).from(adminSettings).where(eq(adminSettings.settingKey, "scenario_mode"));
+      const modeLocked = (setting?.value as { mode?: string } | undefined)?.mode === "locked";
+      const lockedRows: MatchRow[] = [];
+      for (const row of inserted) {
+        const scriptedEvents = virtualScenarioToScriptedEvents(virtualScenarioForMatch(row), resolveVirtualDurationSeconds(row.virtualDurationSeconds));
+        const [locked] = await tx.update(matches).set({ scenarioLocked: modeLocked, scriptedEvents }).where(eq(matches.id, row.id)).returning();
+        lockedRows.push(locked);
+      }
+      return lockedRows;
     });
     created = insertedRows;
   }
@@ -1118,7 +1128,7 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
         await tx.execute(sql`SET LOCAL lock_timeout = '2500ms'`);
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`);
         const [locked] = await tx
-          .select({ id: matches.id })
+          .select({ id: matches.id, scenarioLocked: matches.scenarioLocked })
           .from(matches)
           .where(
             and(
@@ -1163,6 +1173,12 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
         `);
         if (singleBet || comboRefs.rows.length > 0) return null;
 
+        if (locked.scenarioLocked) {
+          // Move an expired/off-grid locked fixture without replacing its teams or plan.
+          const [moved] = await tx.update(matches).set({ startsAt: new Date(u.startsAtMs) })
+            .where(and(eq(matches.id, u.id), eq(matches.status, "upcoming"))).returning();
+          return moved ?? null;
+        }
         const [updated] = await tx
           .update(matches)
           .set({
@@ -1204,7 +1220,12 @@ async function ensureActiveSchedule(now: number): Promise<MatchRow[]> {
             ),
           )
           .returning();
-        return updated ?? null;
+        if (!updated) return null;
+        const [setting] = await tx.select({ value: adminSettings.value }).from(adminSettings).where(eq(adminSettings.settingKey, "scenario_mode"));
+        const modeLocked = (setting?.value as { mode?: string } | undefined)?.mode === "locked";
+        const scriptedEvents = virtualScenarioToScriptedEvents(virtualScenarioForMatch(updated), resolveVirtualDurationSeconds(updated.virtualDurationSeconds));
+        const [lockedRow] = await tx.update(matches).set({ scenarioLocked: modeLocked, scriptedEvents }).where(eq(matches.id, updated.id)).returning();
+        return lockedRow;
       });
       if (row) touched.push(row);
     } catch {
@@ -1560,11 +1581,12 @@ function stepLiveMatchInMemory(
  * Persiste tous les matchs modifiés d'un tick en UNE SEULE requête SQL `UPDATE ... FROM (VALUES ...)`,
  * puis exécute en lot unique l'apprentissage Glicko-2 et le règlement des paris des matchs terminés.
  */
-async function flushMatchUpdatesBatch(
+export async function flushMatchUpdatesBatch(
   rowsToFlush: MatchRow[],
   finishedRows: MatchRow[],
   now: number,
 ): Promise<void> {
+  const appliedIds = new Set<number>();
   if (rowsToFlush.length > 0) {
     const tuples = sql.join(
       rowsToFlush.map((r) => {
@@ -1619,13 +1641,14 @@ async function flushMatchUpdatesBatch(
           ${startsAtIso}::timestamptz::timestamp,
           ${finishedIso}::timestamptz::timestamp,
           ${clearScripted}::boolean,
-          ${scriptedJson}::jsonb
+          ${scriptedJson}::jsonb,
+          ${r.scenarioNonce ?? 0}::int
         )`;
       }),
       sql`, `,
     );
 
-    await db.execute(sql`
+    const result = await db.execute(sql`
       UPDATE "matches" AS m
       SET
         "home_score" = v.home_score,
@@ -1661,17 +1684,30 @@ async function flushMatchUpdatesBatch(
         odds_home, odds_draw, odds_away, open_odds_home, open_odds_draw, open_odds_away,
         close_odds_home, close_odds_draw, close_odds_away,
         last_goal_at, suspended, tick_history,
-        home_logo, away_logo, starts_at, finished_at, clear_scripted, scripted_events
+        home_logo, away_logo, starts_at, finished_at, clear_scripted, scripted_events, scenario_nonce
       )
       WHERE m."id" = v.id
-        AND (m."source" <> 'virtual' OR m."status" <> 'finished')
+        AND (m."source" <> 'virtual' OR (
+          m."status" <> 'finished'
+          AND m."scenario_nonce" = v.scenario_nonce
+          AND m."starts_at" = v.starts_at
+          AND COALESCE(m."home_score", 0) <= v.home_score
+          AND COALESCE(m."away_score", 0) <= v.away_score
+          AND COALESCE(m."red_home", 0) <= v.red_home
+          AND COALESCE(m."red_away", 0) <= v.red_away
+          AND jsonb_array_length(COALESCE(m."events", '[]'::jsonb)) <= jsonb_array_length(v.events)
+        ))
+      RETURNING m."id"
     `);
+    for (const row of result.rows) appliedIds.add(Number((row as { id: number }).id));
+    if (rowsToFlush.some(r => r.source === "virtual" && !appliedIds.has(r.id))) invalidateAllActiveCaches();
   }
 
-  if (finishedRows.length > 0) {
+  const appliedFinishedRows = finishedRows.filter(r => appliedIds.has(r.id));
+  if (appliedFinishedRows.length > 0) {
     try {
       await recordMatchesFinishedBatchMl(
-        finishedRows.map((fr) => ({
+        appliedFinishedRows.map((fr) => ({
           homeTeam: fr.homeTeam,
           awayTeam: fr.awayTeam,
           homeScore: fr.homeScore ?? 0,
@@ -1683,7 +1719,7 @@ async function flushMatchUpdatesBatch(
     }
 
     await settleMatchesBetsBatch(
-      finishedRows.map((fr) => fr.id),
+      appliedFinishedRows.map((fr) => fr.id),
       { skipCombos: true },
     );
   }
@@ -1771,6 +1807,7 @@ export interface ScriptedMatchEvent {
   team: string;
   minute: number;
   player?: string;
+  atSecond?: number;
 }
 
 export interface AdminMatchForecast {
@@ -1787,7 +1824,7 @@ let cachedScenarioMode: { mode: ScenarioMode; ts: number } | null = null;
 
 export async function getScenarioMode(): Promise<ScenarioMode> {
   const now = Date.now();
-  if (cachedScenarioMode && now - cachedScenarioMode.ts < 45_000) {
+  if (cachedScenarioMode && now - cachedScenarioMode.ts < 2_000) {
     return cachedScenarioMode.mode;
   }
   try {
@@ -2007,6 +2044,11 @@ function buildForecastForRow(
   m: MatchRow,
   pressure: MatchBookPressure,
 ): AdminMatchForecast {
+  // Live fixtures with a persisted plan must never be re-simulated for the admin.
+  // Upcoming forecasts use the same deterministic plan that kickoff will persist.
+  if (m.source === "virtual" && (m.status !== "live" || Array.isArray(m.scriptedEvents))) {
+    return virtualScenarioForecast(m);
+  }
   const curMin = elapsedSimulatedMinute(m);
   const initHome = m.status === "live" ? (m.homeScore ?? 0) : 0;
   const initAway = m.status === "live" ? (m.awayScore ?? 0) : 0;
@@ -2051,6 +2093,28 @@ function buildForecastForRow(
   };
 }
 
+/** Persist an unplanned upcoming preview before displaying it: isolates may have
+ * different entropy configuration, so a preview must not depend on which one
+ * later claims kickoff. Re-read under row locks to avoid overwriting admin edits. */
+export async function ensureVirtualForecastPlans(matchRows: MatchRow[]): Promise<MatchRow[]> {
+  const ids = matchRows.filter(m => m.source === "virtual" && (m.status === "upcoming" || m.status === "live")).map(m => m.id);
+  if (ids.length === 0) return matchRows;
+  const fresh = await db.transaction(async tx => {
+    const rows = await tx.select(fullHydrationColumns).from(matches).where(inArray(matches.id, ids)).orderBy(matches.id).for("update");
+    const result: MatchRow[] = [];
+    for (const row of rows) {
+      if (row.source === "virtual" && row.status === "upcoming" && !row.scenarioLocked && !Array.isArray(row.scriptedEvents)) {
+        const scriptedEvents = virtualScenarioToScriptedEvents(virtualScenarioForMatch(row), resolveVirtualDurationSeconds(row.virtualDurationSeconds));
+        const [updated] = await tx.update(matches).set({ scriptedEvents }).where(eq(matches.id, row.id)).returning();
+        result.push(updated);
+      } else result.push(row);
+    }
+    return result;
+  });
+  const byId = new Map(fresh.map(row => [row.id, row]));
+  return matchRows.map(row => byId.get(row.id) ?? row);
+}
+
 export async function getAdminMatchForecasts(matchRows: MatchRow[]): Promise<{
   mode: ScenarioMode;
   forecasts: Record<number, AdminMatchForecast>;
@@ -2058,7 +2122,8 @@ export async function getAdminMatchForecasts(matchRows: MatchRow[]): Promise<{
   await ensureMlLoaded();
   const mode = await getScenarioMode();
 
-  const openMatches = matchRows.filter(
+  const freshMatches = await ensureVirtualForecastPlans(matchRows);
+  const openMatches = freshMatches.filter(
     (m) => m.status === "upcoming" || m.status === "live",
   );
   if (openMatches.length === 0) {
@@ -2145,149 +2210,86 @@ export async function getAdminMatchForecasts(matchRows: MatchRow[]): Promise<{
   return { mode, forecasts };
 }
 
-export async function setScenarioMode(
-  nextMode: ScenarioMode,
-): Promise<ScenarioMode> {
+export async function setScenarioMode(nextMode: ScenarioMode): Promise<ScenarioMode> {
   await ensureSeeded();
-  await ensureMlLoaded();
-
-  await db
-    .insert(adminSettings)
-    .values({
-      settingKey: "scenario_mode",
-      value: { mode: nextMode },
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: adminSettings.settingKey,
-      set: {
-        value: { mode: nextMode },
-        updatedAt: new Date(),
-      },
-    });
-
-  cachedScenarioMode = { mode: nextMode, ts: Date.now() };
-
-  const openVirtual = await db
-    .select()
-    .from(matches)
-    .where(
-      and(
-        eq(matches.source, "virtual"),
-        inArray(matches.status, ["upcoming", "live"]),
-      ),
-    );
-
-  const neutral: MatchBookPressure = { tickets: [], houseTightness: 1 };
-
-  if (nextMode === "locked") {
-    for (const m of openVirtual) {
-      if (m.source !== "virtual") continue;
-      if (m.scenarioLocked && Array.isArray(m.scriptedEvents)) continue;
-      const fc = buildForecastForRow(m, neutral);
-      await db
-        .update(matches)
-        .set({ scenarioLocked: true, scriptedEvents: fc.events })
-        .where(eq(matches.id, m.id));
-    }
-  } else {
-    for (const m of openVirtual) {
-      if (m.source !== "virtual") continue;
-      if (m.status === "upcoming" && m.scenarioLocked) {
-        await db
-          .update(matches)
-          .set({ scenarioLocked: false, scriptedEvents: null })
-          .where(eq(matches.id, m.id));
+  await db.transaction(async tx => {
+    // Share the scheduling lock so a new upcoming match cannot miss mode 2.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${VIRTUAL_SCHEDULE_LOCK})`);
+    await tx.insert(adminSettings).values({ settingKey: "scenario_mode", value: { mode: nextMode }, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: adminSettings.settingKey, set: { value: { mode: nextMode }, updatedAt: new Date() } });
+    const open = await tx.select().from(matches).where(and(eq(matches.source, "virtual"), inArray(matches.status, ["upcoming", "live"]))).orderBy(matches.id).for("update");
+    for (const m of open) {
+      if (nextMode === "locked") {
+        if (m.scenarioLocked && Array.isArray(m.scriptedEvents)) continue;
+        // Never replace the runtime of a legacy live fixture whose plan is unavailable.
+        if (m.status === "live" && !Array.isArray(m.scriptedEvents)) continue;
+        const events = virtualScenarioForecast(m).events;
+        await tx.update(matches).set({ scenarioLocked: true, scenarioNonce: (m.scenarioNonce ?? 0) + 1, scriptedEvents: events }).where(eq(matches.id, m.id));
+      } else if (m.status === "upcoming" && m.scenarioLocked) {
+        const nonce = (m.scenarioNonce ?? 0) + 1;
+        const plan = virtualScenarioForMatch({ ...m, scenarioNonce: nonce, scriptedEvents: null });
+        await tx.update(matches).set({ scenarioLocked: false, scenarioNonce: nonce, scriptedEvents: virtualScenarioToScriptedEvents(plan, resolveVirtualDurationSeconds(m.virtualDurationSeconds)) }).where(eq(matches.id, m.id));
       }
     }
-  }
-
+  });
+  cachedScenarioMode = { mode: nextMode, ts: Date.now() };
   invalidateAllActiveCaches();
   return nextMode;
 }
 
-export async function lockMatchScenario(
-  matchId: number,
-): Promise<AdminMatchForecast | null> {
-  await ensureMlLoaded();
-  const [m] = await db
-    .select(fullHydrationColumns)
-    .from(matches)
-    .where(eq(matches.id, matchId));
-  if (!m || m.status === "finished" || m.source !== "virtual") return null;
-
-  const { forecasts } = await getAdminMatchForecasts([m]);
-  const fc =
-    forecasts[m.id] ??
-    buildForecastForRow(m, { tickets: [], houseTightness: 1 });
-
-  await db
-    .update(matches)
-    .set({ scenarioLocked: true, scriptedEvents: fc.events })
-    .where(eq(matches.id, matchId));
-
-  invalidateAllActiveCaches();
-  return { ...fc, isLocked: true };
+export async function lockMatchScenario(matchId: number): Promise<AdminMatchForecast | null> {
+  const forecast = await db.transaction(async tx => {
+    const [m] = await tx.select(fullHydrationColumns).from(matches).where(eq(matches.id, matchId)).for("update");
+    if (!m || m.source !== "virtual" || m.status === "finished" || (m.status === "live" && !Array.isArray(m.scriptedEvents))) return null;
+    const events = virtualScenarioForecast(m).events;
+    const [updated] = await tx.update(matches).set({ scenarioLocked: true, scenarioNonce: (m.scenarioNonce ?? 0) + 1, scriptedEvents: events }).where(eq(matches.id, m.id)).returning();
+    return virtualScenarioForecast(updated);
+  });
+  if (forecast) invalidateAllActiveCaches();
+  return forecast;
 }
 
 export async function unlockMatchScenario(matchId: number): Promise<void> {
-  await db
-    .update(matches)
-    .set({ scenarioLocked: false, scriptedEvents: null })
-    .where(and(eq(matches.id, matchId), eq(matches.source, "virtual")));
+  await db.transaction(async tx => {
+    const [m] = await tx.select(fullHydrationColumns).from(matches).where(eq(matches.id, matchId)).for("update");
+    if (!m || m.source !== "virtual" || m.status === "finished") return;
+    const nonce = (m.scenarioNonce ?? 0) + 1;
+    // An already-started match must keep its timeline even if the admin unlocks it.
+    const scriptedEvents = m.status === "live" ? m.scriptedEvents : virtualScenarioToScriptedEvents(
+      virtualScenarioForMatch({ ...m, scenarioNonce: nonce, scriptedEvents: null }),
+      resolveVirtualDurationSeconds(m.virtualDurationSeconds),
+    );
+    await tx.update(matches).set({ scenarioLocked: false, scenarioNonce: nonce, scriptedEvents }).where(eq(matches.id, m.id));
+  });
   invalidateAllActiveCaches();
 }
 
-export async function rerollMatchScenario(
-  matchId: number,
-): Promise<AdminMatchForecast | null> {
-  await ensureMlLoaded();
-  const [m] = await db
-    .select(fullHydrationColumns)
-    .from(matches)
-    .where(eq(matches.id, matchId));
-  if (!m || m.status === "finished" || m.source !== "virtual") return null;
-
-  const mode = await getScenarioMode();
-  const nextNonce = (m.scenarioNonce ?? 0) + 1;
-  const shouldRemainLocked = Boolean(m.scenarioLocked) || mode === "locked";
-
-  const draft: MatchRow = {
-    ...m,
-    scenarioNonce: nextNonce,
-    scenarioLocked: false,
-    scriptedEvents: null,
-  };
-  const fc = buildForecastForRow(draft, { tickets: [], houseTightness: 1 });
-
-  await db
-    .update(matches)
-    .set({
-      scenarioNonce: nextNonce,
-      scenarioLocked: shouldRemainLocked,
-      scriptedEvents: shouldRemainLocked ? fc.events : null,
-    })
-    .where(eq(matches.id, matchId));
-
-  invalidateAllActiveCaches();
-  return { ...fc, isLocked: shouldRemainLocked };
-}
-
-function drawWeightedMinute(
-  rng: () => number,
-  minMinute: number,
-  maxMinute: number,
-): number {
-  let totalW = 0;
-  for (let m = minMinute; m <= maxMinute; m++) {
-    totalW += minuteGoalShare(m);
-  }
-  let target = rng() * (totalW || 1);
-  for (let m = minMinute; m <= maxMinute; m++) {
-    target -= minuteGoalShare(m);
-    if (target <= 0) return m;
-  }
-  return maxMinute;
+export async function rerollMatchScenario(matchId: number): Promise<AdminMatchForecast | null> {
+  const forecast = await db.transaction(async tx => {
+    const [m] = await tx.select(fullHydrationColumns).from(matches).where(eq(matches.id, matchId)).for("update");
+    if (!m || m.status === "finished" || m.source !== "virtual" || (m.status === "live" && !Array.isArray(m.scriptedEvents))) return null;
+    const [setting] = await tx.select({ value: adminSettings.value }).from(adminSettings).where(eq(adminSettings.settingKey, "scenario_mode"));
+    const modeLocked = (setting?.value as { mode?: string } | undefined)?.mode === "locked";
+    const nonce = (m.scenarioNonce ?? 0) + 1;
+    const locked = Boolean(m.scenarioLocked) || modeLocked;
+    const duration = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
+    const next = virtualScenarioForMatch({ ...m, scenarioNonce: nonce, scriptedEvents: null });
+    let events = next;
+    if (m.status === "live") {
+      const elapsed = virtualElapsedSeconds(m.startsAt.getTime(), Date.now(), duration);
+      if (elapsed >= duration) return null;
+      const past = plannedScenarioOf(m).filter(e => e.atSecond <= elapsed);
+      const current = past.reduce((a, e) => { if (e.type === "goal") { if (e.team === "home") a.home++; else a.away++; } return a; }, { home: 0, away: 0 });
+      if (current.home < (m.homeScore ?? 0) || current.away < (m.awayScore ?? 0)) return null;
+      const futureCards = plannedScenarioOf(m).filter(e => e.type === "red_card" && e.atSecond > elapsed);
+      events = [...past, ...futureCards, ...next.filter(e => e.atSecond > elapsed)].sort((a, b) => a.atSecond - b.atSecond);
+    }
+    const scriptedEvents = virtualScenarioToScriptedEvents(events, duration);
+    const [updated] = await tx.update(matches).set({ scenarioNonce: nonce, scenarioLocked: locked, scriptedEvents }).where(eq(matches.id, m.id)).returning();
+    return virtualScenarioForecast(updated);
+  });
+  if (forecast) invalidateAllActiveCaches();
+  return forecast;
 }
 
 export async function forceMatchFinalScore(
@@ -2295,110 +2297,20 @@ export async function forceMatchFinalScore(
   rawHome: number,
   rawAway: number,
 ): Promise<AdminMatchForecast | null> {
-  await ensureMlLoaded();
-  const [m] = await db
-    .select(fullHydrationColumns)
-    .from(matches)
-    .where(eq(matches.id, matchId));
-  if (!m || m.status === "finished" || m.source !== "virtual") return null;
-
-  const curMin = elapsedSimulatedMinute(m);
-  const curHome = m.status === "live" ? (m.homeScore ?? 0) : 0;
-  const curAway = m.status === "live" ? (m.awayScore ?? 0) : 0;
-
-  const targetHome = Math.min(9, Math.max(curHome, Math.floor(rawHome)));
-  const targetAway = Math.min(9, Math.max(curAway, Math.floor(rawAway)));
-
-  const keptEvents: ScriptedMatchEvent[] =
-    m.status === "live" && Array.isArray(m.events)
-      ? m.events.filter((e) => e.minute <= curMin).map((e) => ({ ...e }))
-      : [];
-
-  const nextNonce = (m.scenarioNonce ?? 0) + 1;
-  const rng = createServerRng(
-    `admin-force-score|${m.id}|${targetHome}|${targetAway}|${nextNonce}`,
-  );
-
-  const minGoalMin = Math.min(90, curMin + 1);
-  const newEvents: ScriptedMatchEvent[] = [];
-  const usedMinutes = new Set<number>(keptEvents.map((e) => e.minute));
-
-  const pickDistinctMin = () => {
-    for (let attempt = 0; attempt < 25; attempt++) {
-      const cand = drawWeightedMinute(rng, minGoalMin, 90);
-      if (!usedMinutes.has(cand)) {
-        usedMinutes.add(cand);
-        return cand;
-      }
-    }
-    return drawWeightedMinute(rng, minGoalMin, 90);
-  };
-
-  const addHome = targetHome - curHome;
-  const addAway = targetAway - curAway;
-
-  for (let i = 0; i < addHome; i++) {
-    const minute = pickDistinctMin();
-    const player = pickScorerName(m.homeTeam, Math.floor(rng() * 100_000));
-    newEvents.push({
-      type: "goal",
-      team: "home",
-      minute,
-      ...(player ? { player } : {}),
-    });
-  }
-
-  for (let i = 0; i < addAway; i++) {
-    const minute = pickDistinctMin();
-    const player = pickScorerName(m.awayTeam, Math.floor(rng() * 100_000) + 17);
-    newEvents.push({
-      type: "goal",
-      team: "away",
-      minute,
-      ...(player ? { player } : {}),
-    });
-  }
-
-  const allEvents = [...keptEvents, ...newEvents].sort(
-    (a, b) => a.minute - b.minute,
-  );
-
-  await db
-    .update(matches)
-    .set({
-      scenarioNonce: nextNonce,
-      scenarioLocked: true,
-      scriptedEvents: allEvents,
-      ...(m.status === "live" && curMin >= 90
-        ? {
-            homeScore: targetHome,
-            awayScore: targetAway,
-            events: allEvents,
-          }
-        : {}),
-    })
-    .where(eq(matches.id, matchId));
-
-  let htHome = 0;
-  let htAway = 0;
-  for (const ev of allEvents) {
-    if (ev.type === "goal" && ev.minute <= 45) {
-      if (ev.team === "home") htHome += 1;
-      else htAway += 1;
-    }
-  }
-
-  invalidateAllActiveCaches();
-
-  return {
-    matchId: m.id,
-    finalHomeScore: targetHome,
-    finalAwayScore: targetAway,
-    htHomeScore: htHome,
-    htAwayScore: htAway,
-    isLocked: true,
-    events: allEvents,
-  };
+  const forecast = await db.transaction(async tx => {
+    const [m] = await tx.select(fullHydrationColumns).from(matches)
+      .where(eq(matches.id, matchId)).for("update");
+    if (!m || m.status === "finished" || m.source !== "virtual") return null;
+    const nonce = (m.scenarioNonce ?? 0) + 1;
+    const plan = forcedVirtualScenario(m, rawHome, rawAway, Date.now(), nonce);
+    if (!plan) return null;
+    const scriptedEvents = virtualScenarioToScriptedEvents(plan, resolveVirtualDurationSeconds(m.virtualDurationSeconds));
+    const [updated] = await tx.update(matches).set({ scenarioNonce: nonce, scenarioLocked: true, scriptedEvents })
+      .where(eq(matches.id, m.id)).returning();
+    return virtualScenarioForecast(updated);
+  });
+  if (forecast) invalidateAllActiveCaches();
+  return forecast;
 }
 
 /**
@@ -2611,6 +2523,8 @@ export async function checkpointVirtualMatchesForBet(
     const base =
       cached &&
       cached.status === "live" &&
+      (cached.scenarioNonce ?? 0) === (raw.scenarioNonce ?? 0) &&
+      cached.startsAt.getTime() === raw.startsAt.getTime() &&
       (raw.source === "virtual"
         ? (cached.events?.length ?? 0) >= (raw.events?.length ?? 0)
         : minuteNumber(cached.minute) >= minuteNumber(raw.minute) &&

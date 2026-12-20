@@ -7,7 +7,8 @@
  * écoulé. Conséquences :
  * - les nouveaux matchs durent exactement 5 minutes ; les anciennes lignes conservent leur durée ;
  * - le score ne peut plus « bouger » entre deux ticks de la même seconde ;
- * - aucun carton, aucune simulation de momentum : rien de commun avec le direct réel.
+ * - les nouveaux tirages ne génèrent pas de cartons ni de momentum ; les anciens
+ *   cartons scénarisés restent interprétés pour préserver les chronologies.
  */
 
 import { createServerRng } from "@/lib/server-rng";
@@ -25,7 +26,7 @@ import { buildVirtualMarkets, virtualHeadline1x2 } from "@/lib/virtual-markets";
 
 /** Un fait de match planifié à une seconde précise du match. */
 export interface VirtualPlannedEvent {
-  type: "goal";
+  type: "goal" | "red_card";
   team: "home" | "away";
   atSecond: number;
   player?: string;
@@ -98,8 +99,13 @@ export function plannedScenarioOf(m: MatchRow): VirtualPlannedEvent[] {
   const raw = Array.isArray(m.scriptedEvents) ? m.scriptedEvents : [];
   const duration = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
   return raw
+    .filter((e) => (e.type === "goal" || e.type === "red_card") && (e.team === "home" || e.team === "away"))
     .map((e) => ({
-      type: "goal" as const,
+      // The previous runtime treated every legacy live scripted event as a goal.
+      // Preserve already-running fixtures until they end; versioned plans use
+      // proper card semantics, including legacy plans normalized at kickoff.
+      type: e.type === "red_card" && !(m.status === "live" && e.planVersion !== 2)
+        ? ("red_card" as const) : ("goal" as const),
       team: e.team === "home" ? ("home" as const) : ("away" as const),
       atSecond: Math.max(
         0,
@@ -117,14 +123,44 @@ export function plannedScenarioOf(m: MatchRow): VirtualPlannedEvent[] {
 /** Forme persistée dans `matches.scripted_events` (compatible admin + moteur). */
 export function virtualScenarioToScriptedEvents(
   scenario: readonly VirtualPlannedEvent[],
+  durationSeconds: number = VIRTUAL_MATCH_SECONDS,
 ): NonNullable<MatchRow["scriptedEvents"]> {
   return scenario.map((e) => ({
     type: e.type,
     team: e.team,
-    minute: e.atSecond,
+    planVersion: 2 as const,
+    minute: virtualGameMinute(e.atSecond, durationSeconds),
     atSecond: e.atSecond,
     ...(e.player ? { player: e.player } : {}),
   }));
+}
+
+/** The forecast and kickoff must read exactly the same persisted or deterministic plan. */
+export function virtualScenarioForMatch(m: MatchRow): VirtualPlannedEvent[] {
+  if (Array.isArray(m.scriptedEvents)) return plannedScenarioOf(m);
+  return buildVirtualScenario(
+    `${m.id}|${m.scenarioNonce ?? 0}`,
+    m.homeTeam,
+    m.awayTeam,
+    resolveVirtualDurationSeconds(m.virtualDurationSeconds),
+  );
+}
+
+export function virtualScenarioForecast(m: MatchRow) {
+  const scenario = virtualScenarioForMatch(m);
+  const duration = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
+  const events = virtualScenarioToScriptedEvents(scenario, duration);
+  const goals = virtualScoreAt(scenario, duration);
+  const firstHalf = events.filter(e => e.type === "goal" && e.minute <= 45);
+  return {
+    matchId: m.id,
+    finalHomeScore: goals.home,
+    finalAwayScore: goals.away,
+    htHomeScore: firstHalf.filter(e => e.team === "home").length,
+    htAwayScore: firstHalf.filter(e => e.team === "away").length,
+    isLocked: Boolean(m.scenarioLocked && Array.isArray(m.scriptedEvents)),
+    events,
+  };
 }
 
 export function virtualScoreAt(
@@ -135,10 +171,47 @@ export function virtualScoreAt(
   let away = 0;
   for (const e of scenario) {
     if (e.atSecond > elapsedSeconds) break;
+    if (e.type !== "goal") continue;
     if (e.team === "home") home++;
     else away++;
   }
   return { home, away };
+}
+
+/** Only the unplayed part may change; a target below the current score is invalid. */
+export function forcedVirtualScenario(
+  m: MatchRow, home: number, away: number, now: number, nonce: number,
+): VirtualPlannedEvent[] | null {
+  if (!Number.isInteger(home) || !Number.isInteger(away) || home < 0 || away < 0 || home > 9 || away > 9) return null;
+  const duration = resolveVirtualDurationSeconds(m.virtualDurationSeconds);
+  const live = m.status === "live";
+  if (live && !Array.isArray(m.scriptedEvents)) return null;
+  const elapsed = live ? virtualElapsedSeconds(m.startsAt.getTime(), now, duration) : 0;
+  if (live && elapsed >= duration) return null;
+  const prior = live ? plannedScenarioOf(m).filter(e => e.atSecond <= elapsed) : [];
+  const current = virtualScoreAt(prior, elapsed);
+  if (current.home < (m.homeScore ?? 0) || current.away < (m.awayScore ?? 0)) return null;
+  if (home < current.home || away < current.away) return null;
+  const remaining = (home - current.home) + (away - current.away);
+  const firstSecond = live ? Math.floor(elapsed) + 1 : Math.min(4, duration - 1);
+  const available = duration - firstSecond;
+  if (remaining > available) return null;
+  const rng = createServerRng(`admin-force-score|${m.id}|${home}|${away}|${nonce}`);
+  const slots = Array.from({ length: available }, (_, i) => firstSecond + i);
+  // Forcing goals must not remove future cards from a legacy scripted plan.
+  const futureCards = Array.isArray(m.scriptedEvents)
+    ? plannedScenarioOf(m).filter(e => e.type === "red_card" && (!live || e.atSecond > elapsed))
+    : [];
+  const next = [...prior, ...futureCards];
+  const append = (team: "home" | "away") => {
+    const index = Math.floor(rng() * slots.length);
+    const [atSecond] = slots.splice(index, 1);
+    const player = pickScorerName(team === "home" ? m.homeTeam : m.awayTeam, Math.floor(rng() * 1_000_000));
+    next.push({ type: "goal", team, atSecond, ...(player ? { player } : {}) });
+  };
+  for (let i = current.home; i < home; i++) append("home");
+  for (let i = current.away; i < away; i++) append("away");
+  return next.sort((a, b) => a.atSecond - b.atSecond);
 }
 
 /**
@@ -255,7 +328,7 @@ export function stepVirtualMatchInMemory(
     : { home: m.homeScore ?? 0, away: m.awayScore ?? 0 };
   const events = hasPlan
     ? revealed.map((e) => ({
-        type: "goal" as const,
+        type: e.type,
         team: e.team,
         minute: virtualGameMinute(e.atSecond, duration),
         atSecond: e.atSecond,
@@ -296,8 +369,8 @@ export function stepVirtualMatchInMemory(
     status: finished ? "finished" : "live",
     homeScore: score.home,
     awayScore: score.away,
-    redHome: 0,
-    redAway: 0,
+    redHome: events.filter(e => e.type === "red_card" && e.team === "home").length,
+    redAway: events.filter(e => e.type === "red_card" && e.team === "away").length,
     events,
     minute,
     oddsHome: odds.oddsHome,
@@ -343,7 +416,7 @@ export function kickOffVirtualMatch(
     tickHistory: [],
     suspended: false,
     finishedAt: null,
-    scriptedEvents: virtualScenarioToScriptedEvents(scenario),
+    scriptedEvents: virtualScenarioToScriptedEvents(scenario, resolveVirtualDurationSeconds(m.virtualDurationSeconds)),
     ...virtualHeadline1x2({
       home: m.homeTeam,
       away: m.awayTeam,

@@ -139,11 +139,13 @@ function parseVirtualMinuteInt(minute: string | null | undefined): number {
   return m ? Number(m[1]) : 0;
 }
 
-function pickMonotonicVirtualOpenRow(
+export function pickMonotonicVirtualOpenRow(
   dbRow: MatchRow,
   ramRow: MatchRow | undefined
 ): MatchRow {
   if (!ramRow) return dbRow;
+  // A persisted scenario revision is authoritative, even if RAM has a later clock.
+  if ((dbRow.scenarioNonce ?? 0) !== (ramRow.scenarioNonce ?? 0)) return dbRow;
   if (dbRow.status === "live" && ramRow.status === "upcoming") return dbRow;
   if (ramRow.status === "live" && dbRow.status === "upcoming") {
     if (ramRow.startsAt.getTime() === dbRow.startsAt.getTime()) return ramRow;
@@ -286,7 +288,7 @@ export async function ensureMatchStoreHydrated(force = false): Promise<void> {
             nextFinVirtualMap.set(r.id, r);
           } else {
             const alreadyFinInRam = prevFinVirtualById.get(r.id);
-            if (alreadyFinInRam) {
+            if (alreadyFinInRam && (alreadyFinInRam.scenarioNonce ?? 0) === (r.scenarioNonce ?? 0)) {
               nextFinVirtualMap.set(r.id, alreadyFinInRam);
             } else {
               nextOpenVirtual.set(

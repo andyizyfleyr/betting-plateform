@@ -6,6 +6,7 @@ const { randomBytes } = require('node:crypto');
 const { Pool } = require('pg');
 const { drizzle } = require('drizzle-orm/node-postgres');
 const { matches } = require('../src/db/schema.ts');
+const { getTableColumns } = require('drizzle-orm');
 const original = Module._load;
 (async () => {
  const connection={host:'/home/user/virtual-pg',port:55433,database:'postgres',user:'user'};
@@ -15,6 +16,11 @@ const original = Module._load;
  const seed=fs.readFileSync('src/db/seed.ts','utf8');
  const create=seed.match(/CREATE TABLE IF NOT EXISTS "matches" \([\s\S]*?\n    \);/);
  assert(create); await pool.query(create[0]);
+ // The seed's CREATE TABLE predates later ALTER migrations. Add missing columns
+ // in this isolated test schema so the current Drizzle projection is valid.
+ for (const c of Object.values(getTableColumns(matches))) {
+   await pool.query(`ALTER TABLE matches ADD COLUMN IF NOT EXISTS "${c.name}" ${c.getSQLType()}`);
+ }
  const db=drizzle(pool);
  Module._load=function(name){if(name==='@/db') return {db}; return original.apply(this,arguments);};
  const { claimVirtualKickoff } = require('../src/db/virtual-kickoff.ts');

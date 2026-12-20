@@ -148,7 +148,7 @@ export const matches = pgTable("matches", {
   scenarioNonce: integer("scenario_nonce").notNull().default(0),
   /** Chronologie pré-calculée ou forcée (buts & cartons rouges minute par minute, strictement serveur). */
   scriptedEvents: jsonb("scripted_events").$type<
-    Array<{ type: string; team: string; minute: number; player?: string; atSecond?: number }>
+    Array<{ type: string; team: string; minute: number; player?: string; atSecond?: number; planVersion?: 2 }>
   >(),
   /** Identifiant officiel externe du match réel (ex. événement ESPN public sans clé API). */
   externalId: text("external_id"),
