@@ -489,8 +489,8 @@ export default function ParametresScreen() {
           </View>
           <View style={styles.accountCard}>
             <View style={styles.profileHero}>
-              <View style={styles.profileAvatar}><User size={20} color="#c91e32" strokeWidth={2} /></View>
-              <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.profileEyebrow}>MON PROFIL</Text><Text numberOfLines={1} style={styles.profileName}>{user.name || "Votre profil"}</Text>{user.email ? <Text numberOfLines={1} style={styles.profileEmail}>{user.email}</Text> : null}</View>
+              <View style={styles.profileAvatar}><User size={16} color="#c91e32" strokeWidth={2} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.profileName}>Mon profil <Text style={styles.profileNameDetail}>· {user.name || "Votre profil"}</Text></Text>{user.email ? <Text numberOfLines={1} style={styles.profileEmail}>{user.email}</Text> : null}</View>
               <Pressable accessibilityRole="button" accessibilityLabel={profilEditing ? "Fermer la modification" : "Modifier le nom"} accessibilityState={{ expanded: profilEditing }} onPress={toggleProfilEditing} style={styles.profileAction}>{profilEditing ? <X size={16} color={COLORS.dim} /> : <Pencil size={16} color={COLORS.dim} />}</Pressable>
             </View>
             {profilEditing ? (
@@ -526,14 +526,12 @@ export default function ParametresScreen() {
 
           </View>
           <View style={styles.accountCard}>
-            <View style={styles.groupHeading}><Text style={styles.groupTitle}>Activité</Text><Text style={styles.groupSubtitle}>Retrouvez votre historique</Text></View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Ouvrir les dernières opérations"
               onPress={() => router.push("/parametres/transactions")}
               style={({ pressed }) => [
-                styles.navRow,
-                styles.rowBottomDivider,
+                styles.activityRow,
                 pressed && { backgroundColor: COLORS.elev },
               ]}
             >
@@ -541,8 +539,8 @@ export default function ParametresScreen() {
                 <History size={16} color={COLORS.ink} strokeWidth={2.1} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.navRowTitle}>Dernières opérations</Text>
-                <Text style={styles.navRowSub}>Consulter les transactions</Text>
+                <Text style={styles.navRowTitle}>Activité</Text>
+                <Text style={styles.navRowSub}>Dernières opérations</Text>
               </View>
               <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
             </Pressable>
@@ -754,12 +752,13 @@ const styles = StyleSheet.create({
   accountTitle: { marginTop: 4, fontSize: 22, fontWeight: "700", letterSpacing: -0.4, color: "#151b2b" },
   accountSubtitle: { marginTop: 4, fontSize: 12, color: "#7b8492" },
   accountCard: { borderRadius: 20, borderWidth: 1, borderColor: "#e8eaf0", backgroundColor: "#fff", overflow: "hidden" },
-  profileHero: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16 },
-  profileAvatar: { width: 48, height: 48, borderRadius: 16, backgroundColor: "#fff1f2", alignItems: "center", justifyContent: "center" },
-  profileEyebrow: { fontSize: 10, fontWeight: "700", letterSpacing: 1.1, color: "#9aa2ae" },
-  profileName: { marginTop: 4, fontSize: 14, fontWeight: "700", color: "#151b2b" },
+  profileHero: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  profileAvatar: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#fff1f2", alignItems: "center", justifyContent: "center" },
+  profileName: { fontSize: 12, fontWeight: "700", color: "#151b2b" },
+  profileNameDetail: { fontWeight: "500", color: "#7b8492" },
   profileEmail: { marginTop: 2, fontSize: 12, color: "#89919e" },
   profileAction: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: "#e8eaf0", alignItems: "center", justifyContent: "center" },
+  activityRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
   groupHeading: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 3 },
   groupTitle: { fontSize: 14, fontWeight: "700", color: "#151b2b" },
   groupSubtitle: { marginTop: 4, fontSize: 11, color: "#89919e" },
