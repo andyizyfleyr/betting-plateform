@@ -4,6 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import { ensureSeeded } from "@/db/seed";
 import { ensureContentPages, getPublishedPage, listPublishedPages } from "@/lib/content-pages";
 import { ContentBody } from "@/components/content-body";
+import { SPORTS_MARKET_RULES } from "@/lib/sports-market-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ export default async function InfoPage({ params }: { params: Promise<{ slug: str
         </p>
         <div className="mt-3">
           <ContentBody body={page.body} />
+          {page.slug === "regles-des-paris" ? <ContentBody body={SPORTS_MARKET_RULES} /> : null}
         </div>
       </article>
 

@@ -6,8 +6,8 @@
  * mêmes issues, mêmes bornes de cotes (`buildScoreModelMarkets` réutilise `MARKETS`).
  *
  * Différences assumées : le virtuel n'a ni mi-temps ni temps additionnel, donc les marchés
- * qui dépendent d'une première période réelle (`ht_result`, `ht_total_ou`, `ht_ft`,
- * `highest_scoring_half`, `first_team_to_score`) ne sont pas exposés — et les marchés
+ * qui dépendent des périodes ou d'une chronologie ne sont pas exposés sans modèle fiable.
+ * Les marchés
  * « book uniquement » (`BOOK_ONLY_MARKETS`) non plus : sans bookmaker, il n'existe aucune
  * cote à reprendre, et le modèle ne sait pas priser corners/cartons/tirs/fautes/hors-jeu.
  */

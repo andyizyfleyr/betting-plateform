@@ -10,8 +10,14 @@ const original = Module._load;
  for (const table of ['matches','bets','combo_bets']) {
   const match=seed.match(new RegExp(`CREATE TABLE IF NOT EXISTS "${table}" \\([\\s\\S]*?\\n    \\);`)); assert(match,table); await pg.exec(match[0]);
  }
- await pg.exec(`CREATE TABLE app_user(id int primary key,currency text,balance float8);
- INSERT INTO app_user VALUES (1,'EUR',100);
+ await pg.exec(`ALTER TABLE matches ADD COLUMN IF NOT EXISTS open_odds_home double precision;
+ ALTER TABLE matches ADD COLUMN IF NOT EXISTS open_odds_draw double precision;
+ ALTER TABLE matches ADD COLUMN IF NOT EXISTS open_odds_away double precision;
+ ALTER TABLE matches ADD COLUMN IF NOT EXISTS close_odds_home double precision;
+ ALTER TABLE matches ADD COLUMN IF NOT EXISTS close_odds_draw double precision;
+ ALTER TABLE matches ADD COLUMN IF NOT EXISTS close_odds_away double precision;
+ CREATE TABLE app_user(id int primary key,currency text,balance float8,stake_limit float8 NOT NULL DEFAULT 0);
+ INSERT INTO app_user(id,currency,balance) VALUES (1,'EUR',100);
  INSERT INTO matches(id,sport,league,external_league,home_team,away_team,starts_at,status,odds_home,odds_draw,odds_away,source,suspended) VALUES
  (1,'football','Premier League','usa.1','A','B',now()+interval '1 day','upcoming',2,3,4,'manual',false),
  (2,'football','Premier League','eng.1','C','D',now()+interval '1 day','upcoming',2,3,4,'manual',false);`);

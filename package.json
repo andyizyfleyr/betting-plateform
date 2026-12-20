@@ -14,6 +14,7 @@
     "test:concurrency": "node scripts/test-concurrency.mjs",
     "test:virtual": "node scripts/contract-virtual.mjs",
     "test:virtual:rules": "tsx scripts/test-virtual-rules.ts",
+    "test:markets": "tsx scripts/test-market-safety.ts",
     "r2:inventory": "node scripts/r2-public.cjs --dry-run",
     "r2:upload-public": "node scripts/r2-public.cjs --upload",
     "r2:verify-public-storage": "node scripts/r2-public.cjs --verify",
