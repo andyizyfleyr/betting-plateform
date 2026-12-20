@@ -166,6 +166,7 @@ export interface ClientMatch {
   oddsDraw: number | null;
   oddsAway: number;
   suspended: boolean;
+  suspendReason?: "admin" | "kickoff_reached" | "post_incident" | "feed_stale" | "provider_unavailable" | null;
   kickoffReached?: boolean;
   /** Match officiellement reporté / interrompu (jamais « coup d'envoi atteint »). */
   postponed?: boolean;

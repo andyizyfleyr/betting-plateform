@@ -13,9 +13,11 @@ import { ensureSeeded } from "@/db/seed";
 import {
   ensureMatchStoreHydrated,
   getCachedMatchById,
+  upsertCachedMatches,
 } from "@/lib/active-state-cache";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { isMatchHeavyFresh, loadMatchHeavyRow } from "@/lib/match-heavy-cache";
+import { hasNewerFeedSync } from "@/lib/match-feed-recency";
 import { fullHydrationColumns } from "@/lib/match-hydration-projection";
 import {
   marketsCatalogFingerprint,
@@ -23,7 +25,7 @@ import {
 } from "@/lib/markets";
 import { serializePublicMatch } from "@/lib/match-serializer";
 import { ensureMlLoaded } from "@/lib/ml-engine";
-import { isRealFeedSyncInFlight } from "@/lib/real-sports-feed";
+import { isRealFeedSyncInFlight, isRealMatchFeedStale } from "@/lib/real-sports-feed";
 import {
   EDGE_CACHE_TAGS,
   hasUnexpectedSearchParams,
@@ -59,6 +61,11 @@ type DetailCacheEntry = {
 
 const matchDetailCache = new Map<number, DetailCacheEntry>();
 const MATCH_DETAIL_CACHE_MAX = 250;
+// Une instance serverless peut avoir une copie live obsolète alors qu'une autre a
+// déjà synchronisé la base. Limiter les lectures ciblées en cas de panne durable.
+const staleMatchReads = new Map<number, number>();
+const STALE_MATCH_READ_INTERVAL_MS = 10_000;
+
 
 function detailStateSignature(row: Parameters<typeof serializePublicMatch>[0], now: number): string {
   const rowJson = JSON.stringify(row, (key, value) =>
@@ -154,6 +161,29 @@ export async function GET(
 
         if (!row) return null;
 
+        // Récupération ciblée seulement si le flux local est périmé. On garde le
+        // verrou de sécurité si la base échoue ou ne contient pas d'état plus récent.
+        if (!manualRefresh && isRealMatchFeedStale(row, now) &&
+            now - (staleMatchReads.get(matchId) ?? 0) >= STALE_MATCH_READ_INTERVAL_MS) {
+          staleMatchReads.set(matchId, now);
+          if (staleMatchReads.size > MATCH_DETAIL_CACHE_MAX) {
+            const oldest = staleMatchReads.keys().next().value;
+            if (oldest != null) staleMatchReads.delete(oldest);
+          }
+          try {
+            const [dbRow] = await db.select(fullHydrationColumns).from(matches).where(eq(matches.id, matchId)).limit(1);
+            const current = getCachedMatchById(matchId) ?? row;
+            if (dbRow && hasNewerFeedSync(dbRow, current, Date.now())) {
+              upsertCachedMatches([dbRow]);
+              row = hydrateLiveMatchRow(dbRow, now);
+            } else {
+              row = hydrateLiveMatchRow(current, now);
+            }
+          } catch {
+            // Ne pas réouvrir sur une information non vérifiée.
+          }
+        }
+
         const initialSignature = detailStateSignature(row, now);
         const cached = manualRefresh ? undefined : matchDetailCache.get(matchId);
         const cacheTtlMs = row.status === "finished" ? 300_000 : 90_000;
@@ -176,7 +206,7 @@ export async function GET(
         // handicaps, totaux par équipe) avant de sérialiser, pour que la première vue soit
         // déjà alignée sur le bookmaker. Budget court : la requête continue en arrière-plan
         // (waitUntil) et remplit le cache pour les vues suivantes.
-        await ensureGameLinesForMatch(row.homeTeam, row.awayTeam, 2_000).catch(
+        await ensureGameLinesForMatch(row.homeTeam, row.awayTeam, 2_000, row).catch(
           () => undefined,
         );
 
