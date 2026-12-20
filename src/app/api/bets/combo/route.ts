@@ -38,7 +38,7 @@ import {
   liveMarketOddsFor,
   marketLabelFor,
   marketOddsFor,
-  marketOutcomeSettled,
+  betOutcomeAlreadyDecided,
   minuteNumber,
   realMatchOddsFor,
 } from "@/lib/markets";
@@ -649,7 +649,7 @@ export async function POST(req: NextRequest) {
           if (
             m.status === "live" &&
             isKnownMarket(market) &&
-            marketOutcomeSettled(market, leg.selection, h, a, min, formOpts)
+            betOutcomeAlreadyDecided(m.source, market, leg.selection, h, a, min, formOpts)
           ) {
             return {
               kind: "error",

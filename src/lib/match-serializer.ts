@@ -300,8 +300,13 @@ function serializePublicMatchInternal(
     const kickoffReached = !postponed && isRealMatchKickoffReached(m, now);
     const postIncidentSuspended = isRealMatchPostIncidentSuspended(m, now);
     const feedStale = isRealMatchFeedStale(m, now);
+    // A derived display score is not proof of a complete match timeline. Price
+    // live markets only against the actual persisted scores, never the fallback.
+    const pricingMatch = m.status === "live"
+      ? { ...m, homeScore: rawRow.homeScore, awayScore: rawRow.awayScore }
+      : m;
     const providerUnavailable = m.status === "live" && !getLiveQuote(
-      m.homeTeam, m.awayTeam, m.homeScore ?? 0, m.awayScore ?? 0,
+      m.homeTeam, m.awayTeam, pricingMatch.homeScore, pricingMatch.awayScore,
     );
     const effectiveSuspended =
       Boolean(m.suspended) ||
@@ -325,12 +330,12 @@ function serializePublicMatchInternal(
     let markets: MarketGroup[];
     let marketCount: number;
     if (slim) {
-      const built = buildRealMatchResultMarket(m, now);
+      const built = buildRealMatchResultMarket(pricingMatch, now);
       const groups = built.result ? [built.result] : [];
       markets = m.status === "live" ? groups : clampMarketOdds(groups);
       marketCount = built.marketCount;
     } else {
-      const groups = buildRealMatchMarkets(m, now);
+      const groups = buildRealMatchMarkets(pricingMatch, now);
       markets = m.status === "live" ? groups : clampMarketOdds(groups);
       marketCount = markets.length;
     }

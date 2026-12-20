@@ -48,7 +48,7 @@ import {
   liveOutcomeProbability,
   marketLabelFor,
   marketOddsFor,
-  marketOutcomeSettled,
+  betOutcomeAlreadyDecided,
   minuteNumber,
   realMatchOddsFor,
 } from "@/lib/markets";
@@ -1208,7 +1208,8 @@ export async function POST(req: NextRequest) {
     if (
       pricedMatch.status === "live" &&
       isKnownMarket(market) &&
-      marketOutcomeSettled(
+      betOutcomeAlreadyDecided(
+        pricedMatch.source,
         market,
         selection,
         homeScore,
@@ -1458,7 +1459,8 @@ export async function POST(req: NextRequest) {
       if (
         lockedMatch.status === "live" &&
         isKnownMarket(market) &&
-        marketOutcomeSettled(
+        betOutcomeAlreadyDecided(
+          lockedMatch.source,
           market,
           selection,
           txHomeScore,
