@@ -24,6 +24,7 @@ import {
 import type { MatchFormState } from "./admin-provider";
 import { FilterDropdownRow } from "@/components/filter-dropdown-row";
 import { BetSelectionEditor } from "@/components/admin/bet-selection-editor";
+import { VirtualScoreEditor } from "@/components/admin/virtual-score-editor";
 import { InfiniteScrollSentinel, useInfiniteBatch } from "@/components/infinite-scroll-loader";
 import { TeamAvatar } from "@/components/team-avatar";
 import { LiveMatchClock } from "@/components/live-match-clock";
@@ -3026,6 +3027,7 @@ export function BetsTab({
   const [betStatusFilter, setBetStatusFilter] = useState<"all" | "pending" | "won" | "lost" | "cashed" | "void">("all");
   const [betKindFilter, setBetKindFilter] = useState<"all" | "Sport" | "Préd." | "Combiné">("all");
   const [editTarget, setEditTarget] = useState<{ kind: "sport" | "combo"; betId: number } | null>(null);
+  const [scoreTarget, setScoreTarget] = useState<{ kind: "sport" | "combo"; betId: number } | null>(null);
   const q = query.trim().toLowerCase();
   const searchedRows = q
     ? rows.filter(
@@ -3204,9 +3206,9 @@ export function BetsTab({
               <StatusBadge status={b.status} />
             </div>
           </div>
-          <div className="mt-2 flex items-center justify-between border-t border-edge pt-2 text-[10.5px]">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-2 text-[10.5px]">
             <span className="text-mist">Mise {eur(b.stake)}</span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <span className="font-display font-medium tabular-nums text-ink">→ {eur(b.win)}</span>
               {((b.kindKey === "sport" && b.matchSource === "manual") || b.kindKey === "combo") &&
                 b.status !== "cashed" && (
@@ -3221,6 +3223,12 @@ export function BetsTab({
                     Modifier la sélection
                   </button>
                 )}
+              {((b.kindKey === "sport" && b.matchSource !== "manual") || b.kindKey === "combo") && (
+                <button type="button" onClick={() => setScoreTarget({ kind: b.kindKey === "combo" ? "combo" : "sport", betId: b.id })}
+                  className="rounded-lg border border-edge bg-white px-2 py-1 text-[9.5px] font-semibold text-ink active:scale-[0.98]">
+                  Corriger le score virtuel
+                </button>
+              )}
               {(b.status === "pending" || b.status === "lost") && (
                 <button
                   type="button"
@@ -3248,6 +3256,7 @@ export function BetsTab({
         isLoadingMore={betsBatch.isLoadingMore}
         onLoadMore={betsBatch.loadMore}
       />
+      {scoreTarget && <VirtualScoreEditor key={`${scoreTarget.kind}-${scoreTarget.betId}`} target={scoreTarget} onClose={() => setScoreTarget(null)} />}
       <BetSelectionEditor
         open={editTarget != null}
         onClose={() => setEditTarget(null)}

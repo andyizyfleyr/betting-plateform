@@ -1,3 +1,5 @@
+import { correctVirtualScore } from "@/lib/virtual-score-correction-server";
+import { ScoreCorrectionError } from "@/lib/virtual-score-correction";
 import { schedulePushNotifications } from "@/lib/push-notifications";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
@@ -376,6 +378,15 @@ async function handleAdminPost(
 ): Promise<NextResponse> {
   try {
     resetSyncThrottle();
+    if (action === "correctVirtualScore") {
+      try {
+        const result = await correctVirtualScore(body, actorId);
+        return NextResponse.json({ ok: true, result });
+      } catch (err) {
+        if (err instanceof ScoreCorrectionError) return NextResponse.json({ error: err.message }, { status: 409 });
+        throw err;
+      }
+    }
     if (action === "setBettingLimits") {
       const limits = validateBettingLimits(body.limits);
       if (!limits) return NextResponse.json({ error: "Limites de paris invalides" }, { status: 400 });
@@ -448,7 +459,7 @@ async function handleAdminPost(
         let playerName = "";
 
         if (kind === "sport") {
-          const [row] = await tx.select().from(bets).where(eq(bets.id, betId));
+          const [row] = await tx.select().from(bets).where(eq(bets.id, betId)).for("update");
           if (!row) return { error: "Pari introuvable", code: 404 as const };
           ({ userId, stake, status } = row);
           label = `${row.homeTeam} – ${row.awayTeam} · ${row.selectionLabel}`;
@@ -458,7 +469,7 @@ async function handleAdminPost(
           ({ userId, stake, status } = row);
           label = `Pronostic · ${row.selectionLabel}`;
         } else {
-          const [row] = await tx.select().from(comboBets).where(eq(comboBets.id, betId));
+          const [row] = await tx.select().from(comboBets).where(eq(comboBets.id, betId)).for("update");
           if (!row) return { error: "Combiné introuvable", code: 404 as const };
           ({ userId, stake, status } = row);
           label = `Combiné ${(row.legs ?? []).length} sélections`;
@@ -558,7 +569,7 @@ async function handleAdminPost(
       const nowMs = Date.now();
       const outcome = await db.transaction(async (tx) => {
         if (kind === "sport") {
-          const [betRow] = await tx.select().from(bets).where(eq(bets.id, betId));
+          const [betRow] = await tx.select().from(bets).where(eq(bets.id, betId)).for("update");
           if (!betRow) return { error: "Pari introuvable", code: 404 as const };
           if (betRow.status === "cashed") {
             return {
@@ -650,7 +661,7 @@ async function handleAdminPost(
         }
 
         // kind === "combo"
-        const [cbRow] = await tx.select().from(comboBets).where(eq(comboBets.id, betId));
+        const [cbRow] = await tx.select().from(comboBets).where(eq(comboBets.id, betId)).for("update");
         if (!cbRow) return { error: "Combiné introuvable", code: 404 as const };
         if (cbRow.status === "cashed") {
           return {
