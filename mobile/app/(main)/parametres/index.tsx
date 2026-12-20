@@ -482,28 +482,17 @@ export default function ParametresScreen() {
             </View>
           ) : null}
 
-          {/* Section unique : profil, opérations, réglages, espace administrateur */}
-          <View style={styles.listCard}>
-            {/* Mon profil */}
-            <View style={[styles.navRow, styles.rowBottomDivider]}>
-              <View style={styles.grayIconBox}>
-                <User size={16} color={COLORS.ink} strokeWidth={2.1} />
-              </View>
-              <Text style={[styles.navRowTitle, { flex: 1 }]}>Mon profil</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={profilEditing ? "Fermer la modification" : "Modifier le nom"}
-                onPress={toggleProfilEditing}
-                style={styles.profileEditPill}
-              >
-                {profilEditing ? (
-                  <X size={16} color={COLORS.dim} strokeWidth={2.2} />
-                ) : (
-                  <Pencil size={16} color={COLORS.dim} strokeWidth={2.2} />
-                )}
-              </Pressable>
+          <View style={styles.accountHeader}>
+            <Text style={styles.accountEyebrow}>ESPACE PERSONNEL</Text>
+            <Text style={styles.accountTitle}>Mon compte</Text>
+            <Text style={styles.accountSubtitle}>Votre profil et vos préférences, au même endroit.</Text>
+          </View>
+          <View style={styles.accountCard}>
+            <View style={styles.profileHero}>
+              <View style={styles.profileAvatar}><User size={20} color="#c91e32" strokeWidth={2} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}><Text style={styles.profileEyebrow}>MON PROFIL</Text><Text numberOfLines={1} style={styles.profileName}>{user.name || "Votre profil"}</Text>{user.email ? <Text numberOfLines={1} style={styles.profileEmail}>{user.email}</Text> : null}</View>
+              <Pressable accessibilityRole="button" accessibilityLabel={profilEditing ? "Fermer la modification" : "Modifier le nom"} accessibilityState={{ expanded: profilEditing }} onPress={toggleProfilEditing} style={styles.profileAction}>{profilEditing ? <X size={16} color={COLORS.dim} /> : <Pencil size={16} color={COLORS.dim} />}</Pressable>
             </View>
-
             {profilEditing ? (
               <View style={[styles.profileForm, styles.rowBottomDivider]}>
                 <View style={styles.fieldGroup}>
@@ -535,7 +524,9 @@ export default function ParametresScreen() {
               </View>
             ) : null}
 
-            {/* Dernières opérations */}
+          </View>
+          <View style={styles.accountCard}>
+            <View style={styles.groupHeading}><Text style={styles.groupTitle}>Activité</Text><Text style={styles.groupSubtitle}>Retrouvez votre historique</Text></View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Ouvrir les dernières opérations"
@@ -551,10 +542,14 @@ export default function ParametresScreen() {
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.navRowTitle}>Dernières opérations</Text>
+                <Text style={styles.navRowSub}>Consulter les transactions</Text>
               </View>
               <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
             </Pressable>
 
+          </View>
+          <View style={styles.accountCard}>
+            <View style={styles.groupHeading}><Text style={styles.groupTitle}>Préférences</Text><Text style={styles.groupSubtitle}>Personnalisez votre expérience</Text></View>
             {/* Format des cotes */}
             <View style={[styles.prefRow, styles.rowBottomDivider]}>
               <View style={styles.prefLeft}>
@@ -754,6 +749,20 @@ function SwitchRow({
 }
 
 const styles = StyleSheet.create({
+  accountHeader: { paddingTop: 10, paddingBottom: 4 },
+  accountEyebrow: { fontSize: 10, fontWeight: "700", letterSpacing: 1.5, color: "#c21c30" },
+  accountTitle: { marginTop: 4, fontSize: 22, fontWeight: "700", letterSpacing: -0.4, color: "#151b2b" },
+  accountSubtitle: { marginTop: 4, fontSize: 12, color: "#7b8492" },
+  accountCard: { borderRadius: 20, borderWidth: 1, borderColor: "#e8eaf0", backgroundColor: "#fff", overflow: "hidden" },
+  profileHero: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16 },
+  profileAvatar: { width: 48, height: 48, borderRadius: 16, backgroundColor: "#fff1f2", alignItems: "center", justifyContent: "center" },
+  profileEyebrow: { fontSize: 10, fontWeight: "700", letterSpacing: 1.1, color: "#9aa2ae" },
+  profileName: { marginTop: 4, fontSize: 14, fontWeight: "700", color: "#151b2b" },
+  profileEmail: { marginTop: 2, fontSize: 12, color: "#89919e" },
+  profileAction: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: "#e8eaf0", alignItems: "center", justifyContent: "center" },
+  groupHeading: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 3 },
+  groupTitle: { fontSize: 14, fontWeight: "700", color: "#151b2b" },
+  groupSubtitle: { marginTop: 4, fontSize: 11, color: "#89919e" },
   promoInput: {
     flex: 1,
     height: 38,
@@ -999,13 +1008,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   navRow: {
-    padding: 14,
+    padding: 16,
+    minHeight: 72,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
   },
   navRowTitle: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700",
     color: COLORS.ink,
   },
@@ -1015,7 +1025,8 @@ const styles = StyleSheet.create({
     color: COLORS.dim,
   },
   prefRow: {
-    padding: 14,
+    padding: 16,
+    minHeight: 72,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
