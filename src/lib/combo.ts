@@ -18,6 +18,7 @@ import { invalidateHouseHealthCache } from "@/lib/house-brain";
 import { normalizeRealLiveMinuteLabel } from "@/lib/live-clock";
 import {
   isKnownMarket,
+  hasValidMatchScore,
   isRealMatchPostIncidentSuspended,
   liveOutcomeProbability,
   marketSettle,
@@ -54,6 +55,7 @@ export function resolveComboLegStatus(
     const m = leg.matchId ? matchMap.get(leg.matchId) : undefined;
     if (!m) return "void";
     if (m.feedStatusNote === "VOIDED") return "void";
+    if (!hasValidMatchScore(m.homeScore, m.awayScore)) return "pending";
 
     if (m.status === "live") {
       if (m.feedStatusNote?.startsWith("POSTPONED")) return "pending";

@@ -7091,6 +7091,11 @@ export function resolveConfirmedHalfTimeScore(params: {
   return null;
 }
 
+/** Settlements must never turn an absent or malformed persisted score into 0–0. */
+export function hasValidMatchScore(home: number | null | undefined, away: number | null | undefined): boolean {
+  return home != null && away != null && Number.isSafeInteger(home) && Number.isSafeInteger(away) && home >= 0 && away >= 0;
+}
+
 export interface EarlyLiveSettleDecision {
   won: boolean;
   voided: boolean;
@@ -7106,7 +7111,7 @@ export interface EarlyLiveSettleDecision {
  * - `MT-Fin` (`ht_ft`) perdant dès la mi-temps si l'issue de la 1ère période ne correspond pas ;
  * - Seuils monotones irréversibles en temps réglementaire (`total_ou`, `home_total`, `away_total`,
  *   `btts`, `first_team_to_score`, `clean_sheet`, `to_nil`, `score_exact`, `total_exact`, `goal_range`,
- *   `result_total` under, `result_btts` sans les 2 qui marquent, `highest_scoring_half`).
+ *   `result_total` under, `highest_scoring_half`).
  */
 export function tryEarlyLiveSettle(
   market: string,
@@ -7124,7 +7129,7 @@ export function tryEarlyLiveSettle(
   },
 ): EarlyLiveSettleDecision | null {
   const def = MARKET_BY_KEY.get(market);
-  if (!def) return null;
+  if (!def || !hasValidMatchScore(params.homeScore, params.awayScore)) return null;
   if (!def.outcomes("Domicile", "Extérieur").some((o) => o.key === outcome))
     return null;
 
@@ -7308,28 +7313,10 @@ export function tryEarlyLiveSettle(
     }
     return null;
   }
-  if (market === "result_btts" || market === "dc_btts") {
-    // Issue « … – Non » : perdue dès que la combinaison est acquise (les deux équipes ont
-    // marqué **et** le résultat est celui de la ligne).
-    const both = h > 0 && a > 0;
-    if (both && outcome.endsWith("_no")) {
-      const dc = outcome.slice(0, 2);
-      const hit =
-        market === "result_btts"
-          ? outcome.startsWith("home")
-            ? h > a
-            : outcome.startsWith("away")
-              ? a > h
-              : h === a
-          : dc === "1X"
-            ? h >= a
-            : dc === "12"
-              ? h !== a
-              : a >= h;
-      if (hit) return { won: false, voided: false, dependsOnGoals: true };
-    }
-    return null;
-  }
+  // A current result or double-chance outcome can always change while play
+  // continues, even after both teams have scored. Neither the Yes nor the No
+  // combination is mathematically settled before the final result.
+  if (market === "result_btts" || market === "dc_btts") return null;
 
   // 11. Intervalle de buts, Nombre exact de buts, Score exact
   if (market === "goal_range") {
@@ -7357,7 +7344,7 @@ export function tryEarlyLiveSettle(
 
   if (market === "score_exact") {
     if (outcome === "other") {
-      if (h >= 4 || a >= 4) {
+      if (h > 5 || a > 5) {
         return { won: true, voided: false, dependsOnGoals: true };
       }
       return null;
