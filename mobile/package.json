@@ -8,7 +8,8 @@
     "android": "node scripts/expo-sdk52-server.js",
     "export:sdk52": "node scripts/export-sdk52-static.js",
     "eas-build-pre-install": "node scripts/eas-link-project.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:interactions": "node --import tsx tests/prediction-attempt.cjs && node --import tsx tests/prediction-interactions.cjs && node --import tsx tests/navigation-interactions.cjs && node --import tsx tests/query-visibility.cjs && node --import tsx tests/screen-recovery.cjs"
   },
   "dependencies": {
     "@expo/vector-icons": "~14.0.4",
@@ -42,6 +43,8 @@
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "@types/react": "~18.3.12",
+    "react-test-renderer": "^18.3.1",
+    "tsx": "^4.23.16",
     "typescript": "~5.3.3"
   }
 }

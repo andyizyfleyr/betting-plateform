@@ -32,10 +32,11 @@ import { api, type ClientMatch, type ClientMatchHistoryItem } from "@/lib/api";
 import { getCachedMatchHistoryItem } from "@/lib/entity-cache";
 import { formatKickoff, formatOdds } from "@/lib/format";
 import { sanitizeMatchEvents } from "@/lib/match-events";
-import { useParams, useRouter } from "@/lib/router";
+import { useForegroundScreen, useParams, useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
 export default function ResultDetailScreen() {
+  const foreground = useForegroundScreen();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const matchId = Number(params.id);
@@ -98,14 +99,14 @@ export default function ResultDetailScreen() {
   );
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!foreground) return;
     void fetchResult(false);
     if (item?.status === "finished") return;
     const id = setInterval(() => {
       void fetchResult(false);
     }, 5_000);
     return () => clearInterval(id);
-  }, [fetchResult, item?.status]);
+  }, [foreground, fetchResult, item?.status]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

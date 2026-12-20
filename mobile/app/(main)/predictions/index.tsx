@@ -46,7 +46,7 @@ import {
   type PredictionOptionClient,
 } from "@/lib/api";
 import { eur, formatOdds, formatPlacedAt } from "@/lib/format";
-import { useRouter } from "@/lib/router";
+import { useScreenActive, useRouter } from "@/lib/router";
 import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
@@ -73,6 +73,7 @@ function formatResolves(iso: string, nowMs: number) {
 }
 
 export default function PredictionsScreen() {
+  const screenActive = useScreenActive();
   const queryClient = useQueryClient();
   const {
   user,
@@ -123,7 +124,7 @@ export default function PredictionsScreen() {
   const myBetsQuery = useQuery({
     queryKey: [...mobileQueryKeys.myPredictionBets(user?.id), betsVersion],
     queryFn: () => api.predictionsMine(),
-    enabled: Boolean(user),
+    enabled: screenActive && Boolean(user),
     staleTime: 3_000,
     refetchInterval: user ? (dataSaverMode ? 20_000 : 10_000) : false,
     refetchIntervalInBackground: false,

@@ -1,0 +1,32 @@
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+const path = require('node:path');
+const React = require('react');
+const {act,create} = require('react-test-renderer');
+const original=Module._load;
+let router, options=[];
+Module._load=function(request,parent,isMain) {
+  if(request==='react-native') return {AppState:{currentState:'active',addEventListener(){return {remove(){}};}},BackHandler:{addEventListener(){return {remove(){}};}}};
+  if(request==='@/lib/external-url') return {openInAppUrl(){}};
+  if(request==='@/lib/router') return router || original.call(this,path.join(__dirname,'../src/lib/router.tsx'),parent,isMain);
+  if(request==='@tanstack/react-query') return {useQuery: o => {options.push(o); return {};},useQueryClient:()=>({})};
+  if(request==='expo-constants') return {__esModule:true,default:{}};
+  if(request==='partysocket') return {__esModule:true,default:function(){}};
+  if(request==='@/lib/query-client') return {mobileQueryKeys:{matchesSlim:['matches'],matchDetail:id=>['detail',id],predictionsCatalog:['predictions'],matchHistory:['history']}};
+  if(request.startsWith('@/lib/')) return {};
+  return original.call(this,request,parent,isMain);
+};
+router=require('../src/lib/router.tsx');
+const hooks=require('../src/lib/party-realtime.tsx');
+function Probe(){hooks.useMobileMatchesSlimQuery();hooks.useMobileMatchDetailQuery(1);hooks.useMobilePredictionsCatalogQuery();hooks.useMobileMatchHistoryQuery();return null;}
+let root;
+act(()=>{root=create(React.createElement(router.ScreenActiveProvider,{value:true},React.createElement(Probe)));});
+assert.deepEqual(options.map(o=>o.enabled),[true,true,true,true]);
+options=[];
+act(()=>{root.update(React.createElement(router.ScreenActiveProvider,{value:false},React.createElement(Probe)));});
+assert.deepEqual(options.map(o=>o.enabled),[false,false,false,false]);
+options=[];
+act(()=>{root.update(React.createElement(router.ScreenActiveProvider,{value:true},React.createElement(Probe)));});
+assert.deepEqual(options.map(o=>o.enabled),[true,true,true,true]);
+root.unmount();
+console.log('Requêtes des écrans mobiles : pause hors écran et reprise à la réactivation OK');

@@ -28,7 +28,7 @@ import { useApp, type ComboSelection } from "@/context/app-context";
 import { api, type ClientPrediction } from "@/lib/api";
 import { getCachedClientPrediction } from "@/lib/entity-cache";
 import { eur, formatOdds, formatPlacedAt } from "@/lib/format";
-import { useParams, useRouter } from "@/lib/router";
+import { useForegroundScreen, useParams, useRouter } from "@/lib/router";
 import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
@@ -53,6 +53,7 @@ function formatResolves(iso: string, nowMs: number) {
 }
 
 export default function PredictionDetailScreen() {
+  const foreground = useForegroundScreen();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const questionId = Number(params.id);
@@ -116,11 +117,11 @@ export default function PredictionDetailScreen() {
   );
 
   useEffect(() => {
-    if (invalidId) return;
+    if (!foreground || invalidId) return;
     void fetchQuestion(false);
     const id = setInterval(() => void fetchQuestion(false), POLL_MS);
     return () => clearInterval(id);
-  }, [invalidId, fetchQuestion]);
+  }, [foreground, invalidId, fetchQuestion]);
 
   useEffect(() => {
     if (!user || invalidId) {

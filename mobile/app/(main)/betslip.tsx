@@ -53,7 +53,7 @@ import {
 } from "@/lib/countries";
 import { eur, formatKickoff, formatOdds } from "@/lib/format";
 import { createIdempotencyKey } from "@/lib/http";
-import { useRouter } from "@/lib/router";
+import { useForegroundScreen, useRouter } from "@/lib/router";
 import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
@@ -83,6 +83,7 @@ function LegLiveOddsBadge({
 }
 
 export default function BetslipScreen() {
+  const foreground = useForegroundScreen();
   const router = useRouter();
   const {
   authReady,
@@ -226,7 +227,7 @@ export default function BetslipScreen() {
   );
 
   useEffect(() => {
-    if (comboLegs.length === 0) return;
+    if (!foreground || comboLegs.length === 0) return;
     let cancelled = false;
     const tick = async () => {
       if (cancelled) return;
@@ -238,7 +239,7 @@ export default function BetslipScreen() {
       cancelled = true;
       clearInterval(id);
     };
-  }, [comboLegs.length, refreshLiveOdds]);
+  }, [foreground, comboLegs.length, refreshLiveOdds]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

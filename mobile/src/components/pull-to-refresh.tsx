@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { RefreshControl, View } from "react-native";
 import { triggerHaptic } from "@/theme/tokens";
 import { setPtr } from "@/lib/ptr-store";
+import { usePathname, useScreenActive } from "@/lib/router";
 
 const PULL_THRESHOLD = 52;
 /** Si le doigt se lève sans refresh, l'anneau doit retomber rapidement. */
@@ -48,6 +49,11 @@ export function PullToRefresh({
   haptics = true,
   children,
 }: PullToRefreshProps) {
+  const visible = useScreenActive();
+  const pathname = usePathname();
+  // Ces parcours restent strictement inchangés à la demande de l'opérateur.
+  const protectedSection = ["/parametres/depot", "/parametres/retrait", "/parametres/transfert"].includes(pathname);
+  const active = protectedSection || visible;
   const refreshingRef = useRef(refreshing);
   refreshingRef.current = refreshing;
   const onRefreshRef = useRef(onRefresh);
@@ -68,20 +74,21 @@ export function PullToRefresh({
 
   // État du store = source de vérité de l'indicateur (topbar).
   useEffect(() => {
+    if (!active) return;
     progressRef.current = refreshing ? 1 : 0;
     setPtr(
       refreshing
         ? { refreshing: true, progress: 1 }
         : { refreshing: false, progress: 0 },
     );
-  }, [refreshing]);
+  }, [active, refreshing]);
 
   useEffect(
     () => () => {
       if (endTimerRef.current) clearTimeout(endTimerRef.current);
-      setPtr({ refreshing: false, progress: 0 });
+      if (active) setPtr({ refreshing: false, progress: 0 });
     },
-    [],
+    [active],
   );
 
   /** Fin de contact (leve/cancel) : plus d'aperçu, et si pas de refresh → masque. */
@@ -99,11 +106,13 @@ export function PullToRefresh({
     onScroll?: (evt: unknown) => void;
     scrollEventThrottle?: number;
     refreshControl?: React.ReactElement;
+    keyboardShouldPersistTaps?: "always" | "never" | "handled" | boolean;
   }>;
   const childProps = child.props;
 
   const cloned = React.cloneElement(child, {
     scrollEventThrottle: childProps.scrollEventThrottle ?? 16,
+    keyboardShouldPersistTaps: childProps.keyboardShouldPersistTaps ?? (protectedSection ? undefined : "handled"),
     // Geste natif : le ScrollView pilote lui-même le tirage (fiable partout).
     refreshControl: (
       <RefreshControl

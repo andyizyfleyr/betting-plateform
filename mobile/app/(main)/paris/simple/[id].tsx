@@ -30,7 +30,7 @@ import { useApp } from "@/context/app-context";
 import { api, type UnifiedBet } from "@/lib/api";
 import { getCachedUnifiedBet } from "@/lib/entity-cache";
 import { eur, formatKickoff, formatOdds, formatPlacedAt } from "@/lib/format";
-import { useParams, useRouter } from "@/lib/router";
+import { useForegroundScreen, useParams, useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
 const POLL_LIVE_MS = 9_000;
@@ -53,6 +53,7 @@ function parseSimpleParam(
 }
 
 export default function SingleBetDetailScreen() {
+  const foreground = useForegroundScreen();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const parsed = useMemo(() => parseSimpleParam(params.id ?? ""), [params.id]);
@@ -121,18 +122,18 @@ export default function SingleBetDetailScreen() {
   const shouldPoll = bet === undefined || bet?.status === "pending";
 
   useEffect(() => {
-    if (!canQueryBet) return;
+    if (!foreground || !canQueryBet) return;
     void fetchSingle(false);
-  }, [canQueryBet, fetchSingle, betsVersion, liveMatchSig]);
+  }, [foreground, canQueryBet, fetchSingle, betsVersion, liveMatchSig]);
 
   useEffect(() => {
-    if (!canQueryBet || !shouldPoll) return;
+    if (!foreground || !canQueryBet || !shouldPoll) return;
     const id = setInterval(
       () => void fetchSingle(false),
       hasLive ? POLL_LIVE_MS : POLL_IDLE_MS
     );
     return () => clearInterval(id);
-  }, [canQueryBet, fetchSingle, shouldPoll, hasLive]);
+  }, [foreground, canQueryBet, fetchSingle, shouldPoll, hasLive]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

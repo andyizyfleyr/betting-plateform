@@ -41,7 +41,7 @@ import {
 } from "@/lib/api";
 import { getCachedUnifiedBet } from "@/lib/entity-cache";
 import { eur, formatKickoff, formatOdds, formatPlacedAt } from "@/lib/format";
-import { useParams, useRouter } from "@/lib/router";
+import { useForegroundScreen, useParams, useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 
 const POLL_LIVE_MS = 9_000;
@@ -96,6 +96,7 @@ function ProgressSegment({ leg }: { leg: ComboLegClient }) {
 }
 
 export default function ComboDetailScreen() {
+  const foreground = useForegroundScreen();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const comboId = Number(params.id);
@@ -171,18 +172,18 @@ export default function ComboDetailScreen() {
   const shouldPoll = bet === undefined || bet?.status === "pending";
 
   useEffect(() => {
-    if (!canQueryCombo) return;
+    if (!foreground || !canQueryCombo) return;
     void fetchCombo(false);
-  }, [canQueryCombo, fetchCombo, betsVersion, comboLiveSig]);
+  }, [foreground, canQueryCombo, fetchCombo, betsVersion, comboLiveSig]);
 
   useEffect(() => {
-    if (!canQueryCombo || !shouldPoll) return;
+    if (!foreground || !canQueryCombo || !shouldPoll) return;
     const id = setInterval(
       () => void fetchCombo(false),
       hasLiveLeg ? POLL_LIVE_MS : POLL_IDLE_MS
     );
     return () => clearInterval(id);
-  }, [canQueryCombo, fetchCombo, shouldPoll, hasLiveLeg]);
+  }, [foreground, canQueryCombo, fetchCombo, shouldPoll, hasLiveLeg]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

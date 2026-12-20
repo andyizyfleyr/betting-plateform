@@ -821,6 +821,7 @@ export function MarketSheet() {
 
             {groups.length > 0 ? (
               <ScrollView
+                keyboardShouldPersistTaps="handled"
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.catRow}
@@ -870,6 +871,7 @@ export function MarketSheet() {
           </View>
 
           <ScrollView
+            keyboardShouldPersistTaps="handled"
             style={styles.scrollArea}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}

@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+process.env.APP_ORIGIN='https://app.example.com';
 const {NextRequest}=require('next/server');
 const meta=require('../src/lib/expo-sdk52-meta.json');
 const {GET}=require('../src/app/api/expo/route.ts');

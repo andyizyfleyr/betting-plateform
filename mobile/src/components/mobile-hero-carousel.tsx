@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronRight } from "lucide-react-native";
-import { useRouter } from "@/lib/router";
+import { useForegroundScreen, useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
 export type HeroPromoAction =
@@ -148,6 +148,7 @@ export function MobileHeroCarousel({
 }: {
   onAction: (action: HeroPromoAction) => void;
 }) {
+  const foreground = useForegroundScreen();
   const router = useRouter();
   const scrollRef = useRef<ScrollView | null>(null);
   const pauseUntilRef = useRef<number>(0);
@@ -173,7 +174,7 @@ export function MobileHeroCarousel({
   );
 
   useEffect(() => {
-    if (slideWidth <= 0) return;
+    if (!foreground || slideWidth <= 0) return;
     const timer = setInterval(() => {
       if (Date.now() < pauseUntilRef.current) return;
       const next = (activeIdxRef.current + 1) % HERO_SLIDES.length;
@@ -182,7 +183,7 @@ export function MobileHeroCarousel({
       setActiveIndex(next);
     }, 4800);
     return () => clearInterval(timer);
-  }, [slideWidth]);
+  }, [foreground, slideWidth]);
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width);

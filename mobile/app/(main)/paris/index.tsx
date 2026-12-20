@@ -34,7 +34,7 @@ import { useApp } from "@/context/app-context";
 import { api, type UnifiedBet } from "@/lib/api";
 import { eur, formatDayHeading } from "@/lib/format";
 import { mobileQueryKeys } from "@/lib/query-client";
-import { useRouter } from "@/lib/router";
+import { useScreenActive, useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
 const POLL_LIVE = 9_000;
@@ -86,6 +86,7 @@ function matchesSearch(b: UnifiedBet, qNorm: string): boolean {
 }
 
 export default function ParisScreen() {
+  const screenActive = useScreenActive();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { authReady, sessionRestoring, user, betsVersion, setBalance, dataSaverMode, toast } =
@@ -97,7 +98,7 @@ export default function ParisScreen() {
   const betsQuery = useQuery({
     queryKey: [...mobileQueryKeys.userBets(user?.id, "ongoing"), betsVersion],
     queryFn: () => api.bets.list("ongoing"),
-    enabled: Boolean(user) || sessionRestoring,
+    enabled: screenActive && (Boolean(user) || sessionRestoring),
     staleTime: 1_500,
     refetchInterval: (q) => {
       const currentBets = q.state.data?.bets;
@@ -127,7 +128,7 @@ export default function ParisScreen() {
     queryFn: ({ pageParam }) => api.bets.finishedPage(pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    enabled: Boolean(user) || sessionRestoring,
+    enabled: screenActive && (Boolean(user) || sessionRestoring),
     staleTime: 30_000,
     refetchIntervalInBackground: false,
   });
