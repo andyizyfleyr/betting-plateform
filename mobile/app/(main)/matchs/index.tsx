@@ -185,7 +185,6 @@ export default function MatchsHomeScreen() {
     feedMatches,
     setFeedMatches,
     dataSaverMode,
-    openRecharge,
   } = useApp();
 
   const [query, setQuery] = useState("");
@@ -272,14 +271,10 @@ export default function MatchsHomeScreen() {
         return;
       }
       if (action.type === "recharge") {
-        openRecharge();
+        router.push("/parametres/depot");
       }
     },
-    [
-      openRecharge,
-      realMatchesAll,
-      router,
-    ]
+    [realMatchesAll, router]
   );
 
   const mobileRows = useMemo(() => {

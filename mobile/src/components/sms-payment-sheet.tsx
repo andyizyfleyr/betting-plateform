@@ -549,7 +549,7 @@ function SmsSheetBody({
               <Text style={styles.waitTitle}>Nous vérifions votre transfert</Text>
               <Text selectable style={styles.hintCenter}>Demande {payment?.ref ?? "—"} · {actualLabel || "Mobile Money"} · Numéro payé : {payToNumber || "—"}</Text>
               {destination.reusedDifferentOperator ? <Text accessibilityRole="alert" style={styles.hintCenter}>Une demande existante a été reprise pour cet opérateur.</Text> : null}
-              <Text style={styles.hintCenter}>Le crédit intervient uniquement après validation. Retrouvez le statut dans la page de dépôt.</Text>
+              <Text style={styles.hintCenter}>Le crédit intervient uniquement après validation. Contactez le support si vous avez besoin d’aide.</Text>
               {waitTicks >= 12 ? (
                 <Text style={styles.hintCenter}>
                   Aucun SMS correspondant pour l&apos;instant. Vérifiez que la référence saisie

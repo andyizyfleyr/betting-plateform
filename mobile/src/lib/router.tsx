@@ -236,6 +236,11 @@ export function useRouter() {
   };
 }
 
+/** Chemin visible, même depuis un écran conservé dans la pile. */
+export function useActivePathname(): string {
+  return useContext(RouterContext)?.current.pathname ?? "/matchs";
+}
+
 export function usePathname(): string {
   const entry = useContext(RouteEntryContext);
   const ctx = useContext(RouterContext);

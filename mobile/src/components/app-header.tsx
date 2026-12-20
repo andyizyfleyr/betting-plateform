@@ -20,7 +20,6 @@ export function AppHeader() {
   user,
   balance,
   applyUser,
-  openRecharge,
   toast,
   } = useApp();
   const clearCombo = useComboStore((s) => s.clear);
@@ -111,7 +110,7 @@ export function AppHeader() {
         <View style={styles.rightRow}>
           {user ? (
             <Pressable
-              onPress={openRecharge}
+              onPress={() => router.push("/parametres/depot")}
               onLongPress={toggleBalanceHidden}
               delayLongPress={450}
               accessibilityRole="button"

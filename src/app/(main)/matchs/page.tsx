@@ -98,7 +98,6 @@ export default function MatchsPage() {
   const queryClient = useQueryClient();
   const {
     user,
-    openRecharge,
     setFeedMatches,
     sportUniverse: selectedUniverse,
     setSportUniverse: setSelectedUniverse,
@@ -210,7 +209,8 @@ export default function MatchsPage() {
           break;
         case "recharge":
           if (user) {
-            openRecharge();
+            triggerRouteLoader("/parametres/depot");
+            router.push("/parametres/depot");
           } else {
             triggerRouteLoader("/auth");
             router.push("/auth");
@@ -218,7 +218,7 @@ export default function MatchsPage() {
           break;
       }
     },
-    [matches, openRecharge, router, user]
+    [matches, router, user]
   );
 
   // Séparation stricte des deux univers : Matchs réels (admin) vs Matchs virtuels (simulateur)

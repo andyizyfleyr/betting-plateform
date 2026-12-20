@@ -35,7 +35,6 @@ export function DesktopSidebar() {
   balance,
   oddsFormat,
   applyUser,
-  openRecharge,
   pendingCount,
   adminTab,
   setAdminTab,
@@ -215,7 +214,7 @@ export function DesktopSidebar() {
             />
             <button
               type="button"
-              onClick={openRecharge}
+              onClick={() => router.push("/parametres/depot")}
               className="mt-2.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-betclic-red font-display text-[10.5px] font-medium text-white shadow-2xs transition-opacity hover:opacity-95 active:scale-[0.99]"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={2.6} />

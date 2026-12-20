@@ -1,11 +1,13 @@
+import { nextDepositStep, previousDepositStep, type DepositStep } from "@/lib/deposit-wizard";
 import { PaymentMethodMark } from "@/components/payment-method-mark";
-import { buildDepositOptions, smsPaymentStatusLabel, type DepositAccount } from "@/lib/deposit-options";
+import { buildDepositOptions, type DepositAccount } from "@/lib/deposit-options";
 import * as Clipboard from "expo-clipboard";
 import { GiftCardMark } from "@/components/gift-card-mark";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -49,7 +51,7 @@ import {
 } from "@/lib/countries";
 import { openInAppUrl } from "@/lib/external-url";
 import { createIdempotencyKey } from "@/lib/http";
-import { useRouter } from "@/lib/router";
+import { useActivePathname, useRouter } from "@/lib/router";
 import {
   GIFT_CARDS,
   GiftCardId,
@@ -64,6 +66,7 @@ let smsRemoteMemoryCache: boolean | null = null;
 
 export default function DepositScreen() {
   const router = useRouter();
+  const activePathname = useActivePathname();
   const {
     authReady,
     sessionRestoring,
@@ -83,6 +86,14 @@ export default function DepositScreen() {
   const [configError, setConfigError] = useState(false);
   const [mobileMoneyAccounts, setMobileMoneyAccounts] = useState<DepositAccount[]>([]);
   const [selectedOptionKey, setSelectedOptionKey] = useState("");
+  const [step, setStep] = useState<DepositStep>(1);
+  const previousActivePath = useRef(activePathname);
+  useEffect(() => {
+    if (activePathname === "/parametres/depot" && previousActivePath.current !== activePathname) {
+      setStep(1);
+    }
+    previousActivePath.current = activePathname;
+  }, [activePathname]);
   const [manualAccount, setManualAccount] = useState<DepositAccount | undefined>();
   const [manualSheetMethod, setManualSheetMethod] = useState<"mobile_money" | "sepa" | "gift_card">("mobile_money");
   const [smsSheetAccounts, setSmsSheetAccounts] = useState<SmsPublicConfig["accounts"]>([]);
@@ -145,6 +156,16 @@ export default function DepositScreen() {
   const [manualSheetDone, setManualSheetDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activePathname !== "/parametres/depot" || step === 1 || manualSheetOpen || smsSheetOpen) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setError(null);
+      setStep(previousDepositStep(step));
+      return true;
+    });
+    return () => subscription.remove();
+  }, [activePathname, step, manualSheetOpen, smsSheetOpen]);
 
   const inFlightRef = useRef(false);
   const idempotencySlotRef = useRef<{ key: string; sig: string } | null>(null);
@@ -251,7 +272,7 @@ export default function DepositScreen() {
   const isManual = method === "mobile_money" || method === "sepa" || method === "gift_card";
   const isSms = method === "sms";
   const smsAvailable = Boolean(smsConfig?.enabled) || smsRemoteEnabled;
-  const effectiveMinLocal = isManual || isSms
+  const effectiveMinLocal = !method || isManual || isSms
     ? currencyConfig.minDepositLocal
     : Math.max(
         currencyConfig.minDepositLocal,
@@ -262,6 +283,8 @@ export default function DepositScreen() {
   const validAmount =
     localAmount >= effectiveMinLocal &&
     localAmount <= currencyConfig.maxDepositLocal;
+
+  const validBaseAmount = localAmount >= currencyConfig.minDepositLocal && localAmount <= currencyConfig.maxDepositLocal;
 
   const onlineProvider =
     method === "stripe" || method === "paypal"
@@ -469,24 +492,33 @@ export default function DepositScreen() {
       >
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Retour au compte" onPress={() => router.back("/parametres")} style={styles.roundBackBtn}><ArrowLeft size={17} color={COLORS.ink} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={step > 1 ? "Étape précédente" : "Retour au compte"} onPress={() => { if (step > 1) { setStep(previousDepositStep(step)); setError(null); } else router.back("/parametres"); }} style={styles.roundBackBtn}><ArrowLeft size={17} color={COLORS.ink} /></Pressable>
             <View style={{ flex: 1 }}><Text style={styles.eyebrowRed}>PORTEFEUILLE</Text><Text style={styles.pageTitle}>Déposer des fonds</Text></View>
           </View>
           <Pressable accessibilityRole="button" onPress={() => router.push("/parametres/transactions")} style={styles.historyPill}><History size={14} color={COLORS.ink} /><Text style={styles.historyPillText}>Historique</Text></Pressable>
         </View>
         <PlayerNotice kind="deposit" />
-        <View accessibilityLabel="Étapes : montant, paiement, suivi" style={styles.stepsRow}>
-          <View style={styles.stepItem}><Text style={[styles.stepCircle, styles.stepCircleActive]}>1</Text><Text style={styles.stepActiveText}>Montant</Text></View><View style={styles.stepLine} />
-          <View style={styles.stepItem}><Text style={styles.stepCircle}>2</Text><Text style={styles.stepText}>Paiement</Text></View><View style={styles.stepLine} />
-          <View style={styles.stepItem}><Text style={styles.stepCircle}>3</Text><Text style={styles.stepText}>Suivi</Text></View>
+        <View accessibilityLabel={`Étape ${step} sur 3 : ${["montant", "paiement", "récapitulatif"][step - 1]}`} style={styles.stepsRow}>
+          {(["Montant", "Paiement", "Récapitulatif"] as const).map((label, index) => {
+            const number = index + 1;
+            const active = step === number;
+            const done = step > number;
+            return <React.Fragment key={label}><View style={styles.stepItem}><Text style={[styles.stepCircle, active && styles.stepCircleActive, done && styles.stepCircleDone]}>{done ? "✓" : number}</Text><Text style={active ? styles.stepActiveText : styles.stepText}>{label}</Text></View>{index < 2 ? <View style={styles.stepLine} /> : null}</React.Fragment>;
+          })}
         </View>
         <View style={{ gap: 14 }}>
+          {step === 1 ? <>
           <View style={styles.card}>
             <View style={styles.sectionHeading}><View><Text style={styles.eyebrow}>ÉTAPE 01</Text><Text style={styles.sectionTitle}>Quel montant déposer ?</Text></View><Text style={styles.currencyBadge}>{currency}</Text></View>
             <View style={styles.amountInputWrap}><TextInput accessibilityLabel="Montant du dépôt" value={amountText} onChangeText={setAmountText} keyboardType={currencyConfig.decimals === 0 ? "number-pad" : "decimal-pad"} placeholder={String(currencyConfig.defaultDepositLocal)} placeholderTextColor={COLORS.dim} style={styles.amountInput} /><Text style={styles.euroSymbol}>{currencyConfig.symbol}</Text></View>
-            <Text style={styles.amountHint}>Entre {formatLocalAmount(effectiveMinLocal, currency)} et {formatLocalAmount(currencyConfig.maxDepositLocal, currency)}</Text>
+            <Text style={styles.amountHint}>Entre {formatLocalAmount(currencyConfig.minDepositLocal, currency)} et {formatLocalAmount(currencyConfig.maxDepositLocal, currency)}</Text>
             <View style={styles.quickGrid}>{currencyConfig.depositPresetsLocal.map((q) => <Pressable key={q} accessibilityRole="button" accessibilityState={{ selected: localAmount === q }} onPress={() => setAmountText(String(q))} style={[styles.quickChip, localAmount === q && styles.quickChipActive]}><Text numberOfLines={1} style={[styles.quickChipText, localAmount === q && { color: "#c7192c" }]}>{formatPresetChip(q, currency)}</Text></Pressable>)}</View>
+            <Pressable accessibilityRole="button" disabled={!validBaseAmount} onPress={() => { setError(null); setStep(nextDepositStep(1, validBaseAmount, false)); }} style={[styles.submitBtn, validBaseAmount ? styles.submitBtnReady : styles.submitBtnDisabled]}><Text style={[styles.submitBtnText, !validBaseAmount && { color: COLORS.dim }]}>Continuer</Text><ChevronRight size={16} color={validBaseAmount ? "#ffffff" : COLORS.dim} /></Pressable>
           </View>
+          <View style={styles.bonusNote}><Text style={styles.bonusNoteText}>Bonus de dépôt : +50 % sur le 1er dépôt, +75 % sur le 2e, +100 % sur le 3e{bonusCapEur > 0 ? ` · maximum ${formatEurAsCurrency(bonusCapEur, currency)} par bonus` : ""} · mises 4× à cote ≥ 1,30 avant retrait du bonus · un retrait anticipé annule le bonus restant.</Text></View>
+          </> : null}
+          {step === 2 ? <>
+
           <View style={styles.card}>
             <Text style={styles.eyebrow}>ÉTAPE 02</Text><Text style={styles.sectionTitle}>Choisir un moyen de paiement</Text><Text style={styles.sectionSub}>Les moyens disponibles pour votre compte</Text>
             {configError ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>Impossible de charger les moyens de paiement. Actualisez la page pour réessayer.</Text></View> : !manualMethods ? <Text style={styles.sectionSub}>Chargement des moyens de paiement…</Text> : options.length === 0 ? <Text style={styles.sectionSub}>Aucun moyen de paiement disponible pour le moment.</Text> : <View style={styles.methodsGrid} accessibilityRole="radiogroup">{options.map((option) => {
@@ -498,18 +530,21 @@ export default function DepositScreen() {
                 <View style={[styles.radio, selected && styles.radioSelected]}>{selected ? <Check size={12} color="#ffffff" /> : null}</View>
               </Pressable>;
             })}</View>}
+            {selectedOption && !validAmount ? <Text accessibilityRole="alert" style={[styles.errorText, { marginTop: 12 }]}>Pour ce moyen, choisissez un montant entre {formatLocalAmount(effectiveMinLocal, currency)} et {formatLocalAmount(currencyConfig.maxDepositLocal, currency)}.</Text> : null}
+            <View style={styles.wizardButtons}><Pressable accessibilityRole="button" onPress={() => setStep(1)} style={styles.wizardBack}><Text style={styles.wizardBackText}>Retour</Text></Pressable><Pressable accessibilityRole="button" disabled={!canOpenCheckout} onPress={() => { setError(null); setStep(nextDepositStep(2, validAmount, canOpenCheckout)); }} style={[styles.submitBtn, styles.wizardNext, canOpenCheckout ? styles.submitBtnReady : styles.submitBtnDisabled]}><Text style={[styles.submitBtnText, !canOpenCheckout && { color: COLORS.dim }]}>Continuer</Text><ChevronRight size={16} color={canOpenCheckout ? "#ffffff" : COLORS.dim} /></Pressable></View>
           </View>
-          <View style={styles.card}>
+          </> : null}
+          {step === 3 ? <View style={styles.card}>
             <Text style={styles.eyebrow}>RÉCAPITULATIF</Text><Text style={styles.sectionTitle}>Votre dépôt</Text>
             <View style={styles.summary}><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Moyen</Text><Text style={styles.summaryValue}>{selectedOption?.label ?? "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Montant demandé</Text><Text style={styles.summaryValue}>{localFormatted || "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Frais éventuels</Text><Text style={styles.summaryLabel}>À vérifier auprès du prestataire</Text></View></View>
             <View style={styles.summaryTotal}><Text style={styles.summaryTotalLabel}>Montant demandé au crédit</Text><Text style={styles.summaryTotalValue}>{localFormatted || "—"}</Text></View>
             <Text style={styles.disclaimer}>Le solde est crédité après confirmation et vérification du paiement. Les frais éventuels peuvent être facturés séparément.</Text>
             {error ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></View> : null}
             <Pressable accessibilityRole="button" disabled={!canOpenCheckout} onPress={() => void openCheckoutSheet()} style={[styles.submitBtn, canOpenCheckout ? styles.submitBtnReady : styles.submitBtnDisabled]}>{loading && !manualSheetOpen ? <ActivityIndicator size="small" color="#ffffff" /> : <><Text style={[styles.submitBtnText, !canOpenCheckout && { color: COLORS.dim }]}>Continuer</Text><ChevronRight size={16} color={canOpenCheckout ? "#ffffff" : COLORS.dim} /></>}</Pressable>
-            <View style={styles.secureRow}><ShieldCheck size={14} color="#89919e" /><Text style={styles.secureText}>Suivez vos demandes sur cette page et dans l’historique</Text></View>
-          </View>
-          {(smsConfig?.payments?.length ?? 0) > 0 ? <View style={styles.card}><Text style={styles.sectionTitle}>Suivi des demandes SMS</Text><Text style={styles.sectionSub}>Vos dernières demandes, y compris celles en attente. Tirez vers le bas pour actualiser.</Text>{smsConfig?.payments?.map((payment) => <View key={payment.ref} style={styles.smsHistoryRow}><View style={{ flex: 1 }}><Text style={styles.smsHistoryTitle}>{payment.operator.toUpperCase()} · {formatLocalAmount(payment.amountLocal, payment.currency)}</Text><Text selectable style={styles.smsHistoryRef}>Réf. {payment.ref}</Text></View><Text style={styles.smsHistoryStatus}>{smsPaymentStatusLabel(payment.status)}</Text></View>)}</View> : null}
-          <View style={styles.bonusNote}><Text style={styles.bonusNoteText}>Bonus de dépôt : +50 % sur le 1er dépôt, +75 % sur le 2e, +100 % sur le 3e{bonusCapEur > 0 ? ` · maximum ${formatEurAsCurrency(bonusCapEur, currency)} par bonus` : ""} · mises 4× à cote ≥ 1,30 avant retrait du bonus · un retrait anticipé annule le bonus restant.</Text></View>
+            <Pressable accessibilityRole="button" disabled={loading} onPress={() => { setError(null); setStep(2); }} style={[styles.wizardBack, { marginTop: 8 }]}><Text style={styles.wizardBackText}>Retour</Text></Pressable>
+            <View style={styles.secureRow}><ShieldCheck size={14} color="#89919e" /><Text style={styles.secureText}>Crédit après confirmation du paiement</Text></View>
+          </View> : null}
+
         </View>
       </ScrollView>
       </PullToRefresh>
@@ -865,6 +900,11 @@ const styles = StyleSheet.create({
   stepItem: { flexDirection: "row", alignItems: "center", gap: 5 },
   stepCircle: { overflow: "hidden", textAlign: "center", textAlignVertical: "center", width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: "#dce0e6", backgroundColor: "#ffffff", color: "#6b7280", fontSize: 10, fontWeight: "700" },
   stepCircleActive: { borderColor: "#d7192d", backgroundColor: "#d7192d", color: "#ffffff" },
+  stepCircleDone: { borderColor: "#343a46", backgroundColor: "#343a46", color: "#ffffff" },
+  wizardButtons: { flexDirection: "row", gap: 8, marginTop: 18 },
+  wizardBack: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: "#e4e7ec", paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
+  wizardBackText: { color: "#525b6a", fontSize: 13, fontWeight: "700" },
+  wizardNext: { flex: 1, marginTop: 0 },
   stepActiveText: { color: "#d7192d", fontSize: 10, fontWeight: "700" },
   stepText: { color: "#7e8794", fontSize: 10, fontWeight: "600" },
   stepLine: { flex: 1, height: 1, backgroundColor: "#e3e6eb" },
@@ -875,10 +915,6 @@ const styles = StyleSheet.create({
   disclaimer: { marginTop: 8, color: "#89919e", fontSize: 10, lineHeight: 15 },
   secureRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, marginTop: 12 },
   secureText: { color: "#89919e", fontSize: 10 },
-  smsHistoryRow: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderColor: "#eef0f3", paddingVertical: 12, marginTop: 8 },
-  smsHistoryTitle: { color: "#253040", fontSize: 12, fontWeight: "700" },
-  smsHistoryRef: { color: "#89919e", fontSize: 10, marginTop: 4 },
-  smsHistoryStatus: { color: "#626b79", fontSize: 11, fontWeight: "600", textAlign: "right", flexShrink: 1 },
   guestWrap: {
     paddingHorizontal: 8,
     paddingTop: 16,

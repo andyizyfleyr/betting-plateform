@@ -569,7 +569,7 @@ function SmsPaymentSheetBody({
               <div className="flex items-start gap-1.5 rounded-xl bg-win/8 px-3 py-2 text-[9.5px] leading-relaxed text-mist">
                 <ShieldCheck className="mt-px h-3 w-3 shrink-0 text-win" strokeWidth={2.4} />
                 Vous pouvez fermer cette fenêtre. Le crédit intervient uniquement après validation ;
-                consultez le statut de la demande dans la page de dépôt.
+                contactez le support si vous avez besoin d’aide.
               </div>
 
               {waitTicks >= 12 ? (
