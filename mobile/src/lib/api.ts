@@ -1154,6 +1154,7 @@ export const api = {
         paypalClientId?: string | null;
         paypalMode?: "live" | "sandbox";
         stripePublishableKey?: string | null;
+        mobileMoneyAccounts?: Array<{ country: string; label: string; number: string }>;
         /** Moyens manuels ouverts par l'admin (dont le paiement par SMS). */
         manualMethods?: {
           mobile_money: boolean;

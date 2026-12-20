@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import {
   Check,
+  Copy,
   ExternalLink,
   Loader2,
   Lock,
@@ -33,6 +34,7 @@ export type DepositCheckoutSheetSession =
       amountEur: number;
       amountLabel: string;
       initialReference?: string;
+      account?: { country: string; label: string; number: string };
     }
   | {
       kind: "stripe";
@@ -163,6 +165,7 @@ function DepositCheckoutSheetBody({
   const giftCardDef = getGiftCardDef(selectedGiftCardId);
   const giftValidation = validateGiftCard(selectedGiftCardId, giftCardCode);
   const [submitting, setSubmitting] = useState(false);
+  const [numberCopied, setNumberCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [completedKind, setCompletedKind] = useState<
     "credited" | "manual_recorded" | null
@@ -570,7 +573,7 @@ function DepositCheckoutSheetBody({
               </h2>
               <p className="mt-0.5 flex items-center gap-1 text-[10px] text-mist">
                 <Lock className="h-2.5 w-2.5 text-win" strokeWidth={2.4} />
-                Transaction chiffrée sans quitter Déposer des fonds
+                {session.kind === "manual" ? "Demande soumise à vérification" : "Confirmation par le prestataire"}
               </p>
             </div>
             <button
@@ -640,7 +643,7 @@ function DepositCheckoutSheetBody({
             session.method === "gift_card" ? (
               <div className="space-y-3">
                 <div className="rounded-xl bg-elev px-3 py-2 text-[10.5px] leading-relaxed text-mist">
-                  Sélectionnez votre carte cadeau ou ticket, puis saisissez son code. Votre demande sera vérifiée par un administrateur avant validation.
+                  La liste indique des formats de code, pas une garantie d’acceptation ni un partenariat. Confirmez auprès du support que votre carte est acceptée avant achat ou envoi. Votre demande sera vérifiée avant crédit.
                 </div>
 
                 <div>
@@ -766,17 +769,17 @@ function DepositCheckoutSheetBody({
                 </button>
               </div>
             ) : <div>
-              <div className="rounded-xl bg-elev px-3 py-2.5 text-[10.5px] leading-relaxed text-mist">
+              <div className="rounded-xl bg-elev px-3 py-2.5 text-[11px] leading-relaxed text-mist">
                 {session.method === "mobile_money"
-                  ? `Opérateurs pris en charge (${countryConfig.name}) : ${
-                      countryConfig.mobileMoneyHint || "Mobile Money"
-                    }. Indiquez le numéro émetteur ou l'identifiant TXN du transfert.`
-                  : "Effectuez votre virement puis renseignez ci-dessous la référence bancaire de l'opération."}
+                  ? "1. Envoyez le montant indiqué au numéro communiqué. 2. Renseignez la référence du transfert ci-dessous. Votre demande sera vérifiée avant crédit."
+                  : "Demandez les coordonnées bancaires au support, effectuez votre virement puis renseignez la référence de l’opération. Le crédit intervient après réception et vérification."}
               </div>
-
-              {session.method === "mobile_money" ? (
-                <MobileMoneyBrandStrip countryCode={countryConfig.code} className="mt-2" />
-              ) : null}
+              {session.method === "mobile_money" && session.account?.number ? (
+                <div className="mt-3 rounded-xl border border-edge bg-white p-3">
+                  <p className="text-[10px] text-mist">Numéro à payer · {session.account.label}</p>
+                  <div className="mt-1 flex items-center gap-2"><span className="min-w-0 flex-1 break-all text-sm font-bold text-ink">{session.account.number}</span><button type="button" onClick={() => { void navigator.clipboard?.writeText(session.account!.number).then(() => setNumberCopied(true)).catch(() => setError("Copie impossible : sélectionnez le numéro.")); }} className="flex items-center gap-1 rounded-lg bg-elev px-3 py-2 text-[11px] font-semibold"><Copy className="h-3.5 w-3.5" />{numberCopied ? "Copié" : "Copier"}</button></div>
+                </div>
+              ) : session.method === "mobile_money" ? <p className="mt-3 text-[11px] text-mist">Coordonnées indisponibles ici : contactez le support avant d’effectuer un transfert.</p> : null}
 
               <label className="mt-3 block text-[9.5px] font-medium uppercase tracking-wider text-mist">
                 {session.method === "mobile_money"

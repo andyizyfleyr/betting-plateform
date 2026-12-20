@@ -328,7 +328,7 @@ export default function TransactionsPage() {
 }
 
 function isPendingPayment(t: { type: string; status: string }) {
-  return (t.type === "deposit" || t.type === "withdrawal") && t.status === "pending";
+  return (t.type === "deposit" && (t.status === "pending" || t.status === "pending_review")) || (t.type === "withdrawal" && t.status === "pending");
 }
 
 function movementGroup(t: { type: string; status: string; createdAt: string }) {

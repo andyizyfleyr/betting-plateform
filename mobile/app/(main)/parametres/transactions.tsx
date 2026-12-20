@@ -473,7 +473,7 @@ const styles = StyleSheet.create({
 });
 
 function isPendingPayment(t: { type: string; status: string }) {
-  return (t.type === "deposit" || t.type === "withdrawal") && t.status === "pending";
+  return (t.type === "deposit" && (t.status === "pending" || t.status === "pending_review")) || (t.type === "withdrawal" && t.status === "pending");
 }
 function pendingFirst(a: ClientWalletEntry, b: ClientWalletEntry) {
   return Number(isPendingPayment(b)) - Number(isPendingPayment(a));
