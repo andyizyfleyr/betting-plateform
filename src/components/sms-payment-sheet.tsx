@@ -1,5 +1,7 @@
 "use client";
 
+import { smsDestination } from "@/lib/deposit-options";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import {
@@ -14,7 +16,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, type SmsPayment } from "@/lib/api";
 import { playUiSound, triggerHaptic } from "@/lib/feedback";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { useApp } from "@/components/providers";
@@ -100,6 +102,11 @@ function SmsPaymentSheetBody({
   const account = accounts[accountIndex] ?? accounts[0] ?? null;
 
   const [ref, setRef] = useState<string | null>(session.initialRef ?? null);
+  const [payment, setPayment] = useState<SmsPayment | null>(null);
+  const destination = smsDestination(account, accounts, payment);
+  const payToNumber = destination.number;
+  const actualOperator = destination.operator;
+  const actualLabel = destination.label;
   const [txnRef, setTxnRef] = useState("");
   const [declared, setDeclared] = useState(String(session.amountLocal));
   const [busy, setBusy] = useState(false);
@@ -109,10 +116,6 @@ function SmsPaymentSheetBody({
   const [attempts, setAttempts] = useState(0);
   // Lectures du statut depuis l'entrée en attente (message d'aide après ~60 s).
   const [waitTicks, setWaitTicks] = useState(0);
-  // Le compteur ne vaut que pendant l'attente : toute autre étape le remet à zéro.
-  useEffect(() => {
-    if (step !== "wait") setWaitTicks(0);
-  }, [step]);
 
   const inFlightRef = useRef(false);
   const idempotencyRef = useRef<string | null>(null);
@@ -153,6 +156,7 @@ function SmsPaymentSheetBody({
           operator,
           idempotencyKey: idempotencyRef.current,
         });
+        setPayment(res.payment);
         setRef(res.payment.ref);
         if (res.payment.status === "credited") {
           await creditSucceeded();
@@ -184,6 +188,7 @@ function SmsPaymentSheetBody({
       try {
         const res = await api.payments.sms.status(ref);
         if (stopped) return;
+        setPayment(res.payment);
         setAttempts(res.payment.attempts);
         if (res.payment.credited) {
           await creditSucceeded();
@@ -211,7 +216,7 @@ function SmsPaymentSheetBody({
       stopped = true;
       clearInterval(id);
     };
-  }, [creditSucceeded, ref, step]);
+  }, [creditSucceeded, ref, step, session.windowMinutes]);
 
   const copy = async (value: string, kind: "number" | "ussd") => {
     try {
@@ -233,10 +238,12 @@ function SmsPaymentSheetBody({
         txnRef,
         amountLocal: Number(declared.replace(/[^\d]/g, "")),
       });
+      setPayment(res.payment);
       setAttempts(res.payment.attempts);
-      if (res.payment.credited || res.matched) {
+      if (res.payment.credited) {
         await creditSucceeded();
       } else {
+        setWaitTicks(0);
         setStep("wait");
       }
     } catch (e) {
@@ -357,7 +364,7 @@ function SmsPaymentSheetBody({
 
           {step === "prepare" ? (
             <div className="space-y-3">
-              {accounts.length > 1 ? (
+              {accounts.length > 1 && !ref && !busy ? (
                 <div>
                   <label className="text-[9.5px] font-medium uppercase tracking-wider text-mist">
                     Opérateur à utiliser
@@ -382,6 +389,7 @@ function SmsPaymentSheetBody({
                 </div>
               ) : null}
 
+              {destination.reusedDifferentOperator ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-[11px] text-amber-900">Une demande existante a été reprise. Utilisez uniquement le numéro et l’opérateur indiqués ci-dessous.</p> : null}
               <div className="rounded-xl border border-edge bg-elev/50 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -399,10 +407,10 @@ function SmsPaymentSheetBody({
                   <span
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[9px] font-semibold",
-                      OPERATOR_TINT[account?.operator ?? "mtn"] ?? "bg-elev text-ink"
+                      OPERATOR_TINT[actualOperator] ?? "bg-elev text-ink"
                     )}
                   >
-                    {account?.label ?? "Mobile Money"}
+                    {actualLabel || "Mobile Money"}
                   </span>
                 </div>
               </div>
@@ -413,11 +421,12 @@ function SmsPaymentSheetBody({
                 </label>
                 <div className="mt-1 flex items-center gap-1.5">
                   <div className="flex h-10 flex-1 items-center rounded-xl border border-edge bg-white px-3 font-display text-[12.5px] font-semibold tabular-nums tracking-wide text-ink">
-                    {busy && !ref ? <Loader2 className="h-3.5 w-3.5 animate-spin text-dim" /> : (account?.number ?? "—")}
+                    {busy && !ref ? <Loader2 className="h-3.5 w-3.5 animate-spin text-dim" /> : (payToNumber || "—")}
                   </div>
                   <button
                     type="button"
-                    onClick={() => account && void copy(account.number, "number")}
+                    disabled={!payToNumber}
+                    onClick={() => void copy(payToNumber, "number")}
                     className="flex h-10 items-center gap-1 rounded-xl bg-elev px-3 font-display text-[10px] font-medium text-ink active:scale-[0.98]"
                   >
                     {copied === "number" ? <Check className="h-3 w-3 text-win" /> : <Copy className="h-3 w-3" />}
@@ -431,6 +440,8 @@ function SmsPaymentSheetBody({
                   {error}
                 </p>
               ) : null}
+
+              {error && !ref && !busy ? <button type="button" onClick={() => void createPayment(account?.operator ?? null)} className="h-10 w-full rounded-xl border border-edge text-[11px] font-semibold text-ink">Réessayer de créer la demande</button> : null}
 
               <button
                 type="button"
@@ -546,17 +557,19 @@ function SmsPaymentSheetBody({
                 </div>
               </div>
 
+              {destination.reusedDifferentOperator ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-[11px] text-amber-900">Une demande existante a été reprise pour {actualLabel || "cet opérateur"}.</p> : null}
               <div className="space-y-1.5 rounded-xl border border-edge bg-elev/50 p-3 text-[10.5px]">
                 <Row label="Référence" value={ref ?? "—"} mono />
+                <Row label="Opérateur" value={actualLabel || "—"} />
                 <Row label="Montant" value={amountBadge} />
                 <Row label="Référence SMS" value={txnRef || "—"} mono />
-                <Row label="Numéro payé" value={account?.number ?? "—"} mono />
+                <Row label="Numéro payé" value={payToNumber || "—"} mono />
               </div>
 
               <div className="flex items-start gap-1.5 rounded-xl bg-win/8 px-3 py-2 text-[9.5px] leading-relaxed text-mist">
                 <ShieldCheck className="mt-px h-3 w-3 shrink-0 text-win" strokeWidth={2.4} />
-                Vous pouvez fermer cette fenêtre : le crédit se fera de toute façon et apparaîtra
-                dans votre historique.
+                Vous pouvez fermer cette fenêtre. Le crédit intervient uniquement après validation ;
+                consultez le statut de la demande dans la page de dépôt.
               </div>
 
               {waitTicks >= 12 ? (
@@ -635,6 +648,7 @@ function SmsPaymentSheetBody({
                   type="button"
                   onClick={() => {
                     setRef(null);
+                    setPayment(null);
                     setStep("prepare");
                     setFailReason(null);
                     idempotencyRef.current = null;

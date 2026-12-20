@@ -1,3 +1,4 @@
+import { smsDestination } from "@/lib/deposit-options";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -120,6 +121,10 @@ function SmsSheetBody({
   const account = accounts[accountIndex] ?? accounts[0] ?? null;
 
   const [payment, setPayment] = useState<SmsPaymentInfo | null>(null);
+  const destination = smsDestination(account, accounts, payment);
+  const payToNumber = destination.number;
+  const actualOperator = destination.operator;
+  const actualLabel = destination.label;
   const [txnRef, setTxnRef] = useState("");
   const [declared, setDeclared] = useState(String(amountLocal));
   const [busy, setBusy] = useState(false);
@@ -270,7 +275,7 @@ function SmsSheetBody({
         amountLocal: Number(declared.replace(/[^\d]/g, "")) || amountLocal,
       });
       setPayment(res.payment);
-      if (res.payment.credited || res.matched) {
+      if (res.payment.credited) {
         markCredited();
       } else {
         setStep("wait");
@@ -373,7 +378,7 @@ function SmsSheetBody({
 
           {step === "prepare" ? (
             <View style={{ gap: 12 }}>
-              {accounts.length > 1 ? (
+              {accounts.length > 1 && !payment && !busy ? (
                 <View>
                   <Text style={styles.caps}>Opérateur à utiliser</Text>
                   <View style={styles.operatorRow}>
@@ -401,6 +406,7 @@ function SmsSheetBody({
                 </View>
               ) : null}
 
+              {destination.reusedDifferentOperator ? <Text accessibilityRole="alert" style={{ color: "#92400e", fontSize: 12 }}>Une demande existante a été reprise. Utilisez uniquement le numéro et l’opérateur indiqués ci-dessous.</Text> : null}
               <View style={styles.amountCard}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.caps}>Montant exact à envoyer</Text>
@@ -413,16 +419,16 @@ function SmsSheetBody({
                 <View
                   style={[
                     styles.operatorBadge,
-                    { borderColor: OPERATOR_TINT[account?.operator ?? "mtn"] ?? COLORS.edge },
+                    { borderColor: OPERATOR_TINT[actualOperator] ?? COLORS.edge },
                   ]}
                 >
                   <Text
                     style={[
                       styles.operatorBadgeText,
-                      { color: OPERATOR_TINT[account?.operator ?? "mtn"] ?? COLORS.ink },
+                      { color: OPERATOR_TINT[actualOperator] ?? COLORS.ink },
                     ]}
                   >
-                    {account?.label ?? "Mobile Money"}
+                    {actualLabel || "Mobile Money"}
                   </Text>
                 </View>
               </View>
@@ -435,12 +441,13 @@ function SmsSheetBody({
                       <ActivityIndicator size="small" color={COLORS.dim} />
                     ) : (
                       <Text selectable style={styles.valueText}>
-                        {account?.number || "—"}
+                        {payToNumber || "—"}
                       </Text>
                     )}
                   </View>
                   <Pressable
-                    onPress={() => void copy(account?.number ?? "", "number")}
+                    disabled={!payToNumber}
+                    onPress={() => void copy(payToNumber, "number")}
                     style={styles.copyBtn}
                   >
                     {copied === "number" ? (
@@ -456,6 +463,8 @@ function SmsSheetBody({
               </View>
 
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+              {error && !payment && !busy ? <Pressable accessibilityRole="button" onPress={() => void createPayment(account?.operator ?? null)} style={styles.ghostBtn}><Text style={styles.ghostBtnText}>Réessayer de créer la demande</Text></Pressable> : null}
 
               <Pressable
                 disabled={!payment || busy}
@@ -538,6 +547,9 @@ function SmsSheetBody({
             <View style={{ gap: 12, alignItems: "center" }}>
               <ActivityIndicator size="large" color={COLORS.betclicRed} />
               <Text style={styles.waitTitle}>Nous vérifions votre transfert</Text>
+              <Text selectable style={styles.hintCenter}>Demande {payment?.ref ?? "—"} · {actualLabel || "Mobile Money"} · Numéro payé : {payToNumber || "—"}</Text>
+              {destination.reusedDifferentOperator ? <Text accessibilityRole="alert" style={styles.hintCenter}>Une demande existante a été reprise pour cet opérateur.</Text> : null}
+              <Text style={styles.hintCenter}>Le crédit intervient uniquement après validation. Retrouvez le statut dans la page de dépôt.</Text>
               {waitTicks >= 12 ? (
                 <Text style={styles.hintCenter}>
                   Aucun SMS correspondant pour l&apos;instant. Vérifiez que la référence saisie

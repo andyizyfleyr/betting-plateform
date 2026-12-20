@@ -1,5 +1,6 @@
 import { PaymentMethodMark } from "@/components/payment-method-mark";
-import { MobileMoneyBrandStrip } from "@/components/mobile-money-brand-strip";
+import { buildDepositOptions, smsPaymentStatusLabel, type DepositAccount } from "@/lib/deposit-options";
+import * as Clipboard from "expo-clipboard";
 import { GiftCardMark } from "@/components/gift-card-mark";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -20,11 +21,13 @@ import {
   ArrowLeft,
   Building2,
   Check,
+  ChevronRight,
+  Copy,
+  ShieldCheck,
   CreditCard,
   Gift,
   History,
   Lock,
-  MessageSquare,
   Smartphone,
   Wallet,
   X,
@@ -56,14 +59,6 @@ import {
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 import { PlayerNotice } from "@/components/player-notice";
 
-type DepositMethod =
-  | "mobile_money"
-  | "sms"
-  | "sepa"
-  | "gift_card"
-  | "stripe"
-  | "paypal";
-
 // Cache mémoire de la disponibilité SMS (hydratation synchrone entre montages).
 let smsRemoteMemoryCache: boolean | null = null;
 
@@ -84,6 +79,14 @@ export default function DepositScreen() {
 
   const [bonusCapEur, setBonusCapEur] = useState(0);
   const [providers, setProviders] = useState<PaymentProvider[]>([]);
+  const [manualMethods, setManualMethods] = useState<{ mobile_money: boolean; sepa: boolean; gift_card: boolean; sms: boolean } | null>(null);
+  const [configError, setConfigError] = useState(false);
+  const [mobileMoneyAccounts, setMobileMoneyAccounts] = useState<DepositAccount[]>([]);
+  const [selectedOptionKey, setSelectedOptionKey] = useState("");
+  const [manualAccount, setManualAccount] = useState<DepositAccount | undefined>();
+  const [manualSheetMethod, setManualSheetMethod] = useState<"mobile_money" | "sepa" | "gift_card">("mobile_money");
+  const [smsSheetAccounts, setSmsSheetAccounts] = useState<SmsPublicConfig["accounts"]>([]);
+  const [numberCopied, setNumberCopied] = useState(false);
   // Canal « Paiement par SMS » (Mobile Money USSD) piloté par l'admin.
   const [smsConfig, setSmsConfig] = useState<SmsPublicConfig | null>(null);
   const [smsSheetOpen, setSmsSheetOpen] = useState(false);
@@ -132,7 +135,6 @@ export default function DepositScreen() {
     setPrevCur(currency);
     setAmountText(String(currencyConfig.defaultDepositLocal));
   }
-  const [method, setMethod] = useState<DepositMethod>("mobile_money");
   const [reference, setReference] = useState("");
   const [selectedGiftCardId, setSelectedGiftCardId] = useState<GiftCardId>("transcash");
   const [giftCardCode, setGiftCardCode] = useState("");
@@ -151,6 +153,9 @@ export default function DepositScreen() {
     try {
       const r = await api.payments.providers();
       setProviders(r.providers);
+      setManualMethods({ mobile_money: r.manualMethods?.mobile_money ?? false, sepa: r.manualMethods?.sepa ?? false, gift_card: r.manualMethods?.gift_card ?? false, sms: r.manualMethods?.sms ?? false });
+      setMobileMoneyAccounts(r.mobileMoneyAccounts ?? []);
+      setConfigError(false);
       const smsOn = Boolean(r.manualMethods?.sms);
       smsRemoteConfirmedRef.current = true;
       smsRemoteMemoryCache = smsOn;
@@ -159,10 +164,8 @@ export default function DepositScreen() {
         "pulse.smsRemoteEnabled",
         smsOn ? "1" : "0",
       ).catch(() => {});
-      const autoOnline = r.providers.find((p) => p.enabled);
-      if (autoOnline) setMethod(autoOnline.id);
     } catch {
-      /* conserve l'affichage en cours (jamais de retour à vide) */
+      setConfigError(true);
     }
   }, []);
 
@@ -205,6 +208,10 @@ export default function DepositScreen() {
       setRefreshing(false);
     }
   }, [loadProviders, loadSmsConfig]);
+
+  const options = buildDepositOptions({ countryCode: countryConfig.code, manualMethods, providers, mobileMoneyAccounts, smsEnabled: Boolean(smsConfig?.enabled), smsAccounts: smsConfig?.accounts ?? [] });
+  const selectedOption = options.find((option) => option.key === selectedOptionKey);
+  const method = selectedOption?.method;
 
   if ((!authReady || sessionRestoring) && !user) {
     return (
@@ -263,7 +270,9 @@ export default function DepositScreen() {
 
   const canOpenCheckout =
     !loading &&
+    !configError &&
     validAmount &&
+    Boolean(selectedOption) &&
     (isManual ||
       Boolean(onlineProvider?.enabled) ||
       (isSms && smsAvailable));
@@ -287,18 +296,25 @@ export default function DepositScreen() {
         );
         return;
       }
+      const selectedAccounts = channel.accounts.filter((a) => a.operator === selectedOption?.smsOperator);
+      if (!selectedAccounts.length) { setError("Cet opérateur n’est plus disponible. Choisissez un autre moyen."); return; }
+      setSmsSheetAccounts(selectedAccounts);
       triggerHaptic("light", hapticsEnabled);
       setSmsSheetOpen(true);
       return;
     }
 
-    if (isManual) {
+    if (method === "mobile_money" || method === "sepa" || method === "gift_card") {
+      setManualSheetMethod(method);
+      setManualAccount(selectedOption?.account);
+      setNumberCopied(false);
       setSheetError(null);
       setManualSheetDone(false);
       setManualSheetOpen(true);
       return;
     }
 
+    if (method !== "stripe" && method !== "paypal") return;
     inFlightRef.current = true;
     const sig = `${method}:online:${amount}`;
     if (!idempotencySlotRef.current || idempotencySlotRef.current.sig !== sig) {
@@ -341,7 +357,7 @@ export default function DepositScreen() {
     const submitManualInSheet = async () => {
     if (loading || inFlightRef.current || !validAmount) return;
 
-    if (method === "gift_card") {
+    if (manualSheetMethod === "gift_card") {
       if (!giftValidation.valid) {
         setSheetError(giftValidation.error ?? "Code invalide");
         return;
@@ -394,7 +410,7 @@ export default function DepositScreen() {
     }
 
     inFlightRef.current = true;
-    const manualMethod = method === "sepa" ? "sepa" : "mobile_money";
+    const manualMethod = manualSheetMethod === "sepa" ? "sepa" : "mobile_money";
     const sig = `${manualMethod}:${cleanRef}:${amount}`;
     if (!idempotencySlotRef.current || idempotencySlotRef.current.sig !== sig) {
       idempotencySlotRef.current = {
@@ -441,9 +457,6 @@ export default function DepositScreen() {
     setSheetError(null);
   };
 
-  const stripeInfo = providers.find((p) => p.id === "stripe");
-  const paypalInfo = providers.find((p) => p.id === "paypal");
-
   return (
     <>
             <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
@@ -454,222 +467,49 @@ export default function DepositScreen() {
         showsVerticalScrollIndicator={false}
         
       >
-        {/* En-tête compact en ligne identique à src/app/(main)/parametres/depot/page.tsx */}
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
-            <Pressable
-              onPress={() => router.back("/parametres")}
-              style={({ pressed }) => [
-                styles.roundBackBtn,
-                pressed && { transform: [{ scale: 0.95 }] },
-              ]}
-            >
-              <ArrowLeft size={14} color={COLORS.ink} strokeWidth={2.3} />
-            </Pressable>
-            <Text numberOfLines={1} style={styles.headerTitle}>
-              Déposer des fonds
-            </Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Retour au compte" onPress={() => router.back("/parametres")} style={styles.roundBackBtn}><ArrowLeft size={17} color={COLORS.ink} /></Pressable>
+            <View style={{ flex: 1 }}><Text style={styles.eyebrowRed}>PORTEFEUILLE</Text><Text style={styles.pageTitle}>Déposer des fonds</Text></View>
           </View>
-
-          <Pressable
-            onPress={() => router.push("/parametres/transactions")}
-            style={styles.historyPill}
-          >
-            <History size={12} color={COLORS.ink} strokeWidth={2.2} />
-            <Text style={styles.historyPillText}>Historique</Text>
-          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => router.push("/parametres/transactions")} style={styles.historyPill}><History size={14} color={COLORS.ink} /><Text style={styles.historyPillText}>Historique</Text></Pressable>
         </View>
-
         <PlayerNotice kind="deposit" />
-
-        <View style={{ marginTop: 10, gap: 10 }}>
-          {/* Bonus de dépôt : 50 % / 75 % / 100 % sur les trois premiers dépôts */}
-          <View style={styles.bonusNote}>
-            <Text style={styles.bonusNoteText}>
-              Bonus de dépôt : +50 % sur le 1er dépôt, +75 % sur le 2e, +100 % sur le 3e
-              {bonusCapEur > 0 ? ` · maximum ${formatEurAsCurrency(bonusCapEur, currency)} par bonus` : ""}
-              {" "}· mises 4× à cote ≥ 1,30 avant retrait du bonus · un retrait avant la fin des
-              mises annule le bonus restant.
-            </Text>
-          </View>
-          {/* Montant compact */}
+        <View accessibilityLabel="Étapes : montant, paiement, suivi" style={styles.stepsRow}>
+          <View style={styles.stepItem}><Text style={[styles.stepCircle, styles.stepCircleActive]}>1</Text><Text style={styles.stepActiveText}>Montant</Text></View><View style={styles.stepLine} />
+          <View style={styles.stepItem}><Text style={styles.stepCircle}>2</Text><Text style={styles.stepText}>Paiement</Text></View><View style={styles.stepLine} />
+          <View style={styles.stepItem}><Text style={styles.stepCircle}>3</Text><Text style={styles.stepText}>Suivi</Text></View>
+        </View>
+        <View style={{ gap: 14 }}>
           <View style={styles.card}>
-            <Text style={styles.fieldCaps}>
-              MONTANT À CRÉDITER
-            </Text>
-            <View style={styles.amountInputWrap}>
-              <TextInput
-                value={amountText}
-                onChangeText={setAmountText}
-                keyboardType={
-                  currencyConfig.decimals === 0 ? "number-pad" : "decimal-pad"
-                }
-                placeholder={String(currencyConfig.defaultDepositLocal)}
-                placeholderTextColor={COLORS.dim}
-                style={styles.amountInput}
-              />
-              <Text style={styles.euroSymbol}>{currencyConfig.symbol}</Text>
-            </View>
-
+            <View style={styles.sectionHeading}><View><Text style={styles.eyebrow}>ÉTAPE 01</Text><Text style={styles.sectionTitle}>Quel montant déposer ?</Text></View><Text style={styles.currencyBadge}>{currency}</Text></View>
+            <View style={styles.amountInputWrap}><TextInput accessibilityLabel="Montant du dépôt" value={amountText} onChangeText={setAmountText} keyboardType={currencyConfig.decimals === 0 ? "number-pad" : "decimal-pad"} placeholder={String(currencyConfig.defaultDepositLocal)} placeholderTextColor={COLORS.dim} style={styles.amountInput} /><Text style={styles.euroSymbol}>{currencyConfig.symbol}</Text></View>
             <Text style={styles.amountHint}>Entre {formatLocalAmount(effectiveMinLocal, currency)} et {formatLocalAmount(currencyConfig.maxDepositLocal, currency)}</Text>
-            <View style={styles.quickGrid}>
-              {currencyConfig.depositPresetsLocal.map((q) => {
-                const active = localAmount === q;
-                return (
-                  <Pressable
-                    key={q}
-                    onPress={() => setAmountText(String(q))}
-                    style={[
-                      styles.quickChip,
-                      active && styles.quickChipActive,
-                    ]}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.quickChipText,
-                        active && { color: "#ffffff" },
-                      ]}
-                    >
-                      {formatPresetChip(q, currency)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <View style={styles.quickGrid}>{currencyConfig.depositPresetsLocal.map((q) => <Pressable key={q} accessibilityRole="button" accessibilityState={{ selected: localAmount === q }} onPress={() => setAmountText(String(q))} style={[styles.quickChip, localAmount === q && styles.quickChipActive]}><Text numberOfLines={1} style={[styles.quickChipText, localAmount === q && { color: "#c7192c" }]}>{formatPresetChip(q, currency)}</Text></Pressable>)}</View>
           </View>
-
-          {/* Moyens de paiement compacts */}
           <View style={styles.card}>
-            <Text style={styles.fieldCaps}>MOYEN DE PAIEMENT</Text>
-
-            <View style={styles.methodsGrid}>
-              {[
-                {
-                  id: "mobile_money" as const,
-                  label: "Mobile Money",
-                  sub: countryConfig.mobileMoneyHint || "Transfert mobile",
-                  Icon: Smartphone,
-                  available: true,
-                },
-                {
-                  id: "sms" as const,
-                  label: "Paiement par SMS",
-                  sub: smsAvailable
-                    ? "USSD + confirmation SMS"
-                    : smsConfigState === "loading"
-                      ? "Chargement…"
-                      : smsConfig
-                        ? "Désactivé par l'admin"
-                        : "Indisponible — réessayez",
-                  Icon: MessageSquare,
-                  available: smsAvailable,
-                },
-                {
-                  id: "sepa" as const,
-                  label: "Virement bancaire",
-                  sub: "IBAN / Réf. bancaire",
-                  Icon: Building2,
-                  available: true,
-                },
-                {
-                  id: "gift_card" as const, label: "Carte cadeau", sub: "Transcash, PCS, Paysafe...", Icon: Gift, available: true,
-                },
-                {
-                  id: "stripe" as const,
-                  label: "Carte bancaire ou prépayée",
-                  sub: stripeInfo?.enabled ? "Selon l’émetteur et le prestataire" : "Bientôt actif",
-                  Icon: CreditCard,
-                  available: Boolean(stripeInfo?.enabled),
-                },
-                {
-                  id: "paypal" as const,
-                  label: "PayPal",
-                  sub: paypalInfo?.enabled ? "Express" : "Bientôt actif",
-                  Icon: Wallet,
-                  available: Boolean(paypalInfo?.enabled),
-                },
-              ].map((m) => {
-                const selected = method === m.id;
-                return (
-                  <Pressable
-                    key={m.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected, disabled: !m.available }}
-                    disabled={!m.available}
-                    onPress={() => {
-                      setMethod(m.id);
-                      setError(null);
-                    }}
-                    style={[
-                      styles.methodCell,
-                      selected && styles.methodCellSelected,
-                      !m.available && { opacity: 0.5 },
-                    ]}
-                  >
-                    <PaymentMethodMark
-                      method={m.id}
-                      countryCode={countryConfig.code}
-                      fallback={
-                        <m.Icon
-                          size={16}
-                          color={selected ? COLORS.betclicRed : COLORS.mist}
-                          strokeWidth={2.2}
-                        />
-                      }
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={styles.methodLabel}>
-                        {m.label}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.methodSub}>
-                        {m.sub}
-                      </Text>
-                    </View>
-                    <View style={[styles.radio, selected && styles.radioSelected]}>{selected ? <View style={styles.radioDot} /> : null}</View>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {error ? (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{error}</Text>
-              </View>
-            ) : null}
-
-            <View style={styles.summary}><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Montant demandé</Text><Text style={styles.summaryValue}>{localFormatted || "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Frais</Text><Text style={styles.summaryLabel}>À confirmer</Text></View></View>
-            <Pressable
-              disabled={!canOpenCheckout}
-              onPress={() => void openCheckoutSheet()}
-              style={[
-                styles.submitBtn,
-                canOpenCheckout ? styles.submitBtnReady : styles.submitBtnDisabled,
-              ]}
-            >
-              {loading && !manualSheetOpen ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <>
-                  <Lock
-                    size={14}
-                    color={canOpenCheckout ? "#ffffff" : COLORS.dim}
-                    strokeWidth={2.3}
-                  />
-                  <Text
-                    style={[
-                      styles.submitBtnText,
-                      !canOpenCheckout && { color: COLORS.dim },
-                    ]}
-                  >
-                    Créditer {validAmount ? localFormatted : ""}
-                  </Text>
-                </>
-              )}
-            </Pressable>
-            <Text style={styles.amountHint}>{isManual ? "Dépôt soumis à validation" : "Paiement sécurisé par le prestataire"}</Text>
-            {method === "stripe" ? <Text style={styles.amountHint}>Les cartes prépayées Visa, Mastercard ou American Express peuvent être refusées selon l’émetteur et le prestataire. La saisie et la validation se font chez le prestataire.</Text> : null}
+            <Text style={styles.eyebrow}>ÉTAPE 02</Text><Text style={styles.sectionTitle}>Choisir un moyen de paiement</Text><Text style={styles.sectionSub}>Les moyens disponibles pour votre compte</Text>
+            {configError ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>Impossible de charger les moyens de paiement. Actualisez la page pour réessayer.</Text></View> : !manualMethods ? <Text style={styles.sectionSub}>Chargement des moyens de paiement…</Text> : options.length === 0 ? <Text style={styles.sectionSub}>Aucun moyen de paiement disponible pour le moment.</Text> : <View style={styles.methodsGrid} accessibilityRole="radiogroup">{options.map((option) => {
+              const selected = selectedOption?.key === option.key;
+              const Icon = option.method === "sepa" ? Building2 : option.method === "gift_card" ? Gift : option.method === "stripe" ? CreditCard : option.method === "paypal" ? Wallet : Smartphone;
+              return <Pressable key={option.key} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => { setSelectedOptionKey(option.key); setError(null); }} style={[styles.methodCell, selected && styles.methodCellSelected]}>
+                <View style={styles.methodIcon}><PaymentMethodMark method={option.brand ?? option.method} countryCode={countryConfig.code} max={option.brand ? 1 : 2} fallback={<Icon size={19} color={COLORS.mist} />} /></View>
+                <View style={{ flex: 1 }}><Text style={styles.methodLabel}>{option.label}</Text><Text style={styles.methodSub}>{option.description}</Text></View>
+                <View style={[styles.radio, selected && styles.radioSelected]}>{selected ? <Check size={12} color="#ffffff" /> : null}</View>
+              </Pressable>;
+            })}</View>}
           </View>
+          <View style={styles.card}>
+            <Text style={styles.eyebrow}>RÉCAPITULATIF</Text><Text style={styles.sectionTitle}>Votre dépôt</Text>
+            <View style={styles.summary}><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Moyen</Text><Text style={styles.summaryValue}>{selectedOption?.label ?? "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Montant demandé</Text><Text style={styles.summaryValue}>{localFormatted || "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Frais éventuels</Text><Text style={styles.summaryLabel}>À vérifier auprès du prestataire</Text></View></View>
+            <View style={styles.summaryTotal}><Text style={styles.summaryTotalLabel}>Montant demandé au crédit</Text><Text style={styles.summaryTotalValue}>{localFormatted || "—"}</Text></View>
+            <Text style={styles.disclaimer}>Le solde est crédité après confirmation et vérification du paiement. Les frais éventuels peuvent être facturés séparément.</Text>
+            {error ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></View> : null}
+            <Pressable accessibilityRole="button" disabled={!canOpenCheckout} onPress={() => void openCheckoutSheet()} style={[styles.submitBtn, canOpenCheckout ? styles.submitBtnReady : styles.submitBtnDisabled]}>{loading && !manualSheetOpen ? <ActivityIndicator size="small" color="#ffffff" /> : <><Text style={[styles.submitBtnText, !canOpenCheckout && { color: COLORS.dim }]}>Continuer</Text><ChevronRight size={16} color={canOpenCheckout ? "#ffffff" : COLORS.dim} /></>}</Pressable>
+            <View style={styles.secureRow}><ShieldCheck size={14} color="#89919e" /><Text style={styles.secureText}>Suivez vos demandes sur cette page et dans l’historique</Text></View>
+          </View>
+          {(smsConfig?.payments?.length ?? 0) > 0 ? <View style={styles.card}><Text style={styles.sectionTitle}>Suivi des demandes SMS</Text><Text style={styles.sectionSub}>Vos dernières demandes, y compris celles en attente. Tirez vers le bas pour actualiser.</Text>{smsConfig?.payments?.map((payment) => <View key={payment.ref} style={styles.smsHistoryRow}><View style={{ flex: 1 }}><Text style={styles.smsHistoryTitle}>{payment.operator.toUpperCase()} · {formatLocalAmount(payment.amountLocal, payment.currency)}</Text><Text selectable style={styles.smsHistoryRef}>Réf. {payment.ref}</Text></View><Text style={styles.smsHistoryStatus}>{smsPaymentStatusLabel(payment.status)}</Text></View>)}</View> : null}
+          <View style={styles.bonusNote}><Text style={styles.bonusNoteText}>Bonus de dépôt : +50 % sur le 1er dépôt, +75 % sur le 2e, +100 % sur le 3e{bonusCapEur > 0 ? ` · maximum ${formatEurAsCurrency(bonusCapEur, currency)} par bonus` : ""} · mises 4× à cote ≥ 1,30 avant retrait du bonus · un retrait anticipé annule le bonus restant.</Text></View>
         </View>
       </ScrollView>
       </PullToRefresh>
@@ -696,9 +536,9 @@ export default function DepositScreen() {
             <View style={styles.sheetHeader}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={styles.sheetTitle}>
-                  {method === "mobile_money"
+                  {manualSheetMethod === "mobile_money"
                     ? "Dépôt Mobile Money"
-                    : method === "gift_card"
+                    : manualSheetMethod === "gift_card"
                     ? "Dépôt Carte Cadeau"
                     : "Dépôt par virement bancaire"}
                 </Text>
@@ -742,11 +582,11 @@ export default function DepositScreen() {
                   </Pressable>
                 </View>
               </View>
-            ) : method === "gift_card" ? (
+            ) : manualSheetMethod === "gift_card" ? (
               <View style={{ marginTop: 12 }}>
                 <View style={styles.sheetHintBox}>
                   <Text style={styles.sheetHintText}>
-                    Sélectionnez votre type de carte cadeau et saisissez le code exact. Votre code sera vérifié manuellement par l'administrateur avant crédit sur votre solde.
+                    Cette liste indique des formats de code, pas une garantie d’acceptation ni un partenariat. Confirmez auprès du support que votre carte est acceptée avant achat ou envoi. Votre demande sera vérifiée avant crédit.
                   </Text>
                 </View>
 
@@ -901,25 +741,11 @@ export default function DepositScreen() {
               </View>
             ) : (
               <View style={{ marginTop: 12 }}>
-                <View style={styles.sheetHintBox}>
-                  <Text style={styles.sheetHintText}>
-                    {method === "mobile_money"
-                      ? `Opérateurs pris en charge (${countryConfig.name}) : ${
-                          countryConfig.mobileMoneyHint || "Mobile Money"
-                        }. Indiquez le numéro émetteur ou l'identifiant TXN du transfert.`
-                      : "Effectuez votre virement puis renseignez ci-dessous la référence bancaire ou l'intitulé de l'opération."}
-                  </Text>
-                </View>
-
-                {method === "mobile_money" ? (
-                  <MobileMoneyBrandStrip
-                    countryCode={countryConfig.code}
-                    style={{ marginTop: 8 }}
-                  />
-                ) : null}
+                <View style={styles.sheetHintBox}><Text style={styles.sheetHintText}>{manualSheetMethod === "mobile_money" ? "1. Envoyez le montant au numéro communiqué. 2. Indiquez la référence du transfert. Votre demande sera vérifiée avant crédit." : "Demandez les coordonnées bancaires au support, effectuez votre virement puis indiquez sa référence. Le crédit intervient après réception et vérification."}</Text></View>
+                {manualSheetMethod === "mobile_money" && manualAccount?.number ? <View style={{ marginTop: 12, padding: 12, borderWidth: 1, borderColor: COLORS.edge, borderRadius: 12 }}><Text style={styles.sheetHintText}>Numéro à payer · {manualAccount.label}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}><Text selectable style={{ flex: 1, fontWeight: "700", color: COLORS.ink }}>{manualAccount.number}</Text><Pressable accessibilityRole="button" onPress={() => { void Clipboard.setStringAsync(manualAccount.number).then(() => setNumberCopied(true)).catch(() => setSheetError("Copie impossible : sélectionnez le numéro.")); }} style={{ flexDirection: "row", gap: 4, padding: 8, borderRadius: 8, backgroundColor: COLORS.elev }}><Copy size={14} color={COLORS.ink} /><Text>{numberCopied ? "Copié" : "Copier"}</Text></Pressable></View></View> : manualSheetMethod === "mobile_money" ? <Text style={[styles.sheetHintText, { marginTop: 10 }]}>Coordonnées indisponibles ici : contactez le support avant d’effectuer un transfert.</Text> : null}
 
                 <Text style={[styles.fieldCaps, { marginTop: 12 }]}>
-                  {method === "mobile_money"
+                  {manualSheetMethod === "mobile_money"
                     ? "NUMÉRO OU RÉF. MOBILE MONEY"
                     : "RÉFÉRENCE VIREMENT BANCAIRE"}
                 </Text>
@@ -931,7 +757,7 @@ export default function DepositScreen() {
                   }}
                   autoFocus
                   placeholder={
-                    method === "mobile_money"
+                    manualSheetMethod === "mobile_money"
                       ? `Ex. ${
                           countryConfig.mobileMoneyHint || "Mobile Money"
                         } / ID TXN`
@@ -989,9 +815,9 @@ export default function DepositScreen() {
         visible={smsSheetOpen}
         amountLocal={localAmount}
         currency={currency}
-        accounts={smsConfig?.accounts ?? []}
+        accounts={smsSheetAccounts}
         windowMinutes={smsConfig?.windowMinutes ?? 30}
-        onClose={() => setSmsSheetOpen(false)}
+        onClose={() => { setSmsSheetOpen(false); void loadSmsConfig(); }}
         onCredited={() => {
           bumpBets();
           void api
@@ -1027,11 +853,32 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.deep,
   },
-  content: {
-    paddingHorizontal: 8,
-    paddingTop: 10,
-    paddingBottom: 28,
-  },
+  content: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 32 },
+  eyebrowRed: { color: "#b81d2b", fontWeight: "700", fontSize: 9, letterSpacing: 1.5 },
+  pageTitle: { color: "#151b2b", fontWeight: "700", fontSize: 20, letterSpacing: -0.4 },
+  eyebrow: { color: "#a0a6b1", fontWeight: "700", fontSize: 10, letterSpacing: 1.4 },
+  sectionTitle: { color: "#151b2b", fontWeight: "700", fontSize: 15, marginTop: 5 },
+  sectionSub: { color: "#88909d", fontSize: 11, lineHeight: 16, marginTop: 4 },
+  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  currencyBadge: { overflow: "hidden", backgroundColor: "#f3f4f6", color: "#525b6a", borderRadius: 15, paddingHorizontal: 12, paddingVertical: 6, fontSize: 11, fontWeight: "700" },
+  stepsRow: { flexDirection: "row", alignItems: "center", gap: 7, marginVertical: 18 },
+  stepItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+  stepCircle: { overflow: "hidden", textAlign: "center", textAlignVertical: "center", width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: "#dce0e6", backgroundColor: "#ffffff", color: "#6b7280", fontSize: 10, fontWeight: "700" },
+  stepCircleActive: { borderColor: "#d7192d", backgroundColor: "#d7192d", color: "#ffffff" },
+  stepActiveText: { color: "#d7192d", fontSize: 10, fontWeight: "700" },
+  stepText: { color: "#7e8794", fontSize: 10, fontWeight: "600" },
+  stepLine: { flex: 1, height: 1, backgroundColor: "#e3e6eb" },
+  methodIcon: { minWidth: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: "#eff0f2", backgroundColor: "#ffffff", paddingHorizontal: 3 },
+  summaryTotal: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderTopWidth: 1, borderTopColor: "#eef0f3", marginTop: 14, paddingTop: 14, gap: 8 },
+  summaryTotalLabel: { color: "#485161", fontSize: 11, fontWeight: "600", flexShrink: 1 },
+  summaryTotalValue: { color: "#151b2b", fontSize: 16, fontWeight: "700" },
+  disclaimer: { marginTop: 8, color: "#89919e", fontSize: 10, lineHeight: 15 },
+  secureRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, marginTop: 12 },
+  secureText: { color: "#89919e", fontSize: 10 },
+  smsHistoryRow: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderColor: "#eef0f3", paddingVertical: 12, marginTop: 8 },
+  smsHistoryTitle: { color: "#253040", fontSize: 12, fontWeight: "700" },
+  smsHistoryRef: { color: "#89919e", fontSize: 10, marginTop: 4 },
+  smsHistoryStatus: { color: "#626b79", fontSize: 11, fontWeight: "600", textAlign: "right", flexShrink: 1 },
   guestWrap: {
     paddingHorizontal: 8,
     paddingTop: 16,
@@ -1080,11 +927,11 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   card: {
-    borderRadius: 12,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: COLORS.edge,
+    borderColor: "#e8eaf0",
     backgroundColor: "#ffffff",
-    padding: 12,
+    padding: 16,
   },
   fieldCaps: {
     fontSize: 9.5,
@@ -1104,9 +951,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  amountHint: { marginTop: 8, textAlign: "center", fontSize: 10, color: COLORS.mist },
+  amountHint: { marginTop: 8, fontSize: 10, color: COLORS.mist },
   radio: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: COLORS.dim, alignItems: "center", justifyContent: "center" },
-  radioSelected: { borderColor: COLORS.betclicRed },
+  radioSelected: { borderColor: COLORS.betclicRed, backgroundColor: COLORS.betclicRed },
   radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.betclicRed },
   summary: { marginTop: 12, gap: 5 },
   summaryLine: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
@@ -1114,8 +961,8 @@ const styles = StyleSheet.create({
   summaryValue: { fontSize: 10.5, color: COLORS.ink },
   amountInput: {
     flex: 1,
-    textAlign: "center",
-    fontSize: 23,
+    textAlign: "left",
+    fontSize: 26,
     fontWeight: "700",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
@@ -1133,15 +980,13 @@ const styles = StyleSheet.create({
   },
   quickChip: {
     flex: 1,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: COLORS.elev,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "#f6f7f9",
     alignItems: "center",
     justifyContent: "center",
   },
-  quickChipActive: {
-    backgroundColor: COLORS.betclicRed,
-  },
+  quickChipActive: { backgroundColor: "#fff1f2", borderWidth: 1, borderColor: "#dc1f33" },
   quickChipText: {
     fontSize: 10.5,
     fontWeight: "500",
@@ -1154,12 +999,12 @@ const styles = StyleSheet.create({
   },
   methodCell: {
     width: "100%",
-    borderRadius: 8,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: COLORS.edge,
-    backgroundColor: "rgba(241,243,245,0.45)",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderColor: "#ebedf1",
+    backgroundColor: "#ffffff",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -1169,12 +1014,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(225,0,20,0.08)",
   },
   methodLabel: {
-    fontSize: 10.5,
-    fontWeight: "500",
+    fontSize: 12,
+    fontWeight: "700",
     color: COLORS.ink,
   },
   methodSub: {
-    fontSize: 9.5,
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 3,
     color: COLORS.dim,
   },
   refInput: {
@@ -1203,7 +1050,7 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     marginTop: 12,
-    height: 40,
+    height: 48,
     borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
@@ -1211,14 +1058,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   submitBtnReady: {
-    backgroundColor: COLORS.win,
+    backgroundColor: COLORS.betclicRed,
   },
   submitBtnDisabled: {
     backgroundColor: COLORS.elev,
   },
   submitBtnText: {
-    fontSize: 11,
-    fontWeight: "500",
+    fontSize: 13,
+    fontWeight: "700",
     color: "#ffffff",
   },
   sheetBackdrop: {

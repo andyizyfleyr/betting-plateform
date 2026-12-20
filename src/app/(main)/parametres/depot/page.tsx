@@ -1,7 +1,7 @@
 "use client";
 
 import { PaymentMethodMark } from "@/components/payment-method-mark";
-import { MobileMoneyBrandStrip } from "@/components/mobile-money-brand-strip";
+import { buildDepositOptions, smsPaymentStatusLabel } from "@/lib/deposit-options";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,11 +13,13 @@ import {
   History,
   Loader2,
   Lock,
-  MessageSquare,
+  ChevronRight,
+  Check,
+  ShieldCheck,
   Smartphone,
   Wallet,
 } from "lucide-react";
-import { ApiRequestError, api, type PaymentProvider } from "@/lib/api";
+import { ApiRequestError, api, type PaymentProvider, type SmsPayment } from "@/lib/api";
 import { PlayerNotice } from "@/components/player-notice";
 import {
   DepositCheckoutSheet,
@@ -42,14 +44,6 @@ import {
 } from "@/lib/countries";
 import { cn } from "@/lib/format";
 
-type DepositMethod =
-  | "mobile_money"
-  | "sepa"
-  | "gift_card"
-  | "stripe"
-  | "paypal"
-  | "sms";
-
 export default function DepositPage() {
   const router = useRouter();
   const { authReady, toast, user, countryConfig, currency, currencyConfig } =
@@ -61,38 +55,12 @@ export default function DepositPage() {
     string | null
   >(null);
   const [manualMethods, setManualMethods] = useState<{
-    mobile_money: boolean;
-    sepa: boolean;
-    gift_card: boolean;
-    sms: boolean;
-  }>(() => {
-    // Hydratation synchrone depuis le cache : la disponibilité SMS ne passe
-    // plus de false à true à chaque montage (« flip » du bouton).
-    const base = {
-      mobile_money: true,
-      sepa: true,
-      gift_card: true,
-      sms: false,
-    };
-    if (typeof localStorage === "undefined") return base;
-    try {
-      const raw = localStorage.getItem("pulse.depositManualMethods");
-      if (raw) return { ...base, ...JSON.parse(raw) };
-    } catch {
-      /* ignore */
-    }
-    return base;
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "pulse.depositManualMethods",
-        JSON.stringify(manualMethods),
-      );
-    } catch {
-      /* ignore */
-    }
-  }, [manualMethods]);
+    mobile_money: boolean; sepa: boolean; gift_card: boolean; sms: boolean;
+  } | null>(null);
+  const [configError, setConfigError] = useState(false);
+  const [smsEnabled, setSmsEnabled] = useState(false);
+  const [smsPayments, setSmsPayments] = useState<SmsPayment[]>([]);
+  const [selectedOptionKey, setSelectedOptionKey] = useState("");
   const [smsAccounts, setSmsAccounts] = useState<SmsPaymentAccount[]>([]);
   const [smsWindowMinutes, setSmsWindowMinutes] = useState(30);
   const [smsSession, setSmsSession] = useState<SmsPaymentSession | null>(null);
@@ -107,7 +75,6 @@ export default function DepositPage() {
     setPrevCur(currency);
     setAmountText(String(currencyConfig.defaultDepositLocal));
   }
-  const [method, setMethod] = useState<DepositMethod>("mobile_money");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sheetSession, setSheetSession] =
@@ -128,30 +95,16 @@ export default function DepositPage() {
         setPaypalClientId(r.paypalClientId ?? null);
         setStripePublishableKey(r.stripePublishableKey ?? null);
         setManualMethods({
-          mobile_money: r.manualMethods?.mobile_money ?? true,
-          sepa: r.manualMethods?.sepa ?? true,
-          gift_card: r.manualMethods?.gift_card ?? true,
+          mobile_money: r.manualMethods?.mobile_money ?? false,
+          sepa: r.manualMethods?.sepa ?? false,
+          gift_card: r.manualMethods?.gift_card ?? false,
           sms: r.manualMethods?.sms ?? false,
         });
         setMobileMoneyAccounts(r.mobileMoneyAccounts ?? []);
-        const autoOnline = r.providers.find((p) => p.enabled);
-        // Si la méthode courante est désactivée par l'admin, bascule sur la première disponible.
-        const allAvailable = [
-          ...r.providers.filter((p) => p.enabled),
-          ...(r.manualMethods?.mobile_money ? [{ id: "mobile_money" as const }] : []),
-          ...(r.manualMethods?.sepa ? [{ id: "sepa" as const }] : []),
-          ...(r.manualMethods?.gift_card ? [{ id: "gift_card" as const }] : []),
-          ...(r.manualMethods?.sms ? [{ id: "sms" as const }] : []),
-        ];
-        const currentAvailable = allAvailable.some((m) => m.id === method);
-        if (!currentAvailable && allAvailable.length > 0) {
-          setMethod(allAvailable[0].id);
-        } else if (autoOnline) {
-          setMethod(autoOnline.id);
-        }
+        setConfigError(false);
       })
       .catch(() => {
-        if (active) setProviders([]);
+        if (active) { setProviders([]); setConfigError(true); }
       });
     // Configuration du paiement par SMS (numéros + USSD) : une seule lecture.
     api.payments.sms
@@ -160,9 +113,8 @@ export default function DepositPage() {
         if (!active) return;
         setSmsAccounts(r.accounts ?? []);
         setSmsWindowMinutes(r.windowMinutes ?? 30);
-        if (r.enabled) {
-          setManualMethods((m) => ({ ...m, sms: true }));
-        }
+        setSmsEnabled(Boolean(r.enabled));
+        setSmsPayments(r.payments ?? []);
       })
       .catch(() => {
         /* canal SMS indisponible : le moyen de paiement reste masqué */
@@ -224,6 +176,17 @@ export default function DepositPage() {
     }
   }, [toast]);
 
+  const options = buildDepositOptions({
+    countryCode: countryConfig.code,
+    manualMethods,
+    providers,
+    mobileMoneyAccounts,
+    smsEnabled,
+    smsAccounts,
+  });
+  const selectedOption = options.find((option) => option.key === selectedOptionKey);
+  const method = selectedOption?.method;
+
   if (!authReady && !user) {
     return <PulseFlashLoader />;
   }
@@ -279,8 +242,10 @@ export default function DepositPage() {
 
   const canSubmit =
     !loading &&
+    !configError &&
     validAmount &&
-    (isManual || (isSms && smsAccounts.length > 0) || Boolean(onlineProvider?.enabled));
+    Boolean(selectedOption) &&
+    (isManual || (isSms && smsAccounts.some((a) => a.operator === selectedOption?.smsOperator)) || Boolean(onlineProvider?.enabled));
 
   const submit = async () => {
     if (!canSubmit || inFlightRef.current) return;
@@ -290,7 +255,7 @@ export default function DepositPage() {
       setSmsSession({
         amountLocal: localAmount,
         amountLabel: localFormatted,
-        accounts: smsAccounts,
+        accounts: smsAccounts.filter((a) => a.operator === selectedOption?.smsOperator),
         windowMinutes: smsWindowMinutes,
       });
       return;
@@ -302,10 +267,12 @@ export default function DepositPage() {
         method,
         amountEur: amount,
         amountLabel: localFormatted,
+        account: selectedOption?.account,
       });
       return;
     }
 
+    if (method !== "stripe" && method !== "paypal") return;
     inFlightRef.current = true;
     const useEmbeddedStripe =
       method === "stripe" && Boolean(stripePublishableKey);
@@ -395,246 +362,65 @@ export default function DepositPage() {
     }
   };
 
-  const stripeInfo = providers.find((p) => p.id === "stripe");
-  const paypalInfo = providers.find((p) => p.id === "paypal");
-
   return (
     <>
-      <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
-        <PlayerNotice kind="deposit" />
-        <div className="h-2" />
-        {/* En-tête compact en ligne */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof window !== "undefined" && window.history.length > 1) {
-                  router.back();
-                } else {
-                  triggerRouteLoader("/parametres");
-                  router.push("/parametres");
-                }
-              }}
-              aria-label="Retour au compte"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-ink ring-1 ring-edge active:scale-95 lg:h-9 lg:w-9"
-            >
-              <ArrowLeft
-                className="h-3.5 w-3.5 lg:h-4 lg:w-4"
-                strokeWidth={2.3}
-              />
+      <div className="mx-auto w-full max-w-[1080px] px-3 pb-10 pt-3 sm:px-5 lg:pt-6">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" onClick={() => {
+              if (typeof window !== "undefined" && window.history.length > 1) router.back();
+              else { triggerRouteLoader("/parametres"); router.push("/parametres"); }
+            }} aria-label="Retour au compte" className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#e7e9ee] bg-white text-[#151b2b]">
+              <ArrowLeft className="h-4 w-4" />
             </button>
-            <h1 className="truncate font-display text-[12px] font-bold leading-tight text-ink lg:text-[13.5px]">
-              Déposer des fonds
-            </h1>
+            <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#b81d2b]">PORTEFEUILLE</p><h1 className="text-xl font-bold tracking-tight text-[#151b2b]">Déposer des fonds</h1></div>
           </div>
-
-          <Link
-            href="/parametres/transactions"
-            className="inline-flex h-7.5 shrink-0 items-center gap-1 rounded-full bg-elev px-2.5 font-display text-[10px] font-medium text-ink transition-colors hover:bg-edge"
-          >
-            <History className="h-3 w-3" />
-            Historique
-          </Link>
+          <Link href="/parametres/transactions" className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#e7e9ee] bg-white px-3 text-xs font-semibold text-[#414957]"><History className="h-4 w-4" /> Historique</Link>
         </div>
-
-        <div className="mt-2.5 lg:mt-4">
-          <div className="space-y-2.5 lg:space-y-4">
-            {/* Bonus de dépôt : 50 % / 75 % / 100 % sur les trois premiers dépôts */}
-            <div className="rounded-xl border border-amber-500/25 bg-amber-500/8 px-3 py-2 text-[10px] leading-relaxed text-amber-900">
-              Bonus de dépôt : <strong>+50 %</strong> sur le 1<sup>er</sup> dépôt,{" "}
-              <strong>+75 %</strong> sur le 2<sup>e</sup>, <strong>+100 %</strong> sur le 3<sup>e</sup>
-              {bonusCapEur > 0 && (
-                <>
-                  {" "}· <strong>maximum {formatEurAsCurrency(bonusCapEur, currency)}</strong> par bonus
-                </>
-              )}{" "}
-              · mises 4× à cote ≥ 1,30 avant retrait du bonus · un retrait avant la fin des mises
-              annule le bonus restant.
-            </div>
-            {/* Montant compact */}
-            <section className="glass-card rounded-xl p-3 lg:rounded-2xl lg:p-4">
-              <label className="text-[9.5px] font-medium uppercase tracking-wider text-mist lg:text-[10px]">
-                Montant à créditer
-              </label>
-              <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-edge bg-elev/60 px-3 py-1.5 focus-within:border-betclic-red lg:py-2.5">
-                <input
-                  type="text"
-                  inputMode={
-                    currencyConfig.decimals === 0 ? "numeric" : "decimal"
-                  }
-                  value={amountText}
-                  onChange={(e) => setAmountText(e.target.value)}
-                  className="w-full bg-transparent text-center font-display text-[23px] font-bold tabular-nums text-ink outline-none lg:text-left lg:text-[16px] lg:font-medium"
-                  placeholder={String(currencyConfig.defaultDepositLocal)}
-                />
-                <span className="shrink-0 font-display text-[12px] font-medium text-dim lg:text-[13.5px]">
-                  {currencyConfig.symbol}
-                </span>
+        <PlayerNotice kind="deposit" />
+        <div className="mb-5 mt-3 flex items-center gap-2 text-[11px] font-semibold text-[#838a98]" aria-label="Étapes du dépôt">
+          <span className="flex items-center gap-1.5 text-[#d7192d]"><span className="grid h-6 w-6 place-items-center rounded-full bg-[#d7192d] text-white">1</span> Montant</span><span className="h-px flex-1 bg-[#e3e6eb]" />
+          <span className="flex items-center gap-1.5 text-[#343a46]"><span className="grid h-6 w-6 place-items-center rounded-full bg-white ring-1 ring-[#dce0e6]">2</span> Paiement</span><span className="h-px flex-1 bg-[#e3e6eb]" />
+          <span className="flex items-center gap-1.5"><span className="grid h-6 w-6 place-items-center rounded-full bg-white ring-1 ring-[#dce0e6]">3</span> Suivi</span>
+        </div>
+        <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
+          <div className="space-y-4">
+            <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.04)] sm:p-5">
+              <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">ÉTAPE 01</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Quel montant déposer ?</h2></div><span className="rounded-full bg-[#f3f4f6] px-3 py-1.5 text-[11px] font-bold text-[#525b6a]">{currency}</span></div>
+              <label htmlFor="deposit-amount" className="sr-only">Montant du dépôt</label>
+              <div className="mt-4 flex items-center gap-2 rounded-2xl border border-[#e4e7ec] bg-[#f8f9fb] px-4 py-3 focus-within:border-[#df2034]">
+                <input id="deposit-amount" type="text" inputMode={currencyConfig.decimals === 0 ? "numeric" : "decimal"} value={amountText} onChange={(e) => setAmountText(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[26px] font-bold tabular-nums text-[#151b2b] outline-none" placeholder={String(currencyConfig.defaultDepositLocal)} />
+                <span className="text-sm font-semibold text-[#6b7280]">{currencyConfig.symbol}</span>
               </div>
-
-              <p className="mt-2 text-center text-[10px] text-mist lg:hidden">Entre {formatLocalAmount(effectiveMinLocal, currency)} et {formatLocalAmount(currencyConfig.maxDepositLocal, currency)}</p>
-              <div className="mt-2 grid grid-cols-5 gap-1.5">
-                {currencyConfig.depositPresetsLocal.map((q) => {
-                  const active = localAmount === q;
-                  return (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => setAmountText(String(q))}
-                      className={cn(
-                        "h-8 rounded-lg px-1 font-display text-[9.5px] font-medium tabular-nums transition-colors lg:h-9 lg:rounded-xl lg:text-[10px]",
-                        active
-                          ? "bg-betclic-red text-white shadow-xs"
-                          : "bg-elev text-ink hover:bg-edge"
-                      )}
-                    >
-                      <span className="block truncate">
-                        {formatPresetChip(q, currency)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <p className="mt-2 text-[11px] text-[#7a8391]">Entre {formatLocalAmount(effectiveMinLocal, currency)} et {formatLocalAmount(currencyConfig.maxDepositLocal, currency)}</p>
+              <div className="mt-4 grid grid-cols-5 gap-1.5">{currencyConfig.depositPresetsLocal.map((q) => <button key={q} type="button" onClick={() => setAmountText(String(q))} aria-pressed={localAmount === q} className={cn("h-10 min-w-0 rounded-xl border text-[10px] font-semibold tabular-nums transition", localAmount === q ? "border-[#dc1f33] bg-[#fff1f2] text-[#c7192c]" : "border-[#eceef2] bg-white text-[#525b6a]")}><span className="block truncate px-0.5">{formatPresetChip(q, currency)}</span></button>)}</div>
             </section>
-
-            {/* Moyens de paiement compacts en ligne */}
-            <section className="glass-card rounded-xl p-3 lg:rounded-2xl lg:p-4">
-              <p className="text-[9.5px] font-medium uppercase tracking-wider text-mist lg:text-[10px]">
-                Moyen de paiement
-              </p>
-
-              <div className="mt-2 grid grid-cols-1 gap-1.5 lg:grid-cols-2">
-                {[
-                  {
-                    id: "mobile_money" as const,
-                    label: "Mobile Money",
-                    sub: countryConfig.mobileMoneyHint || "Transfert mobile",
-                    Icon: Smartphone,
-                    available: manualMethods.mobile_money,
-                  },
-                  {
-                    id: "sepa" as const,
-                    label: "Virement bancaire",
-                    sub: "IBAN / Réf. bancaire",
-                    Icon: Building2,
-                    available: manualMethods.sepa,
-                  },
-                  {
-                    id: "gift_card" as const, label: "Carte cadeau", sub: "Transcash, PCS, Paysafe...", Icon: Gift, available: manualMethods.gift_card,
-                  },
-                  {
-                    id: "sms" as const,
-                    label: "Paiement par SMS",
-                    sub: "Mobile Money · Bénin",
-                    Icon: MessageSquare,
-                    available: manualMethods.sms && smsAccounts.length > 0,
-                  },
-                  {
-                    id: "stripe" as const,
-                    label: "Carte bancaire ou prépayée",
-                    sub: stripeInfo?.enabled ? "Selon l’émetteur et le prestataire" : "Bientôt actif",
-                    Icon: CreditCard,
-                    available: Boolean(stripeInfo?.enabled),
-                  },
-                  {
-                    id: "paypal" as const,
-                    label: "PayPal",
-                    sub: paypalInfo?.enabled ? "Express" : "Bientôt actif",
-                    Icon: Wallet,
-                    available: Boolean(paypalInfo?.enabled),
-                  },
-                ].map((m) => {
-                  const selected = method === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      aria-pressed={selected}
-                      disabled={!m.available}
-                      onClick={() => {
-                        setMethod(m.id);
-                        setError(null);
-                      }}
-                      className={cn(
-                        "flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all lg:rounded-xl lg:p-3",
-                        selected
-                          ? "border-betclic-red bg-betclic-red/8"
-                          : "border-edge bg-elev/40 hover:border-ink/20",
-                        !m.available && "cursor-not-allowed opacity-50"
-                      )}
-                    >
-                      <PaymentMethodMark
-                        method={m.id}
-                        countryCode={countryConfig.code}
-                        fallback={
-                          <m.Icon
-                            className={cn(
-                              "h-4 w-4 shrink-0",
-                              selected ? "text-betclic-red" : "text-mist"
-                            )}
-                          />
-                        }
-                      />
-                      <div className="min-w-0">
-                        <span className="block truncate font-display text-[10.5px] font-medium leading-tight text-ink lg:text-[11px]">
-                          {m.label}
-                        </span>
-                        <span className="block truncate text-[9.5px] leading-tight text-dim lg:text-[10px]">
-                          {m.sub}
-                        </span>
-                      </div>
-                      <span aria-hidden="true" className={cn("ml-auto grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 lg:hidden", selected ? "border-betclic-red" : "border-dim")}>
-                        {selected && <span className="h-2 w-2 rounded-full bg-betclic-red" />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {method === "mobile_money" ? (
-                <MobileMoneyBrandStrip countryCode={countryConfig.code} className="mt-2" />
-              ) : null}
-
-              {error ? (
-                <p className="mt-2 rounded-lg bg-betclic-red/10 px-2.5 py-1.5 text-[10px] font-medium text-betclic-red">
-                  {error}
-                </p>
-              ) : null}
-
-              <div className="mt-3 space-y-1 text-[10.5px] text-mist lg:hidden"><div className="flex justify-between gap-2"><span>Montant demandé</span><span className="text-ink">{localFormatted || "—"}</span></div><div className="flex justify-between gap-2"><span>Frais</span><span>À confirmer</span></div></div>
-              <button
-                type="button"
-                disabled={!canSubmit}
-                onClick={() => void submit()}
-                className={cn(
-                  "mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl font-display text-[11px] font-medium transition-all lg:h-11 lg:text-[11.5px]",
-                  canSubmit
-                    ? "bg-win text-white shadow-sm active:scale-[0.99]"
-                    : "cursor-not-allowed bg-elev text-dim"
-                )}
-              >
-                {loading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <>
-                    <Lock className="h-3.5 w-3.5" />
-                    Créditer {validAmount ? localFormatted : ""}
-                  </>
-                )}
-              </button>
-              {isManual ? (
-                <p className="mt-2 text-center text-[10px] text-dim lg:hidden">
-                  Dépôt soumis à validation
-                </p>
-              ) : isSms ? null : (
-                <p className="mt-2 text-center text-[10px] text-dim lg:hidden">
-                  Paiement sécurisé par le prestataire
-                </p>
+            <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.04)] sm:p-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">ÉTAPE 02</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Choisir un moyen de paiement</h2><p className="mt-1 text-xs text-[#88909d]">Les moyens disponibles pour votre compte</p>
+              {configError ? <p role="alert" className="mt-4 rounded-xl bg-[#fff1f2] p-3 text-xs text-[#b42332]">Impossible de charger les moyens de paiement. Actualisez la page pour réessayer.</p> : !manualMethods ? <p role="status" className="mt-4 text-xs text-[#7a8391]">Chargement des moyens de paiement…</p> : options.length === 0 ? <p className="mt-4 rounded-xl bg-[#f7f8fa] p-3 text-xs text-[#7a8391]">Aucun moyen de paiement disponible pour le moment.</p> : (
+                <div className="mt-4 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Moyen de paiement">{options.map((option) => {
+                  const selected = selectedOption?.key === option.key;
+                  const Icon = option.method === "sepa" ? Building2 : option.method === "gift_card" ? Gift : option.method === "stripe" ? CreditCard : option.method === "paypal" ? Wallet : Smartphone;
+                  return <button key={option.key} type="button" role="radio" aria-checked={selected} onClick={() => { setSelectedOptionKey(option.key); setError(null); }} className={cn("flex min-h-[76px] items-center gap-3 rounded-2xl border p-3 text-left transition", selected ? "border-[#db2034] bg-[#fff7f8] ring-1 ring-[#db2034]/10" : "border-[#ebedf1] bg-white hover:border-[#d5d9e0]")}>
+                    <span className="grid h-10 min-w-10 place-items-center rounded-xl border border-[#eff0f2] bg-white px-1"><PaymentMethodMark method={option.brand ?? option.method} countryCode={countryConfig.code} max={option.brand ? 1 : 2} fallback={<Icon className="h-5 w-5 text-[#6b7280]" />} /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[12px] font-bold text-[#1c2432]">{option.label}</span><span className="mt-1 block text-[10px] leading-4 text-[#7d8694]">{option.description}</span></span>
+                    <span className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-full border", selected ? "border-[#d7192d] bg-[#d7192d] text-white" : "border-[#d3d8e0]")}>{selected && <Check className="h-3 w-3" />}</span>
+                  </button>;
+                })}</div>
               )}
-              {method === "stripe" && <p className="mt-2 text-center text-[10px] text-mist">Les cartes prépayées Visa, Mastercard ou American Express peuvent être refusées selon l’émetteur et le prestataire. La saisie et la validation se font chez le prestataire.</p>}
             </section>
+            {smsPayments.length > 0 && <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 sm:p-5"><div className="flex items-center justify-between gap-3"><h2 className="text-[15px] font-bold text-[#151b2b]">Suivi des demandes SMS</h2><button type="button" onClick={() => { void api.payments.sms.config().then((r) => setSmsPayments(r.payments ?? [])).catch(() => setError("Impossible d’actualiser les demandes SMS.")); }} className="rounded-lg bg-[#f3f4f6] px-3 py-2 text-[11px] font-semibold text-[#525b6a]">Actualiser</button></div><p className="mt-1 text-xs text-[#88909d]">Vos dernières demandes, y compris celles en attente</p><div className="mt-3 divide-y divide-[#eef0f3]">{smsPayments.map((payment) => <div key={payment.ref} className="flex items-center justify-between gap-3 py-3 text-xs"><div className="min-w-0"><p className="font-semibold text-[#253040]">{payment.operator.toUpperCase()} · {formatLocalAmount(payment.amountLocal, payment.currency)}</p><p className="mt-1 break-all text-[10px] text-[#89919e]">Réf. {payment.ref}</p></div><span className="text-right text-[11px] font-semibold text-[#626b79]">{smsPaymentStatusLabel(payment.status)}</span></div>)}</div></section>}
+            <details className="rounded-2xl border border-[#f2e5c9] bg-[#fffaf0] px-4 py-3 text-[11px] leading-relaxed text-[#866c34]"><summary className="cursor-pointer font-semibold">Informations sur le bonus de dépôt</summary><p className="mt-2">Bonus de dépôt : +50 % sur le 1er, +75 % sur le 2e et +100 % sur le 3e dépôt {bonusCapEur > 0 && <>· maximum {formatEurAsCurrency(bonusCapEur, currency)} par bonus</>} · mises 4× à cote ≥ 1,30 avant retrait du bonus ; un retrait anticipé annule le bonus restant.</p></details>
           </div>
+          <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.04)] sm:p-5 lg:sticky lg:top-4">
+            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">RÉCAPITULATIF</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Votre dépôt</h2>
+            <div className="mt-4 space-y-3 border-b border-[#eef0f3] pb-4 text-xs"><div className="flex justify-between gap-3"><span className="text-[#89919e]">Moyen</span><span className="text-right font-semibold text-[#253040]">{selectedOption?.label ?? "—"}</span></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Montant demandé</span><span className="font-semibold text-[#253040]">{localFormatted || "—"}</span></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Frais éventuels</span><span className="text-right text-[#626b79]">À vérifier auprès du prestataire</span></div></div>
+            <div className="mt-4 flex justify-between gap-3"><span className="text-xs font-semibold text-[#485161]">Montant demandé au crédit</span><span className="text-base font-bold text-[#151b2b]">{localFormatted || "—"}</span></div>
+            <p className="mt-2 text-[10px] leading-relaxed text-[#89919e]">Le solde est crédité après confirmation et vérification du paiement. Les frais éventuels peuvent être facturés séparément.</p>
+            {error && <p role="alert" className="mt-3 rounded-xl bg-[#fff1f2] p-3 text-xs text-[#b42332]">{error}</p>}
+            <button type="button" disabled={!canSubmit} onClick={() => void submit()} className={cn("mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white", canSubmit ? "bg-[#dc1026] active:scale-[0.99]" : "cursor-not-allowed bg-[#cdd2da]")}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Continuer <ChevronRight className="h-4 w-4" /></>}</button>
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#89919e]"><ShieldCheck className="h-3.5 w-3.5" /> Suivez vos demandes sur cette page et dans l’historique</p>
+          </section>
         </div>
       </div>
 
@@ -644,7 +430,7 @@ export default function DepositPage() {
         popupWindowRef={popupWindowRef}
       />
 
-      <SmsPaymentSheet session={smsSession} onClose={() => setSmsSession(null)} />
+      <SmsPaymentSheet session={smsSession} onClose={() => { setSmsSession(null); void api.payments.sms.config().then((r) => setSmsPayments(r.payments ?? [])).catch(() => {}); }} />
     </>
   );
 }
