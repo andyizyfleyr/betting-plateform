@@ -4,6 +4,8 @@ Cet inventaire est une photographie du catalogue statique `marketCatalog()` du p
 
 ## Vérifications et risques
 
+L'audit ciblé du règlement anticipé et la procédure de revue historique sont détaillés dans [`audit-reglement-et-historique.md`](audit-reglement-et-historique.md). Deux erreurs démontrées du règlement anticipé et le traitement d'un score manquant ont été corrigés ; l'impact historique en production n'a pas encore été quantifié.
+
 - L'application consulte les flux 1xBet déjà intégrés. Le droit d'utiliser ces points d'accès pour proposer des paris, les règles du flux et sa couverture contractuelle ne sont pas établis par cet audit. Aucune nouvelle API, clé, souscription ni garantie de disponibilité n'est ajoutée.
 - En live réel, une cote de résultat publiée exige une cotation fournisseur et les contrôles de score, fraîcheur, statut et incidents existants. Le marché 1X2 ne doit pas être réputé mathématiquement décidé par la seule minute ni par un maximum supposé de buts à venir. Les contrôles de fournisseur et de placement demeurent obligatoires.
 - Les lignes de handicap fournisseur autres qu'entières ou demi-entières ne sont plus proposées : leur règlement fractionné dans les paris simples et les combinés n'est pas démontré. Les tickets historiques ne sont pas recalculés par cette modification ; leur exposition éventuelle doit être auditée séparément.

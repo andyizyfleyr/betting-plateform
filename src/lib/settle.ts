@@ -7,6 +7,7 @@ import { settlePendingCombos } from "@/lib/combo";
 import {
   closingOddsFor,
   customMarketOdds,
+  hasValidMatchScore,
   isKnownMarket,
   marketSettle,
   minuteNumber,
@@ -76,6 +77,7 @@ export function resolveEarlyLiveMatchBet(
   if (match.status !== "live") return null;
   if (match.feedStatusNote === "VOIDED") return { won: false, voided: true };
   if (match.feedStatusNote?.startsWith("POSTPONED")) return null;
+  if (!hasValidMatchScore(match.homeScore, match.awayScore)) return null;
 
   const isManual = match.source === "manual";
   if (isManual && realSettlementMode !== "auto") return null;
@@ -183,6 +185,9 @@ async function settleRows(
 
   for (const { bet, match, overrideDecision } of rows) {
     if (!match) continue;
+    // Explicitly voided fixtures do not need a score. Otherwise wait for a
+    // valid persisted final/live score instead of silently settling as 0–0.
+    if (match.feedStatusNote !== "VOIDED" && !hasValidMatchScore(match.homeScore, match.awayScore)) continue;
     const { won, voided } = overrideDecision ?? resolveBet(bet, match);
 
     const payout = settlementPayout(bet, won, voided);
