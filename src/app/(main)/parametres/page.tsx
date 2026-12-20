@@ -333,18 +333,17 @@ export default function ParametresPage() {
         </div>
 
         <section aria-label="Mon profil" className="overflow-hidden rounded-[20px] border border-[#e8eaf0] bg-white">
-          <div className="flex items-center gap-3 p-4 sm:p-5">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#fff1f2] text-[#c91e32]"><User className="h-5 w-5" strokeWidth={2} /></span>
-            <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9aa2ae]">MON PROFIL</p><p className="mt-1 truncate text-sm font-bold text-[#151b2b]">{user?.name || "Votre profil"}</p>{user?.email && <p className="mt-0.5 truncate text-xs text-[#89919e]">{user.email}</p>}</div>
+          <div className="flex items-center gap-3 px-3.5 py-3 sm:px-4">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#fff1f2] text-[#c91e32]"><User className="h-4 w-4" strokeWidth={2} /></span>
+            <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-[#151b2b]">Mon profil <span className="font-medium text-[#7b8492]">· {user?.name || "Votre profil"}</span></p>{user?.email && <p className="mt-1 truncate text-[11px] text-[#89919e]">{user.email}</p>}</div>
             <button type="button" onClick={toggleProfilEditing} aria-label={profilEditing ? "Fermer la modification du profil" : "Modifier le nom"} aria-expanded={profilEditing} className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#e8eaf0] px-3 text-xs font-semibold text-[#515a68] hover:bg-[#f8f9fb]">{profilEditing ? <X className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}<span className="hidden sm:inline">{profilEditing ? "Fermer" : "Modifier"}</span></button>
           </div>
           {profilEditing && <div className="space-y-3 border-t border-[#eef0f3] p-4 sm:p-5"><label className="block"><span className="mb-1.5 block text-[11px] font-semibold text-[#737d8b]">Nom</span><input type="text" value={profilName} onChange={e => setProfilName(e.target.value)} placeholder="Votre nom" maxLength={80} className="h-11 w-full rounded-xl border border-[#e4e7ec] bg-[#f8f9fb] px-3 text-sm text-ink outline-none focus:border-betclic-red" /></label><button type="button" onClick={saveProfile} disabled={profilSaving} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-betclic-red text-sm font-semibold text-white disabled:opacity-60">{profilSaving && <Loader2 className="h-4 w-4 animate-spin" />}Enregistrer le profil</button></div>}
         </section>
 
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid items-start gap-3 lg:grid-cols-2">
           <section className="overflow-hidden rounded-[20px] border border-[#e8eaf0] bg-white">
-            <div className="px-4 pb-1 pt-4 sm:px-5"><h2 className="text-sm font-bold text-[#151b2b]">Activité</h2><p className="mt-1 text-[11px] text-[#89919e]">Retrouvez votre historique</p></div>
-            <Link href="/parametres/transactions" className="flex min-h-[72px] items-center gap-3 px-4 py-3 hover:bg-[#f8f9fb] sm:px-5"><IconBox><History className="h-4 w-4" strokeWidth={2.1} /></IconBox><span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-ink">Dernières opérations</span><span className="mt-1 block text-[11px] text-[#929aa7]">Consulter les transactions</span></span><ChevronRight className="h-4 w-4 shrink-0 text-dim" /></Link>
+            <Link href="/parametres/transactions" className="flex min-h-[60px] items-center gap-3 px-3.5 py-3 hover:bg-[#f8f9fb] sm:px-4"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#f3f4f7] text-[#4b5563]"><History className="h-4 w-4" strokeWidth={2.1} /></span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-ink">Activité</span><span className="mt-1 block text-[11px] text-[#929aa7]">Dernières opérations</span></span><ChevronRight className="h-4 w-4 shrink-0 text-dim" /></Link>
           </section>
           <section className="overflow-hidden rounded-[20px] border border-[#e8eaf0] bg-white">
             <div className="px-4 pb-1 pt-4 sm:px-5"><h2 className="text-sm font-bold text-[#151b2b]">Préférences</h2><p className="mt-1 text-[11px] text-[#89919e]">Personnalisez votre expérience</p></div>
