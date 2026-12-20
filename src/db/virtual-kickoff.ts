@@ -15,7 +15,7 @@ import {
 } from "@/lib/virtual-match";
 import {
   virtualScenarioToScriptedEvents,
-  type VirtualPlannedEvent,
+  virtualScenarioForMatch,
 } from "@/db/virtual-sim";
 
 // Le verrou transactionnel est partagé entre instances et utilisé par la création et le lancement.
@@ -25,8 +25,6 @@ export interface ClaimVirtualKickoffOptions {
   allowEarly?: boolean;
   /** Ignore exceptionnellement l’espacement global ; le plafond d’un direct reste actif. */
   ignoreRecentGap?: boolean;
-  /** Plan tiré par le moteur, persisté atomiquement avec le passage en direct. */
-  scenario?: readonly VirtualPlannedEvent[];
 }
 export async function claimVirtualKickoff(
   m: MatchRow,
@@ -112,6 +110,13 @@ export async function claimVirtualKickoff(
       )
         return null;
     }
+    // Re-read under lock: an admin may have changed the plan since the tick
+    // selected its candidate. A locked plan (including 0–0) always wins.
+    if (current.scenarioLocked && !Array.isArray(current.scriptedEvents)) return null;
+    const scenario = virtualScenarioForMatch(current);
+    const scriptedEvents = virtualScenarioToScriptedEvents(
+      scenario, resolveVirtualDurationSeconds(current.virtualDurationSeconds),
+    );
     await tx
       .update(matches)
       .set({
@@ -122,11 +127,9 @@ export async function claimVirtualKickoff(
         homeScore: current.homeScore ?? 0,
         awayScore: current.awayScore ?? 0,
         minute: formatVirtualClock(0),
-        ...(options?.scenario
-          ? { scriptedEvents: virtualScenarioToScriptedEvents(options.scenario) }
-          : {}),
+        scriptedEvents,
       })
       .where(and(eq(matches.id, m.id), eq(matches.status, "upcoming")));
-    return current;
+    return { ...current, scriptedEvents };
   });
 }

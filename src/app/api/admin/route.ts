@@ -2140,7 +2140,7 @@ async function handleAdminPost(
       }
       const forecast = await forceMatchFinalScore(mid, hs, as);
       if (!forecast) {
-        return NextResponse.json({ error: "Match introuvable ou déjà terminé" }, { status: 400 });
+        return NextResponse.json({ error: "Score impossible : match terminé, score inférieur au score actuel ou temps insuffisant." }, { status: 400 });
       }
       await logAdminAction({
         actorId,
