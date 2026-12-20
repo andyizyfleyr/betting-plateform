@@ -52,7 +52,7 @@ export function SlideToCashOut({
   const [desktopConfirm, setDesktopConfirm] = useState(false);
 
   const { shown, trend } = useOddsDisplay(amount, 4200);
-  const profit = Math.round((amount - stake) * 100) / 100;
+  const profit = Math.round((amount - stake) * 1_000_000) / 1_000_000;
   const inProfit = profit >= 0.01;
 
   const measureTrack = useCallback(() => {

@@ -35,7 +35,7 @@ import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { writeUserPreferences } from "@/lib/user-preferences";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
 import { useComboStore } from "@/lib/combo-store";
-import { cn, eur, formatPlacedAt } from "@/lib/format";
+import { availableBalance, cn, eur, formatPlacedAt } from "@/lib/format";
 
 export default function ParametresPage() {
   const {
@@ -269,7 +269,7 @@ export default function ParametresPage() {
           <div className="min-w-0">
             <p className="text-[10px] font-medium uppercase tracking-wider text-dim">Solde disponible</p>
             {balanceVisible ? (
-              <AnimatedNumber value={user?.balance ?? 0} format={eur} className="mt-1 block font-display text-[23px] font-bold leading-tight tabular-nums text-ink" />
+              <AnimatedNumber value={user?.balance ?? 0} format={availableBalance} className="mt-1 block font-display text-[23px] font-bold leading-tight tabular-nums text-ink" />
             ) : (
               <span className="mt-1 block text-[23px] font-bold leading-tight tabular-nums" aria-label="Solde masqué">••••••</span>
             )}

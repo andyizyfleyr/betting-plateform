@@ -13,10 +13,10 @@
         "image": "latest"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://betting-plateform.netlify.app",
+        "EXPO_PUBLIC_API_URL": "https://be-plateform.vercel.app",
         "EAS_BUILD_NO_EXPO_GO_WARNING": "true",
         "EXPO_NO_TELEMETRY": "1",
-        "EXPO_PUBLIC_ADMIN_UPDATES_URL": "https://betting-plateform.netlify.app/api/admin-expo"
+        "EXPO_PUBLIC_ADMIN_UPDATES_URL": "https://be-plateform.vercel.app/api/admin-expo"
       }
     },
     "apk": {
@@ -28,10 +28,10 @@
       },
       "env": {
         "NODE_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://betting-plateform.netlify.app",
+        "EXPO_PUBLIC_API_URL": "https://be-plateform.vercel.app",
         "EAS_BUILD_NO_EXPO_GO_WARNING": "true",
         "EXPO_NO_TELEMETRY": "1",
-        "EXPO_PUBLIC_ADMIN_UPDATES_URL": "https://betting-plateform.netlify.app/api/admin-expo"
+        "EXPO_PUBLIC_ADMIN_UPDATES_URL": "https://be-plateform.vercel.app/api/admin-expo"
       }
     },
     "production": {
@@ -43,10 +43,10 @@
       },
       "env": {
         "NODE_ENV": "production",
-        "EXPO_PUBLIC_API_URL": "https://betting-plateform.netlify.app",
+        "EXPO_PUBLIC_API_URL": "https://be-plateform.vercel.app",
         "EAS_BUILD_NO_EXPO_GO_WARNING": "true",
         "EXPO_NO_TELEMETRY": "1",
-        "EXPO_PUBLIC_ADMIN_UPDATES_URL": "https://betting-plateform.netlify.app/api/admin-expo"
+        "EXPO_PUBLIC_ADMIN_UPDATES_URL": "https://be-plateform.vercel.app/api/admin-expo"
       }
     }
   }

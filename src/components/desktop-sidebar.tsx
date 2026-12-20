@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { History, Layers, Loader2, LogOut, Plus, ShieldCheck, SlidersHorizontal, Ticket, TrendingUp, Trophy, Wallet, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 import { computeComboQuote } from "@/lib/combo-math";
-import { cn, eur, formatOdds, initials, teamHue } from "@/lib/format";
+import { cn, eur, availableBalance, formatOdds, initials, teamHue } from "@/lib/format";
 import { AnimatedNumber } from "./animated-number";
 import { PulseLogo } from "./pulse-logo";
 import { useApp, useFeedMatches } from "./providers";
@@ -210,7 +210,7 @@ export function DesktopSidebar() {
             </div>
             <AnimatedNumber
               value={balance}
-              format={eur}
+              format={availableBalance}
               className="mt-1 block font-display text-[14.5px] font-medium leading-tight tabular-nums text-ink"
             />
             <button

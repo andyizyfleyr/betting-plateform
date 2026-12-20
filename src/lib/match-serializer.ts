@@ -14,7 +14,6 @@ import {
   computeRealLiveHeadline1x2Odds,
   isRealMatchKickoffReached,
   isRealMatchPostIncidentSuspended,
-  minuteNumber,
   type MarketGroup,
 } from "@/lib/markets";
 import { clampDisplayOdds } from "@/db/fixtures";
@@ -23,6 +22,7 @@ import {
   sanitizeMatchEvents,
 } from "@/lib/match-events";
 import { isRealMatchFeedStale } from "@/lib/real-sports-feed";
+import { getLiveQuote } from "@/lib/odds-1xbet";
 import { teamLogo } from "@/lib/team-logos";
 import {
   VIRTUAL_ENDED_LABEL,
@@ -300,13 +300,15 @@ function serializePublicMatchInternal(
     const kickoffReached = !postponed && isRealMatchKickoffReached(m, now);
     const postIncidentSuspended = isRealMatchPostIncidentSuspended(m, now);
     const feedStale = isRealMatchFeedStale(m, now);
-    const lateLock = m.status === "live" && minuteNumber(m.minute) >= 88;
+    const providerUnavailable = m.status === "live" && !getLiveQuote(
+      m.homeTeam, m.awayTeam, m.homeScore ?? 0, m.awayScore ?? 0,
+    );
     const effectiveSuspended =
       Boolean(m.suspended) ||
       kickoffReached ||
       postIncidentSuspended ||
       feedStale ||
-      lateLock;
+      providerUnavailable;
     // Motif exposé au client (diagnostic « marchés grisés ») : une seule raison, la première
     // rencontrée dans l'ordre de priorité ci-dessus.
     const suspendReason = !effectiveSuspended
@@ -319,15 +321,17 @@ function serializePublicMatchInternal(
             ? "post_incident"
             : feedStale
               ? "feed_stale"
-              : "late_lock";
+              : "provider_unavailable";
     let markets: MarketGroup[];
     let marketCount: number;
     if (slim) {
       const built = buildRealMatchResultMarket(m, now);
-      markets = clampMarketOdds(built.result ? [built.result] : []);
+      const groups = built.result ? [built.result] : [];
+      markets = m.status === "live" ? groups : clampMarketOdds(groups);
       marketCount = built.marketCount;
     } else {
-      markets = clampMarketOdds(buildRealMatchMarkets(m, now));
+      const groups = buildRealMatchMarkets(m, now);
+      markets = m.status === "live" ? groups : clampMarketOdds(groups);
       marketCount = markets.length;
     }
     const resGroup = markets.find((g) => g.key === "result");
@@ -338,7 +342,7 @@ function serializePublicMatchInternal(
       (m.oddsDraw != null &&
         !resGroup.outcomes.some((o) => o.key === "draw"));
     const liveHeadline = missingResultOdds
-      ? m.status === "live"
+      ? m.status === "live" && !providerUnavailable
         ? computeRealLiveHeadline1x2Odds(m)
         : {
             oddsHome: m.oddsHome,
@@ -376,9 +380,9 @@ function serializePublicMatchInternal(
       source: "manual" as const,
       homeLogo: teamLogo(m.homeTeam, m.homeLogo),
       awayLogo: teamLogo(m.awayTeam, m.awayLogo),
-      oddsHome: clampDisplayOdds(oddsHome) ?? oddsHome,
-      oddsDraw: clampDisplayOdds(oddsDraw) ?? oddsDraw,
-      oddsAway: clampDisplayOdds(oddsAway) ?? oddsAway,
+      oddsHome: m.status === "live" ? oddsHome : (clampDisplayOdds(oddsHome) ?? oddsHome),
+      oddsDraw: m.status === "live" ? oddsDraw : (clampDisplayOdds(oddsDraw) ?? oddsDraw),
+      oddsAway: m.status === "live" ? oddsAway : (clampDisplayOdds(oddsAway) ?? oddsAway),
       kickoffReached,
       postponed,
       suspended: effectiveSuspended,

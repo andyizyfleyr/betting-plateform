@@ -8,7 +8,7 @@
  *  3. Déploie `party/index.ts` (`pulse-bet`) avec `PARTYKIT_SECRET` chiffré et `APP_URL` en une seule passe,
  *     en conservant le terminal interactif (TTY) au cas où Cloudflare demande de choisir ton sous-domaine `workers.dev`.
  *  4. Récupère automatiquement l'URL `pulse-bet.<sous-domaine>.workers.dev`, met à jour `.env.local` et affiche
- *     les 2 lignes prêtes à coller dans Netlify -> Site configuration -> Environment variables.
+ *     les 2 lignes prêtes à coller dans Vercel -> Settings -> Environment Variables.
  */
 
 import { spawnSync } from "node:child_process";
@@ -22,7 +22,7 @@ const ENV_LOCAL_PATH = path.join(ROOT, ".env.local");
 const SECRETS_TMP_PATH = path.join(ROOT, ".wrangler-secrets.tmp.json");
 const DEPLOY_OUT_TMP_PATH = path.join(ROOT, ".wrangler-deploy.tmp.jsonl");
 const DEFAULT_APP_URL =
-  process.env.APP_URL?.trim() || "https://betting-plateform.netlify.app";
+  process.env.APP_URL?.trim() || "https://be-plateform.vercel.app";
 
 function readExistingEnvVar(filePath, key) {
   if (!fs.existsSync(filePath)) return null;
@@ -182,12 +182,12 @@ async function main() {
   console.log("  Serveur Temps Réel déployé avec succès !");
   console.log("==========================================================");
   console.log(
-    "\n[3/3] Copie ces 2 variables dans Netlify (Site configuration -> Environment variables) :\n"
+    "\n[3/3] Copie ces 2 variables dans Vercel (Settings -> Environment Variables) :\n"
   );
   console.log(`PARTYKIT_HOST=${finalHost}`);
   console.log(`PARTYKIT_SECRET=${secret}`);
   console.log(
-    "\nPuis déclenche un redéploiement Netlify : le site Web et l'app Android basculeront"
+    "\nPuis déclenche un redéploiement Vercel : le site Web et l'app Android basculeront"
   );
   console.log("automatiquement sur les WebSockets temps réel (< 50 ms) !\n");
 }

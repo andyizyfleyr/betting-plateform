@@ -1,4 +1,6 @@
 import React, { memo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { prefetchMobileMatchDetail } from "@/lib/match-detail-prefetch";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronRight, Lock } from "lucide-react-native";
@@ -14,7 +16,7 @@ import { useLiveMatchClock } from "./live-match-clock";
 import {
   OddsTrendCorner,
   oddsTrendTextColor,
-  useOddsDisplay,
+  useOddsTrend,
 } from "./odds-trend-corner";
 import { SportIcon } from "./sport-icon";
 import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
@@ -89,7 +91,8 @@ function OddsCell({
 }) {
   const { oddsFormat, toast, hapticsEnabled } = useApp();
   const toggleComboLeg = useComboStore((s) => s.toggle);
-  const { shown, trend } = useOddsDisplay(odds);
+  const shown = odds;
+  const trend = useOddsTrend(shown);
   const active = Boolean(selected || inCombo);
 
   const handleLongPress = () => {
@@ -381,12 +384,14 @@ function MatchCardInner({
   homeCard?: boolean;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const isLive = match.status === "live";
   const isFinished = match.status === "finished";
   const isUpcoming = match.status === "upcoming";
   const isReal = match.source === "manual";
 
   const navigateDetail = () => {
+    if (!isFinished) prefetchMobileMatchDetail(queryClient, match.id);
     if (isFinished) {
       router.push(`/resultats/${match.id}`);
     } else {
@@ -404,6 +409,9 @@ function MatchCardInner({
       ]}
     >
       <Pressable
+        onPressIn={() => {
+          if (!isFinished) prefetchMobileMatchDetail(queryClient, match.id);
+        }}
         onPress={navigateDetail}
         style={({ pressed }) => [pressed && { opacity: 0.82 }]}
       >

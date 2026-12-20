@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import {
   ensureGameLinesForMatch,
   oddsProviderVersion,
-  refreshOddsProvider,
+  refreshOddsProviderForRead,
 } from "@/lib/odds-1xbet";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
@@ -100,7 +100,7 @@ export async function GET(
     // Cotes live réelles : rafraîchies au plus toutes les 12 s, **sans bloquer la réponse**
     // (la fiche doit peindre les marchés tout de suite, les cotes arrivent au tick suivant).
     // Déclenché seulement après validation de l'identifiant (pas de travail sur requête invalide).
-    void refreshOddsProvider().catch(() => undefined);
+    await refreshOddsProviderForRead();
 
     const result = await runSingleflight(
       manualRefresh ? `api:match:${matchId}:refresh` : `api:match:${matchId}`,

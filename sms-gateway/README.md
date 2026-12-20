@@ -46,7 +46,7 @@ npx expo run:android --variant release
 ## Configuration sur le téléphone
 
 1. Ouvrir l'application → renseigner :
-   - **Adresse du serveur** : `https://betting-plateform.netlify.app`
+   - **Adresse du serveur** : `https://be-plateform.vercel.app`
    - **Secret partagé** : la valeur exacte de `SMS_GATEWAY_SECRET` sur Vercel
    - **Identifiant** : généré automatiquement (`PHONE-XXXXXXXX`), modifiable
    - **Expéditeurs autorisés** : noms exacts affichés par la messagerie

@@ -5,8 +5,8 @@
  *  1. Chaque pays est lié automatiquement et exclusivement à sa devise officielle ISO 4217.
  *  2. Toute la comptabilité interne PostgreSQL (`balance`, `stake`, `potentialWin`, `deposits.amount`,
  *     `withdrawals.amount`) reste stockée en pivot `EUR` haute précision (`roundEurPivot`, 6 décimales)
- *     afin de garantir un aller-retour local -> EUR -> local sans perte d'arrondi (0 dérive sur XOF/GNF/CDF/NGN)
- *     et des statistiques Admin / gestion du risque 100 % unifiées.
+ *     pour unifier les statistiques Admin et la gestion du risque. Cette précision
+ *     implique des arrondis et ne garantit pas une exactitude absolue pour tous les taux.
  *  3. Les paliers rapides, mises par défaut, plafonds et messages de validation s'adaptent
  *     automatiquement à la devise officielle du joueur.
  */
@@ -938,46 +938,39 @@ export function maxSpendableLocalFromEur(
 ): number {
   if (!Number.isFinite(balanceEur) || balanceEur <= 0) return 0;
   const cfg = getCurrencyConfig(currency);
-  const raw = balanceEur * cfg.rateFromEur;
-  if (cfg.decimals === 0) {
-    return Math.max(0, Math.floor(raw + 1e-6));
+  if (!Number.isFinite(cfg.rateFromEur) || cfg.rateFromEur <= 0) return 0;
+  const scale = cfg.decimals === 0 ? 1 : 100;
+  const balance = balanceEur;
+
+  // Chercher en unités locales entières. Comparer les montants APRÈS la même
+  // conversion au pivot que celle utilisée pour débiter le compte : un simple
+  // floor(balance * taux) perd une unité lorsque le pivot a été arrondi.
+  let low = 0;
+  let high = Math.min(
+    Number.MAX_SAFE_INTEGER,
+    Math.ceil((balance + 0.0000005) * cfg.rateFromEur * scale) + 1
+  );
+  while (low < high) {
+    const mid = low + Math.ceil((high - low) / 2);
+    if (localToEur(mid / scale, currency) <= balance) low = mid;
+    else high = mid - 1;
   }
-  return Math.max(0, Math.floor((raw + 1e-6) * 100) / 100);
+  return low / scale;
 }
 
+/** Convertit une saisie locale vers le pivot, sans la modifier selon le solde. */
 export function localToEur(
   localAmount: number,
-  currency: unknown,
-  balanceEurCap?: number
+  currency: unknown
 ): number {
   if (!Number.isFinite(localAmount) || localAmount <= 0) return 0;
   const cfg = getCurrencyConfig(currency);
+  if (!Number.isFinite(cfg.rateFromEur) || cfg.rateFromEur <= 0) return 0;
   const cleanLocal =
     cfg.decimals === 0
       ? Math.round(localAmount)
       : Math.round(localAmount * 100) / 100;
-
-  if (cfg.rateFromEur === 1) {
-    const exactEur = Math.round(cleanLocal * 100) / 100;
-    if (
-      balanceEurCap !== undefined &&
-      balanceEurCap >= 0 &&
-      exactEur > balanceEurCap &&
-      exactEur - balanceEurCap <= 0.005
-    ) {
-      return roundEurPivot(balanceEurCap);
-    }
-    return exactEur;
-  }
-
-  const pivot = roundEurPivot(cleanLocal / cfg.rateFromEur);
-  if (balanceEurCap !== undefined && balanceEurCap >= 0) {
-    const unitStepEur = (cfg.decimals === 0 ? 1 : 0.01) / cfg.rateFromEur;
-    if (pivot > balanceEurCap && pivot - balanceEurCap <= unitStepEur * 0.65) {
-      return roundEurPivot(balanceEurCap);
-    }
-  }
-  return pivot;
+  return roundEurPivot(cleanLocal / cfg.rateFromEur);
 }
 
 export function formatLocalAmount(
@@ -1024,6 +1017,11 @@ export function formatPresetChip(localAmount: number, currency: unknown): string
   return formatLocalAmount(localAmount, currency, {
     forceNoDecimalsIfInt: true,
   });
+}
+
+/** Solde utilisable en unités locales, sans modifier le solde pivot ni arrondir au-dessus des fonds. */
+export function formatSpendableBalance(balanceEur: number, currency: unknown): string {
+  return formatLocalAmount(maxSpendableLocalFromEur(balanceEur, currency), currency);
 }
 
 export function formatLocalInputString(

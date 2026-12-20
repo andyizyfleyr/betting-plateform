@@ -37,7 +37,6 @@ import {
   roundOdds2,
   type OddsChangedDetails,
 } from "@/lib/odds-lock";
-import { AnimatedNumber } from "@/components/animated-number";
 import { CouponCodeBox } from "@/components/coupon-code-box";
 import { BetslipMobileActions } from "@/components/betslip-mobile-actions";
 import { OddsLockControls } from "@/components/odds-lock-controls";
@@ -45,7 +44,6 @@ import {
   OddsTrendCorner,
   oddsTrendTextClass,
   useOddsTrend,
-  useOddsDisplay,
 } from "@/components/odds-trend-corner";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { TeamAvatar } from "@/components/team-avatar";
@@ -69,16 +67,17 @@ function LegLiveOddsBadge({
   odds: number;
   oddsFormat: "decimal" | "fractional";
 }) {
-  const { shown, trend } = useOddsDisplay(odds);
+  const trend = useOddsTrend(odds);
   return (
     <span
+      data-testid="betslip-leg-odds"
       className={cn(
         "relative shrink-0 rounded-md bg-white px-2 py-0.5 font-display text-[10.5px] font-semibold tabular-nums shadow-2xs transition-colors duration-200",
         oddsTrendTextClass(trend)
       )}
     >
       <OddsTrendCorner trend={trend} />
-      {formatOdds(shown, oddsFormat)}
+      {formatOdds(odds, oddsFormat)}
     </span>
   );
 }
@@ -187,18 +186,16 @@ export default function BetslipPage() {
         ]);
 
         const nextDetails: Record<number, ClientMatch> = {};
-        const freshList: ClientMatch[] = [];
         for (const r of detailResults) {
           if (r?.match) {
+            const serverAt = r.serverTime ? Date.parse(r.serverTime) : 0;
+            const validAt = Number.isFinite(serverAt) ? serverAt : 0;
+            if (validAt < (detailAtRef.current.get(r.match.id) ?? 0)) continue;
+            detailAtRef.current.set(r.match.id, validAt);
             nextDetails[r.match.id] = r.match;
-            freshList.push(r.match);
           }
         }
         if (Object.keys(nextDetails).length > 0) {
-          const receivedAtMs = Date.now();
-          for (const idStr of Object.keys(nextDetails)) {
-            detailAtRef.current.set(Number(idStr), receivedAtMs);
-          }
           // Source unique : chaque fiche fraîche est propagée vers les caches
           // partagés (`matchDetail` + `matches`) pour que toutes les pages
           // affichent la même valeur sur cette sélection.
@@ -217,10 +214,6 @@ export default function BetslipPage() {
             }
             return changed ? { ...prev, ...nextDetails } : prev;
           });
-        }
-        if (forceRefresh && freshList.length > 0 && feedMatches) {
-          const byFresh = new Map(freshList.map((m) => [m.id, m]));
-          setFeedMatches(feedMatches.map((m) => byFresh.get(m.id) ?? m));
         }
         if (hasPredLegs) setLivePredictions(pRes.questions);
         setNowMs(Date.now());
@@ -257,8 +250,10 @@ export default function BetslipPage() {
     }
     // Âge du cache liste partagé : un snapshot de liste plus ancien que la
     // fiche détail locale ne doit pas écraser le groupe « résultat ».
-    const feedAtMs =
-      queryClient.getQueryState(pulseQueryKeys.matches)?.dataUpdatedAt ?? 0;
+    const feedServerTime = queryClient.getQueryData<{ serverTime?: string }>(
+      pulseQueryKeys.matchesSlim,
+    )?.serverTime;
+    const feedAtMs = feedServerTime ? Date.parse(feedServerTime) || 0 : 0;
     for (const slimOrFull of feedMatches ?? []) {
       const prev = map.get(slimOrFull.id);
       map.set(
@@ -408,8 +403,8 @@ export default function BetslipPage() {
         ? Math.round(parsed)
         : Math.round(parsed * 100) / 100
       : 0;
-  const stake = localToEur(localStake, currency, balance);
-  const overBalance = Boolean(user) && stake > balance + 1e-5;
+  const stake = localToEur(localStake, currency);
+  const overBalance = Boolean(user) && stake > balance;
   const belowMin = localStake > 0 && localStake < currencyConfig.minStakeLocal;
   const isCombo = enrichedLegs.length >= 2;
   const hasClosedLeg = enrichedLegs.some((l) => l.closed);
@@ -924,11 +919,8 @@ export default function BetslipPage() {
             <div className="space-y-1.5 border-t border-edge pt-2.5 text-[11px]">
               <div className="flex items-center justify-between text-mist">
                 <span>{isCombo ? "Cote totale" : "Cote"}</span>
-                <span className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
-                  <AnimatedNumber
-                    value={quote.totalOdds}
-                    format={(n) => formatOdds(n, oddsFormat)}
-                  />
+                <span data-testid="betslip-total-odds" className="font-display text-[11.5px] font-semibold tabular-nums text-ink">
+                  {formatOdds(quote.totalOdds, oddsFormat)}
                 </span>
               </div>
               {quote.boostAmount > 0 && (
@@ -944,15 +936,9 @@ export default function BetslipPage() {
                   Gain potentiel
                 </span>
                 <span className="font-display text-[13.5px] font-semibold tabular-nums text-win">
-                  <AnimatedNumber value={quote.potentialWin} format={eur} />
+                  {eur(quote.potentialWin)}
                 </span>
               </div>
-              {maxPayoutEur > 0 && (
-                <div className="flex items-center justify-between text-[10px] text-dim">
-                  <span>Plafond de gain</span>
-                  <span className="font-display tabular-nums">{eur(maxPayoutEur)}</span>
-                </div>
-              )}
             </div>
 
             {/* Alertes éventuelles */}

@@ -279,7 +279,7 @@ export function AdminSmsRelayCard() {
               onChangeText={setEndpoint}
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder="https://betting-plateform.netlify.app"
+              placeholder="https://be-plateform.vercel.app"
               placeholderTextColor={COLORS.dim}
               style={styles.input}
             />

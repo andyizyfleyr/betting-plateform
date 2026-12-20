@@ -1,5 +1,5 @@
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
-import { refreshOddsProvider } from "@/lib/odds-1xbet";
+import { refreshOddsProviderForRead } from "@/lib/odds-1xbet";
 import { isPostponedMatch } from "@/lib/match-visibility";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { NextRequest, NextResponse } from "next/server";
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   // (le modèle interne prend le relais en cas d'indisponibilité du flux).
   // Non bloquant : la réponse part sans attendre le provider, le rafraîchissement
   // continue en arrière-plan (aligné sur GET /api/matches/[id] qui fait déjà `void`).
-  void refreshOddsProvider().catch(() => undefined);
+  await refreshOddsProviderForRead();
   enterDbEgressRoute("GET /api/matches");
   // Filet de sécurité : si la passerelle SMS ne donne plus signe de vie, les
   // alertes admin partent quand même grâce au trafic joueur (throttlé 2 min).

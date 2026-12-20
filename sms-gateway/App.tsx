@@ -59,7 +59,7 @@ async function requestSmsPermissions(): Promise<boolean> {
 
 const DEFAULT_ENDPOINT =
   (Constants.expoConfig?.extra as { defaultEndpoint?: string } | undefined)?.defaultEndpoint ??
-  "https://betting-plateform.netlify.app";
+  "https://be-plateform.vercel.app";
 
 const DEFAULT_SENDERS = "Moov Money,MoovMoney,Moov,MTN MoMo,MOMO,MTN,Celtiis Cash,Celtiis";
 

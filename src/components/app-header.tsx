@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2, LogOut, Plus, ShieldCheck, User } from "lucide-react";
 import { api } from "@/lib/api";
-import { cn, eur, initials } from "@/lib/format";
+import { cn, availableBalance, initials } from "@/lib/format";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
 import { AnimatedNumber } from "./animated-number";
 import { PulseLogo } from "./pulse-logo";
@@ -152,7 +152,7 @@ export function AppHeader() {
               onPointerLeave={clearBalanceLongPress}
               onPointerCancel={clearBalanceLongPress}
               onContextMenu={(e) => e.preventDefault()}
-              aria-label="Solde et rechargement · appui long pour masquer le solde"
+              aria-label="Solde disponible et rechargement · appui long pour masquer le solde"
               className="flex h-[33px] items-center gap-1.5 rounded-full border border-edge bg-elev pl-2.5 pr-1 transition-transform active:scale-[0.98] select-none"
             >
               {balanceHidden ? (
@@ -160,7 +160,7 @@ export function AppHeader() {
               ) : (
                 <AnimatedNumber
                   value={balance}
-                  format={eur}
+                  format={availableBalance}
                   className="font-display text-[12px] font-medium tabular-nums text-ink"
                 />
               )}
@@ -290,7 +290,7 @@ export function AppHeader() {
                 onPointerLeave={clearBalanceLongPress}
                 onPointerCancel={clearBalanceLongPress}
                 onContextMenu={(e) => e.preventDefault()}
-                aria-label="Solde et dépôt · appui long pour masquer le solde"
+                aria-label="Solde disponible et dépôt · appui long pour masquer le solde"
                 className="flex h-8.5 select-none items-center gap-2 rounded-full bg-white pl-3 pr-1 text-ink shadow-xs transition-transform hover:scale-[1.01] active:scale-[0.99]"
               >
                 {balanceHidden ? (
@@ -298,7 +298,7 @@ export function AppHeader() {
                 ) : (
                   <AnimatedNumber
                     value={balance}
-                    format={eur}
+                    format={availableBalance}
                     className="font-display text-[12px] font-medium tabular-nums text-ink"
                   />
                 )}

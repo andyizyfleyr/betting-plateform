@@ -38,8 +38,8 @@ jobs:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
       NODE_ENV: production
-      EXPO_PUBLIC_API_URL: ${{ vars.PULSE_ORIGIN || 'https://betting-plateform.netlify.app' }}
-      EXPO_PUBLIC_ADMIN_UPDATES_URL: ${{ vars.PULSE_ORIGIN || 'https://betting-plateform.netlify.app' }}/api/admin-expo
+      EXPO_PUBLIC_API_URL: ${{ vars.PULSE_ORIGIN || 'https://be-plateform.vercel.app' }}
+      EXPO_PUBLIC_ADMIN_UPDATES_URL: ${{ vars.PULSE_ORIGIN || 'https://be-plateform.vercel.app' }}/api/admin-expo
     steps:
       - uses: actions/checkout@v4
 

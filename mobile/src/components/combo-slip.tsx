@@ -35,7 +35,6 @@ import {
   formatLocalInputString,
   localToEur,
 } from "@/lib/countries";
-import { oddsStableThreshold } from "@/components/odds-trend-corner";
 import { eur, formatOdds } from "@/lib/format";
 import { useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
@@ -165,8 +164,9 @@ export function ComboSheet() {
             }
             if (
               nextOdds != null &&
-              Math.abs(roundOdds2(nextOdds) - leg.odds) >=
-                oddsStableThreshold(leg.odds)
+              Number.isFinite(nextOdds) &&
+              roundOdds2(nextOdds) > 1 &&
+              roundOdds2(nextOdds) !== roundOdds2(leg.odds)
             ) {
               updates.push({
                 kind: "sport",
@@ -190,8 +190,9 @@ export function ComboSheet() {
                     null);
             if (
               optOdds != null &&
-              Math.abs(roundOdds2(optOdds) - leg.odds) >=
-                oddsStableThreshold(leg.odds)
+              Number.isFinite(optOdds) &&
+              roundOdds2(optOdds) > 1 &&
+              roundOdds2(optOdds) !== roundOdds2(leg.odds)
             ) {
               updates.push({
                 kind: "prediction",
@@ -242,13 +243,13 @@ export function ComboSheet() {
         ? Math.round(parsed)
         : Math.round(parsed * 100) / 100
       : 0;
-  const stake = localToEur(localStake, currency, balance);
-  const overBalance = Boolean(user) && stake > balance + 1e-5;
+  const stake = localToEur(localStake, currency);
+  const overBalance = Boolean(user) && stake > balance;
   const belowMin = localStake > 0 && localStake < currencyConfig.minStakeLocal;
   const enoughLegs = orderedLegs.length >= MIN_COMBO_LEGS;
 
   const quote = computeComboQuote(
-    orderedLegs.map((l) => l.odds),
+    orderedLegs.map((l) => roundOdds2(l.odds)),
     stake, maxPayoutEur
   );
   const nextBoost = nextComboBoostTier(quote.eligibleLegs);
@@ -491,7 +492,7 @@ export function ComboSheet() {
                         {leg.selectionLabel}
                       </Text>
                       <Text style={styles.legOddsText}>
-                        {leg.odds > 1 ? formatOdds(leg.odds, oddsFormat) : "Actualisation…"}
+                        {leg.odds > 1 ? formatOdds(roundOdds2(leg.odds), oddsFormat) : "Actualisation…"}
                       </Text>
                     </View>
                   </View>
@@ -552,7 +553,6 @@ export function ComboSheet() {
                   </Text>
                 </View>
 
-                <Text style={styles.quoteLabel}>Plafond de gain: {eur(maxPayoutEur)}</Text>
                 <Pressable
                   disabled={!canSubmit}
                   onPress={() => void submitCombo()}

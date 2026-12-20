@@ -99,7 +99,7 @@ function resolveApiBaseUrl(): string {
   if (extra.apiBaseUrl && extra.apiBaseUrl.trim().length > 0) {
     return extra.apiBaseUrl.trim().replace(/\/+$/, "");
   }
-  return "https://betting-plateform.netlify.app";
+  return "https://be-plateform.vercel.app";
 }
 
 export const API_BASE_URL = resolveApiBaseUrl();

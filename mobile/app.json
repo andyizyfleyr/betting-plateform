@@ -7,7 +7,7 @@
     "runtimeVersion": "pulse-sdk52-v1",
     "updates": {
       "enabled": true,
-      "url": "https://betting-plateform.netlify.app/api/expo",
+      "url": "https://be-plateform.vercel.app/api/expo",
       "checkAutomatically": "ALWAYS",
       "fallbackToCacheTimeout": 0,
       "requestHeaders": {
@@ -90,7 +90,7 @@
       ]
     ],
     "extra": {
-      "apiBaseUrl": "https://betting-plateform.netlify.app",
+      "apiBaseUrl": "https://be-plateform.vercel.app",
       "partykitHost": "pulse-bet.matiasanauld.workers.dev",
       "eas": {
         "projectId": "eccf1ced-02f9-44bd-84a9-50e9c0e4197f"

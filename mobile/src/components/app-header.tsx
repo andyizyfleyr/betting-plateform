@@ -5,7 +5,7 @@ import { LogOut, Plus, ShieldCheck } from "lucide-react-native";
 import { useApp } from "@/context/app-context";
 import { api } from "@/lib/api";
 import { toggleBalanceHidden, useBalanceHidden } from "@/lib/balance-visibility";
-import { eur } from "@/lib/format";
+import { availableBalance } from "@/lib/format";
 import { usePathname, useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 import { useComboStore } from "@/lib/combo-store";
@@ -118,7 +118,7 @@ export function AppHeader() {
               accessibilityLabel={
                 balanceHidden
                   ? "Solde masqué · appui long pour afficher le solde"
-                  : "Solde et rechargement · appui long pour masquer le solde"
+                  : "Solde disponible et rechargement · appui long pour masquer le solde"
               }
               style={({ pressed }) => [
                 styles.balancePill,
@@ -126,7 +126,7 @@ export function AppHeader() {
               ]}
             >
               <Text style={styles.balanceText}>
-                {balanceHidden ? "••••••" : eur(balance)}
+                {balanceHidden ? "••••••" : availableBalance(balance)}
               </Text>
               <View style={styles.plusCircle}>
                 <Plus size={14} color="#ffffff" strokeWidth={2.8} />
