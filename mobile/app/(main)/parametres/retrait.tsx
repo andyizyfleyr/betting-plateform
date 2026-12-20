@@ -1,8 +1,10 @@
+import { previousDepositStep, type DepositStep } from "@/lib/deposit-wizard";
 import { PaymentMethodMark } from "@/components/payment-method-mark";
 import { MobileMoneyBrandStrip } from "@/components/mobile-money-brand-strip";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +16,8 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import {
   ArrowLeft,
   ArrowUpRight,
+  ChevronRight,
+  ShieldCheck,
   Building2,
   Check,
   CreditCard,
@@ -36,7 +40,7 @@ import { eur } from "@/lib/format";
 import { BALANCE_MASK, useBalanceHidden } from "@/lib/balance-visibility";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { createIdempotencyKey } from "@/lib/http";
-import { useRouter } from "@/lib/router";
+import { useActivePathname, useRouter } from "@/lib/router";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
 import { PlayerNotice } from "@/components/player-notice";
 
@@ -73,6 +77,7 @@ const METHODS = [
 
 export default function WithdrawScreen() {
   const router = useRouter();
+  const activePathname = useActivePathname();
   const {
     authReady,
     sessionRestoring,
@@ -99,14 +104,29 @@ export default function WithdrawScreen() {
     setPrevCur(currency);
     setAmountText(String(currencyConfig.defaultWithdrawalLocal));
   }
+  const [step, setStep] = useState<DepositStep>(1);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [confirmForfeit, setConfirmForfeit] = useState(false);
+  const previousActivePath = useRef(activePathname);
+  useEffect(() => {
+    if (activePathname === "/parametres/retrait" && previousActivePath.current !== activePathname) {
+      setStep(1);
+      if (done) { setDone(false); setDestination(""); setError(null); }
+    }
+    previousActivePath.current = activePathname;
+  }, [activePathname, done]);
+  useEffect(() => {
+    if (activePathname !== "/parametres/retrait" || confirmForfeit || (!loading && (step === 1 || done))) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => { if (!loading) { setError(null); setStep(previousDepositStep(step)); } return true; });
+    return () => subscription.remove();
+  }, [activePathname, step, done, confirmForfeit, loading]);
+
   const inFlightRef = useRef(false);
   const idempotencySlotRef = useRef<{ key: string; sig: string } | null>(null);
 
-  const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [eligibility, setEligibility] = useState(() => {
     const cached = getCachedWallet();
     if (!cached) return null;
@@ -211,14 +231,12 @@ export default function WithdrawScreen() {
   const belowMin =
     localAmount > 0 && localAmount < currencyConfig.minWithdrawalLocal;
 
-  const canSubmit =
-    !loading &&
-    localAmount >= currencyConfig.minWithdrawalLocal &&
-    !overWithdrawable &&
-    destination.trim().length >= 4;
+  const validAmount = localAmount >= currencyConfig.minWithdrawalLocal && !overWithdrawable;
+  const validDestination = destination.trim().length >= 4 && destination.trim().length <= 120;
+  const canSubmit = !loading && validAmount && validDestination;
 
   const submit = async () => {
-    if (!canSubmit || inFlightRef.current) return;
+    if (step !== 3 || !canSubmit || inFlightRef.current) return;
     if (forfeitNeeded) {
       setConfirmForfeit(true);
       return;
@@ -227,7 +245,7 @@ export default function WithdrawScreen() {
   };
 
   const send = async (forfeit: boolean) => {
-    if (inFlightRef.current) return;
+    if (!canSubmit || inFlightRef.current) { setConfirmForfeit(false); return; }
     setConfirmForfeit(false);
     inFlightRef.current = true;
     const cleanDest = destination.trim();
@@ -280,310 +298,19 @@ export default function WithdrawScreen() {
     }
   };
 
-  return (
-    <>
-        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}>
-    <ScrollView
-      style={styles.page}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      
-    >
-      {/* En-tête compact identique à src/app/(main)/parametres/retrait/page.tsx */}
-      <View style={styles.headerRow}>
-        <View style={styles.headerLeft}>
-          <Pressable
-            onPress={() => router.back("/parametres")}
-            style={({ pressed }) => [
-              styles.roundBackBtn,
-              pressed && { transform: [{ scale: 0.95 }] },
-            ]}
-          >
-            <ArrowLeft size={14} color={COLORS.ink} strokeWidth={2.3} />
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={styles.headerTitle}>
-              Retirer mes gains
-            </Text>
-            <Text numberOfLines={1} style={styles.headerSub}>
-              Retirable: {balanceHidden ? BALANCE_MASK : eur(withdrawable)}
-            </Text>
-          </View>
-        </View>
-
-        <Pressable
-          onPress={() => router.push("/parametres/transactions")}
-          style={styles.historyPill}
-        >
-          <History size={12} color={COLORS.ink} strokeWidth={2.2} />
-          <Text style={styles.historyPillText}>Historique</Text>
-        </Pressable>
-      </View>
-
+  return <>
+    <PullToRefresh refreshing={refreshing} onRefresh={onRefresh}><ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <View style={styles.headerRow}><View style={styles.headerLeft}><Pressable accessibilityRole="button" disabled={loading} accessibilityLabel={!done && step > 1 ? "Étape précédente" : "Retour au compte"} onPress={() => { if (!done && step > 1) { setStep(previousDepositStep(step)); setError(null); } else router.back("/parametres"); }} style={styles.roundBackBtn}><ArrowLeft size={17} color={COLORS.ink} /></Pressable><View style={{ flex: 1 }}><Text style={styles.eyebrowRed}>PORTEFEUILLE</Text><Text style={styles.pageTitle}>Retirer mes gains</Text></View></View><Pressable accessibilityRole="button" disabled={loading} onPress={() => router.push("/parametres/transactions")} style={styles.historyPill}><History size={14} color={COLORS.ink} /><Text style={styles.historyPillText}>Historique</Text></Pressable></View>
       <PlayerNotice kind="withdrawal" />
-
-      <View style={{ marginTop: 10 }}>
-        {done ? (
-          <View style={[styles.card, { alignItems: "center" }]}>
-            <View style={styles.doneCircle}>
-              <Check size={20} color={COLORS.win} strokeWidth={2.6} />
-            </View>
-            <Text style={styles.doneTitle}>Demande transmise</Text>
-            <Text style={styles.doneSub}>
-              Votre retrait de{" "}
-              <Text style={{ fontWeight: "500", color: COLORS.ink }}>
-                {eur(amount)}
-              </Text>{" "}
-              vers{" "}
-              <Text style={{ fontWeight: "500", color: COLORS.ink }}>
-                {destination.trim()}
-              </Text>{" "}
-              est en cours de traitement.
-            </Text>
-            <View style={styles.doneBtns}>
-              <Pressable
-                onPress={() => router.push("/parametres/transactions")}
-                style={styles.grayBtn}
-              >
-                <Text style={styles.grayBtnText}>Transactions</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => router.push("/parametres")}
-                style={styles.redBtn}
-              >
-                <Text style={styles.redBtnText}>Compte</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : (
-          <View style={{ gap: 10 }}>
-            {bonusRemaining > 0 ? (
-              <View style={styles.card}>
-                <View style={styles.bonusRow}>
-                  <Text style={styles.bonusLeft}>
-                    Déblocage bonus 
-                  </Text>
-                  <Text style={styles.bonusRight}>
-                    Misez encore {balanceHidden ? BALANCE_MASK : eur(wagerRemaining)}
-                  </Text>
-                </View>
-                <View style={styles.bonusTrack}>
-                  <View
-                    style={[styles.bonusFill, { width: `${progressPct}%` }]}
-                  />
-                </View>
-              </View>
-            ) : null}
-
-            <View style={[styles.card, { gap: 10 }]}>
-              <View>
-                <Text style={styles.fieldCaps}>
-                  MONTANT DU RETRAIT
-                </Text>
-                <View style={styles.amountInputWrap}>
-                  <TextInput
-                    value={amountText}
-                    onChangeText={setAmountText}
-                    keyboardType={
-                      currencyConfig.decimals === 0
-                        ? "number-pad"
-                        : "decimal-pad"
-                    }
-                    placeholder={String(currencyConfig.defaultWithdrawalLocal)}
-                    placeholderTextColor={COLORS.dim}
-                    style={styles.amountInput}
-                  />
-                  <Text style={styles.euroSymbol}>{currencyConfig.symbol}</Text>
-                </View>
-
-                <Text style={styles.amountHint}>Minimum {formatLocalAmount(currencyConfig.minWithdrawalLocal, currency)}</Text>
-                <View style={styles.quickGrid}>
-                  {currencyConfig.withdrawalPresetsLocal.map((q) => (
-                    <Pressable
-                      key={q}
-                      onPress={() => setAmountText(String(q))}
-                      style={[
-                        styles.quickChip,
-                        localAmount === q && styles.quickChipActive,
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.quickChipText,
-                          localAmount === q && { color: "#ffffff" },
-                        ]}
-                      >
-                        {formatPresetChip(q, currency)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  <Pressable
-                    onPress={() => {
-                      const maxLoc = maxSpendableLocalFromEur(
-                        withdrawable,
-                        currency
-                      );
-                      setAmountText(
-                        maxLoc > 0
-                          ? formatLocalInputString(maxLoc, currency, ".")
-                          : "0"
-                      );
-                    }}
-                    style={styles.quickChip}
-                  >
-                    <Text
-                      style={[styles.quickChipText, { color: COLORS.betclicRed }]}
-                    >
-                      MAX
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {belowMin ? (
-                  <Text style={styles.inlineWarn}>
-                    Minimum de retrait:{" "}
-                    {formatLocalAmount(currencyConfig.minWithdrawalLocal, currency)}.
-                  </Text>
-                ) : null}
-                {overWithdrawable && !overBalance ? (
-                  <Text style={styles.inlineWarn}>
-                    Dépasse le solde retirable.
-                  </Text>
-                ) : null}
-                {forfeitNeeded ? (
-                  <Text style={styles.inlineHint}>
-                    Un retrait annule ton bonus restant{balanceHidden ? "" : ` (${eur(bonusRemaining)})`} ·
-                    mise encore {balanceHidden ? BALANCE_MASK : eur(wagerRemaining)} à cote ≥ 1,30 pour le garder.
-                  </Text>
-                ) : null}
-                {overBalance ? (
-                  <Text style={styles.inlineWarn}>
-                    Dépasse ton solde disponible.
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={styles.subCard}>
-                <Text style={styles.fieldCaps}>CANAL DE RÉCEPTION</Text>
-                <View style={styles.methodsGrid}>
-                  {METHODS.map((m) => {
-                    const active = method === m.id;
-                    return (
-                      <Pressable
-                        key={m.id}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: active }}
-                        onPress={() => setMethod(m.id)}
-                        style={[
-                          styles.methodCell,
-                          active && styles.methodCellSelected,
-                        ]}
-                      >
-                        <PaymentMethodMark
-                          method={m.id}
-                          countryCode={countryConfig.code}
-                          fallback={
-                            <m.Icon
-                              size={14}
-                              color={active ? COLORS.betclicRed : COLORS.mist}
-                              strokeWidth={2.2}
-                            />
-                          }
-                        />
-                        <Text numberOfLines={1} style={styles.methodLabel}>
-                          {m.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={styles.subCard}>
-                <Text style={styles.fieldCaps}>
-                  {currentMethod.hint.toUpperCase()}
-                </Text>
-                {method === "mobile_money" ? (
-                  <MobileMoneyBrandStrip
-                    countryCode={countryConfig.code}
-                    style={{ marginTop: 6, marginBottom: 6 }}
-                  />
-                ) : null}
-                <TextInput
-                  value={destination}
-                  onChangeText={setDestination}
-                  placeholder={methodPlaceholder}
-                  placeholderTextColor={COLORS.dim}
-                  style={styles.destInput}
-                />
-              </View>
-
-              {error ? (
-                <View style={styles.errorBox}>
-                  <Text style={styles.errorText}>{error}</Text>
-                </View>
-              ) : null}
-
-              <View style={styles.summary}><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Montant demandé</Text><Text style={styles.summaryValue}>{localAmount > 0 ? formatLocalAmount(localAmount, currency) : "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Frais et montant reçu</Text><Text style={styles.summaryLabel}>À confirmer</Text></View></View>
-              <Pressable
-                disabled={!canSubmit}
-                onPress={() => void submit()}
-                style={[
-                  styles.submitBtn,
-                  canSubmit ? styles.submitBtnReady : styles.submitBtnDisabled,
-                ]}
-              >
-                {loading ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <>
-                    <ArrowUpRight
-                      size={14}
-                      color={canSubmit ? "#ffffff" : COLORS.dim}
-                      strokeWidth={2.3}
-                    />
-                    <Text
-                      style={[
-                        styles.submitBtnText,
-                        !canSubmit && { color: COLORS.dim },
-                      ]}
-                    >
-                      Retirer{" "}
-                      {localAmount >= currencyConfig.minWithdrawalLocal
-                        ? eur(amount)
-                        : ""}
-                    </Text>
-                  </>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        )}
-      </View>
-    </ScrollView>
-    </PullToRefresh>
-      <ConfirmDialog
-        visible={confirmForfeit}
-        title="Retirer annule ton bonus"
-        description={
-          balanceHidden
-            ? "Le bonus restant sera annulé et retiré de ton solde."
-            : `Le bonus restant de ${eur(bonusRemaining)} sera annulé et retiré de ton solde.`
-        }
-        note={
-          balanceHidden
-            ? "Ton propre argent reste retirable. Pour garder le bonus, mise encore et annule ce retrait."
-            : `Ton propre argent reste retirable (${eur(withdrawable)}). Pour garder le bonus, mise encore ${eur(wagerRemaining)} à cote ≥ 1,30 et annule ce retrait.`
-        }
-        confirmLabel="Annuler le bonus et retirer"
-        cancelLabel="Garder le bonus"
-        onCancel={() => setConfirmForfeit(false)}
-        onConfirm={() => void send(true)}
-      />
-    </>
-  );
+      {!done ? <View accessibilityLabel={`Étape ${step} sur 3`} style={styles.stepsRow}>{(["Montant", "Réception", "Récapitulatif"] as const).map((label, index) => { const number = index + 1; const active = step === number; const completed = step > number; return <React.Fragment key={label}><View style={styles.stepItem}><Text style={[styles.stepCircle, active && styles.stepCircleActive, completed && styles.stepCircleDone]}>{completed ? "✓" : number}</Text><Text style={active ? styles.stepActiveText : styles.stepText}>{label}</Text></View>{index < 2 ? <View style={styles.stepLine} /> : null}</React.Fragment>; })}</View> : null}
+      {done ? <View style={[styles.card, { alignItems: "center", marginTop: 14 }]}><View style={styles.doneCircle}><Check size={20} color={COLORS.win} /></View><Text style={styles.doneTitle}>Demande transmise</Text><Text style={styles.doneSub}>Votre demande de {eur(amount)} vers {destination.trim()} est en attente de traitement.</Text><View style={styles.doneBtns}><Pressable onPress={() => router.push("/parametres/transactions")} style={styles.grayBtn}><Text style={styles.grayBtnText}>Historique</Text></Pressable><Pressable onPress={() => router.push("/parametres")} style={styles.redBtn}><Text style={styles.redBtnText}>Compte</Text></Pressable></View></View> : null}
+      {!done && step === 1 ? <View style={styles.card}><View style={styles.sectionHeading}><View><Text style={styles.eyebrow}>ÉTAPE 01</Text><Text style={styles.sectionTitle}>Quel montant retirer ?</Text><Text style={styles.sectionSub}>Solde retirable : {balanceHidden ? BALANCE_MASK : eur(withdrawable)}</Text></View><Text style={styles.currencyBadge}>{currency}</Text></View><View style={styles.amountInputWrap}><TextInput accessibilityLabel="Montant du retrait" value={amountText} onChangeText={setAmountText} keyboardType={currencyConfig.decimals === 0 ? "number-pad" : "decimal-pad"} placeholder={String(currencyConfig.defaultWithdrawalLocal)} placeholderTextColor={COLORS.dim} style={styles.amountInput} /><Text style={styles.euroSymbol}>{currencyConfig.symbol}</Text></View><Text style={styles.amountHint}>Minimum {formatLocalAmount(currencyConfig.minWithdrawalLocal, currency)}</Text><View style={styles.quickGrid}>{currencyConfig.withdrawalPresetsLocal.map(q => <Pressable key={q} accessibilityRole="button" accessibilityState={{ selected: localAmount === q }} onPress={() => setAmountText(String(q))} style={[styles.quickChip, localAmount === q && styles.quickChipActive]}><Text numberOfLines={1} style={[styles.quickChipText, localAmount === q && { color: "#c7192c" }]}>{formatPresetChip(q, currency)}</Text></Pressable>)}<Pressable accessibilityRole="button" onPress={() => { const max = maxSpendableLocalFromEur(withdrawable, currency); setAmountText(max > 0 ? formatLocalInputString(max, currency, ".") : "0"); }} style={styles.quickChip}><Text style={[styles.quickChipText, { color: COLORS.betclicRed }]}>MAX</Text></Pressable></View>
+      {belowMin ? <Text accessibilityRole="alert" style={styles.inlineWarn}>Minimum de retrait : {formatLocalAmount(currencyConfig.minWithdrawalLocal, currency)}.</Text> : null}{overWithdrawable ? <Text accessibilityRole="alert" style={styles.inlineWarn}>{overBalance ? "Dépasse votre solde disponible." : "Dépasse votre solde retirable."}</Text> : null}{forfeitNeeded ? <View style={styles.warningBox}><Text style={styles.inlineHint}>Un retrait annule le bonus restant{balanceHidden ? "" : ` (${eur(bonusRemaining)})`}. Pour le conserver, misez encore {balanceHidden ? BALANCE_MASK : eur(wagerRemaining)} à cote ≥ 1,30.</Text><View style={styles.bonusTrack}><View style={[styles.bonusFill, { width: `${progressPct}%` }]} /></View></View> : null}<Pressable accessibilityRole="button" disabled={!validAmount} onPress={() => { setError(null); setStep(2); }} style={[styles.submitBtn, validAmount ? styles.submitBtnReady : styles.submitBtnDisabled]}><Text style={[styles.submitBtnText, !validAmount && { color: COLORS.dim }]}>Continuer</Text><ChevronRight size={16} color={validAmount ? "#ffffff" : COLORS.dim} /></Pressable></View> : null}
+      {!done && step === 2 ? <View style={styles.card}><Text style={styles.eyebrow}>ÉTAPE 02</Text><Text style={styles.sectionTitle}>Choisir la réception</Text><Text style={styles.sectionSub}>Indiquez vos coordonnées de réception</Text><View style={styles.methodsGrid} accessibilityRole="radiogroup">{METHODS.map(m => { const active = method === m.id; return <Pressable key={m.id} accessibilityRole="radio" accessibilityState={{ selected: active }} onPress={() => { if (m.id !== method) setDestination(""); setMethod(m.id); setError(null); }} style={[styles.methodCell, active && styles.methodCellSelected]}><PaymentMethodMark method={m.id} countryCode={countryConfig.code} fallback={<m.Icon size={18} color={COLORS.mist} />} /><Text style={styles.methodLabel}>{m.label}</Text>{active ? <Check size={15} color={COLORS.betclicRed} /> : null}</Pressable>; })}</View>{method === "mobile_money" ? <MobileMoneyBrandStrip countryCode={countryConfig.code} style={{ marginTop: 8 }} /> : null}<Text style={[styles.sectionSub, { marginTop: 16, fontWeight: "600" }]}>{currentMethod.hint}</Text><TextInput accessibilityLabel={currentMethod.hint} maxLength={120} value={destination} onChangeText={setDestination} placeholder={methodPlaceholder} placeholderTextColor={COLORS.dim} style={styles.destInput} /><View style={styles.wizardButtons}><Pressable accessibilityRole="button" onPress={() => setStep(1)} style={styles.wizardBack}><Text style={styles.wizardBackText}>Retour</Text></Pressable><Pressable accessibilityRole="button" disabled={!validDestination || !validAmount} onPress={() => setStep(3)} style={[styles.submitBtn, styles.wizardNext, validDestination && validAmount ? styles.submitBtnReady : styles.submitBtnDisabled]}><Text style={[styles.submitBtnText, !(validDestination && validAmount) && { color: COLORS.dim }]}>Continuer</Text><ChevronRight size={16} color={validDestination && validAmount ? "#fff" : COLORS.dim} /></Pressable></View></View> : null}
+      {!done && step === 3 ? <View style={styles.card}><Text style={styles.eyebrow}>RÉCAPITULATIF</Text><Text style={styles.sectionTitle}>Votre retrait</Text><View style={styles.summary}><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Montant demandé</Text><Text style={styles.summaryValue}>{formatLocalAmount(localAmount, currency)}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Réception</Text><Text style={styles.summaryValue}>{currentMethod.label}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Coordonnées</Text><Text style={[styles.summaryValue, { flexShrink: 1, textAlign: "right" }]}>{destination.trim()}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Frais et montant reçu</Text><Text style={styles.summaryLabel}>À confirmer</Text></View></View><Text style={styles.sectionSub}>Votre demande sera examinée avant son traitement.</Text>{forfeitNeeded ? <View style={styles.warningBox}><Text style={styles.inlineHint}>Ce retrait entraîne l’annulation du bonus restant. Une confirmation vous sera demandée.</Text></View> : null}{error ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></View> : null}<Pressable accessibilityRole="button" disabled={!canSubmit} onPress={() => void submit()} style={[styles.submitBtn, canSubmit ? styles.submitBtnReady : styles.submitBtnDisabled]}>{loading ? <ActivityIndicator size="small" color="#fff" /> : <><ArrowUpRight size={16} color={canSubmit ? "#fff" : COLORS.dim} /><Text style={[styles.submitBtnText, !canSubmit && { color: COLORS.dim }]}>Confirmer la demande</Text></>}</Pressable><Pressable accessibilityRole="button" disabled={loading} onPress={() => { setError(null); setStep(2); }} style={[styles.wizardBack, { marginTop: 8 }]}><Text style={styles.wizardBackText}>Retour</Text></Pressable><View style={styles.secureRow}><ShieldCheck size={14} color="#89919e" /><Text style={styles.secureText}>Traitement après vérification</Text></View></View> : null}
+    </ScrollView></PullToRefresh>
+    <ConfirmDialog visible={confirmForfeit} title="Retirer annule ton bonus" description={balanceHidden ? "Le bonus restant sera annulé et retiré de ton solde." : `Le bonus restant de ${eur(bonusRemaining)} sera annulé et retiré de ton solde.`} note={balanceHidden ? "Ton propre argent reste retirable. Pour garder le bonus, mise encore et annule ce retrait." : `Ton propre argent reste retirable (${eur(withdrawable)}). Pour garder le bonus, mise encore ${eur(wagerRemaining)} à cote ≥ 1,30 et annule ce retrait.`} confirmLabel="Annuler le bonus et retirer" cancelLabel="Garder le bonus" onCancel={() => setConfirmForfeit(false)} onConfirm={() => void send(true)} />
+  </>;
 }
 
 const styles = StyleSheet.create({
@@ -591,11 +318,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.deep,
   },
-  content: {
-    paddingHorizontal: 8,
-    paddingTop: 10,
-    paddingBottom: 28,
-  },
+  content: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 32 },
+  eyebrowRed: { color: "#b81d2b", fontWeight: "700", fontSize: 9, letterSpacing: 1.5 },
+  pageTitle: { color: "#151b2b", fontWeight: "700", fontSize: 20, letterSpacing: -0.4 },
+  eyebrow: { color: "#a0a6b1", fontWeight: "700", fontSize: 10, letterSpacing: 1.4 },
+  sectionTitle: { color: "#151b2b", fontWeight: "700", fontSize: 15, marginTop: 5 },
+  sectionSub: { color: "#88909d", fontSize: 11, lineHeight: 16, marginTop: 4 },
+  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  currencyBadge: { overflow: "hidden", backgroundColor: "#f3f4f6", color: "#525b6a", borderRadius: 15, paddingHorizontal: 12, paddingVertical: 6, fontSize: 11, fontWeight: "700" },
+  stepsRow: { flexDirection: "row", alignItems: "center", gap: 7, marginVertical: 18 },
+  stepItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+  stepCircle: { overflow: "hidden", textAlign: "center", textAlignVertical: "center", width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: "#dce0e6", backgroundColor: "#fff", color: "#6b7280", fontSize: 10, fontWeight: "700" },
+  stepCircleActive: { borderColor: "#d7192d", backgroundColor: "#d7192d", color: "#fff" },
+  stepCircleDone: { borderColor: "#343a46", backgroundColor: "#343a46", color: "#fff" },
+  stepActiveText: { color: "#d7192d", fontSize: 10, fontWeight: "700" }, stepText: { color: "#7e8794", fontSize: 10, fontWeight: "600" }, stepLine: { flex: 1, height: 1, backgroundColor: "#e3e6eb" },
+  wizardButtons: { flexDirection: "row", gap: 8, marginTop: 18 }, wizardBack: { height: 48, borderRadius: 12, borderWidth: 1, borderColor: "#e4e7ec", paddingHorizontal: 18, alignItems: "center", justifyContent: "center" }, wizardBackText: { color: "#525b6a", fontSize: 13, fontWeight: "700" }, wizardNext: { flex: 1, marginTop: 0 },
+  warningBox: { marginTop: 12, backgroundColor: "#fffbeb", borderRadius: 12, padding: 12 }, secureRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 12 }, secureText: { color: "#89919e", fontSize: 10 },
   guestWrap: {
     paddingHorizontal: 8,
     paddingTop: 16,
@@ -647,11 +385,11 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   card: {
-    borderRadius: 12,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: COLORS.edge,
+    borderColor: "#e8eaf0",
     backgroundColor: "#ffffff",
-    padding: 12,
+    padding: 16,
   },
   bonusRow: {
     flexDirection: "row",
@@ -697,16 +435,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  amountHint: { marginTop: 8, textAlign: "center", fontSize: 10, color: COLORS.mist },
+  amountHint: { marginTop: 8, fontSize: 10, color: COLORS.mist },
   subCard: { borderWidth: 1, borderColor: COLORS.edge, borderRadius: 12, padding: 12, backgroundColor: "#ffffff" },
-  summary: { gap: 5 },
+  summary: { gap: 12, marginTop: 16, marginBottom: 12 },
   summaryLine: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   summaryLabel: { fontSize: 10.5, color: COLORS.mist },
   summaryValue: { fontSize: 10.5, color: COLORS.ink },
   amountInput: {
     flex: 1,
-    textAlign: "center",
-    fontSize: 23,
+    textAlign: "left",
+    fontSize: 26,
     fontWeight: "700",
     color: COLORS.ink,
     fontVariant: ["tabular-nums"],
@@ -724,15 +462,13 @@ const styles = StyleSheet.create({
   },
   quickChip: {
     flex: 1,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: COLORS.elev,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "#f6f7f9",
     alignItems: "center",
     justifyContent: "center",
   },
-  quickChipActive: {
-    backgroundColor: COLORS.betclicRed,
-  },
+  quickChipActive: { backgroundColor: "#fff1f2", borderWidth: 1, borderColor: "#dc1f33" },
   quickChipText: {
     fontSize: 10.5,
     fontWeight: "500",
@@ -752,7 +488,7 @@ const styles = StyleSheet.create({
     color: COLORS.betclicRed,
   },
   methodsGrid: {
-    marginTop: 6,
+    marginTop: 14,
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
@@ -764,7 +500,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.edge,
     backgroundColor: "rgba(241,243,245,0.45)",
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -780,8 +516,8 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   destInput: {
-    marginTop: 4,
-    height: 38,
+    marginTop: 6,
+    height: 48,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: COLORS.edge,
@@ -803,7 +539,8 @@ const styles = StyleSheet.create({
     color: COLORS.betclicRed,
   },
   submitBtn: {
-    height: 40,
+    marginTop: 16,
+    height: 48,
     borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
@@ -817,8 +554,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.elev,
   },
   submitBtnText: {
-    fontSize: 11,
-    fontWeight: "500",
+    fontSize: 13,
+    fontWeight: "700",
     color: "#ffffff",
   },
   doneCircle: {

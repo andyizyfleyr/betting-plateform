@@ -1,5 +1,6 @@
 "use client";
 
+import { previousDepositStep, type DepositStep } from "@/lib/deposit-wizard";
 import { PaymentMethodMark } from "@/components/payment-method-mark";
 import { MobileMoneyBrandStrip } from "@/components/mobile-money-brand-strip";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +9,8 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowUpRight,
+  ChevronRight,
+  ShieldCheck,
   Building2,
   Check,
   CreditCard,
@@ -94,6 +97,7 @@ export default function WithdrawPage() {
     setPrevCur(currency);
     setAmountText(String(currencyConfig.defaultWithdrawalLocal));
   }
+  const [step, setStep] = useState<DepositStep>(1);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,15 +201,13 @@ export default function WithdrawPage() {
   const belowMin = localAmount > 0 && localAmount < currencyConfig.minWithdrawalLocal;
   const quickWithdrawPresets = currencyConfig.withdrawalPresetsLocal;
 
-  const canSubmit =
-    !loading &&
-    localAmount >= currencyConfig.minWithdrawalLocal &&
-    !overWithdrawable &&
-    destination.trim().length >= 4;
+  const validAmount = localAmount >= currencyConfig.minWithdrawalLocal && !overWithdrawable;
+  const validDestination = destination.trim().length >= 4 && destination.trim().length <= 120;
+  const canSubmit = !loading && validAmount && validDestination;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit || inFlightRef.current) return;
+    if (step !== 3 || !canSubmit || inFlightRef.current) return;
     if (forfeitNeeded) {
       setConfirmForfeit(true);
       return;
@@ -214,7 +216,7 @@ export default function WithdrawPage() {
   };
 
   const send = async (forfeit: boolean) => {
-    if (inFlightRef.current) return;
+    if (!canSubmit || inFlightRef.current) { setConfirmForfeit(false); return; }
     setConfirmForfeit(false);
     inFlightRef.current = true;
     const cleanDest = destination.trim();
@@ -273,278 +275,29 @@ export default function WithdrawPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] px-2 pb-6 pt-2 lg:px-0 lg:py-0">
+    <div className="mx-auto w-full max-w-[1080px] px-3 pb-10 pt-3 sm:px-5 lg:pt-6">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3"><button type="button" disabled={loading} aria-label={!done && step > 1 ? "Étape précédente" : "Retour au compte"} onClick={() => { if (!done && step > 1) { setStep(previousDepositStep(step)); setError(null); } else if (typeof window !== "undefined" && window.history.length > 1) router.back(); else { triggerRouteLoader("/parametres"); router.push("/parametres"); } }} className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#e7e9ee] bg-white text-[#151b2b]"><ArrowLeft className="h-4 w-4" /></button><div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#b81d2b]">PORTEFEUILLE</p><h1 className="text-xl font-bold tracking-tight text-[#151b2b]">Retirer mes gains</h1></div></div>
+        <Link href="/parametres/transactions" onClick={e => { if (loading) e.preventDefault(); }} aria-disabled={loading} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#e7e9ee] bg-white px-3 text-xs font-semibold text-[#414957]"><History className="h-4 w-4" /> Historique</Link>
+      </div>
       <PlayerNotice kind="withdrawal" />
-      <div className="h-2" />
-      {/* En-tête compact en ligne */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (typeof window !== "undefined" && window.history.length > 1) {
-                router.back();
-              } else {
-                triggerRouteLoader("/parametres");
-                router.push("/parametres");
-              }
-            }}
-            aria-label="Retour au compte"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-ink ring-1 ring-edge active:scale-95 lg:h-9 lg:w-9"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 lg:h-4 lg:w-4" strokeWidth={2.3} />
-          </button>
-          <div className="min-w-0">
-            <h1 className="truncate font-display text-[12px] font-bold leading-tight text-ink lg:text-[13.5px]">
-              Retirer mes gains
-            </h1>
-            <p className="truncate text-[10px] leading-tight text-dim lg:text-[10.5px]">
-              Retirable: {balanceHidden ? BALANCE_MASK : eur(withdrawable)}
-            </p>
-          </div>
-        </div>
-
-        <Link
-          href="/parametres/transactions"
-          className="inline-flex h-7.5 shrink-0 items-center gap-1 rounded-full bg-elev px-2.5 font-display text-[10px] font-medium text-ink transition-colors hover:bg-edge"
-        >
-          <History className="h-3 w-3" />
-          Historique
-        </Link>
+      {!done && <nav className="mb-5 mt-3 flex items-center gap-2 text-[11px] font-semibold text-[#838a98]" aria-label="Étapes du retrait">{(["Montant", "Réception", "Récapitulatif"] as const).map((label, index) => { const number = index + 1; const active = step === number; const completed = step > number; return <div key={label} className={cn("flex items-center gap-2", index < 2 && "flex-1")}><span aria-current={active ? "step" : undefined} className={cn("flex items-center gap-1.5 whitespace-nowrap", active && "text-[#d7192d]", completed && "text-[#343a46]")}><span className={cn("grid h-6 w-6 place-items-center rounded-full", active ? "bg-[#d7192d] text-white" : completed ? "bg-[#343a46] text-white" : "bg-white ring-1 ring-[#dce0e6]")}>{completed ? <Check className="h-3 w-3" /> : number}</span>{label}</span>{index < 2 && <span className="h-px flex-1 bg-[#e3e6eb]" />}</div>; })}</nav>}
+      <div className="mx-auto mt-3 max-w-[680px] space-y-4">
+        {done ? <section role="status" className="rounded-[20px] border border-[#e8eaf0] bg-white p-6 text-center"><span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-win/15 text-win"><Check className="h-5 w-5" /></span><h2 className="mt-3 text-base font-bold text-[#151b2b]">Demande transmise</h2><p className="mt-2 text-xs leading-relaxed text-[#7a8391]">Votre demande de {eur(amount)} vers {destination.trim()} est en attente de traitement.</p><div className="mt-4 flex justify-center gap-2"><Link href="/parametres/transactions" className="rounded-xl bg-[#f3f4f6] px-4 py-3 text-xs font-semibold">Historique</Link><Link href="/parametres" className="rounded-xl bg-[#dc1026] px-4 py-3 text-xs font-semibold text-white">Compte</Link></div></section> : <form onSubmit={submit} className="space-y-4">
+          {step === 1 && <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 sm:p-5"><div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">ÉTAPE 01</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Quel montant retirer ?</h2><p className="mt-1 text-xs text-[#7a8391]">Solde retirable : {balanceHidden ? BALANCE_MASK : eur(withdrawable)}</p></div><span className="rounded-full bg-[#f3f4f6] px-3 py-1.5 text-[11px] font-bold text-[#525b6a]">{currency}</span></div>
+            <label htmlFor="withdraw-amount" className="sr-only">Montant du retrait</label><div className="mt-4 flex items-center gap-2 rounded-2xl border border-[#e4e7ec] bg-[#f8f9fb] px-4 py-3 focus-within:border-[#df2034]"><input id="withdraw-amount" type="text" inputMode={currencyConfig.decimals === 0 ? "numeric" : "decimal"} value={amountText} onChange={e => setAmountText(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[26px] font-bold tabular-nums text-[#151b2b] outline-none" placeholder={String(currencyConfig.defaultWithdrawalLocal)} /><span className="text-sm font-semibold text-[#6b7280]">{currencyConfig.symbol}</span></div>
+            <p className="mt-2 text-[11px] text-[#7a8391]">Minimum {formatLocalAmount(currencyConfig.minWithdrawalLocal, currency)}</p><div className="mt-4 grid grid-cols-4 gap-1.5">{quickWithdrawPresets.map(q => <button key={q} type="button" aria-pressed={localAmount === q} onClick={() => setAmountText(String(q))} className={cn("h-10 rounded-xl border text-[10px] font-semibold", localAmount === q ? "border-[#dc1f33] bg-[#fff1f2] text-[#c7192c]" : "border-[#eceef2] text-[#525b6a]")}>{formatPresetChip(q, currency)}</button>)}<button type="button" onClick={() => { const max = maxSpendableLocalFromEur(withdrawable, currency); setAmountText(max > 0 ? formatLocalInputString(max, currency, ".") : "0"); }} className="h-10 rounded-xl border border-[#dc1f33]/30 bg-[#fff1f2] text-[10px] font-semibold text-[#c7192c]">MAX</button></div>
+            {belowMin && <p role="alert" className="mt-2 text-xs text-[#b42332]">Minimum de retrait : {formatLocalAmount(currencyConfig.minWithdrawalLocal, currency)}.</p>}{overWithdrawable && <p role="alert" className="mt-2 text-xs text-[#b42332]">{overBalance ? "Dépasse votre solde disponible." : "Dépasse votre solde retirable."}</p>}
+            {forfeitNeeded && <div className="mt-4 rounded-xl bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">Un retrait annule le bonus restant{balanceHidden ? "" : ` (${eur(bonusRemaining)})`}. Pour le conserver, misez encore {balanceHidden ? BALANCE_MASK : eur(wagerRemaining)} à cote ≥ 1,30.<div className="mt-2 h-1.5 overflow-hidden rounded-full bg-amber-100"><div className="h-full bg-[#dc1026]" style={{ width: `${progressPct}%` }} /></div></div>}
+            <button type="button" disabled={!validAmount} onClick={() => { setError(null); setStep(2); }} className={cn("mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white", validAmount ? "bg-[#dc1026]" : "bg-[#cdd2da]")}>Continuer <ChevronRight className="h-4 w-4" /></button>
+          </section>}
+          {step === 2 && <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 sm:p-5"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">ÉTAPE 02</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Choisir la réception</h2><p className="mt-1 text-xs text-[#88909d]">Indiquez vos coordonnées de réception</p><div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Moyen de réception">{METHODS.map(m => { const active = method === m.id; return <button key={m.id} type="button" role="radio" aria-checked={active} onClick={() => { if (m.id !== method) setDestination(""); setMethod(m.id); setError(null); }} className={cn("flex min-h-[66px] items-center gap-2 rounded-2xl border p-3 text-left", active ? "border-[#db2034] bg-[#fff7f8]" : "border-[#ebedf1] bg-white")}><PaymentMethodMark method={m.id} countryCode={countryConfig.code} fallback={<m.Icon className="h-5 w-5 text-[#6b7280]" />} /><span className="flex-1 text-xs font-bold text-[#1c2432]">{m.label}</span>{active && <Check className="h-4 w-4 text-[#d7192d]" />}</button>; })}</div>
+            {method === "mobile_money" && <MobileMoneyBrandStrip countryCode={countryConfig.code} className="mt-2" />}<label htmlFor="withdraw-destination" className="mt-4 block text-[11px] font-semibold text-[#525b6a]">{currentMethod.hint}</label><input id="withdraw-destination" type="text" maxLength={120} value={destination} onChange={e => setDestination(e.target.value)} placeholder={methodPlaceholder} className="mt-2 h-12 w-full rounded-xl border border-[#e4e7ec] bg-[#f8f9fb] px-3 text-sm outline-none focus:border-[#df2034]" />
+            <div className="mt-5 flex gap-2"><button type="button" onClick={() => setStep(1)} className="h-12 rounded-xl border border-[#e4e7ec] px-4 text-sm font-semibold text-[#525b6a]">Retour</button><button type="button" disabled={!validDestination || !validAmount} onClick={() => setStep(3)} className={cn("flex h-12 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-bold text-white", validDestination && validAmount ? "bg-[#dc1026]" : "bg-[#cdd2da]")}>Continuer <ChevronRight className="h-4 w-4" /></button></div></section>}
+          {step === 3 && <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 sm:p-5"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">RÉCAPITULATIF</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Votre retrait</h2><div className="mt-4 space-y-3 border-b border-[#eef0f3] pb-4 text-xs"><div className="flex justify-between gap-3"><span className="text-[#89919e]">Montant demandé</span><strong>{formatLocalAmount(localAmount, currency)}</strong></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Réception</span><strong>{currentMethod.label}</strong></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Coordonnées</span><span className="max-w-[65%] break-all text-right">{destination.trim()}</span></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Frais et montant reçu</span><span>À confirmer</span></div></div><p className="mt-3 text-[11px] leading-relaxed text-[#89919e]">Votre demande sera examinée avant son traitement.</p>{forfeitNeeded && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-[11px] text-amber-900">Ce retrait entraîne l’annulation du bonus restant. Une confirmation vous sera demandée.</p>}{error && <p role="alert" className="mt-3 rounded-xl bg-[#fff1f2] p-3 text-xs text-[#b42332]">{error}</p>}<button type="submit" disabled={!canSubmit} className={cn("mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white", canSubmit ? "bg-[#dc1026]" : "bg-[#cdd2da]")}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><ArrowUpRight className="h-4 w-4" /> Confirmer la demande</>}</button><button type="button" disabled={loading} onClick={() => { setError(null); setStep(2); }} className="mt-2 h-11 w-full rounded-xl border border-[#e4e7ec] text-sm font-semibold text-[#525b6a]">Retour</button><p className="mt-3 flex justify-center gap-1.5 text-[10px] text-[#89919e]"><ShieldCheck className="h-3.5 w-3.5" /> Traitement après vérification</p></section>}
+        </form>}
       </div>
-
-      <div className="mt-2.5 lg:mt-4">
-        {done ? (
-          <div className="glass-card rounded-xl p-4 text-center lg:rounded-2xl lg:p-6">
-            <div className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-win/15 text-win">
-              <Check className="h-5 w-5" strokeWidth={2.6} />
-            </div>
-            <h2 className="mt-2.5 font-display text-[12.5px] font-bold text-ink">
-              Demande transmise
-            </h2>
-            <p className="mt-1 text-[10.5px] leading-relaxed text-mist">
-              Votre retrait de <strong className="text-ink">{eur(amount)}</strong>{" "}
-              vers <strong className="text-ink">{destination.trim()}</strong> est
-              en cours de traitement.
-            </p>
-            <div className="mt-3.5 flex flex-wrap justify-center gap-2">
-              <Link
-                href="/parametres/transactions"
-                className="rounded-lg bg-elev px-3.5 py-2 font-display text-[10.5px] font-medium text-ink"
-              >
-                Transactions
-              </Link>
-              <Link
-                href="/parametres"
-                className="btn-red rounded-lg px-4 py-2 text-[10.5px]"
-              >
-                Compte
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={submit} className="space-y-2.5 lg:space-y-4">
-            {/* Barre de déblocage bonus uniquement si applicable */}
-            {bonusRemaining > 0 && (
-              <section className="glass-card rounded-xl px-3 py-2.5 text-[10px] text-mist lg:rounded-2xl lg:p-4">
-                <div className="flex justify-between">
-                  <span>Déblocage bonus </span>
-                  <span className="font-medium tabular-nums text-ink">
-                    Misez encore {balanceHidden ? BALANCE_MASK : eur(wagerRemaining)}
-                  </span>
-                </div>
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-elev">
-                  <div
-                    className="h-full rounded-full bg-betclic-red"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-              </section>
-            )}
-
-            {/* Formulaire compact */}
-            <section className="glass-card space-y-2.5 rounded-xl p-3 lg:space-y-3.5 lg:rounded-2xl lg:p-4">
-              <div>
-                <label className="text-[9.5px] font-medium uppercase tracking-wider text-mist lg:text-[10px]">
-                  Montant du retrait
-                </label>
-                <div className="mt-1 flex items-center gap-2 rounded-xl border border-edge bg-elev/60 px-3 py-1.5 focus-within:border-betclic-red lg:py-2.5">
-                  <input
-                    type="text"
-                    inputMode={currencyConfig.decimals === 0 ? "numeric" : "decimal"}
-                    value={amountText}
-                    onChange={(e) => setAmountText(e.target.value)}
-                    className="w-full bg-transparent text-center font-display text-[23px] font-bold tabular-nums text-ink outline-none lg:text-left lg:text-[16px] lg:font-medium"
-                    placeholder={String(currencyConfig.defaultWithdrawalLocal)}
-                  />
-                  <span className="shrink-0 font-display text-[12px] font-medium text-dim lg:text-[13.5px]">
-                    {currencyConfig.symbol}
-                  </span>
-                </div>
-
-                <p className="mt-2 text-center text-[10px] text-mist lg:hidden">Minimum {formatLocalAmount(currencyConfig.minWithdrawalLocal, currency)}</p>
-                <div className="mt-2 grid grid-cols-4 gap-1.5">
-                  {quickWithdrawPresets.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => setAmountText(String(q))}
-                      className={cn(
-                        "h-8 rounded-lg px-1 font-display text-[9.5px] font-medium tabular-nums transition-colors lg:h-9 lg:rounded-xl lg:text-[10px]",
-                        localAmount === q
-                          ? "bg-betclic-red text-white"
-                          : "bg-elev text-ink hover:bg-edge"
-                      )}
-                    >
-                      <span className="block truncate">{formatPresetChip(q, currency)}</span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const maxLoc = maxSpendableLocalFromEur(withdrawable, currency);
-                      setAmountText(
-                        maxLoc > 0
-                          ? formatLocalInputString(maxLoc, currency, ".")
-                          : "0"
-                      );
-                    }}
-                    className="h-8 rounded-lg border border-betclic-red/30 bg-betclic-red/10 font-display text-[10px] font-medium text-betclic-red lg:h-9 lg:rounded-xl"
-                  >
-                    MAX
-                  </button>
-                </div>
-
-                {belowMin && (
-                  <p className="mt-1 text-[10px] font-medium text-betclic-red">
-                    Minimum de retrait:{" "}
-                    {formatLocalAmount(currencyConfig.minWithdrawalLocal, currency)}.
-                  </p>
-                )}
-                {overWithdrawable && !overBalance && (
-                  <p className="mt-1 text-[10px] font-medium text-betclic-red">
-                    Dépasse le solde retirable.
-                  </p>
-                )}
-                {forfeitNeeded && (
-                  <p className="mt-1 text-[10px] leading-relaxed text-amber-800">
-                    Un retrait annule ton bonus restant{balanceHidden ? "" : ` (${eur(bonusRemaining)})`} ·
-                    mise encore {balanceHidden ? BALANCE_MASK : eur(wagerRemaining)} à cote ≥ 1,30 pour le garder.
-                  </p>
-                )}
-                {overBalance && (
-                  <p className="mt-1 text-[10px] font-medium text-betclic-red">
-                    Dépasse ton solde disponible.
-                  </p>
-                )}
-              </div>
-
-              <div className="rounded-xl border border-edge bg-white p-3 lg:border-0 lg:p-0">
-                <p className="text-[9.5px] font-medium uppercase tracking-wider text-mist lg:text-[10px]">
-                  Canal de réception
-                </p>
-                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                  {METHODS.map((m) => {
-                    const active = method === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setMethod(m.id)}
-                        className={cn(
-                          "flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-left transition-all lg:rounded-xl lg:p-2.5",
-                          active
-                            ? "border-betclic-red bg-betclic-red/8"
-                            : "border-edge bg-elev/40"
-                        )}
-                      >
-                        <PaymentMethodMark
-                          method={m.id}
-                          countryCode={countryConfig.code}
-                          fallback={
-                            <m.Icon
-                              className={cn(
-                                "h-3.5 w-3.5 shrink-0 lg:h-4 lg:w-4",
-                                active ? "text-betclic-red" : "text-mist"
-                              )}
-                            />
-                          }
-                        />
-                        <span className="truncate font-display text-[10.5px] font-medium text-ink lg:text-[10.5px]">
-                          {m.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {method === "mobile_money" ? (
-                  <MobileMoneyBrandStrip countryCode={countryConfig.code} className="mt-2" />
-                ) : null}
-              </div>
-
-              <div className="rounded-xl border border-edge bg-white p-3 lg:border-0 lg:p-0">
-                <label className="text-[9.5px] font-medium uppercase tracking-wider text-mist lg:text-[10px]">
-                  {currentMethod.hint}
-                </label>
-                <input
-                  type="text"
-                  value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  placeholder={methodPlaceholder}
-                  className="mt-1 h-9.5 w-full rounded-lg border border-edge bg-elev/60 px-3 text-[10.5px] font-medium text-ink outline-none focus:border-betclic-red lg:h-11 lg:rounded-xl lg:text-[11px]"
-                />
-              </div>
-
-              {error && (
-                <p className="rounded-lg bg-betclic-red/10 px-2.5 py-1.5 text-[10px] font-medium text-betclic-red">
-                  {error}
-                </p>
-              )}
-
-              <div className="space-y-1 text-[10.5px] text-mist lg:hidden"><div className="flex justify-between gap-2"><span>Montant demandé</span><span className="text-ink">{localAmount > 0 ? formatLocalAmount(localAmount, currency) : "—"}</span></div><div className="flex justify-between gap-2"><span>Frais et montant reçu</span><span>À confirmer</span></div></div>
-              <button
-                type="submit"
-                disabled={!canSubmit}
-                className={cn(
-                  "flex h-10 w-full items-center justify-center gap-1.5 rounded-xl font-display text-[11px] font-medium transition-all lg:h-11 lg:text-[11.5px]",
-                  canSubmit
-                    ? "bg-betclic-red text-white shadow-sm active:scale-[0.99]"
-                    : "cursor-not-allowed bg-elev text-dim"
-                )}
-              >
-                {loading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                    Retirer {localAmount >= currencyConfig.minWithdrawalLocal ? eur(amount) : ""}
-                  </>
-                )}
-              </button>
-            </section>
-          </form>
-        )}
-
-        <ConfirmDialog
-          open={confirmForfeit}
-          title="Retirer annule ton bonus"
-          description={
-            balanceHidden
-              ? "Le bonus restant sera annulé et retiré de ton solde."
-              : `Le bonus restant de ${eur(bonusRemaining)} sera annulé et retiré de ton solde.`
-          }
-          note={
-            balanceHidden
-              ? "Ton propre argent reste retirable. Pour garder le bonus, mise encore et annule ce retrait."
-              : `Ton propre argent reste retirable (${eur(withdrawable)}). Pour garder le bonus, mise encore ${eur(wagerRemaining)} à cote ≥ 1,30 et annule ce retrait.`
-          }
-          confirmLabel="Annuler le bonus et retirer"
-          cancelLabel="Garder le bonus"
-          onCancel={() => setConfirmForfeit(false)}
-          onConfirm={() => void send(true)}
-        />
-      </div>
+      <ConfirmDialog open={confirmForfeit} title="Retirer annule ton bonus" description={balanceHidden ? "Le bonus restant sera annulé et retiré de ton solde." : `Le bonus restant de ${eur(bonusRemaining)} sera annulé et retiré de ton solde.`} note={balanceHidden ? "Ton propre argent reste retirable. Pour garder le bonus, mise encore et annule ce retrait." : `Ton propre argent reste retirable (${eur(withdrawable)}). Pour garder le bonus, mise encore ${eur(wagerRemaining)} à cote ≥ 1,30 et annule ce retrait.`} confirmLabel="Annuler le bonus et retirer" cancelLabel="Garder le bonus" onCancel={() => setConfirmForfeit(false)} onConfirm={() => void send(true)} />
     </div>
   );
 }
