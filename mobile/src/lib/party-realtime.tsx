@@ -16,6 +16,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import PartySocket from "partysocket";
+import { useScreenActive } from "@/lib/router";
 import { fetchMobileMatchDetail } from "@/lib/match-detail-prefetch";
 import {
   ApiHttpError,
@@ -520,6 +521,7 @@ export function useMobileMatchesSlimQuery(options?: {
   initialMatches?: ClientMatch[] | null;
 }) {
   const { wsConnected } = useMobileRealtimeStatus();
+  const screenActive = useScreenActive();
   const queryClient = useQueryClient();
   const baseMs = options?.baseIntervalMs ?? 5_000;
   const fallbackMs = Math.round(baseMs * (options?.dataSaver ? 2.2 : 1));
@@ -540,7 +542,7 @@ export function useMobileMatchesSlimQuery(options?: {
           await api.matchesSlim(),
         ),
       ),
-    enabled: options?.enabled ?? true,
+    enabled: screenActive && (options?.enabled ?? true),
     initialData:
       options?.initialMatches && options.initialMatches.length > 0
         ? { matches: options.initialMatches }
@@ -632,6 +634,7 @@ export function useMobileMatchDetailQuery(
   }
 ) {
   const dataSaver = options?.dataSaver ? 2.2 : 1;
+  const screenActive = useScreenActive();
   const queryClient = useQueryClient();
   const initialIsSlim =
     Boolean(options?.initialMatch) &&
@@ -642,7 +645,7 @@ export function useMobileMatchDetailQuery(
     queryKey: mobileQueryKeys.matchDetail(matchId),
     queryFn: () => fetchMobileMatchDetail(queryClient, matchId),
     enabled:
-      (options?.enabled ?? true) && Number.isInteger(matchId) && matchId > 0,
+      screenActive && (options?.enabled ?? true) && Number.isInteger(matchId) && matchId > 0,
     initialData: options?.initialMatch
       ? { match: options.initialMatch }
       : undefined,
@@ -677,12 +680,13 @@ export function useMobilePredictionsCatalogQuery(options?: {
   dataSaver?: boolean;
   initialQuestions?: ClientPrediction[] | null;
 }) {
+  const screenActive = useScreenActive();
   const intervalMs = Math.round(15_000 * (options?.dataSaver ? 2.2 : 1));
 
   return useQuery({
     queryKey: mobileQueryKeys.predictionsCatalog,
     queryFn: () => api.predictionsCatalog(),
-    enabled: options?.enabled ?? true,
+    enabled: screenActive && (options?.enabled ?? true),
     initialData:
       options?.initialQuestions && options.initialQuestions.length > 0
         ? { questions: options.initialQuestions }
@@ -701,12 +705,13 @@ export function useMobileMatchHistoryQuery(options?: {
   dataSaver?: boolean;
   initialHistory?: ClientMatchHistoryItem[] | null;
 }) {
+  const screenActive = useScreenActive();
   const intervalMs = Math.round(10_000 * (options?.dataSaver ? 2.2 : 1));
 
   return useQuery({
     queryKey: mobileQueryKeys.matchHistory,
     queryFn: () => api.matchHistory(),
-    enabled: options?.enabled ?? true,
+    enabled: screenActive && (options?.enabled ?? true),
     initialData:
       options?.initialHistory && options.initialHistory.length > 0
         ? { matches: options.initialHistory, focusedMatch: null }

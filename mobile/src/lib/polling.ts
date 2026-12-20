@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AppState, type AppStateStatus } from "react-native";
+import { useScreenActive } from "@/lib/router";
 
 /**
  * Planificateur de polling intelligent compatible React Native 0.64 (Expo Go SDK 42) :
@@ -18,11 +19,12 @@ export function useSmartPolling(
   } = {}
 ) {
   const { enabled = true, dataSaver = false, runImmediately = true } = options;
+  const screenActive = useScreenActive();
   const savedCallback = useRef(callback);
   savedCallback.current = callback;
 
   useEffect(() => {
-    if (!enabled || baseIntervalMs === null || baseIntervalMs <= 0) return;
+    if (!enabled || !screenActive || baseIntervalMs === null || baseIntervalMs <= 0) return;
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -86,5 +88,5 @@ export function useSmartPolling(
       clearTimer();
       sub.remove();
     };
-  }, [baseIntervalMs, dataSaver, enabled, runImmediately]);
+  }, [baseIntervalMs, dataSaver, enabled, runImmediately, screenActive]);
 }

@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const {Readable} = require('node:stream');
+const meta = require('../src/lib/expo-sdk52-meta.json');
+const expectedCurrentAssets = new Set([meta.launchAsset, ...meta.assets].map(a => a.relativePath)).size;
 const original = Module._load;
 const store = new Map(); let puts=0;
 class HeadObjectCommand { constructor(input) {this.input=input;} }
@@ -19,8 +21,8 @@ const {main}=require('./r2-public.cjs');Module._load=original;
 const oldLog=console.log; console.log=()=>{};
 Object.assign(process.env,{R2_ACCOUNT_ID:'1234567890abcdef1234567890abcdef',R2_PUBLIC_BUCKET:'public-test',R2_ACCESS_KEY_ID:'example',R2_SECRET_ACCESS_KEY:'example'});
 (async()=>{
- process.argv=['node','script','--upload','--only=ota-current'];await main();assert.equal(puts,10);
- await main();assert.equal(puts,10);
+ process.argv=['node','script','--upload','--only=ota-current'];await main();assert.equal(puts,expectedCurrentAssets);
+ await main();assert.equal(puts,expectedCurrentAssets);
  process.argv[2]='--verify';await main();
  const target=[...store.entries()].find(([k])=>k.endsWith('.hbc'));target[1].data=Buffer.from('tampered');
  await assert.rejects(main(),/Empreinte ou type incorrect/);

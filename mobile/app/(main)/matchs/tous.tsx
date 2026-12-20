@@ -43,12 +43,13 @@ import {
 } from "@/lib/matches-catalog";
 import { isWithinDisplayWindow } from "@/lib/match-visibility";
 import { sortRealLeaguesByPriority } from "@/lib/real-leagues";
-import { useRouter, useSearchParams } from "@/lib/router";
+import { useRouter, useScreenActive, useSearchParams } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
 const POLL_INTERVAL = 25_000;
 
 export default function AllMatchesScreen() {
+  const screenActive = useScreenActive();
   const router = useRouter();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
@@ -65,6 +66,9 @@ export default function AllMatchesScreen() {
   const [leagueFilter, setLeagueFilter] = useState<string>(
     () => initialLeagueParam || "all"
   );
+  useEffect(() => {
+    if (screenActive) setLeagueFilter(initialLeagueParam || "all");
+  }, [screenActive, initialLeagueParam]);
   const [oddsProfile, setOddsProfile] = useState<OddsProfile>("all");
   const [query, setQuery] = useState("");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);

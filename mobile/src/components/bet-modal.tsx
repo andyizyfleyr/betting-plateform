@@ -315,6 +315,7 @@ export function BetModal() {
           </View>
 
           <ScrollView
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollBody}
           >

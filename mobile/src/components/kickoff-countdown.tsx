@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { getAlignedServerNow } from "@/lib/live-clock";
+import { useForegroundScreen } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
 const DAYS_FULL = [
@@ -18,6 +19,7 @@ function pad2(n: number): string {
 }
 
 export function KickoffCountdown({ startsAt }: { startsAt: string }) {
+  const foreground = useForegroundScreen();
   const target = new Date(startsAt).getTime();
   const [now, setNow] = useState(() => getAlignedServerNow());
   const diff = target - now;
@@ -25,10 +27,12 @@ export function KickoffCountdown({ startsAt }: { startsAt: string }) {
   const underOneHour = Number.isFinite(target) && diff > 0 && diff < 3_600_000;
 
   useEffect(() => {
+    if (!foreground) return;
+    setNow(getAlignedServerNow());
     const interval = underFiveMin ? 5_000 : underOneHour ? 15_000 : 30_000;
     const id = setInterval(() => setNow(getAlignedServerNow()), interval);
     return () => clearInterval(id);
-  }, [underFiveMin, underOneHour]);
+  }, [foreground, underFiveMin, underOneHour]);
 
   if (!Number.isFinite(target) || diff <= 12_000) {
     return (

@@ -17,6 +17,7 @@ import {
 } from "@/lib/query-client";
 import {
   RouteEntryProvider,
+  ScreenActiveProvider,
   RouterProvider,
   usePathname,
   useRouteEntry,
@@ -150,6 +151,7 @@ const ScreenLayer = memo(function ScreenLayer({
   );
   return (
     <RouteEntryProvider entry={entry}>
+      <ScreenActiveProvider value={visible}>
       <View
         style={[
           StyleSheet.absoluteFillObject,
@@ -160,8 +162,13 @@ const ScreenLayer = memo(function ScreenLayer({
         importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
         collapsable={false}
       >
-        <ScreenErrorBoundary key={entry.pathname}>{screen}</ScreenErrorBoundary>
+        <ScreenErrorBoundary
+          key={entry.pathname}
+          visible={visible}
+          resetOnReturn={!['/parametres/depot', '/parametres/retrait', '/parametres/transfert'].includes(entry.pathname)}
+        >{screen}</ScreenErrorBoundary>
       </View>
+      </ScreenActiveProvider>
     </RouteEntryProvider>
   );
 });
@@ -279,7 +286,7 @@ function RootBootCoordinator() {
     });
     return () => listener.remove();
   }, [biometricLocked, unlock, user]);
-  const usePassword = async () => {
+  const handleUsePassword = async () => {
     await unregisterPushDevice().catch(() => {});
     await persistAuthToken(null);
     applyUser(null);
@@ -314,7 +321,7 @@ function RootBootCoordinator() {
       {biometricLocked && user ? <View style={{ ...StyleSheet.absoluteFillObject, zIndex: 10000, backgroundColor: "#090D16", alignItems: "center", justifyContent: "center", gap: 16 }}>
         <Text style={{ color: "white", fontSize: 16 }}>Pulse Bet est verrouillé</Text>
         <Pressable onPress={() => void unlock()} style={{ padding: 12 }}><Text style={{ color: "white" }}>Déverrouiller avec la biométrie</Text></Pressable>
-        <Pressable onPress={() => void usePassword()} style={{ padding: 12 }}><Text style={{ color: "white" }}>Utiliser le mot de passe</Text></Pressable>
+        <Pressable onPress={() => void handleUsePassword()} style={{ padding: 12 }}><Text style={{ color: "white" }}>Utiliser le mot de passe</Text></Pressable>
       </View> : null}
       {splashMounted ? (
         <PulseSplashScreen
@@ -396,8 +403,8 @@ interface ScreenErrorBoundaryState {
  * l'application (la barre de navigation reste utilisable) et la navigation
  * vers une autre page réinitialise automatiquement la frontière.
  */
-class ScreenErrorBoundary extends React.Component<
-  { children: React.ReactNode },
+export class ScreenErrorBoundary extends React.Component<
+  { children: React.ReactNode; visible: boolean; resetOnReturn?: boolean },
   ScreenErrorBoundaryState
 > {
   state: ScreenErrorBoundaryState = { hasError: false, message: "" };
@@ -411,6 +418,12 @@ class ScreenErrorBoundary extends React.Component<
 
   componentDidCatch(error: unknown) {
     console.error("[PulseBet] écran en erreur :", error);
+  }
+
+  componentDidUpdate(previous: Readonly<{ children: React.ReactNode; visible: boolean; resetOnReturn?: boolean }>) {
+    if (this.props.resetOnReturn !== false && !previous.visible && this.props.visible && this.state.hasError) {
+      this.setState({ hasError: false, message: "" });
+    }
   }
 
   render() {

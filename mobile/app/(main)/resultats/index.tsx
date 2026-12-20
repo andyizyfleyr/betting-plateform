@@ -45,7 +45,7 @@ import {
   formatOdds,
   formatPlacedAt,
 } from "@/lib/format";
-import { useRouter, useSearchParams } from "@/lib/router";
+import { useScreenActive, useRouter, useSearchParams } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 
 type Universe = "real" | "virtual";
@@ -228,6 +228,7 @@ function MatchHistoryCard({
 }
 
 export default function ResultatsScreen() {
+  const screenActive = useScreenActive();
   const router = useRouter();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
@@ -249,6 +250,10 @@ export default function ResultatsScreen() {
         ? "real"
         : null
   );
+  useEffect(() => {
+    if (!screenActive) return;
+    setSelectedUniverse(universeParam === "virtual" ? "virtual" : universeParam === "real" ? "real" : null);
+  }, [screenActive, universeParam]);
   const [leagueFilter, setLeagueFilter] = useState("all");
   const [winnerFilter, setWinnerFilter] = useState<WinnerFilter>("all");
   const [goalsFilter, setGoalsFilter] = useState<GoalsFilter>("all");
@@ -283,7 +288,7 @@ export default function ResultatsScreen() {
   const focusedFallbackQuery = useQuery({
     queryKey: mobileQueryKeys.matchHistoryFocused(validRequestedId ?? 0),
     queryFn: () => api.matchHistory(validRequestedId),
-    enabled: Boolean(validRequestedId && history && !focusedInBase),
+    enabled: screenActive && Boolean(validRequestedId && history && !focusedInBase),
     staleTime: 60_000,
   });
 

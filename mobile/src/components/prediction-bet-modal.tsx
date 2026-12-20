@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { acquirePredictionAttempt, readPredictionAttempt, resolvePredictionAttempt, PendingPredictionAttemptError, type PredictionAttempt } from "@/lib/prediction-bet-attempt";
 import {
   ActivityIndicator,
   Modal,
@@ -69,7 +71,8 @@ export function PredictionBetModal({
     questionProp && selectionProp
       ? { question: questionProp, selection: selectionProp }
       : null;
-  const closePredictionBet = onClose;
+  const inFlightRef = useRef(false);
+  const closePredictionBet = () => { if (!inFlightRef.current) onClose(); };
 
   const [prevCur, setPrevCur] = useState(currency);
   const [stake, setStake] = useState(() =>
@@ -86,12 +89,19 @@ export function PredictionBetModal({
     null
   );
   const [submitting, setSubmitting] = useState(false);
+  const [checkingAttempt, setCheckingAttempt] = useState(false);
+  const [pendingAttempt, setPendingAttempt] = useState<PredictionAttempt | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const idempotencyRef = useRef<string>(generateBetIdempotencyKey());
+  const questionRef = useRef(questionProp);
+  questionRef.current = questionProp;
+  const questionId = questionProp?.id ?? null;
+  const userId = user?.id ?? null;
+  const targetKey = questionId !== null && selectionProp ? `${questionId}:${selectionProp}` : null;
 
   useEffect(() => {
-    if (!predictionTarget) return;
-    const { question, selection } = predictionTarget;
+    const question = questionRef.current;
+    const selection = selectionProp;
+    if (!question || !selection || !targetKey) return;
     const opt = question.options?.find((o) => o.key === selection);
     const initialOdds = opt
       ? opt.odds
@@ -104,9 +114,22 @@ export function PredictionBetModal({
     setLockedOdds(roundOdds2(initialOdds));
     setOddsChanged(null);
     setErrorMsg(null);
-    setSubmitting(false);
-    idempotencyRef.current = generateBetIdempotencyKey();
-  }, [currency, currencyConfig.defaultStakeLocal, predictionTarget]);
+  }, [currency, currencyConfig.defaultStakeLocal, targetKey, selectionProp]);
+
+  useEffect(() => {
+    if (!targetKey || questionId === null || userId === null) {
+      setPendingAttempt(null);
+      setCheckingAttempt(false);
+      return;
+    }
+    let active = true;
+    setCheckingAttempt(true);
+    void readPredictionAttempt(AsyncStorage, userId, questionId)
+      .then((attempt) => { if (active) setPendingAttempt(attempt); })
+      .catch(() => { if (active) setErrorMsg("Impossible de vérifier une tentative précédente. Réessayez plus tard."); })
+      .finally(() => { if (active) setCheckingAttempt(false); });
+    return () => { active = false; };
+  }, [targetKey, userId, questionId]);
 
   if (!predictionTarget) return null;
 
@@ -127,8 +150,13 @@ export function PredictionBetModal({
   const potentialWin = Math.min(maxPayoutEur, numericStake * lockedOdds);
   const uid = `pred-${question.id}`;
   const inCombo = isInCombo(uid, "prediction", selection);
+  const shownSelection = pendingAttempt?.payload.selection ?? selection;
+  const shownSelectionLabel = question.options?.find((o) => o.key === shownSelection)?.label ??
+    (shownSelection === "yes" ? "Oui" : shownSelection === "no" ? "Non" : shownSelection);
+  const shownOdds = pendingAttempt?.payload.expectedOdds ?? lockedOdds;
 
   const handleAddCombo = () => {
+    if (inFlightRef.current) return;
     const res = toggleComboLeg({
       uid,
       kind: "prediction",
@@ -154,39 +182,51 @@ export function PredictionBetModal({
   };
 
   const handleConfirm = async () => {
+    if (inFlightRef.current || checkingAttempt) return;
     if (authPending && !user) return;
     if (!user) {
       closePredictionBet();
       router.push("/auth");
       return;
     }
-    if (!bettingLimitsReady || localStake > currencyConfig.maxComboStakeLocal) {
+    if (!pendingAttempt && (!bettingLimitsReady || localStake > currencyConfig.maxComboStakeLocal)) {
       setErrorMsg(!bettingLimitsReady ? "Limites indisponibles, veuillez réessayer." : `Mise maximale : ${formatLocalAmount(currencyConfig.maxComboStakeLocal, currency)}.`);
       return;
     }
-    if (localStake < currencyConfig.minStakeLocal) {
+    if (!pendingAttempt && localStake < currencyConfig.minStakeLocal) {
       setErrorMsg(
         `Mise minimale : ${formatLocalAmount(currencyConfig.minStakeLocal, currency)}.`
       );
       return;
     }
-    if (numericStake > balance) {
+    if (!pendingAttempt && numericStake > balance) {
       setErrorMsg("Solde insuffisant pour cette mise.");
       return;
     }
 
+    // Le verrou synchrone évite deux appuis avant le prochain rendu React.
+    inFlightRef.current = true;
     setSubmitting(true);
     setErrorMsg(null);
+    let attempt: PredictionAttempt | null = null;
+    let firstAttempt = false;
     try {
-      const res = await api.placePredictionBet({
+      const payload = pendingAttempt?.payload ?? {
         expectedMaxPayoutXof: bettingLimits.maxPayoutXof,
         questionId: question.id,
         selection,
         stake: numericStake,
         expectedOdds: lockedOdds,
         oddsPolicy,
-        idempotencyKey: idempotencyRef.current,
-      });
+      };
+      // La clé est enregistrée avant l'envoi et réutilisée après une réponse incertaine.
+      const acquired = await acquirePredictionAttempt(AsyncStorage, user.id, payload, generateBetIdempotencyKey);
+      attempt = acquired.attempt;
+      firstAttempt = acquired.isNew;
+      setPendingAttempt(attempt);
+      const res = await api.placePredictionBet({ ...payload, idempotencyKey: attempt.idempotencyKey });
+      await resolvePredictionAttempt(AsyncStorage, user.id, attempt).catch(() => {});
+      setPendingAttempt(null);
       setBalance(res.balance);
       if (!res.deduplicated) {
         setPendingCount(pendingCount + 1);
@@ -195,12 +235,26 @@ export function PredictionBetModal({
       toast({
         kind: "success",
         title: "Prédiction enregistrée !",
-        description: `${selectionLabel} @ ${formatOdds(res.bet.odds, oddsFormat)} · Gain potentiel ${eur(res.bet.potentialWin)}`,
+        description: `Cote ${formatOdds(res.bet.odds, oddsFormat)} · Gain potentiel ${eur(res.bet.potentialWin)}`,
       });
-      closePredictionBet();
+      onClose();
     } catch (err) {
-      idempotencyRef.current = generateBetIdempotencyKey();
-      if (err instanceof ApiHttpError && err.code === ODDS_CHANGED_CODE) {
+      const definitiveRejection = err instanceof ApiHttpError && (
+        err.code === ODDS_CHANGED_CODE ||
+        (err.status >= 400 && err.status < 500 && ![408, 409, 425, 429].includes(err.status))
+      );
+      // Un rejet de reprise ne prouve pas qu'un premier envoi incertain a échoué.
+      if (attempt && firstAttempt && definitiveRejection) {
+        await resolvePredictionAttempt(AsyncStorage, user.id, attempt).catch(() => {});
+        setPendingAttempt(null);
+      }
+      if (attempt && !firstAttempt) {
+        setErrorMsg("La tentative précédente reste non confirmée. Vérifiez Mes paris ou contactez le support avant un nouveau pari.");
+      } else if (err instanceof PendingPredictionAttemptError) {
+        const saved = await readPredictionAttempt(AsyncStorage, user.id, question.id).catch(() => null);
+        if (saved) setPendingAttempt(saved);
+        setErrorMsg(err.message);
+      } else if (err instanceof ApiHttpError && err.code === ODDS_CHANGED_CODE) {
         const nextOdds = roundOdds2(
           err.details?.currentOdds ?? err.currentOdds ?? lockedOdds
         );
@@ -212,12 +266,15 @@ export function PredictionBetModal({
           }
         );
         setLockedOdds(nextOdds);
+      } else if (attempt && !definitiveRejection) {
+        setErrorMsg("Envoi non confirmé. Vérifiez Mes paris puis réessayez avec les mêmes paramètres ; une nouvelle mise différente est bloquée pour cette question.");
       } else if (err instanceof ApiHttpError) {
         setErrorMsg(err.message);
       } else {
-        setErrorMsg("Impossible d'enregistrer la prédiction.");
+        setErrorMsg("Impossible de sécuriser ou d'enregistrer la prédiction. Réessayez.");
       }
     } finally {
+      inFlightRef.current = false;
       setSubmitting(false);
     }
   };
@@ -252,6 +309,7 @@ export function PredictionBetModal({
           </View>
 
           <ScrollView
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollBody}
           >
@@ -260,16 +318,22 @@ export function PredictionBetModal({
               <View style={styles.pickRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.subLabel}>Votre choix</Text>
-                  <Text style={styles.pickLabel}>{selectionLabel}</Text>
+                  <Text style={styles.pickLabel}>{shownSelectionLabel}</Text>
                 </View>
                 <View style={styles.oddsBadge}>
                   <Text style={styles.oddsText}>
-                    {formatOdds(lockedOdds, oddsFormat)}
+                    {formatOdds(shownOdds, oddsFormat)}
                   </Text>
                 </View>
               </View>
             </View>
 
+            {pendingAttempt ? (
+              <Text style={styles.pendingWarning} accessibilityRole="alert">
+                Envoi précédent non confirmé : {shownSelectionLabel} · {eur(pendingAttempt.payload.stake)} · cote {formatOdds(pendingAttempt.payload.expectedOdds, oddsFormat)}. Vérifiez Mes paris ou relancez la vérification sans créer une nouvelle tentative.
+              </Text>
+            ) : null}
+            {!pendingAttempt ? <>
             <TouchStakePad
               value={stake}
               onChange={(v) => {
@@ -287,11 +351,12 @@ export function PredictionBetModal({
               onChangePolicy={setOddsPolicy}
               oddsChanged={oddsChanged}
             />
+            </> : null}
 
             {errorMsg ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{errorMsg}</Text>
-                {user && numericStake > balance ? (
+                {user && !pendingAttempt && numericStake > balance ? (
                   <Pressable
                     onPress={() => {
                       closePredictionBet();
@@ -309,18 +374,19 @@ export function PredictionBetModal({
               <View>
                 <Text style={styles.summaryLabel}>Cote fixe</Text>
                 <Text style={styles.summaryVal}>
-                  {formatOdds(lockedOdds, oddsFormat)}
+                  {formatOdds(shownOdds, oddsFormat)}
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={styles.summaryLabel}>Gain potentiel</Text>
-                <Text style={styles.summaryWin}>{eur(potentialWin)}</Text>
+                <Text style={styles.summaryLabel}>{pendingAttempt ? "Mise envoyée" : "Gain potentiel"}</Text>
+                <Text style={styles.summaryWin}>{eur(pendingAttempt ? pendingAttempt.payload.stake : potentialWin)}</Text>
               </View>
             </View>
 
             <View style={styles.actionsRow}>
               <Pressable
                 onPress={handleAddCombo}
+                disabled={submitting || checkingAttempt || Boolean(pendingAttempt)}
                 style={[styles.comboBtn, inCombo && styles.comboBtnActive]}
               >
                 {inCombo ? (
@@ -336,11 +402,11 @@ export function PredictionBetModal({
               </Pressable>
 
               <Pressable
-                disabled={submitting || (authPending && !user)}
+                disabled={submitting || checkingAttempt || (authPending && !user)}
                 onPress={handleConfirm}
                 style={[
                   styles.submitBtn,
-                  (submitting || (authPending && !user)) && { opacity: 0.65 },
+                  (submitting || checkingAttempt || (authPending && !user)) && { opacity: 0.65 },
                 ]}
               >
                 {submitting ? (
@@ -349,7 +415,9 @@ export function PredictionBetModal({
                   <Text style={styles.submitText}>
                     {!user && !authPending
                       ? "Se connecter"
-                      : oddsChanged
+                      : pendingAttempt
+                        ? "Vérifier la tentative précédente"
+                        : oddsChanged
                         ? `Accepter ${formatOdds(lockedOdds, oddsFormat)} · ${eur(numericStake)}`
                         : `Parier · ${eur(numericStake)}`}
                   </Text>
@@ -364,6 +432,7 @@ export function PredictionBetModal({
 }
 
 const styles = StyleSheet.create({
+  pendingWarning: { color: "#92400e", backgroundColor: "#fffbeb", padding: 10, borderRadius: 8, marginVertical: 8, fontSize: 12 },
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(17, 24, 39, 0.45)",

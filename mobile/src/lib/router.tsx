@@ -5,14 +5,17 @@ import React, {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
-import { BackHandler } from "react-native";
+import { AppState, BackHandler } from "react-native";
 import { openInAppUrl } from "@/lib/external-url";
 
 export interface RouteEntry {
   pathname: string;
   params: Record<string, string>;
 }
+const EMPTY_PARAMS: Record<string, string> = {};
+const DEFAULT_ENTRY: RouteEntry = { pathname: "/matchs", params: EMPTY_PARAMS };
 
 function parseHref(href: string): RouteEntry {
   const clean = (href || "/matchs").trim();
@@ -74,6 +77,35 @@ const RouterContext = createContext<RouterContextValue | null>(null);
  */
 const RouteEntryContext = createContext<RouteEntry | null>(null);
 
+/** État de visibilité de chaque couche conservée en mémoire. */
+const ScreenActiveContext = createContext(true);
+export const ScreenActiveProvider = ScreenActiveContext.Provider;
+export function useScreenActive(): boolean { return useContext(ScreenActiveContext); }
+const foregroundListeners = new Set<() => void>();
+let foregroundSubscription: { remove(): void } | null = null;
+function subscribeForeground(listener: () => void): () => void {
+  foregroundListeners.add(listener);
+  if (!foregroundSubscription) {
+    foregroundSubscription = AppState.addEventListener("change", () => {
+      for (const notify of foregroundListeners) notify();
+    });
+  }
+  return () => {
+    foregroundListeners.delete(listener);
+    if (foregroundListeners.size === 0) {
+      foregroundSubscription?.remove();
+      foregroundSubscription = null;
+    }
+  };
+}
+function getForeground() { return AppState.currentState === "active"; }
+export function useForegroundScreen(): boolean {
+  const visible = useScreenActive();
+  const foreground = useSyncExternalStore(subscribeForeground, getForeground, getForeground);
+  return visible && foreground;
+}
+
+
 export function RouteEntryProvider({
   entry,
   children,
@@ -106,10 +138,7 @@ export function RouterProvider({
 
   const { stack, isNavigating } = routerState;
 
-  const current = stack[stack.length - 1] ?? {
-    pathname: "/matchs",
-    params: {},
-  };
+  const current = stack[stack.length - 1] ?? DEFAULT_ENTRY;
 
   useEffect(() => {
     if (!isNavigating) return;
@@ -269,7 +298,7 @@ export function useSearchParams(): {
 } {
   const entry = useContext(RouteEntryContext);
   const ctx = useContext(RouterContext);
-  const params = entry?.params ?? ctx?.current.params ?? {};
+  const params = entry?.params ?? ctx?.current.params ?? EMPTY_PARAMS;
   return useMemo(
     () => ({
       get: (key: string): string | null =>

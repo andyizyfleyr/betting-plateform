@@ -83,8 +83,9 @@ export function SwipeToDelete({
       onMoveShouldSetPanResponder: (_e, g) =>
         !disabledRef.current &&
         !removedRef.current &&
-        Math.abs(g.dx) > 8 &&
-        Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
+        (openRef.current || g.dx < 0) &&
+        Math.abs(g.dx) > 12 &&
+        Math.abs(g.dx) > Math.abs(g.dy) * 1.8,
       onPanResponderGrant: () => {
         // @ts-expect-error — valeur interne d'Animated.Value
         baseX.current = (translateX.__getValue() as number) ?? 0;

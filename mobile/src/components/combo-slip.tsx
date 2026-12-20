@@ -421,6 +421,7 @@ export function ComboSheet() {
               </View>
 
               <ScrollView
+                keyboardShouldPersistTaps="handled"
                 style={{ maxHeight: 380 }}
                 contentContainerStyle={styles.sheetBody}
                 showsVerticalScrollIndicator={false}
