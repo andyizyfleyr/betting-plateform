@@ -1214,7 +1214,7 @@ export async function POST(req: NextRequest) {
         selection,
         homeScore,
         awayScore,
-        minute,
+        pricedMatch.source === "manual" ? normalizeRealLiveMinuteLabel(pricedMatch) : minute,
         modelOpts,
       )
     ) {
@@ -1465,7 +1465,7 @@ export async function POST(req: NextRequest) {
           selection,
           txHomeScore,
           txAwayScore,
-          txMinute,
+          lockedMatch.source === "manual" ? normalizeRealLiveMinuteLabel(lockedMatch) : txMinute,
           txModelOpts,
         )
       ) {

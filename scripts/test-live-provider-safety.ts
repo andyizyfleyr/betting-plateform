@@ -70,6 +70,80 @@ try {
     assert.equal(buildRealMatchMarkets({ ...late, status: "finished" }, now).length, 0, "finished match remains closed");
     assert.equal(realMatchOddsFor({ ...late, status: "finished" }, "result", "home", now), null);
   }
+  // Provider totals and double chance survive the 90-minute clock, but a
+  // threshold already crossed is removed rather than becoming a bettable quote.
+  install({ doubleChance:{"1X":1.1,"12":1.4,"X2":2.8}, totals:[
+    {line:0.5,over:1.2,under:4}, {line:2.5,over:1.64,under:2.34},
+  ] });
+  const injury = {...match, minute:"90+5’", startsAt:new Date(now - 110*60_000),
+    realStats:{clockPeriod:2, clockSeconds:5700, updatedAt:new Date(now).toISOString()} };
+  const lateGroups = buildRealMatchMarkets(injury, now);
+  assert.equal(lateGroups.find(g=>g.key==="double_chance")?.outcomes.length,3);
+  const lateTotal = lateGroups.find(g=>g.key==="total_ou")!;
+  assert(lateTotal.outcomes.some(o=>o.key==="ou_2_5_over" && o.odds===1.64));
+  assert(!lateTotal.outcomes.some(o=>o.key.startsWith("ou_0_5_")), "already crossed total is not offered");
+  assert.equal(realMatchOddsFor(injury,"total_ou","ou_2_5_over",now)?.odds,1.64);
+  assert.equal(betOutcomeAlreadyDecided("manual","total_ou","ou_2_5_over",1,0,"90+5’"),false);
+  assert.equal(betOutcomeAlreadyDecided("manual","total_ou","ou_0_5_under",1,0,"90+5’"),true);
+  assert.equal(betOutcomeAlreadyDecided("manual","btts","oui",1,1,"75’"),true);
+  assert.equal(betOutcomeAlreadyDecided("manual","btts","oui",1,0,"90+5’"),false);
+
+  // Half-time and first-half stoppage are distinct at both the displayed market
+  // and bet validation. A cached half market is hidden once the half ends.
+  const linesKey = "__pulse1xbetGameLines", oldLines = globalCache[linesKey], gameId=876543;
+  try {
+    install({gameId, homeScore:0, awayScore:0, fetchedAt:Date.now()});
+    const lines: import("../src/lib/odds-1xbet").GameLinesQuote = {gameId,at:now,preMatch:false,totals:[],handicaps:[],teamTotals:{home:[],away:[]},
+      exactScore:[],otherScoreOdds:null,btts:null,resultBtts:{home:null,draw:null,away:null},
+      dcBtts:{"1X":null,"12":null,"X2":null},subGames:[{kind:"h1",name:"1ère mi-temps",
+        result:{home:2,draw:3,away:4},totals:[{line:0.5,over:1.9,under:1.9}],handicaps:[]}]};
+    globalCache[linesKey] = new Map([[gameId,{at:now,quote:lines,inFlight:null,lastError:null,
+      liveContext:{home:"Alpha",away:"Beta",homeScore:0,awayScore:0}}]]);
+    const first = {...match,homeScore:0,awayScore:0,minute:"45+2’",startsAt:new Date(now-50*60_000),
+      realStats:{clockPeriod:1,clockSeconds:2820,updatedAt:new Date(now).toISOString()}};
+    const groups = buildRealMatchMarkets(first, now);
+    assert(groups.some(g=>g.key==="ht_result"),"first half remains in play during added time");
+    assert(groups.some(g=>g.key==="ht_total_ou"),"first half total remains in play during added time");
+    assert.equal(realMatchOddsFor(first,"ht_result","home",now)?.odds,2);
+    assert.equal(betOutcomeAlreadyDecided("manual","ht_result","home",0,0,"45+2’"),false);
+    assert.equal(betOutcomeAlreadyDecided("manual","ht_total_ou","ht_ou_0_5_over",0,0,"45+2’"),false);
+    assert.equal(betOutcomeAlreadyDecided("manual","ht_total_ou","ht_ou_0_5_over",1,0,"45+2’"),true);
+    assert.equal(betOutcomeAlreadyDecided("manual","ht_result","home",0,0,"MT"),true);
+    const half = {...first,minute:"MT",realStats:{...first.realStats,clockPeriod:1,clockSeconds:2700}};
+    assert(!buildRealMatchMarkets(half, now).some(g=>g.key==="ht_result" || g.key==="ht_total_ou"));
+    assert.equal(realMatchOddsFor(half,"ht_result","home",now),null);
+    // Exact-score quotes are taken only from score-checked detailed lines;
+    // a score that the match has already exceeded cannot be selected.
+    lines.exactScore = [{home:0,away:0,odds:8},{home:1,away:0,odds:3}];
+    const context = (globalCache[linesKey] as Map<number,{liveContext:{home:string;away:string;homeScore:number;awayScore:number}}>).get(gameId)!;
+    context.liveContext.homeScore = 1;
+    install({gameId,homeScore:1,awayScore:0,totals:[],fetchedAt:Date.now()});
+    const finalMinutes = {...injury,gameId,homeScore:1,awayScore:0};
+    const exact = buildRealMatchMarkets(finalMinutes, now).find(g=>g.key==="score_exact");
+    assert(exact?.outcomes.some(o=>o.key==="1_0" && o.odds===3));
+    assert(!exact?.outcomes.some(o=>o.key==="0_0"));
+    assert.equal(realMatchOddsFor(finalMinutes,"score_exact","0_0",now),null);
+    assert.equal(realMatchOddsFor(finalMinutes,"score_exact","1_0",now)?.odds,3);
+    assert.equal(betOutcomeAlreadyDecided("manual","score_exact","0_0",1,0,"90+5’"),true);
+    assert.equal(betOutcomeAlreadyDecided("manual","score_exact","1_0",1,0,"90+5’"),false);
+    context.liveContext.homeScore = 0;
+    // New list-level suspension must override older detailed quotes, without
+    // globally suppressing unrelated first-half submarkets.
+    lines.totals = [{line:2.5,over:1.9,under:1.9}];
+    lines.btts = {yes:1.8,no:2};
+    lines.exactScore = [{home:0,away:0,odds:5}];
+    install({gameId,homeScore:0,awayScore:0,totals:[],blockedGroupIds:[17,19,136],fetchedAt:Date.now()});
+    const blocked = buildRealMatchMarkets(first, now);
+    assert(!blocked.some(g=>["total_ou","btts","score_exact"].includes(g.key)),"blocked groups cannot be resurrected by cached detail");
+    assert(blocked.some(g=>g.key==="ht_result"),"unrelated submarket remains available");
+    lines.totals = [{line:2.5,over:1.9,under:1.9},{line:3.5,over:2,under:1.8}];
+    install({gameId,homeScore:0,awayScore:0,totals:[{line:3.5,over:2,under:1.8}],
+      blockedLines:[{groupId:17,line:2.5}],fetchedAt:Date.now()});
+    const selective = buildRealMatchMarkets(first,now).find(g=>g.key==="total_ou");
+    assert(selective?.outcomes.some(o=>o.key==="ou_3_5_over"));
+    assert(!selective?.outcomes.some(o=>o.key.startsWith("ou_2_5_")),"blocked line must not return from detailed cache");
+  } finally { globalCache[linesKey]=oldLines; }
+  install();
   // No artificial cap on the number of possible future goals in a real 1X2.
   assert.equal(betOutcomeAlreadyDecided("manual", "result", "away", 20, 0, 89), false);
   // Virtual markets retain their previous lock and unknown selections still fail lookup.

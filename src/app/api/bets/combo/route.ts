@@ -1,3 +1,4 @@
+import { normalizeRealLiveMinuteLabel } from "@/lib/live-clock";
 import { isPubliclyOfferedMatch } from "@/lib/real-leagues";
 import { refreshOddsProvider } from "@/lib/odds-1xbet";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
@@ -649,7 +650,7 @@ export async function POST(req: NextRequest) {
           if (
             m.status === "live" &&
             isKnownMarket(market) &&
-            betOutcomeAlreadyDecided(m.source, market, leg.selection, h, a, min, formOpts)
+            betOutcomeAlreadyDecided(m.source, market, leg.selection, h, a, m.source === "manual" ? normalizeRealLiveMinuteLabel(m) : min, formOpts)
           ) {
             return {
               kind: "error",
