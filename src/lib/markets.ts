@@ -92,6 +92,17 @@ interface OutcomeSpec {
   short: string;
 }
 
+/** Libellé explicite : « Non » nie l'ensemble de la combinaison. */
+function clarifyCombinationOutcome<T extends OutcomeSpec>(market: string, outcome: T): T {
+  const combined = market === "result_btts" || market === "dc_btts" ||
+    market === "result_total_lines" || market === "btts_total_lines" ||
+    market === "ht_btts_total" || market === "h2_btts_total";
+  if (!combined || !/_(?:no|non)$/.test(outcome.key) || typeof outcome.label !== "string" || outcome.label.startsWith("Non : la combinaison")) return outcome;
+  const phrase = outcome.label.replace(/\s*:\s*Non$/i, "");
+  const short = typeof outcome.short === "string" ? outcome.short : phrase;
+  return { ...outcome, label: `Non : la combinaison « ${phrase} » ne se réalise pas`, short: `Non : ${short.replace(/\s*(?:et\s+)?Non$/i, "")}` };
+}
+
 interface MarketRowSpec {
   label: string;
   keys: string[];
@@ -110,6 +121,8 @@ interface MarketDef {
   liveCloseMinute?: number;
   outcomes: (home: string, away: string) => OutcomeSpec[];
   rows?: (home: string, away: string) => MarketRowSpec[];
+  /** Les issues d'une même ligne se recoupent et doivent être cotées individuellement. */
+  independentRowOutcomes?: boolean;
   /** Évaluation exacte d'une issue sur score final + chronologie (mi-temps & 1er but). */
   win: (
     outcome: string,
@@ -1531,6 +1544,7 @@ const MARKETS: MarketDef[] = [
     short: "DC + Total",
     category: "main",
     partition: false,
+    independentRowOutcomes: true,
     outcomes: () =>
       [1.5, 2.5].flatMap((line) => {
         const tok = lineToken(line);
@@ -2914,6 +2928,10 @@ export function marketOutcomeSettled(
     return true;
   }
 
+  // Les prédicats de mi-temps nécessitent une chronologie, pas DUMMY_TL (0-0).
+  // La grille de période ferme déjà les issues décidées via leur probabilité.
+  if (HT_DEPENDENT_MARKETS.has(market)) return false;
+
   const maxAdd = maxReachableAdditionalGoals(min);
   let sawTrue = false;
   let sawFalse = false;
@@ -3050,7 +3068,8 @@ export function halfPeriodMarkets(): MarketDef[] {
         label: `Double chance. ${word}`,
         short: `DC. ${p === "ht" ? "1ère" : "2ème"} MT`,
         side,
-        partition: true,
+        // 1X, 12 et X2 se recoupent : ce ne sont pas trois issues exclusives.
+        partition: false,
         outcomes: () =>
           dcKeys.map(([k, lab]) => ({
             key: `${p}_dc_${k}`,
@@ -3157,8 +3176,8 @@ export function halfPeriodMarkets(): MarketDef[] {
               },
               {
                 key: `${p}_hcp_${tok}_away`,
-                label: `Handicap (${line > 0 ? "+" : ""}${line}). ${word} : Équipe 2`,
-                short: `2 (${line > 0 ? "+" : ""}${line})`,
+                label: `Handicap (${line < 0 ? "+" : ""}${-line || 0}). ${word} : Équipe 2`,
+                short: `2 (${line < 0 ? "+" : ""}${-line || 0})`,
               },
             ]),
           rows: () =>
@@ -3616,6 +3635,8 @@ function goalTimingWin(
   outcome: string,
   seq: Array<{ minute: number; side: "home" | "away" }>,
 ): boolean {
+  const revised = outcome.endsWith("__v2");
+  if (revised) outcome = outcome.slice(0, -4);
   const first = seq[0] ?? null;
   const last = seq[seq.length - 1] ?? null;
 
@@ -3632,7 +3653,9 @@ function goalTimingWin(
     if (!m) return false;
     const lo = Number(m[1]);
     const hi = Number(m[2]);
-    const hit = seq.some((g) => g.minute > lo && g.minute <= hi);
+    const hit = seq.some((g) => revised
+      ? g.minute >= lo && (g.minute <= hi || (hi === 90 && g.minute > 90))
+      : g.minute > lo && g.minute <= hi);
     return m[3] === "oui" ? hit : !hit;
   }
   if (market === "team_goal_in_interval") {
@@ -3642,7 +3665,9 @@ function goalTimingWin(
     const lo = Number(m[2]);
     const hi = Number(m[3]);
     const hit = seq.some(
-      (g) => g.side === side && g.minute > lo && g.minute <= hi,
+      (g) => g.side === side && (revised
+        ? g.minute >= lo && (g.minute <= hi || (hi === 90 && g.minute > 90))
+        : g.minute > lo && g.minute <= hi),
     );
     return m[4] === "oui" ? hit : !hit;
   }
@@ -3668,7 +3693,7 @@ function goalTimingWin(
     if (!m) return false;
     const lo = Number(m[1]);
     const hi = Number(m[2]);
-    const n = seq.filter((g) => g.minute > lo && g.minute <= hi).length;
+    const n = seq.filter((g) => g.minute > lo && (g.minute <= hi || (revised && hi === 90 && g.minute > 90))).length;
     return m[3] === "2" ? n >= 2 : n === Number(m[3]);
   }
   if (market === "nth_goal_team") {
@@ -3722,10 +3747,11 @@ function goalTimingMarket(opts: {
     category: (opts.category ?? "goals") as MarketDef["category"],
     partition: opts.partition ?? false,
     liveCloseMinute: 1,
-    outcomes: opts.outcomes,
-    // Règlement sur la chronologie vérifiée uniquement (voir `realMatchSettle`).
+    // Nouvelles clés versionnées : les tickets déjà placés conservent leurs anciennes règles.
+    outcomes: (home, away) => opts.outcomes(home, away).map((o) => ({ ...o, key: `${o.key}__v2` })),
+    // Règlement sur la chronologie vérifiée uniquement (voir `marketSettle`).
     win: () => false,
-    splitProb: (o, s) => Math.min(1, Math.max(0, opts.prob(o, s))),
+    splitProb: (o, s) => Math.min(1, Math.max(0, opts.prob(o.replace(/__v2$/, ""), s))),
   };
 }
 
@@ -3964,9 +3990,12 @@ function goalTimingMarkets(): MarketDef[] {
         if (m[2] === "none") return poissonCdf(p.lam, n - 1);
         const bounds = intervalBounds(m[2]);
         if (!bounds) return 0;
-        // P(n-1 buts avant la borne basse) × P(un but dans la tranche)
-        const before = poissonCdf(p.lam * goalTimeCDF(bounds[0]), n - 1);
-        return before * p.pIn(bounds[0], bounds[1]);
+        // Le n-ième but tombe dans (a,b] ssi N(a)<n et N(b)>=n.
+        // P(N(a)<n) - P(N(b)<n), y compris plusieurs buts dans la tranche.
+        return Math.max(0,
+          poissonCdf(p.lam * goalTimeCDF(bounds[0]), n - 1) -
+          poissonCdf(p.lam * goalTimeCDF(bounds[1]), n - 1),
+        );
       },
     }),
     goalTimingMarket({
@@ -4053,7 +4082,7 @@ function buildMarketGroup(
 
   const overround = opts?.fixedOverround ?? effectiveMargin(m.key, model.margin);
   const maxOdds = MARKET_MAX_ODDS[m.key] ?? DEFAULT_MAX_ODDS;
-  const specs = m.outcomes(home, away);
+  const specs = m.outcomes(home, away).map((o) => clarifyCombinationOutcome(m.key, o));
 
   // Cas 1 : marché structuré en lignes (total_ou, ht_total_ou, home_total, away_total, handicap_euro)
   if (m.rows) {
@@ -4083,7 +4112,21 @@ function buildMarketGroup(
           return { spec: s, prob, settled };
         });
 
-      // Si une issue d'une ligne est décidée ou hors plage cotable, toute la ligne est retirée
+      // 1X, 12 et X2 peuvent gagner simultanément. Les normaliser comme une
+      // partition ferait artificiellement gonfler leurs cotes.
+      if (m.independentRowOutcomes) {
+        const open = rowEntries.filter((e) => !e.settled && Number.isFinite(e.prob) && e.prob > 1e-9 && e.prob < 1 - 1e-9);
+        if (open.length === 0) continue;
+        const rowOutcomes: MarketOutcome[] = open.map((e) => ({
+          ...e.spec,
+          odds: exposureAdjustedOdds(m.key, e.spec.key, binaryOutcomeOdds(e.prob, overround, maxOdds), bets, Boolean(opts?.skipMlCalibrator)),
+        }));
+        builtRows.push({ label: rSpec.label, outcomes: rowOutcomes });
+        builtOutcomes.push(...rowOutcomes);
+        continue;
+      }
+
+      // Si une issue d'une ligne exclusive est décidée, toute la ligne est retirée.
       if (rowEntries.length < expectedCols || rowEntries.some((e) => e.settled))
         continue;
 
@@ -4147,7 +4190,7 @@ function buildMarketGroup(
   // Une issue de probabilité nulle (combinaison impossible, ex. « les 2 marquent et moins
   // de 1,5 but ») n'est jamais proposée : ce serait un pari perdu d'avance affiché à 60.00.
   const open = entries.filter(
-    (e) => !e.settled && (m.partition || e.prob > 1e-9),
+    (e) => !e.settled && Number.isFinite(e.prob) && e.prob > 1e-9 && e.prob < 1 - 1e-9,
   );
   if (open.length === 0) return null;
 
@@ -4401,6 +4444,14 @@ export function marketSettle(
 ): { won: boolean; voided: boolean } {
   const def = MARKET_BY_KEY.get(market);
   if (!def) return { won: false, voided: true };
+  // Les marchés temporels ne peuvent pas être réglés par le prédicat de score seul.
+  // Les clés historiques gardent leurs bornes ; les nouvelles utilisent les règles v2.
+  // Une chronologie incomplète entraîne le remboursement, jamais une perte par défaut.
+  if (GOAL_TIMING_MARKETS.has(market)) {
+    const seq = verifiedGoalSequence(homeScore, awayScore, events ?? null);
+    if (!seq) return { won: false, voided: true };
+    return { won: goalTimingWin(market, outcome, seq), voided: false };
+  }
   const tl = extractMatchTimelineStats(homeScore, awayScore, events, matchId);
   if (def.isVoid && def.isVoid(outcome, homeScore, awayScore, tl)) {
     return { won: false, voided: true };
@@ -4544,7 +4595,7 @@ export function marketCatalog(): Array<{
   outcomes: MarketOutcome[];
 }> {
   return MARKETS.filter((m) => !RETIRED_MARKETS.includes(m.key)).map((m) => {
-    const spec = m.outcomes("Domicile", "Extérieur");
+    const spec = m.outcomes("Domicile", "Extérieur").map((o) => clarifyCombinationOutcome(m.key, o));
     return {
       key: m.key,
       label: m.label,
@@ -4894,7 +4945,9 @@ function applyProviderExactScore(
       : (game?.otherScoreOdds ?? null);
   if (lines.length === 0 && other == null) return;
   const byKey = new Map(lines.map((l) => [`${l.home}_${l.away}`, l.odds]));
-  if (other != null) byKey.set("other", other);
+  const completeListedScores = byKey.size === SCORE_EXACT_LISTED.size &&
+    [...SCORE_EXACT_LISTED].every((key) => byKey.has(key));
+  if (other != null && completeListedScores) byKey.set("other", other);
   for (const g of groups) {
     if (g.key !== "score_exact") continue;
     g.outcomes = g.outcomes.flatMap((o) => {
@@ -4990,6 +5043,8 @@ export function buildBookOnlyMarkets(
     if (!group) return;
     if (!isMarketActive(key)) return;
     if (out.some((g) => g.key === key)) return; // une seule citation par famille
+    group.outcomes = group.outcomes.map((o) => clarifyCombinationOutcome(key, o));
+    if (group.rows) group.rows = group.rows.map((r) => ({ ...r, outcomes: r.outcomes.map((o) => clarifyCombinationOutcome(key, o)) }));
     out.push(group);
   };
 
@@ -5517,6 +5572,57 @@ function applyProviderPrices(
 }
 
 /**
+ * Un prix modèle pour exactement le même événement ne doit pas dépasser le prix
+ * vérifié du fournisseur. Aucune ligne avec remboursement n'est mélangée ici.
+ * Les prix book et les grilles personnalisées ne sont jamais modifiés.
+ */
+function capEquivalentModelOdds(groups: MarketGroup[], providerKeys: Set<string>): void {
+  const byKey = new Map(groups.map((g) => [g.key, g]));
+  const pairs: Array<[string, string, string, string]> = [];
+  const link = (source: string, key: string, target: string, other: string) =>
+    pairs.push([source, key, target, other]);
+  for (const answer of ["oui", "non"] as const) {
+    link("btts", answer, "both_teams_over_line", `btol_0_5_${answer}`);
+    link("btts", answer, "btts_total_lines", `bt_1_5_p_${answer}`);
+  }
+  link("result", "draw", "goal_diff", "gd_0");
+  link("result", "draw", "win_margin", "wm_draw");
+  link("result", "draw", "result_odd_even", "roe_draw_pair");
+  for (let n = 1; n <= 4; n++) {
+    const token = `${n - 1}_5`;
+    link("total_ou", `ou_${token}_over`, "total_at_least", `tal_${n}_plus`);
+    if (n >= 2) link("total_ou", `ou_${token}_over`, "total_three_way", `t3_${n - 1}_p`);
+    link("total_ou", `ou_${token}_under`, "total_three_way", `t3_${n}_m`);
+  }
+  for (const [side, market, clean] of [["h", "home_total", "away_clean_sheet"], ["a", "away_total", "home_clean_sheet"]] as const) {
+    for (const token of ["0_5", "1_5"] as const) {
+      link(market, `${side}_${token}_over`, "team_over_line", `bto_${side}_${token}_oui`);
+      link(market, `${side}_${token}_under`, "team_over_line", `bto_${side}_${token}_non`);
+    }
+    link(market, `${side}_0_5_under`, clean, "oui");
+    link(market, `${side}_0_5_over`, clean, "non");
+    link(market, `${side}_0_5_under`, "team_total_exact", `tt_${side}_0`);
+    for (const n of [2, 3]) {
+      const token = `${n - 1}_5`;
+      link(market, `${side}_${token}_over`, "team_scores_at_least", `ts${n}_${side}_oui`);
+      link(market, `${side}_${token}_under`, "team_scores_at_least", `ts${n}_${side}_non`);
+    }
+    link(market, `${side}_1_5_over`, "team_goal_band", `tgb_${side}_0_1_non`);
+    link(market, `${side}_1_5_under`, "team_goal_band", `tgb_${side}_0_1_oui`);
+  }
+  for (const [source, key, target, other] of pairs) {
+    if (!providerKeys.has(source) || providerKeys.has(target)) continue;
+    const price = byKey.get(source)?.outcomes.find((o) => o.key === key)?.odds;
+    if (price == null || !Number.isFinite(price) || price <= 1) continue;
+    const group = byKey.get(target);
+    if (!group) continue;
+    const cap = (o: MarketOutcome) => o.key === other && o.odds > price ? { ...o, odds: price } : o;
+    group.outcomes = group.outcomes.map(cap);
+    if (group.rows) group.rows = group.rows.map((row) => ({ ...row, outcomes: row.outcomes.map(cap) }));
+  }
+}
+
+/**
  * Construit les marchés d'un match réel (`source === "manual"`) :
  * - en avant-match, `1x2` (`result`) reprend les cotes pré-match synchronisées (ou celles de l'admin) ;
  * - en direct, tous les marchés évoluent minute par minute (et toutes les 30 s dès 75’) selon le score,
@@ -5758,11 +5864,25 @@ export function buildRealMatchMarkets(
    * Aucune cote n'est tirée au hasard : une famille que le modèle ne sait pas priser n'est
    * publiée que si le book la cote (les statistiques : corners, cartons, tirs, fautes…).
    */
+  capEquivalentModelOdds(generated, providerKeys);
+
   const adminKeys = new Set<string>();
   const finalizeGroups = (groups: MarketGroup[]): MarketGroup[] => {
+    const impossible: Record<string, ReadonlySet<string>> = {
+      result_total_exact: new Set(["rte_home_0", "rte_away_0", "rte_draw_1", "rte_draw_3"]),
+      result_odd_even: new Set(["roe_draw_impair"]),
+      btts_total_lines: new Set(["bt_1_5_m_oui", "bt_1_5_m_non"]),
+      ht_btts_total: new Set(["ht_bt_under_oui", "ht_bt_under_non"]),
+      h2_btts_total: new Set(["h2_bt_under_oui", "h2_bt_under_non"]),
+    };
+    for (const group of groups) {
+      const usable = (o: MarketOutcome) => !impossible[group.key]?.has(o.key) && Number.isFinite(o.odds) && o.odds > 1;
+      group.outcomes = group.outcomes.filter(usable).map((o) => clarifyCombinationOutcome(group.key, o));
+      if (group.rows) group.rows = group.rows.map((r) => ({ ...r, outcomes: r.outcomes.filter(usable).map((o) => clarifyCombinationOutcome(group.key, o)) })).filter((r) => r.outcomes.length > 0);
+    }
     // Écarte les familles vides ou non valorisables (aucune cote > 1).
     return groups.filter((g) => {
-      if (adminKeys.has(g.key)) return true;
+      if (adminKeys.has(g.key)) return g.outcomes.length > 0;
       const priced = g.rows
         ? g.rows.some((r) => r.outcomes.some((o) => (o.odds ?? 0) > 1.001))
         : g.outcomes.some((o) => (o.odds ?? 0) > 1.001);
@@ -5784,6 +5904,9 @@ export function buildRealMatchMarkets(
         byKey.delete(cg.key);
         continue;
       }
+      // Les anciennes clés temporelles restent réglables pour les tickets existants,
+      // mais ne doivent pas être remises en vente par une grille stockée.
+      if (GOAL_TIMING_MARKETS.has(cg.key) && cg.outcomes.some((o) => !o.key.endsWith("__v2"))) continue;
       const openOutcomes = isLive
         ? cg.outcomes.filter(
             (o) =>
@@ -6225,7 +6348,9 @@ export function buildScoreModelMarkets(
   for (const def of MARKETS) {
     if (excluded.has(def.key)) continue;
     if (!activeKeys.has(def.key)) continue;
-    if (!hasSplit && isLive && HT_DEPENDENT_MARKETS.has(def.key)) continue;
+    // Une grille neutre ne constitue pas une cote de mi-temps ou de chronologie.
+    // Sans modèle de période fiable, on ne publie pas ces sélections même avant match.
+    if (!hasSplit && (HT_DEPENDENT_MARKETS.has(def.key) || def.splitProb)) continue;
 
     // Pas de coupure « 1re mi-temps » hors mi-temps réelle : on ne garde que la fermeture douce.
     const safeDef: MarketDef = {
@@ -6365,6 +6490,7 @@ export function buildScoreModelResultMarket(
     for (const def of MARKETS) {
       if (excluded.has(def.key)) continue;
       if (!activeKeys.has(def.key)) continue;
+      if (!hasSplit && (HT_DEPENDENT_MARKETS.has(def.key) || def.splitProb)) continue;
       count += 1;
     }
     return { result, marketCount: count };
@@ -6665,7 +6791,7 @@ function settleBookOnly(
   if (!family) return voided;
   const left = family.home;
   const right = family.away;
-  if (left == null || right == null) return voided;
+  if (left == null || right == null || !Number.isSafeInteger(left) || !Number.isSafeInteger(right) || left < 0 || right < 0) return voided;
   if (parts.side === "over" || parts.side === "under") {
     const tot = left + right;
     if (isExactLine(tot, parts.line)) return voided;
