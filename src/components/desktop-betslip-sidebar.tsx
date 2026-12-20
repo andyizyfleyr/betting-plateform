@@ -263,7 +263,6 @@ export function DesktopBetslipSidebar() {
   oddsPolicy,
   setOddsPolicy,
   setBalance,
-  openRecharge,
   toast,
   bumpBets,
   currency,
@@ -1103,7 +1102,7 @@ export function DesktopBetslipSidebar() {
                   <span>Solde insuffisant </span>
                   <button
                     type="button"
-                    onClick={openRecharge}
+                    onClick={() => router.push("/parametres/depot")}
                     className="font-display font-medium underline"
                   >
                     Dépôt +

@@ -20,7 +20,6 @@ export function AppHeader() {
   balance,
   user,
   applyUser,
-  openRecharge,
   sportStatusFilter,
   setSportStatusFilter,
   setSportLeagueFilter,
@@ -55,7 +54,7 @@ export function AppHeader() {
       balanceLongPressFired.current = false;
       return;
     }
-    openRecharge();
+    if (pathname !== "/parametres/depot") router.push("/parametres/depot");
   };
 
   const isAdminShell =
