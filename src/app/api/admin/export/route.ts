@@ -1,10 +1,7 @@
 import { sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { requireAdmin } from "@/lib/admin-auth";
 import { db } from "@/db";
-import { ensureSeeded } from "@/db/seed";
-import { appUser } from "@/db/schema";
-import { clearAuthCookie, getAuthUserId } from "@/lib/session";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { logAdminAction } from "@/lib/admin-audit";
 
@@ -12,21 +9,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 type ExportKind = "deposits" | "withdrawals" | "bets" | "players";
-
-async function requireAdmin(req: NextRequest): Promise<number | NextResponse> {
-  await ensureSeeded();
-  const uid = await getAuthUserId(req);
-  if (!uid) {
-    const res = NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-    clearAuthCookie(res);
-    return res;
-  }
-  const [user] = await db.select({ role: appUser.role }).from(appUser).where(eq(appUser.id, uid));
-  if (!user || (user.role ?? "user") !== "admin") {
-    return NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
-  }
-  return uid;
-}
 
 /** Échappement CSV : guillemets doublés, champ toujours entre guillemets. */
 function cell(value: unknown): string {

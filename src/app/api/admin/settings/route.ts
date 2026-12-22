@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
+import { requireAdmin } from "@/lib/admin-auth";
 import { ensureSeeded } from "@/db/seed";
-import { appUser } from "@/db/schema";
-import { clearAuthCookie, getAuthUserId } from "@/lib/session";
 import { logAdminAction } from "@/lib/admin-audit";
 import {
   getAllAdminSettings,
@@ -20,21 +17,6 @@ import {
 } from "@/lib/currency-admin";
 
 export const dynamic = "force-dynamic";
-
-async function requireAdmin(req: NextRequest): Promise<number | NextResponse> {
-  await ensureSeeded();
-  const uid = await getAuthUserId(req);
-  if (!uid) {
-    const res = NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-    clearAuthCookie(res);
-    return res;
-  }
-  const [user] = await db.select().from(appUser).where(eq(appUser.id, uid));
-  if (!user || (user.role ?? "user") !== "admin") {
-    return NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
-  }
-  return uid;
-}
 
 /**
  * GET /api/admin/settings — Snapshot complet des réglages admin.

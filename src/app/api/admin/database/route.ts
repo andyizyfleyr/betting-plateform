@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/admin-auth";
 import { getDbEgressSnapshot, resetDbEgressMeter, enterDbEgressRoute } from "@/lib/db-egress-meter";
-import { eq } from "drizzle-orm";
 import { db, getDatabaseUrl } from "@/db";
-import { ensureSeeded } from "@/db/seed";
-import { appUser } from "@/db/schema";
-import { clearAuthCookie, getAuthUserId } from "@/lib/session";
 import {
   getDatabaseInfo,
   purgeAllHistory,
@@ -28,21 +25,6 @@ import {
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-async function requireAdmin(req: NextRequest): Promise<number | NextResponse> {
-  await ensureSeeded();
-  const uid = await getAuthUserId(req);
-  if (!uid) {
-    const res = NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-    clearAuthCookie(res);
-    return res;
-  }
-  const [user] = await db.select().from(appUser).where(eq(appUser.id, uid));
-  if (!user || (user.role ?? "user") !== "admin") {
-    return NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
-  }
-  return uid;
-}
 
 /** GET /api/admin/database — état de la base active + inventaire des tables. */
 export async function GET(req: NextRequest) {

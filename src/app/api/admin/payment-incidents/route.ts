@@ -1,24 +1,15 @@
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/admin-auth";
 import { db } from "@/db";
-import { ensureSeeded } from "@/db/seed";
-import { appUser } from "@/db/schema";
 import { formatServerErrorResponse } from "@/lib/db-error";
-import { requireUserId } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
-async function admin(req: NextRequest) {
-  await ensureSeeded();
-  const uid = await requireUserId(req);
-  if (typeof uid !== "number") return uid;
-  const [user] = await db.select({ role: appUser.role }).from(appUser).where(eq(appUser.id, uid));
-  return user?.role === "admin" ? uid : NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
-}
 
 export async function GET(req: NextRequest) {
   try {
-    const uid = await admin(req); if (typeof uid !== "number") return uid;
+    const uid = await requireAdmin(req); if (typeof uid !== "number") return uid;
     const rows = await db.execute(sql`
       SELECT * FROM (
         SELECT 'deposit'::text AS kind, d.id, d.status AS payment_status, d.provider AS method,
@@ -44,7 +35,7 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const uid = await admin(req); if (typeof uid !== "number") return uid;
+    const uid = await requireAdmin(req); if (typeof uid !== "number") return uid;
     const body = await req.json().catch(() => null);
     const kind = body?.kind; const id = Number(body?.id); const state = body?.state;
     const note = typeof body?.note === "string" ? body.note.trim() : "";

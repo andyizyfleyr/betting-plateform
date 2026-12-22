@@ -34,13 +34,8 @@ import { checkActiveVisitorsForCron } from "@/lib/visitor-activity";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Le cron externe (cron-job.org) appelle `mode=light` toutes les 60 s. Le
-// plafond de 5 min transformait 4 appels sur 5 en « skipped » et cassait la
-// cadence virtuelle ; 45 s laisse passer chaque appel sans autoriser un déluge.
-const MIN_UNAUTH_CRON_INTERVAL_MS = 45_000;
 /** Dernier passage du refresh cotes lancé par ce tick — visible en prod via /api/health. */
 const ODDS_REFRESH_KEY = "cron_odds_refresh";
-let lastCronRunAtMs = 0;
 
 function safeBearerEquals(headerValue: string | null, expectedSecret: string): boolean {
   if (!headerValue) return false;
@@ -206,25 +201,18 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
     }
   } else {
-    // Si CRON_SECRET n'est pas défini, n'autorise qu'un admin authentifié ou au maximum
-    // 1 exécution toutes les 5 minutes pour empêcher tout épuisement malveillant du quota Neon.
-    const uid = await getAuthUserId(req);
-    let isAdmin = false;
-    if (uid) {
-      const [u] = await db
-        .select({ role: appUser.role })
-        .from(appUser)
-        .where(eq(appUser.id, uid));
-      isAdmin = u?.role === "admin";
+    // Fail closed : sans CRON_SECRET, seul un administrateur authentifié peut déclencher le cron.
+    const uid = await getAuthUserId(req).catch(() => null);
+    if (!uid) {
+      return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
     }
-    const now = Date.now();
-    if (!isAdmin && now - lastCronRunAtMs < MIN_UNAUTH_CRON_INTERVAL_MS) {
-      return NextResponse.json(
-        { ok: true, skipped: true, reason: "Cron déjà exécuté récemment" },
-        { status: 200 }
-      );
+    const [u] = await db
+      .select({ role: appUser.role })
+      .from(appUser)
+      .where(eq(appUser.id, uid));
+    if ((u?.role ?? "user") !== "admin") {
+      return NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
     }
-    lastCronRunAtMs = now;
   }
 
   try {

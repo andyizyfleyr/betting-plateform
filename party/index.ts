@@ -37,16 +37,34 @@ const MIN_ALARM_INTERVAL_MS = 1_500;
 const MAX_ALARM_INTERVAL_MS = 12_000;
 const SNAPSHOT_MAX_AGE_MS = 25_000;
 
-function getSecret(env: Env): string {
-  const s = env.PARTYKIT_SECRET;
-  if (typeof s === "string" && s.trim().length > 0) return s.trim();
-  return "pulse-bet-dev-partykit-secret";
+function isLocalAppUrl(url: string | null): boolean {
+  if (!url) return true;
+  try {
+    const { hostname } = new URL(url);
+    return (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "0.0.0.0" ||
+      hostname === "::1"
+    );
+  } catch {
+    return false;
+  }
 }
 
 function getAppUrl(env: Env): string | null {
   const raw = env.APP_URL ?? env.NEXT_PUBLIC_APP_URL;
   if (typeof raw === "string" && raw.trim().length > 0) {
     return raw.trim().replace(/\/+$/, "");
+  }
+  return null;
+}
+
+function getSecret(env: Env): string | null {
+  const s = env.PARTYKIT_SECRET;
+  if (typeof s === "string" && s.trim().length > 0) return s.trim();
+  if (isLocalAppUrl(getAppUrl(env))) {
+    return "pulse-bet-dev-partykit-secret";
   }
   return null;
 }
@@ -210,6 +228,7 @@ export class Main extends Server<Env> {
     if (!appUrl) return;
 
     const secret = getSecret(this.env);
+    if (!secret) return;
     let nextDelayMs = ALARM_INTERVAL_MS;
     try {
       const res = await fetch(`${appUrl}/api/realtime/tick`, {
@@ -311,8 +330,12 @@ export class Main extends Server<Env> {
       return new Response("Method Not Allowed", { status: 405 });
     }
 
+    const secret = getSecret(this.env);
+    if (!secret) {
+      return new Response("PARTYKIT_SECRET not configured", { status: 503 });
+    }
     const authHeader = req.headers.get("Authorization") ?? "";
-    const expected = `Bearer ${getSecret(this.env)}`;
+    const expected = `Bearer ${secret}`;
     if (!timingSafeHexEquals(authHeader, expected)) {
       return new Response("Unauthorized", { status: 401 });
     }
@@ -360,6 +383,11 @@ export default {
           const reqUrl = new URL(req.url);
           const token = reqUrl.searchParams.get("token");
           const secret = getSecret(env);
+          if (!secret) {
+            return new Response("Accès temps réel non configuré", {
+              status: 503,
+            });
+          }
           const ok = await verifyUserRoomToken(token, expectedUid, secret);
           if (!ok) {
             return new Response("Accès temps réel non autorisé", {

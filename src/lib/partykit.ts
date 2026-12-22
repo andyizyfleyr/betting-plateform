@@ -47,22 +47,25 @@ export function getPartyKitConfig(): PartyKitConfig {
     .replace(/^wss?:\/\//i, "")
     .replace(/\/+$/, "");
 
+  const local = rawHost ? isLocalPartyHost(rawHost) : false;
+  const isProd = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+  const explicitSecret = process.env.PARTYKIT_SECRET?.trim() ?? "";
+
   // Doit correspondre exactement au secret du Worker Cloudflare (`party/index.ts`) :
   // n'utilise jamais JWT_SECRET en repli implicite car Cloudflare ne possède pas JWT_SECRET.
-  const secret =
-    process.env.PARTYKIT_SECRET?.trim() || DEFAULT_PARTYKIT_DEV_SECRET;
+  // En production (ou vers un hôte distant), aucun secret de démonstration n'est jamais utilisé.
+  const secret = explicitSecret || (local || !isProd ? DEFAULT_PARTYKIT_DEV_SECRET : "");
 
-  if (!rawHost) {
+  if (!rawHost || !secret) {
     return {
       enabled: false,
       host: null,
       httpProtocol: "https",
       wsProtocol: "wss",
-      secret,
+      secret: "",
     };
   }
 
-  const local = isLocalPartyHost(rawHost);
   return {
     enabled: true,
     host: rawHost,
@@ -74,6 +77,9 @@ export function getPartyKitConfig(): PartyKitConfig {
 
 export function signPartyUserToken(userId: number, nowMs = Date.now()): string {
   const { secret } = getPartyKitConfig();
+  if (!secret) {
+    throw new Error("PARTYKIT_SECRET must be configured in production");
+  }
   const exp = nowMs + USER_TOKEN_TTL_MS;
   const payload = `${userId}.${exp}`;
   const sig = createHmac("sha256", secret).update(payload).digest("hex");
@@ -84,15 +90,17 @@ export function verifyPartyBearerHeader(authHeader: string | null): boolean {
   if (!authHeader) return false;
   const candidates = new Set<string>();
   const explicitSecret = process.env.PARTYKIT_SECRET?.trim();
+  const isProd = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
   if (explicitSecret) {
     candidates.add(`Bearer ${explicitSecret}`);
-  } else {
+  } else if (!isProd) {
     candidates.add(`Bearer ${DEFAULT_PARTYKIT_DEV_SECRET}`);
   }
   const jwtSecret = process.env.JWT_SECRET?.trim();
   if (jwtSecret) {
     candidates.add(`Bearer ${jwtSecret}`);
   }
+  if (candidates.size === 0) return false;
   const a = Buffer.from(authHeader);
   let matched = false;
   for (const expected of candidates) {

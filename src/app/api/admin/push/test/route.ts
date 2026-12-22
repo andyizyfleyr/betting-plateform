@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { appUser } from "@/db/schema";
-import { ensureSeeded } from "@/db/seed";
-import { clearAuthCookie, getAuthUserId } from "@/lib/session";
+import { requireAdmin } from "@/lib/admin-auth";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { formatServerErrorResponse } from "@/lib/db-error";
 import { adminPushSummary, sendAdminTestPush } from "@/lib/admin-push";
@@ -15,17 +11,9 @@ export const maxDuration = 30;
 export async function POST(req: NextRequest) {
   enterDbEgressRoute("POST /api/admin/push/test");
   try {
-    await ensureSeeded();
-    const uid = await getAuthUserId(req);
-    if (!uid) {
-      const res = NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-      clearAuthCookie(res);
-      return res;
-    }
-    const [user] = await db.select().from(appUser).where(eq(appUser.id, uid));
-    if (!user || (user.role ?? "user") !== "admin") {
-      return NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
-    }
+    const auth = await requireAdmin(req);
+    if (auth instanceof NextResponse) return auth;
+    const uid = auth;
 
     const summaryBefore = await adminPushSummary();
     if (summaryBefore.devices === 0) {

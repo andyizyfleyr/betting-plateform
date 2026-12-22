@@ -2,9 +2,9 @@ import { schedulePushNotifications } from "@/lib/push-notifications";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/admin-auth";
 import { db } from "@/db";
 import { grantDepositBonusInTx } from "@/lib/deposit-bonus";
-import { ensureSeeded } from "@/db/seed";
 import {
   backdateStartsAtForMinute,
   demoteOtherLiveMatches,
@@ -66,7 +66,7 @@ import {
   syncSingleRealMatchNow,
 } from "@/lib/real-sports-feed";
 import { STALE_LATENCY_MS } from "@/lib/risk";
-import { clearAuthCookie, getAuthUserId, invalidateUserSessionCache } from "@/lib/session";
+import { invalidateUserSessionCache } from "@/lib/session";
 import { logAdminAction } from "@/lib/admin-audit";
 import { settleFinishedBets, settleMatchBets, voidMatchBets } from "@/lib/settle";
 import { resetSyncThrottle, syncPlatformStateThrottled } from "@/lib/sync-throttle";
@@ -83,25 +83,6 @@ const ADMIN_NO_STORE_HEADERS = {
   Vary: "Cookie, Accept-Encoding",
   "X-Content-Type-Options": "nosniff",
 } as const;
-
-async function requireAdmin(req: NextRequest): Promise<number | NextResponse> {
-  await ensureSeeded();
-  const uid = await getAuthUserId(req);
-  if (!uid) {
-    const res = NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-    clearAuthCookie(res);
-    return res;
-  }
-  // Lecture minimale : seuls `id` et `role` sont nécessaires à l'autorisation.
-  const [user] = await db
-    .select({ id: appUser.id, role: appUser.role })
-    .from(appUser)
-    .where(eq(appUser.id, uid));
-  if (!user || (user.role ?? "user") !== "admin") {
-    return NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
-  }
-  return uid;
-}
 
 // Projection des matchs affichés dans l'admin : même contenu utile que l'affichage
 // public (score, minute, cotes, marchés personnalisés, scénario), sans l'historique

@@ -1,19 +1,14 @@
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/admin-auth";
 import { db } from "@/db";
-import { ensureSeeded } from "@/db/seed";
-import { appUser } from "@/db/schema";
 import { formatServerErrorResponse } from "@/lib/db-error";
-import { requireUserId } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
-    await ensureSeeded();
-    const uid = await requireUserId(req);
+    const uid = await requireAdmin(req);
     if (typeof uid !== "number") return uid;
-    const [user] = await db.select({ role: appUser.role }).from(appUser).where(eq(appUser.id, uid));
-    if (user?.role !== "admin") return NextResponse.json({ error: "Accès réservé à l'administrateur" }, { status: 403 });
     const result = await db.execute(sql`
       SELECT
         (SELECT count(*)::int FROM deposits WHERE status='pending_review') AS deposits_review,

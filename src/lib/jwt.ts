@@ -29,7 +29,16 @@ export function extractAuthToken(req: RequestWithCookiesAndHeaders): string | nu
   return bearer;
 }
 
-const SECRET = process.env.JWT_SECRET ?? "pulse-demo-secret-change-in-production";
+const DEV_JWT_FALLBACK = "pulse-demo-secret-change-in-production";
+
+function getJwtSecret(): string {
+  const configured = process.env.JWT_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL)) {
+    throw new Error("JWT_SECRET must be configured in production");
+  }
+  return DEV_JWT_FALLBACK;
+}
 
 export const DEFAULT_SESSION_TTL_SECONDS = 7 * 24 * 3600; // 7 jours
 export const REMEMBER_SESSION_TTL_SECONDS = 30 * 24 * 3600; // 30 jours
@@ -40,7 +49,7 @@ export interface JwtPayload {
   [key: string]: unknown;
 }
 
-// Blacklist des tokens révoqués (en mémoire, pour production utiliser Redis/DB)
+// Cache local par instance serverless (complète la révocation persistée via `tokenVersion` en DB).
 const revokedTokens = new Set<string>();
 
 export function revokeToken(jti: string): void {
@@ -58,7 +67,7 @@ function b64url(data: string | Buffer): string {
 async function hmacKey() {
   return crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(SECRET),
+    new TextEncoder().encode(getJwtSecret()),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"]
