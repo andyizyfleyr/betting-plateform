@@ -505,12 +505,16 @@ export async function creditDepositInTx(
     .where(and(eq(deposits.provider, provider), eq(deposits.providerRef, providerRef)))
     .for("update");
 
-  if (lockedDep && lockedDep.status === "credited") {
+  if (!lockedDep) {
+    return { creditedNow: false, userId: fallbackUserId };
+  }
+
+  if (lockedDep.status === "credited") {
     return { creditedNow: false, userId: lockedDep.userId };
   }
 
-  const uid = lockedDep?.userId ?? fallbackUserId;
-  const amount = lockedDep ? roundEurPivot(lockedDep.amount) : 0;
+  const uid = lockedDep.userId;
+  const amount = roundEurPivot(lockedDep.amount);
 
   await tx
     .select({ id: appUser.id })
@@ -518,21 +522,10 @@ export async function creditDepositInTx(
     .where(eq(appUser.id, uid))
     .for("update");
 
-  if (lockedDep) {
-    await tx
-      .update(deposits)
-      .set({ status: "credited", updatedAt: new Date() })
-      .where(eq(deposits.id, lockedDep.id));
-  } else {
-    await tx.insert(deposits).values({
-      userId: uid,
-      provider,
-      providerRef,
-      amount,
-      currency: "EUR",
-      status: "credited",
-    });
-  }
+  await tx
+    .update(deposits)
+    .set({ status: "credited", updatedAt: new Date() })
+    .where(eq(deposits.id, lockedDep.id));
 
   if (amount > 0) {
     await tx
@@ -630,11 +623,15 @@ export async function processStripeWebhookEvent(
   return outcome;
 }
 
-export async function getDepositStatus(providerRef: string) {
+export async function getDepositStatus(providerRef: string, userId?: number) {
   const [dep] = await db
     .select()
     .from(deposits)
-    .where(eq(deposits.providerRef, providerRef))
+    .where(
+      userId != null
+        ? and(eq(deposits.providerRef, providerRef), eq(deposits.userId, userId))
+        : eq(deposits.providerRef, providerRef)
+    )
     .limit(1);
   if (!dep) return { status: "unknown" as DepositStatus, credited: false };
 

@@ -6,12 +6,13 @@ const { drizzle } = require('drizzle-orm/pglite');
 const original = Module._load;
 (async () => {
   const pg = new PGlite();
-  await pg.exec(`CREATE TABLE app_user(id integer primary key, balance float8 not null, bonus_locked float8 not null default 0, currency text not null);
+  await pg.exec(`CREATE TABLE app_user(id integer primary key, balance float8 not null, bonus_locked float8 not null default 0, bonus_granted float8 not null default 0, bonus_wager_start timestamp, currency text not null);
     CREATE TABLE admin_settings(setting_key text primary key, value jsonb, updated_at timestamp);
-    CREATE TABLE bets(user_id integer, stake float8, odds float8, status text);
-    CREATE TABLE prediction_bets(user_id integer, stake float8, odds float8, status text);
-    CREATE TABLE combo_bets(user_id integer, stake float8, total_odds float8, status text);
-    INSERT INTO app_user VALUES (1,100,20,'EUR'),(2,10,0,'EUR'),(3,10,0,'EUR'),(4,10,0,'EUR');`);
+    CREATE TABLE bets(user_id integer, stake float8, odds float8, status text, placed_at timestamp not null default now());
+    CREATE TABLE prediction_bets(user_id integer, stake float8, odds float8, status text, placed_at timestamp not null default now());
+    CREATE TABLE combo_bets(user_id integer, stake float8, total_odds float8, status text, placed_at timestamp not null default now());
+    INSERT INTO app_user VALUES (1,100,20,20,now(),'EUR'),(2,10,0,0,NULL,'EUR'),(3,10,0,0,NULL,'EUR'),(4,10,0,0,NULL,'EUR');
+    INSERT INTO bets(user_id,stake,odds,status,placed_at) VALUES (1,20,2.0,'won',now() - interval '1 hour'),(1,20,2.0,'won',now() + interval '1 second');`);
   const db = drizzle(pg);
   Module._load = function(name) { if (name === '@/db') return {db}; return original.apply(this,arguments); };
   const { ensureTransferSchema } = require('../src/db/transfer-schema.ts');
@@ -20,6 +21,7 @@ const original = Module._load;
   const {createTransfer,redeemTransfer,cancelTransfer} = require('../src/lib/transfer-code-engine.ts');
   const secret = 'ac'.repeat(32);
   const key = i => `operation-${String(i).padStart(12,'0')}`;
+  // 20€ parié avant + 20€ parié après ne débloquent pas un bonus de 20€ (exigence 4× = 80€).
   await assert.rejects(createTransfer(1, 81, key(1), secret), /insuffisant/);
   const a = await createTransfer(1, 30, key(1), secret);
   assert.equal(a.balance,70); assert.match(a.code,/^\d{20}$/);

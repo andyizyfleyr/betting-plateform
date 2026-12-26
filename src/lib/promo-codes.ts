@@ -15,6 +15,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { walletAdjustments } from "@/db/schema";
+import { roundEurPivot } from "@/lib/countries";
 
 export interface PromoCode {
   id: number;
@@ -193,7 +194,17 @@ export async function redeemPromoCode(userId: number, rawCode: string): Promise<
         return { ok: false as const, error: "Tu as déjà utilisé ce code" };
       }
 
-      const amount = Number(row.amount);
+      const amount = roundEurPivot(Number(row.amount));
+      if (!(amount > 0)) {
+        return { ok: false as const, error: "Ce code n'est plus valide" };
+      }
+
+      const userLock = await tx.execute(
+        sql`SELECT id FROM app_user WHERE id = ${userId} FOR UPDATE`
+      );
+      if ((userLock.rows?.length ?? 0) === 0) {
+        return { ok: false as const, error: "Compte introuvable" };
+      }
 
       // Mouvement de solde (source de vérité comptable) + crédit du joueur.
       await tx.insert(walletAdjustments).values({
@@ -202,10 +213,10 @@ export async function redeemPromoCode(userId: number, rawCode: string): Promise<
         reason: `Code promo ${row.code}`,
       });
       const credited = await tx.execute(
-        sql`UPDATE app_user SET balance = balance + ${amount} WHERE id = ${userId} RETURNING balance`
+        sql`UPDATE app_user SET balance = ROUND((balance + ${amount})::numeric, 6)::float8 WHERE id = ${userId} RETURNING balance`
       );
-      const balance = Number(
-        (credited.rows?.[0] as { balance?: number } | undefined)?.balance ?? 0
+      const balance = roundEurPivot(
+        Number((credited.rows?.[0] as { balance?: number } | undefined)?.balance ?? 0)
       );
 
       await tx.execute(

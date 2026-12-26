@@ -119,6 +119,7 @@ export async function forfeitDepositBonusInTx(tx: DbTx, uid: number): Promise<nu
     SET
       "bonus_locked" = 0,
       "bonus_granted" = 0,
+      "bonus_wager_start" = NULL,
       "balance" = ROUND(
         ("balance" - LEAST(before.locked, before.bal))::numeric, 6
       )::float8

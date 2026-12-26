@@ -2,18 +2,18 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { getCurrencyConfig, roundEurPivot } from "@/lib/countries";
 import { DEFAULT_BETTING_LIMITS, limitsForCurrency, validateBettingLimits } from "@/lib/betting-limits-shared";
-import { minWagerOddsCombo, minWagerOddsSingle } from "@/lib/wager";
+import { minWagerOddsCombo, minWagerOddsSingle, wagerMultiplier } from "@/lib/wager";
 import { generateTransferCode, hashTransferCode, encryptTransferCode } from "@/lib/transfer-code-crypto";
 import { isValidTransferCode } from "@/lib/transfer-code";
 
 // Tous les résultats retournés par ces fonctions proviennent de transactions validées.
-type User = { id: number; balance: number; bonus_locked: number; currency: string };
+type User = { id: number; balance: number; bonus_locked: number; bonus_granted: number; bonus_wager_start: Date | string | null; currency: string };
 type Code = { id: string; owner_id: number; amount: string; status: string; redeemed_by: number | null; redeem_key: string | null };
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const rows = <T>(result: { rows: unknown[] }) => result.rows as T[];
 
 async function lockUser(tx: Tx, uid: number): Promise<User> {
-  const [user] = rows<User>(await tx.execute(sql`SELECT id, balance, bonus_locked, currency FROM app_user WHERE id = ${uid} FOR UPDATE`));
+  const [user] = rows<User>(await tx.execute(sql`SELECT id, balance, bonus_locked, COALESCE(bonus_granted, 0)::float8 AS bonus_granted, bonus_wager_start, currency FROM app_user WHERE id = ${uid} FOR UPDATE`));
   if (!user) throw new Error("Compte introuvable");
   return user;
 }
@@ -37,15 +37,23 @@ export async function createTransfer(uid: number, amountInput: number, key: stri
     const min = limits.minEur;
     const max = limits.maxEur;
     if (amountInput < min || amountInput > max) throw new Error("Montant hors limites");
-    // Le verrou utilisateur sérialise les débits ; le bonus est recalculé dans la même transaction.
+    // Le verrou utilisateur sérialise les débits ; le bonus est recalculé selon la règle canonique (`wager.ts`).
     const mwSingle = minWagerOddsSingle();
     const mwCombo = minWagerOddsCombo();
+    const multiplier = wagerMultiplier();
     const [wager] = rows<{ total: number }>(await tx.execute(sql`SELECT (
-      COALESCE((SELECT SUM(stake) FROM bets WHERE user_id=${uid} AND odds >= ${mwSingle} AND status NOT IN ('pending','cashed','void')),0) +
-      COALESCE((SELECT SUM(stake) FROM prediction_bets WHERE user_id=${uid} AND odds >= ${mwSingle} AND status NOT IN ('pending','cashed','void')),0) +
-      COALESCE((SELECT SUM(stake) FROM combo_bets WHERE user_id=${uid} AND total_odds >= ${mwCombo} AND status NOT IN ('pending','cashed','void')),0)
-    )::float8 AS total`));
-    const lockedBonus = Math.max(0, Number(user.bonus_locked) - Number(wager.total));
+      COALESCE((SELECT SUM(b.stake) FROM bets b WHERE b.user_id=${uid} AND b.odds >= ${mwSingle} AND b.status NOT IN ('pending','cashed','void') AND (u.bonus_wager_start IS NULL OR b.placed_at >= u.bonus_wager_start)),0) +
+      COALESCE((SELECT SUM(pb.stake) FROM prediction_bets pb WHERE pb.user_id=${uid} AND pb.odds >= ${mwSingle} AND pb.status NOT IN ('pending','cashed','void') AND (u.bonus_wager_start IS NULL OR pb.placed_at >= u.bonus_wager_start)),0) +
+      COALESCE((SELECT SUM(cb.stake) FROM combo_bets cb WHERE cb.user_id=${uid} AND cb.total_odds >= ${mwCombo} AND cb.status NOT IN ('pending','cashed','void') AND (u.bonus_wager_start IS NULL OR cb.placed_at >= u.bonus_wager_start)),0)
+    )::float8 AS total FROM app_user u WHERE u.id=${uid}`));
+    const granted = roundEurPivot(Number(user.bonus_granted ?? 0));
+    const storedLocked = roundEurPivot(Math.max(0, Number(user.bonus_locked ?? 0)));
+    const wagerRequired = roundEurPivot(granted * multiplier);
+    const unlocked = granted > 0 && wagerRequired > 0 && roundEurPivot(Number(wager?.total ?? 0)) + 1e-6 >= wagerRequired;
+    const lockedBonus = unlocked ? 0 : storedLocked;
+    if (unlocked && storedLocked > 0) {
+      await tx.execute(sql`UPDATE app_user SET bonus_locked = 0 WHERE id = ${uid} AND bonus_locked > 0`);
+    }
     if (amountInput > roundEurPivot(Math.max(0, Number(user.balance) - lockedBonus))) throw new Error("Solde transférable insuffisant");
     const code = generateTransferCode();
     const hash = hashTransferCode(code, secret);
