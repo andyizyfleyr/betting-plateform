@@ -431,17 +431,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   rawPolicy === "accept_higher" ||
                   rawPolicy === "confirm_all")
               ) {
-                // Migration : ceux qui acceptaient déjà les hausses passent au
-                // mode « tout accepter » (plus aucune interruption).
-                const restoredPolicy: OddsChangePolicy =
-                  rawPolicy === "accept_higher" ? "accept_all" : rawPolicy;
-                setOddsPolicyState(restoredPolicy);
-                if (restoredPolicy !== rawPolicy) {
-                  void AsyncStorage.setItem(
-                    POLICY_STORAGE_KEY,
-                    restoredPolicy
-                  ).catch(() => {});
-                }
+                setOddsPolicyState(rawPolicy);
               }
               if (mounted && rawSaver === "1") {
                 setDataSaverState(true);

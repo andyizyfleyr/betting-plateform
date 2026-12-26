@@ -1119,10 +1119,10 @@ export function realMatchScoreModel(params: {
     }
   }
 
-  // Total 90 min ramené dans la plage réelle d'un match professionnel : un total de 3.8 buts
-  // (artefact d'un ajustement 1x2 sans corrélation) rendait les marchés « buts » et le direct
-  // incohérents avec le marché.
-  baseTotal = clamp(baseTotal, 2.2, 3.3);
+  // Total 90 min : lorsque le flux officiel fournit une espérance Over/Under vérifiée
+  // (`priorTotal ∈ [1.4, 4.4]`), on respecte sa plage complète au lieu de l'écraser
+  // artificiellement dans [2.2, 3.3].
+  baseTotal = priorTotal != null ? clamp(baseTotal, 1.4, 4.4) : clamp(baseTotal, 2.2, 3.3);
 
   // 2) Horloge de cotation live continue (1 min de 1’ à 74’, 30 s de 75’ à 90+’)
   const liveClockTiming = isLive

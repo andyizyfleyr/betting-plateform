@@ -5482,14 +5482,62 @@ type ProviderCoverage = {
 };
 
 /** Groupe 1X2 identique pour les réponses légères, détaillées et la validation. */
-function providerResultMarket(m: RealMatchInput, q: ProviderQuote): MarketGroup {
+function providerResultMarket(m: RealMatchInput, q: ProviderQuote): MarketGroup | null {
+  const outcomes: MarketOutcome[] = [
+    { key: "home", label: `V1 ${m.homeTeam}`, short: "V1", odds: q.oddsHome },
+    { key: "draw", label: "X", short: "X", odds: q.oddsDraw },
+    { key: "away", label: `V2 ${m.awayTeam}`, short: "V2", odds: q.oddsAway },
+  ]
+    .filter((o) => Number.isFinite(o.odds) && o.odds > 1)
+    .map((o) => ({ ...o, odds: round2(o.odds) }));
+  if (!outcomes.length) return null;
   return {
-    key: "result", label: "1x2", short: "1x2", category: "main",
-    outcomes: [
-      { key: "home", label: `V1 ${m.homeTeam}`, short: "V1", odds: round2(q.oddsHome) },
-      { key: "draw", label: "X", short: "X", odds: round2(q.oddsDraw) },
-      { key: "away", label: `V2 ${m.awayTeam}`, short: "V2", odds: round2(q.oddsAway) },
-    ],
+    key: "result",
+    label: "1x2",
+    short: "1x2",
+    category: "main",
+    outcomes,
+  };
+}
+
+/**
+ * Fusionne le catalogue détaillé (`gameLines`) et le flux de liste (`quote`) en
+ * garantissant qu'aucun groupe ou ligne explicitement suspendu (`blockedGroupIds`
+ * / `blockedLines`) ne réapparaisse via le repli sur `quote.*`.
+ */
+function resolveProviderLines(quote: ProviderQuote): {
+  totals: ProviderQuote["totals"];
+  handicaps: ProviderQuote["handicaps"];
+  teamHome: ProviderQuote["teamTotals"]["home"];
+  teamAway: ProviderQuote["teamTotals"]["away"];
+} {
+  const blocked = new Set(quote.blockedGroupIds ?? []);
+  const lineBlocked = (groupId: number, line: number) =>
+    quote.blockedLines?.some(
+      (b) =>
+        b.groupId === groupId &&
+        (groupId === 2 ? Math.abs(b.line) === Math.abs(line) : b.line === line),
+    ) ?? false;
+
+  const rich = usableProviderLines(quote);
+  const pick = <T extends { line: number }>(
+    groupId: number,
+    richList: T[] | undefined,
+    baseList: T[],
+  ): T[] => {
+    if (blocked.has(groupId)) return [];
+    const safeBase = quote.blockedLines?.length
+      ? baseList.filter((x) => !lineBlocked(groupId, x.line))
+      : baseList;
+    if (richList && richList.length >= safeBase.length) return richList;
+    return safeBase;
+  };
+
+  return {
+    totals: pick(17, rich?.totals, quote.totals),
+    handicaps: pick(2, rich?.handicaps, quote.handicaps),
+    teamHome: pick(15, rich?.teamTotals.home, quote.teamTotals.home),
+    teamAway: pick(62, rich?.teamTotals.away, quote.teamTotals.away),
   };
 }
 
@@ -5499,25 +5547,8 @@ function applyProviderPrices(
   opts: { hasLiveEvolution: boolean },
 ): ProviderCoverage {
   const lineKey = (line: number) => String(line).replace(".", "_");
-  // Échelles du book : celles du catalogue complet quand il est chaud (toutes les lignes),
-  // sinon celles des flux de liste (ligne principale de chaque famille).
-  const rich = usableProviderLines(quote);
-  const totals =
-    rich && rich.totals.length >= quote.totals.length
-      ? rich.totals
-      : quote.totals;
-  const handicaps =
-    rich && rich.handicaps.length >= quote.handicaps.length
-      ? rich.handicaps
-      : quote.handicaps;
-  const teamHome =
-    rich && rich.teamTotals.home.length >= quote.teamTotals.home.length
-      ? rich.teamTotals.home
-      : quote.teamTotals.home;
-  const teamAway =
-    rich && rich.teamTotals.away.length >= quote.teamTotals.away.length
-      ? rich.teamTotals.away
-      : quote.teamTotals.away;
+  // Échelles du book : filtrées strictement contre les suspensions explicites.
+  const { totals, handicaps, teamHome, teamAway } = resolveProviderLines(quote);
   const priceFor = (groupKey: string, outcomeKey: string): number | null => {
     if (groupKey === "total_ou") {
       const parsed = /^ou_(.+)_(over|under)$/.exec(outcomeKey);
@@ -5711,9 +5742,47 @@ function liveProviderCoreMarkets(quote: ProviderQuote, home: string, away: strin
     });
     if (outcomes.length) out.push({key:def.key,label:def.label,short:def.short,category:def.category,outcomes});
   }
-  const totals = rich && rich.totals.length >= quote.totals.length ? rich.totals : quote.totals;
-  const h = rich && rich.teamTotals.home.length >= quote.teamTotals.home.length ? rich.teamTotals.home : quote.teamTotals.home;
-  const a = rich && rich.teamTotals.away.length >= quote.teamTotals.away.length ? rich.teamTotals.away : quote.teamTotals.away;
+  const { totals, handicaps, teamHome: h, teamAway: a } = resolveProviderLines(quote);
+  const hcpDef = MARKET_BY_KEY.get("handicap_asian");
+  if (hcpDef && isMarketActive(hcpDef.key) && handicaps.length > 0) {
+    const supported = handicaps.filter(
+      (line) =>
+        Number.isFinite(line.line) &&
+        Number.isInteger(line.line * 2),
+    );
+    const outcomes = supported.flatMap((line) => {
+      const token = asianToken(line.line);
+      const homeSign = line.line > 0 ? `+${line.line}` : String(line.line);
+      const awaySign = line.line > 0 ? `-${line.line}` : `+${Math.abs(line.line)}`;
+      const pair: MarketOutcome[] = [];
+      if (Number.isFinite(line.home) && line.home > 1) {
+        pair.push({
+          key: `ha_${token}_home`,
+          label: `Handicap ${homeSign} : V1 ${home}`,
+          short: `V1 ${homeSign}`,
+          odds: round2(line.home),
+        });
+      }
+      if (Number.isFinite(line.away) && line.away > 1) {
+        pair.push({
+          key: `ha_${token}_away`,
+          label: `Handicap ${awaySign} : V2 ${away}`,
+          short: `V2 ${awaySign}`,
+          odds: round2(line.away),
+        });
+      }
+      return pair;
+    });
+    if (outcomes.length > 0) {
+      out.push({
+        key: hcpDef.key,
+        label: hcpDef.label,
+        short: hcpDef.short,
+        category: hcpDef.category,
+        outcomes,
+      });
+    }
+  }
   for (const [key, prefix, lines] of [["total_ou", "ou", totals], ["home_total", "h", h], ["away_total", "a", a]] as const) {
     const d = MARKET_BY_KEY.get(key)!;
     if (!isMarketActive(key) || !d.rows) continue;
@@ -5782,6 +5851,59 @@ export function buildRealMatchMarkets(
     skipMlCalibrator: true,
   };
 
+  const adminKeys = new Set<string>();
+  const finalizeGroups = (groups: MarketGroup[]): MarketGroup[] => {
+    const impossible: Record<string, ReadonlySet<string>> = {
+      result_total_exact: new Set(["rte_home_0", "rte_away_0", "rte_draw_1", "rte_draw_3"]),
+      result_odd_even: new Set(["roe_draw_impair"]),
+      btts_total_lines: new Set(["bt_1_5_m_oui", "bt_1_5_m_non"]),
+      ht_btts_total: new Set(["ht_bt_under_oui", "ht_bt_under_non"]),
+      h2_btts_total: new Set(["h2_bt_under_oui", "h2_bt_under_non"]),
+    };
+    for (const group of groups) {
+      const usable = (o: MarketOutcome) => !impossible[group.key]?.has(o.key) && Number.isFinite(o.odds) && o.odds > 1 &&
+        (!isLive || !betOutcomeAlreadyDecided("manual", group.key, o.key, homeScore, awayScore, effMinuteLabel, opts));
+      group.outcomes = group.outcomes.filter(usable).map((o) => clarifyCombinationOutcome(group.key, o));
+      if (group.rows) group.rows = group.rows.map((r) => ({ ...r, outcomes: r.outcomes.filter(usable).map((o) => clarifyCombinationOutcome(group.key, o)) })).filter((r) => r.outcomes.length > 0);
+    }
+    // Écarte les familles vides ou non valorisables (aucune cote > 1).
+    return groups.filter((g) => {
+      if (adminKeys.has(g.key)) return g.outcomes.length > 0;
+      const priced = g.rows
+        ? g.rows.some((r) => r.outcomes.some((o) => (o.odds ?? 0) > 1.001))
+        : g.outcomes.some((o) => (o.odds ?? 0) > 1.001);
+      return priced;
+    });
+  };
+
+  // Live réel : ne publier que des groupes effectivement cotés par le fournisseur,
+  // sans gaspiller de CPU à calculer ~100 familles modèle ensuite jetées.
+  if (isLive && liveQuote) {
+    const liveGroups: MarketGroup[] = [];
+    const liveRes = providerResultMarket(m, liveQuote);
+    if (liveRes) liveGroups.push(liveRes);
+    try {
+      const bookOnly = buildBookOnlyMarkets(
+        usableProviderLines(liveQuote),
+        m.homeTeam,
+        m.awayTeam,
+      );
+      for (const g of bookOnly) {
+        if (g.key === "result") continue;
+        liveGroups.push(g);
+      }
+    } catch {
+      // ignoré volontairement : le flux principal reste servi
+    }
+    const core = liveProviderCoreMarkets(liveQuote, m.homeTeam, m.awayTeam);
+    for (const g of core) {
+      const idx = liveGroups.findIndex((existing) => existing.key === g.key);
+      if (idx >= 0) liveGroups[idx] = g;
+      else liveGroups.push(g);
+    }
+    return finalizeGroups(liveGroups);
+  }
+
   const model = realMatchScoreModel({
     oddsHome: m.oddsHome,
     oddsDraw: m.oddsDraw,
@@ -5790,47 +5912,18 @@ export function buildRealMatchMarkets(
     awayScore,
     minute,
     minuteLabel: effMinuteLabel,
-    isLive,
+    isLive: false,
     redHome: m.redHome ?? 0,
     redAway: m.redAway ?? 0,
     events: m.events ?? null,
     realStats: m.realStats ?? null,
-    // Cote live réelle du bookmaker quand elle est disponible : elle pilote la cotation.
-    providerProbs: isLive
-      ? getProviderLiveProbs(m.homeTeam, m.awayTeam, homeScore, awayScore)
-      : null,
+    providerProbs: null,
   });
 
-  const hasLiveEvolution =
-    isLive &&
-    (homeScore > 0 ||
-      awayScore > 0 ||
-      minute > 0 ||
-      (m.realStats?.clockSeconds ?? 0) > 0 ||
-      (m.redHome ?? 0) > 0 ||
-      (m.redAway ?? 0) > 0);
+  const hasLiveEvolution = false;
 
-  const generated: MarketGroup[] = [];
-
-  if (hasLiveEvolution) {
-    // En direct après coup d'envoi/buts, 1x2 évolue dynamiquement selon le score officiel
-    // et la minute afin d'empêcher tout arbitrage sur les cotes pré-match.
-    const resDef = MARKET_BY_KEY.get("result")!;
-    const liveResGroup = buildMarketGroup(
-      resDef,
-      m.homeTeam,
-      m.awayTeam,
-      model,
-      NEUTRAL_SPLIT_MODEL,
-      homeScore,
-      awayScore,
-      minute,
-      true,
-      opts,
-    );
-    if (liveResGroup) generated.push(liveResGroup);
-  } else {
-    generated.push({
+  const generated: MarketGroup[] = [
+    {
       key: "result",
       label: "1x2",
       short: "1x2",
@@ -5859,10 +5952,9 @@ export function buildRealMatchMarkets(
           odds: round2(Math.max(1.01, m.oddsAway)),
         },
       ],
-    });
-  }
+    },
+  ];
 
-  const hasFeedTimeline = Boolean(m.externalId && (m.autoSync ?? true));
   // Le modèle de demi est construit **dans tous les cas** : sans flux, il se réduit à une
   // prévision pure (aucun score de mi-temps ni chronologie), ce qui reste infiniment plus
   // juste que la grille neutre 50/50 utilisée auparavant pour les matchs sans `externalId`.
@@ -5874,7 +5966,7 @@ export function buildRealMatchMarkets(
     awayScore,
     minute,
     minuteLabel: effMinuteLabel,
-    isLive,
+    isLive: false,
     redHome: m.redHome ?? 0,
     redAway: m.redAway ?? 0,
     htHomeScore: m.htHomeScore ?? null,
@@ -5890,10 +5982,6 @@ export function buildRealMatchMarkets(
     // Familles servies par le book : jamais cotées par le modèle (sinon cotes inventées).
     if (BOOK_ONLY_MARKETS.has(def.key)) continue;
     if (!activeKeys.has(def.key)) continue;
-    // En avant-match le modèle de demi est une prévision pure : seuls les matchs live
-    // sans chronologie vérifiée restent bloqués (fail-closed).
-    if (isLive && !hasFeedTimeline && HT_DEPENDENT_MARKETS.has(def.key))
-      continue;
     if (!hasReliableRealMarketHistory(m, def.key, effMinuteLabel)) continue;
     // Sur un match réel : on conserve la fermeture 1ère MT à 41', mais pas la coupure virtuelle à 75'
     const safeDef: MarketDef = {
@@ -5912,7 +6000,7 @@ export function buildRealMatchMarkets(
       homeScore,
       awayScore,
       minute,
-      isLive,
+      false,
       opts,
     );
     if (grp) generated.push(grp);
@@ -5920,10 +6008,10 @@ export function buildRealMatchMarkets(
 
   // Cotes du bookmaker de référence : priorité sur le modèle, mais jamais sur l'admin.
   const adminLockedOdds =
-    !isLive && (m as { regime?: string | null }).regime === "admin_odds_locked";
-  const quote = isLive
-    ? liveQuote
-    : adminLockedOdds ? null : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
+    (m as { regime?: string | null }).regime === "admin_odds_locked";
+  const quote = adminLockedOdds
+    ? null
+    : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
   // Familles réellement cotées par le bookmaker : elles doivent survivre à la fusion des
   // grilles stockées (import/seed), qui portent sinon d'anciennes cotes et écrasent le book.
   const providerKeys = new Set<string>();
@@ -5932,11 +6020,6 @@ export function buildRealMatchMarkets(
       hasLiveEvolution,
     });
     applyProviderExactScore(generated, quote);
-    if (isLive) {
-      const idx = generated.findIndex((g) => g.key === "result");
-      if (idx < 0) generated.unshift(providerResultMarket(m, quote));
-      else generated[idx] = providerResultMarket(m, quote);
-    }
     if ((usableProviderLines(quote)?.exactScore.length ?? 0) > 0 ||
         (usableProviderGameMarkets(quote)?.exactScore.length ?? 0) > 0 ||
         usableProviderGameMarkets(quote)?.otherScoreOdds != null ||
@@ -5945,13 +6028,19 @@ export function buildRealMatchMarkets(
     }
     providerKeys.add("result");
     if (usableProviderLines(quote)?.btts) providerKeys.add("btts");
-    if (coverage.doubleChance) providerKeys.add("double_chance");
-    if (coverage.totals > 0) providerKeys.add("total_ou");
-    if (coverage.teamTotals > 0) {
-      providerKeys.add("home_total");
-      providerKeys.add("away_total");
+    if (coverage.doubleChance && generated.some((g) => g.key === "double_chance")) {
+      providerKeys.add("double_chance");
     }
-    if (coverage.handicaps > 0) providerKeys.add("handicap_asian");
+    if (coverage.totals > 0 && generated.some((g) => g.key === "total_ou")) {
+      providerKeys.add("total_ou");
+    }
+    if (coverage.teamTotals > 0) {
+      if (generated.some((g) => g.key === "home_total")) providerKeys.add("home_total");
+      if (generated.some((g) => g.key === "away_total")) providerKeys.add("away_total");
+    }
+    if (coverage.handicaps > 0 && generated.some((g) => g.key === "handicap_asian")) {
+      providerKeys.add("handicap_asian");
+    }
   }
 
   // Familles servies par le book uniquement (2ème mi-temps, corners) : ajoutées telles quelles,
@@ -5968,14 +6057,13 @@ export function buildRealMatchMarkets(
       // Le book a toujours le dernier mot : son groupe remplace celui du modèle sur la même
       // famille (jamais deux fois le même marché), et les autres familles gardent la cote
       // du modèle house.
-      const bookKeys = new Set(bookOnly.filter((g) => !isLive || g.key !== "result").map((g) => g.key));
+      const bookKeys = new Set(bookOnly.map((g) => g.key));
       if (bookKeys.size > 0) {
         for (let i = generated.length - 1; i >= 0; i--) {
           if (bookKeys.has(generated[i].key)) generated.splice(i, 1);
         }
       }
       for (const g of bookOnly) {
-        if (isLive && g.key === "result") continue;
         generated.push(g);
         providerKeys.add(g.key);
       }
@@ -5984,55 +6072,7 @@ export function buildRealMatchMarkets(
     }
   }
 
-  /**
-   * Règle produit : chaque famille est publiée sur **tous les matchs**. La cote du bookmaker
-   * est utilisée dès qu'elle existe (priorité absolue, y compris sur le modèle) ; sinon c'est
-   * la cote du modèle house (score/Poisson calibré sur les cotes 1x2 du match) qui est servie.
-   * Aucune cote n'est tirée au hasard : une famille que le modèle ne sait pas priser n'est
-   * publiée que si le book la cote (les statistiques : corners, cartons, tirs, fautes…).
-   */
-  if (isLive && quote) {
-    // Exact-score live pricing is only trusted from score-checked detailed lines.
-    const oldExact = generated.findIndex(g => g.key === "score_exact");
-    if (oldExact >= 0) generated.splice(oldExact, 1);
-    const core = liveProviderCoreMarkets(quote, m.homeTeam, m.awayTeam);
-    for (const g of core) {
-      const index = generated.findIndex(existing => existing.key === g.key);
-      if (index >= 0) generated.splice(index, 1);
-      generated.push(g);
-      providerKeys.add(g.key);
-    }
-  }
   capEquivalentModelOdds(generated, providerKeys);
-
-  const adminKeys = new Set<string>();
-  const finalizeGroups = (groups: MarketGroup[]): MarketGroup[] => {
-    const impossible: Record<string, ReadonlySet<string>> = {
-      result_total_exact: new Set(["rte_home_0", "rte_away_0", "rte_draw_1", "rte_draw_3"]),
-      result_odd_even: new Set(["roe_draw_impair"]),
-      btts_total_lines: new Set(["bt_1_5_m_oui", "bt_1_5_m_non"]),
-      ht_btts_total: new Set(["ht_bt_under_oui", "ht_bt_under_non"]),
-      h2_btts_total: new Set(["h2_bt_under_oui", "h2_bt_under_non"]),
-    };
-    for (const group of groups) {
-      const usable = (o: MarketOutcome) => !impossible[group.key]?.has(o.key) && Number.isFinite(o.odds) && o.odds > 1 &&
-        (!isLive || !betOutcomeAlreadyDecided("manual", group.key, o.key, homeScore, awayScore, effMinuteLabel, opts));
-      group.outcomes = group.outcomes.filter(usable).map((o) => clarifyCombinationOutcome(group.key, o));
-      if (group.rows) group.rows = group.rows.map((r) => ({ ...r, outcomes: r.outcomes.filter(usable).map((o) => clarifyCombinationOutcome(group.key, o)) })).filter((r) => r.outcomes.length > 0);
-    }
-    // Écarte les familles vides ou non valorisables (aucune cote > 1).
-    return groups.filter((g) => {
-      if (adminKeys.has(g.key)) return g.outcomes.length > 0;
-      const priced = g.rows
-        ? g.rows.some((r) => r.outcomes.some((o) => (o.odds ?? 0) > 1.001))
-        : g.outcomes.some((o) => (o.odds ?? 0) > 1.001);
-      return priced;
-    });
-  };
-
-  // Live réel : ne publier que des groupes effectivement cotés par le fournisseur.
-  // Aucune grille admin ou modèle ne doit remplacer une cotation absente.
-  if (isLive) return finalizeGroups(generated.filter((g) => providerKeys.has(g.key)));
 
   // Fusionne proprement les marchés personnalisés saisis par l'admin (sans jamais écraser les autres)
   if (m.markets && m.markets.length > 0) {
@@ -6196,20 +6236,26 @@ export function buildRealMatchResultMarket(
     ? liveQuote
     : adminLockedOdds ? null : getPreMatchQuote(m.homeTeam, m.awayTeam, m.startsAt);
 
-  if (isLive && quote) result = providerResultMarket(m, quote);
-  if (quote && result) {
+  if (isLive && quote) {
+    result = providerResultMarket(m, quote);
+  } else if (quote && result) {
     result = {
       ...result,
-      outcomes: result.outcomes.map((o) =>
-        o.key === "home"
-          ? { ...o, odds: round2(quote.oddsHome) }
-          : o.key === "draw"
-            ? { ...o, odds: round2(quote.oddsDraw) }
-            : o.key === "away"
-              ? { ...o, odds: round2(quote.oddsAway) }
-              : o,
-      ),
+      outcomes: result.outcomes
+        .map((o) => {
+          const next =
+            o.key === "home"
+              ? quote.oddsHome
+              : o.key === "draw"
+                ? quote.oddsDraw
+                : o.key === "away"
+                  ? quote.oddsAway
+                  : o.odds;
+          return Number.isFinite(next) && next > 1 ? { ...o, odds: round2(next) } : null;
+        })
+        .filter((o): o is MarketOutcome => o != null),
     };
+    if (result.outcomes.length === 0) result = null;
   }
 
   // Le book peut fournir un groupe `result` via les sous-jeux (rare) : il remplace le modèle.
@@ -6464,6 +6510,29 @@ export interface ScoreModelMarketsParams {
  * Utilisé par les matchs virtuels : mêmes marchés, mêmes libellés, mêmes clés que le réel —
  * seules les probabilités changent (grille Poisson sur le temps restant).
  */
+/**
+ * Probabilité juste d'une issue calculée directement sur une grille `LiveScoreModel`
+ * donnée (ex. modèle Poisson des matchs virtuels).
+ */
+export function scoreModelOutcomeProbability(
+  model: LiveScoreModel,
+  market: string,
+  outcome: string,
+  splitModel?: LiveHalfSplitModel | null,
+): number | null {
+  const def = MARKET_BY_KEY.get(market);
+  if (!def) return null;
+  if (!splitModel && (HT_DEPENDENT_MARKETS.has(def.key) || def.splitProb)) {
+    return null;
+  }
+  if (!def.outcomes("Domicile", "Extérieur").some((o) => o.key === outcome)) {
+    return null;
+  }
+  const p = rawProbOnModel(def, outcome, model, splitModel ?? NEUTRAL_SPLIT_MODEL);
+  if (!Number.isFinite(p) || p <= 0) return null;
+  return Math.max(0, Math.min(1, p));
+}
+
 export function buildScoreModelMarkets(
   params: ScoreModelMarketsParams,
 ): MarketGroup[] {
@@ -6636,15 +6705,17 @@ export function buildScoreModelResultMarket(
     return { result, marketCount: count };
   }
 
-  const cacheKey = countCacheKey ?? "score-model";
-  const cached = scoreModelMarketCountCache.get(cacheKey);
+  if (!countCacheKey) {
+    return { result, marketCount: buildScoreModelMarkets(params).length };
+  }
+  const cached = scoreModelMarketCountCache.get(countCacheKey);
   if (cached != null) return { result, marketCount: cached };
   const count = buildScoreModelMarkets(params).length;
   if (scoreModelMarketCountCache.size >= 300) {
     const oldest = scoreModelMarketCountCache.keys().next().value;
     if (oldest != null) scoreModelMarketCountCache.delete(oldest);
   }
-  scoreModelMarketCountCache.set(cacheKey, count);
+  scoreModelMarketCountCache.set(countCacheKey, count);
   return { result, marketCount: count };
 }
 

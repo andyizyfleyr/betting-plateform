@@ -19,14 +19,15 @@ import {
   buildScoreModelMarkets,
   buildScoreModelResultMarket,
   marketsCatalogFingerprint,
+  scoreModelOutcomeProbability,
   type MarketGroup,
 } from "./markets";
 import { VIRTUAL_MATCH_SECONDS } from "./virtual-match";
 
 /** Buts attendus sur un match virtuel complet (moyenne football réaliste). */
-const BASE_TOTAL_GOALS = 2.55;
+export const VIRTUAL_BASE_TOTAL_GOALS = 2.55;
 /** Buts supplémentaires modélisés au-delà du score courant. */
-const MAX_ADDITIONAL_GOALS = 8;
+export const VIRTUAL_MAX_ADDITIONAL_GOALS = 8;
 /** Marge des virtuels : facteur de surcote fixe 1,20 sur tous les marchés. */
 export const VIRTUAL_OVERROUND = 1.2;
 /**
@@ -73,17 +74,17 @@ function factorial(n: number): number {
   return r;
 }
 
-/** Loi de Poisson tronquée : `[P(0) … P(MAX_ADDITIONAL_GOALS)]`, masse restante sur le dernier. */
+/** Loi de Poisson tronquée : `[P(0) … P(VIRTUAL_MAX_ADDITIONAL_GOALS)]`, masse restante sur le dernier. */
 function poissonDistribution(lambda: number): number[] {
   const l = Math.max(0.0001, lambda);
   const out: number[] = [];
   let sum = 0;
-  for (let k = 0; k <= MAX_ADDITIONAL_GOALS; k++) {
+  for (let k = 0; k <= VIRTUAL_MAX_ADDITIONAL_GOALS; k++) {
     const p = (Math.exp(-l) * Math.pow(l, k)) / factorial(k);
     out.push(p);
     sum += p;
   }
-  if (sum < 1) out[MAX_ADDITIONAL_GOALS] += 1 - sum;
+  if (sum < 1) out[VIRTUAL_MAX_ADDITIONAL_GOALS] += 1 - sum;
   return out;
 }
 
@@ -99,13 +100,24 @@ function remainingShare(elapsedSeconds: number, durationSeconds: number): number
   return Math.max(0, Math.min(1, r));
 }
 
-function goalRates(input: VirtualMarketInput): { home: number; away: number } {
-  const remaining = remainingShare(input.elapsedSeconds, durationOf(input));
+/**
+ * Source unique des taux de buts (λ domicile, λ extérieur) partagée entre le
+ * simulateur (`virtual-sim.ts`) et le modèle de cotes (`virtualScoreModel`).
+ */
+export function virtualGoalRates(input: Pick<
+  VirtualMarketInput,
+  "home" | "away" | "elapsedSeconds" | "homeForm" | "awayForm" | "durationSeconds"
+>): { home: number; away: number } {
+  const remaining = remainingShare(input.elapsedSeconds, durationOf({
+    ...input,
+    homeScore: 0,
+    awayScore: 0,
+  }));
   const form = Math.max(
     0.8,
     Math.min(1.2, ((input.homeForm ?? 1) + (input.awayForm ?? 1)) / 2),
   );
-  const total = BASE_TOTAL_GOALS * form * remaining;
+  const total = VIRTUAL_BASE_TOTAL_GOALS * form * remaining;
   const diff = teamStrength(input.home) - teamStrength(input.away);
   // Avantage du terrain intégré au partage des buts (logistique stable).
   const homeShare = 1 / (1 + Math.pow(10, -(diff + 3) / 20));
@@ -126,14 +138,14 @@ function equivalentMinute(elapsedSeconds: number, durationSeconds: number): numb
  * (`grid[domicile][extérieur]`, somme = 1) conditionnée par le score courant.
  */
 function virtualScoreModel(input: VirtualMarketInput): LiveScoreModel {
-  const rates = goalRates(input);
+  const rates = virtualGoalRates(input);
   const homeScore = Math.max(0, Math.floor(input.homeScore));
   const awayScore = Math.max(0, Math.floor(input.awayScore));
   const ph = poissonDistribution(rates.home);
   const pa = poissonDistribution(rates.away);
 
-  const sizeHome = homeScore + MAX_ADDITIONAL_GOALS + 1;
-  const sizeAway = awayScore + MAX_ADDITIONAL_GOALS + 1;
+  const sizeHome = homeScore + VIRTUAL_MAX_ADDITIONAL_GOALS + 1;
+  const sizeAway = awayScore + VIRTUAL_MAX_ADDITIONAL_GOALS + 1;
   const grid: number[][] = [];
   let total = 0;
 
@@ -165,18 +177,43 @@ function virtualScoreModel(input: VirtualMarketInput): LiveScoreModel {
   };
 }
 
-function sanitizeInput(input: VirtualMarketInput): VirtualMarketInput {
+function sanitizeInput(input: VirtualMarketInput): {
+  clean: VirtualMarketInput;
+  isLive: boolean;
+} {
+  const homeScore = Math.max(0, Math.floor(input.homeScore));
+  const awayScore = Math.max(0, Math.floor(input.awayScore));
+  // Détermine l'état live AVANT la quantisation par paliers de 10 s afin qu'un
+  // but dès la 4e seconde active immédiatement le filtrage des marchés décidés.
+  const isLive = input.elapsedSeconds > 0 || homeScore > 0 || awayScore > 0;
   return {
-    ...input,
-    homeScore: Math.max(0, Math.floor(input.homeScore)),
-    awayScore: Math.max(0, Math.floor(input.awayScore)),
-    // Palier de cotation : fige le temps entre deux réévaluations (le clock/affichage
-    // du match n'utilise PAS cette valeur — il reste au seconde).
-    elapsedSeconds: quantizeElapsedForPricing(
-      input.elapsedSeconds,
-      durationOf(input),
-    ),
+    isLive,
+    clean: {
+      ...input,
+      homeScore,
+      awayScore,
+      // Palier de cotation : fige le temps entre deux réévaluations (le clock/affichage
+      // du match n'utilise PAS cette valeur — il reste à la seconde).
+      elapsedSeconds: quantizeElapsedForPricing(
+        input.elapsedSeconds,
+        durationOf(input),
+      ),
+    },
   };
+}
+
+/**
+ * Probabilité juste d'une issue virtuelle issue du même modèle que `virtualQuote`
+ * (verrouillage des paris live, Cash Out simple et combiné).
+ */
+export function virtualOutcomeProbability(
+  input: VirtualMarketInput,
+  market: string,
+  selection: string,
+): number | null {
+  const { clean } = sanitizeInput(input);
+  const model = virtualScoreModel(clean);
+  return scoreModelOutcomeProbability(model, market, selection);
 }
 
 /**
@@ -185,9 +222,8 @@ function sanitizeInput(input: VirtualMarketInput): VirtualMarketInput {
  * `elapsedSeconds = 0` et `0-0` donnent la grille d'ouverture (avant-match, archive).
  */
 export function buildVirtualMarkets(input: VirtualMarketInput): MarketGroup[] {
-  const clean = sanitizeInput(input);
+  const { clean, isLive } = sanitizeInput(input);
   const model = virtualScoreModel(clean);
-  const isLive = clean.elapsedSeconds > 0;
 
   return buildScoreModelMarkets({
     homeTeam: clean.home,
@@ -211,9 +247,8 @@ export function buildVirtualResultMarket(input: VirtualMarketInput): {
   result: MarketGroup | null;
   marketCount: number;
 } {
-  const clean = sanitizeInput(input);
+  const { clean, isLive } = sanitizeInput(input);
   const model = virtualScoreModel(clean);
-  const isLive = clean.elapsedSeconds > 0;
   const duration = durationOf(clean);
   const params = {
     homeTeam: clean.home,

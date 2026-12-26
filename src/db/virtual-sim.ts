@@ -12,7 +12,7 @@
  */
 
 import { createServerRng } from "@/lib/server-rng";
-import { pickScorerName, teamStrength } from "@/db/fixtures";
+import { pickScorerName } from "@/db/fixtures";
 import type { MatchRow } from "@/db/schema";
 import {
   VIRTUAL_ENDED_LABEL,
@@ -22,7 +22,12 @@ import {
   virtualGameMinute,
   resolveVirtualDurationSeconds,
 } from "@/lib/virtual-match";
-import { buildVirtualMarkets, virtualHeadline1x2 } from "@/lib/virtual-markets";
+import {
+  buildVirtualMarkets,
+  virtualGoalRates,
+  virtualHeadline1x2,
+  VIRTUAL_MAX_ADDITIONAL_GOALS,
+} from "@/lib/virtual-markets";
 
 /** Un fait de match planifié à une seconde précise du match. */
 export interface VirtualPlannedEvent {
@@ -32,51 +37,57 @@ export interface VirtualPlannedEvent {
   player?: string;
 }
 
-/** Répartition du nombre de buts par match virtuel (moyenne ≈ 2,6). */
-const GOAL_COUNT_WEIGHTS = [0.082, 0.205, 0.257, 0.214, 0.134, 0.108];
-
-/** Part des buts marqués par l'équipe à domicile, via l'écart de niveau. */
-function homeGoalShare(home: string, away: string): number {
-  const diff = teamStrength(home) - teamStrength(away);
-  return 1 / (1 + Math.pow(10, -(diff + 3) / 20));
-}
-
-function drawGoalCount(rng: () => number): number {
-  const r = rng();
-  let acc = 0;
-  for (let i = 0; i < GOAL_COUNT_WEIGHTS.length; i++) {
-    acc += GOAL_COUNT_WEIGHTS[i];
-    if (r <= acc) return i;
+/** Tirage exact d'une loi de Poisson(λ) tronquée à `VIRTUAL_MAX_ADDITIONAL_GOALS` (aligné sur le modèle de cotes). */
+function samplePoissonGoals(rng: () => number, lambda: number): number {
+  const l = Math.max(0.0001, lambda);
+  const limit = Math.exp(-l);
+  let k = 0;
+  let p = 1;
+  while (k < VIRTUAL_MAX_ADDITIONAL_GOALS) {
+    p *= rng();
+    if (p <= limit) return k;
+    k++;
   }
-  return GOAL_COUNT_WEIGHTS.length - 1;
+  return VIRTUAL_MAX_ADDITIONAL_GOALS;
 }
 
 /**
  * Tire la chronologie complète d'un match virtuel. Déterministe pour une même
- * graine (id de match + nonce de scénario).
+ * graine (id de match + nonce de scénario), et exactement cohérente avec la
+ * grille de Poisson utilisée pour coter tous les marchés virtuels.
  */
 export function buildVirtualScenario(
   seedKey: string,
   home: string,
   away: string,
   durationSeconds: number = VIRTUAL_MATCH_SECONDS,
+  homeForm = 1,
+  awayForm = 1,
 ): VirtualPlannedEvent[] {
   const duration = Math.max(1, Math.floor(durationSeconds));
-  const rng = createServerRng(`virtual-v6|${seedKey}|${duration}`);
-  const total = drawGoalCount(rng);
-  // Buts à domicile tirés binomialement (part de buts domicile).
-  const share = homeGoalShare(home, away);
-  let homeGoals = 0;
-  for (let i = 0; i < total; i++) {
-    if (rng() < share) homeGoals++;
+  const rng = createServerRng(`virtual-v7|${seedKey}|${duration}`);
+  const rates = virtualGoalRates({
+    home,
+    away,
+    elapsedSeconds: 0,
+    homeForm,
+    awayForm,
+    durationSeconds: duration,
+  });
+  const firstGoalSecond = Math.min(4, Math.max(0, duration - 1));
+  const goalSecondCount = Math.max(1, duration - 9);
+  let homeGoals = samplePoissonGoals(rng, rates.home);
+  let awayGoals = samplePoissonGoals(rng, rates.away);
+  // Garde-fou : ne jamais dépasser le nombre de secondes disponibles.
+  while (homeGoals + awayGoals > goalSecondCount) {
+    if (homeGoals >= awayGoals && homeGoals > 0) homeGoals--;
+    else if (awayGoals > 0) awayGoals--;
+    else break;
   }
-  const awayGoals = total - homeGoals;
 
   const events: VirtualPlannedEvent[] = [];
   const usedSeconds = new Set<number>();
   const push = (team: "home" | "away") => {
-    const firstGoalSecond = Math.min(4, Math.max(0, duration - 1));
-    const goalSecondCount = Math.max(1, duration - 9);
     let second = firstGoalSecond + Math.floor(rng() * goalSecondCount);
     while (usedSeconds.has(second)) {
       second = firstGoalSecond + ((second - firstGoalSecond + 1) % goalSecondCount);
@@ -143,6 +154,8 @@ export function virtualScenarioForMatch(m: MatchRow): VirtualPlannedEvent[] {
     m.homeTeam,
     m.awayTeam,
     resolveVirtualDurationSeconds(m.virtualDurationSeconds),
+    m.homeForm ?? 1,
+    m.awayForm ?? 1,
   );
 }
 

@@ -20,13 +20,17 @@ import {
   isKnownMarket,
   hasValidMatchScore,
   isRealMatchPostIncidentSuspended,
-  liveOutcomeProbability,
   marketSettle,
   minuteNumber,
   realMatchLiveProbability,
   realMatchSettle,
   tryEarlyLiveSettle,
 } from "@/lib/markets";
+import { virtualOutcomeProbability } from "@/lib/virtual-markets";
+import {
+  resolveVirtualDurationSeconds,
+  virtualElapsedSeconds,
+} from "@/lib/virtual-match";
 import {
   getRealMatchSettlementMode,
   isRealMatchFeedStale,
@@ -439,24 +443,23 @@ export function computeComboCashOut(
           m.source === "manual"
             ? realMatchLiveProbability(m, leg.market, leg.selection)
             : isKnownMarket(leg.market)
-              ? liveOutcomeProbability(
-                  leg.market,
-                  leg.selection,
-                  m.homeTeam,
-                  m.awayTeam,
-                  m.homeScore ?? 0,
-                  m.awayScore ?? 0,
-                  min,
+              ? virtualOutcomeProbability(
                   {
+                    home: m.homeTeam,
+                    away: m.awayTeam,
+                    homeScore: m.homeScore ?? 0,
+                    awayScore: m.awayScore ?? 0,
+                    elapsedSeconds: virtualElapsedSeconds(
+                      m.startsAt.getTime(),
+                      Date.now(),
+                      resolveVirtualDurationSeconds(m.virtualDurationSeconds),
+                    ),
                     homeForm: m.homeForm ?? 1,
                     awayForm: m.awayForm ?? 1,
-                    redHome: m.redHome ?? 0,
-                    redAway: m.redAway ?? 0,
-                    events: m.events ?? null,
-                    regime: m.regime ?? null,
-                    league: m.league ?? null,
-                    matchId: m.id,
-                  }
+                    durationSeconds: resolveVirtualDurationSeconds(m.virtualDurationSeconds),
+                  },
+                  leg.market,
+                  leg.selection,
                 )
               : null;
         if (pLive == null || pLive < 0.02) return null;

@@ -119,13 +119,13 @@ async function main() {
   check(dbgFresh.coverage === "unknown", `1f. coverage = unknown (${dbgFresh.coverage})`);
   check(dbgFresh.bookDomain === true, "1g. bookDomain prudentiel = true");
 
-  // 2. Provider OFF → repli modèle complet (comportement d'avant la faille).
+  // 2. Provider OFF en live réel → fail-closed (aucun marché modèle sans cote fournisseur).
   process.env.ODDS_PROVIDER = "off";
   groups = buildRealMatchMarkets(m);
   ks = keys(groups);
   check(
-    ks.includes("btts") && ks.includes("total_ou"),
-    `2. provider off → modèle complet (présents : ${ks.join(",") || "aucun"})`,
+    ks.length === 0,
+    `2. provider off en live → aucun marché (${ks.join(",") || "aucun"})`,
   );
   delete process.env.ODDS_PROVIDER;
 
@@ -141,7 +141,7 @@ async function main() {
   check(oddsProviderDebug(m).quote === true, "3c. oddsDebug.quote = true");
   check(ks.includes("handicap_asian"), "3d. handicap book présent");
 
-  // 4. Flux chargés avec succès mais sans cette affiche (hors book) → modèle autorisé.
+  // 4. Flux chargés avec succès mais sans cette affiche en live réel → fail-closed.
   const other: any = baseQuote({});
   other.homeKey = teamKey("FC Basel");
   other.awayKey = teamKey("FC Thun");
@@ -151,8 +151,8 @@ async function main() {
   ks = keys(groups);
   check(oddsProviderDebug(m).coverage === "uncovered", "4b. coverage = uncovered");
   check(
-    ks.includes("btts") && ks.includes("total_ou"),
-    `4. affiche hors book → modèle autorisé (${ks.join(",") || "aucun"})`,
+    ks.length === 0,
+    `4. affiche hors book en live → aucun marché (${ks.join(",") || "aucun"})`,
   );
 
   if (failures > 0) {

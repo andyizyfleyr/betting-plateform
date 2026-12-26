@@ -186,11 +186,8 @@ export function readStoredOddsPolicy(): OddsChangePolicy {
   if (typeof window === "undefined") return "accept_all";
   try {
     const val = window.localStorage.getItem(ODDS_POLICY_STORAGE_KEY);
-    // Les joueurs qui avaient déjà coché « accepter les hausses » passent au
-    // mode sans interruption : c'étaient eux qui demandaient le moins de friction.
-    if (val === "accept_higher") return "accept_all";
-    const parsed = normalizeOddsPolicy(val);
-    return parsed === "confirm_all" && val == null ? "accept_all" : parsed;
+    if (val == null) return "accept_all";
+    return normalizeOddsPolicy(val);
   } catch {
     return "accept_all";
   }

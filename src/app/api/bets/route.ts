@@ -15,6 +15,11 @@ import {
   virtualMinuteNumber,
   virtualQuote,
 } from "@/db/virtual-sim";
+import { virtualOutcomeProbability } from "@/lib/virtual-markets";
+import {
+  resolveVirtualDurationSeconds,
+  virtualElapsedSeconds,
+} from "@/lib/virtual-match";
 import {
   appUser,
   bets,
@@ -45,7 +50,6 @@ import {
   isRealMatchKickoffReached,
   isRealMatchPostIncidentSuspended,
   liveMarketOddsFor,
-  liveOutcomeProbability,
   marketLabelFor,
   marketOddsFor,
   betOutcomeAlreadyDecided,
@@ -1256,15 +1260,23 @@ export async function POST(req: NextRequest) {
     // markGoal). Le modèle live est la même source que la cotation serveur.
     const liveProb =
       pricedMatch.status === "live" && pricedMatch.source !== "manual"
-        ? liveOutcomeProbability(
+        ? virtualOutcomeProbability(
+            {
+              home: pricedMatch.homeTeam,
+              away: pricedMatch.awayTeam,
+              homeScore,
+              awayScore,
+              elapsedSeconds: virtualElapsedSeconds(
+                pricedMatch.startsAt.getTime(),
+                Date.now(),
+                resolveVirtualDurationSeconds(pricedMatch.virtualDurationSeconds),
+              ),
+              homeForm: pricedMatch.homeForm ?? 1,
+              awayForm: pricedMatch.awayForm ?? 1,
+              durationSeconds: resolveVirtualDurationSeconds(pricedMatch.virtualDurationSeconds),
+            },
             market,
             selection,
-            pricedMatch.homeTeam,
-            pricedMatch.awayTeam,
-            homeScore,
-            awayScore,
-            minute,
-            modelOpts,
           )
         : null;
     // Bloque en direct les issues quasi certaines (scalping à 1,01–1,03 en fin de match)
@@ -1503,15 +1515,23 @@ export async function POST(req: NextRequest) {
 
       const txLiveProb =
         lockedMatch.status === "live" && lockedMatch.source !== "manual"
-          ? liveOutcomeProbability(
+          ? virtualOutcomeProbability(
+              {
+                home: lockedMatch.homeTeam,
+                away: lockedMatch.awayTeam,
+                homeScore: txHomeScore,
+                awayScore: txAwayScore,
+                elapsedSeconds: virtualElapsedSeconds(
+                  lockedMatch.startsAt.getTime(),
+                  Date.now(),
+                  resolveVirtualDurationSeconds(lockedMatch.virtualDurationSeconds),
+                ),
+                homeForm: lockedMatch.homeForm ?? 1,
+                awayForm: lockedMatch.awayForm ?? 1,
+                durationSeconds: resolveVirtualDurationSeconds(lockedMatch.virtualDurationSeconds),
+              },
               market,
               selection,
-              lockedMatch.homeTeam,
-              lockedMatch.awayTeam,
-              txHomeScore,
-              txAwayScore,
-              txMinute,
-              txModelOpts,
             )
           : null;
 

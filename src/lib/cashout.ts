@@ -5,12 +5,12 @@ import {
   isFirstHalfCompleted,
   isKnownMarket,
   isRealMatchPostIncidentSuspended,
-  liveOutcomeProbability,
   minuteNumber,
   realMatchLiveProbability,
   tryEarlyLiveSettle,
   type CustomMarketGroup,
 } from "@/lib/markets";
+import { virtualOutcomeProbability } from "@/lib/virtual-markets";
 
 export interface LiveIncidentSnapshot {
   homeScore: number;
@@ -317,22 +317,19 @@ export function computeCashOut(params: {
           market,
           selection
         )
-      : liveOutcomeProbability(
-          market,
-          selection,
-          params.homeTeam,
-          params.awayTeam,
-          h,
-          a,
-          min,
+      : virtualOutcomeProbability(
           {
+            home: params.homeTeam,
+            away: params.awayTeam,
+            homeScore: h,
+            awayScore: a,
+            elapsedSeconds: (min / 90) * 300,
             homeForm: params.homeForm ?? 1,
             awayForm: params.awayForm ?? 1,
-            redHome: params.redHome ?? 0,
-            redAway: params.redAway ?? 0,
-            events: params.events ?? null,
-            matchId: params.matchId ?? 0,
-          }
+            durationSeconds: 300,
+          },
+          market,
+          selection,
         );
     if (liveProb == null || liveProb < 0.02) return null;
 

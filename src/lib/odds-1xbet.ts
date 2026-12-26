@@ -1892,9 +1892,14 @@ export function getPreMatchQuote(
   // Flux principal puis flux complémentaire : le premier qui reconnaît le match gagne.
   for (const key of [lineKey, lineExtraKey]) {
     const c = cacheFor(key);
-    if (!c.quotes.length || now - c.at > 3_600_000) continue;
+    if (!c.quotes.length || c.lastError || now - c.at > 3_600_000) continue;
     const quote = findQuote(c.quotes, home, away, opts);
-    if (quote) return quote;
+    if (!quote || quote.blocked) continue;
+    if (Number.isFinite(quote.fetchedAt)) {
+      const age = now - quote.fetchedAt;
+      if (age < 0 || age > 3_600_000) continue;
+    }
+    return quote;
   }
   return null;
 }
