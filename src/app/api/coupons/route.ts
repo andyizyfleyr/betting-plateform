@@ -19,6 +19,7 @@ import {
   sortSlipSelectionsChronologically,
 } from "@/lib/combo-math";
 import { classifyServerError } from "@/lib/db-error";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   marketLabelFor,
   marketOddsFor,
@@ -65,6 +66,14 @@ function normalizeServerCode(raw: string): string {
  * POST /api/coupons — Enregistre un coupon et renvoie un code à cinq caractères (ex. `D6M8A`).
  */
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`coupons:${ip}`, 20, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de coupons enregistrés. Réessayez dans ${rl.retryAfterSec}s.` },
+      { status: 429 }
+    );
+  }
   // Cotes du bookmaker de référence : on rafraîchit le cache local avant de pricer, pour que
   // le prix validé soit exactement celui affiché (aucun écart au moment de miser).
   await refreshOddsProvider();

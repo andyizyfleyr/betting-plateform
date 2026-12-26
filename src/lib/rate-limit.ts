@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-const buckets = new Map<string, number[]>();
+const buckets = new Map<string, { hits: number[]; windowMs: number }>();
 
 export function getClientIp(req: NextRequest): string {
   const xff = req.headers.get("x-forwarded-for");
@@ -20,23 +20,24 @@ export function checkRateLimit(
 ): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now();
   const cutoff = now - windowMs;
-  const prev = buckets.get(key) ?? [];
+  const prev = buckets.get(key)?.hits ?? [];
   const recent = prev.filter((ts) => ts > cutoff);
 
   if (recent.length >= maxHits) {
-    buckets.set(key, recent);
+    buckets.set(key, { hits: recent, windowMs });
     const oldest = recent[0] ?? now;
     const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
     return { allowed: false, retryAfterSec };
   }
 
   recent.push(now);
-  buckets.set(key, recent);
+  buckets.set(key, { hits: recent, windowMs });
 
-  // Nettoyage léger périodique
+  // Nettoyage léger périodique respectant la fenêtre propre à chaque clé
   if (buckets.size > 500) {
-    for (const [k, arr] of buckets.entries()) {
-      if (arr.every((ts) => ts <= cutoff)) buckets.delete(k);
+    for (const [k, entry] of buckets.entries()) {
+      const entryCutoff = now - entry.windowMs;
+      if (entry.hits.every((ts) => ts <= entryCutoff)) buckets.delete(k);
     }
   }
 

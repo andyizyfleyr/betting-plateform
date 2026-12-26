@@ -56,6 +56,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const emailRl = checkRateLimit(`login-email:${email}`, 10, 15 * 60_000);
+  if (!emailRl.allowed) {
+    return NextResponse.json(
+      { error: `Trop de tentatives pour ce compte. Réessayez dans ${emailRl.retryAfterSec}s.` },
+      { status: 429 }
+    );
+  }
+
   try {
     await ensureSeeded();
 
@@ -77,6 +85,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "Identifiants incorrects. Vérifiez votre e-mail et votre mot de passe." },
         { status: 401 }
+      );
+    }
+
+    if (
+      user.suspended &&
+      (user.suspendedUntil == null || user.suspendedUntil.getTime() > Date.now())
+    ) {
+      return NextResponse.json(
+        { error: "Ce compte est temporairement suspendu. Contactez le support." },
+        { status: 403 }
       );
     }
 
