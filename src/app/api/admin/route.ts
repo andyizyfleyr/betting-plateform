@@ -2,7 +2,7 @@ import { schedulePushNotifications } from "@/lib/push-notifications";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin-auth";
+import { adminPublicUserColumns, requireAdmin } from "@/lib/admin-auth";
 import { db } from "@/db";
 import { grantDepositBonusInTx } from "@/lib/deposit-bonus";
 import {
@@ -171,7 +171,7 @@ async function buildAdminPanel(): Promise<Record<string, unknown>> {
     predBetsRows,
     comboRows,
   ] = await Promise.all([
-    db.select().from(appUser).orderBy(desc(appUser.id)),
+    db.select(adminPublicUserColumns).from(appUser).orderBy(desc(appUser.id)),
     db.select().from(bets).orderBy(desc(bets.placedAt)).limit(200),
     db.select().from(deposits).orderBy(desc(deposits.createdAt)).limit(100),
     db.select().from(withdrawals).orderBy(desc(withdrawals.createdAt)).limit(100),
@@ -245,7 +245,7 @@ async function buildAdminPanel(): Promise<Record<string, unknown>> {
       openQuestions: openQuestions?.n ?? 0,
       netRevenue: round2(stake - payouts),
     },
-    users: users.map(publicUser),
+    users,
     bets: (() => {
       const mById = new Map(matchRows.map((m) => [m.id, m]));
       return betsRows.map((b) => {

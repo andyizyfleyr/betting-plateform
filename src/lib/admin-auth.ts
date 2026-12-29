@@ -37,3 +37,36 @@ export async function requireAdmin(
   }
   return uid;
 }
+
+/**
+ * Projection explicite des colonnes publiques de `app_user` pour les tableaux
+ * d'administration : ne transfère jamais `password_hash` depuis PostgreSQL.
+ */
+export const adminPublicUserColumns = {
+  id: appUser.id,
+  name: appUser.name,
+  balance: appUser.balance,
+  notifications: appUser.notifications,
+  notifyMatches: appUser.notifyMatches,
+  notifyBets: appUser.notifyBets,
+  notifyPayments: appUser.notifyPayments,
+  notifyDisputes: appUser.notifyDisputes,
+  sound: appUser.sound,
+  haptics: appUser.haptics,
+  oddsFormat: appUser.oddsFormat,
+  language: appUser.language,
+  countryCode: appUser.countryCode,
+  currency: appUser.currency,
+  liveSim: appUser.liveSim,
+  role: appUser.role,
+  bonusLocked: appUser.bonusLocked,
+  bonusStage: appUser.bonusStage,
+  bonusGranted: appUser.bonusGranted,
+  bonusWagerStart: appUser.bonusWagerStart,
+  tokenVersion: appUser.tokenVersion,
+  suspended: appUser.suspended,
+  suspendedUntil: appUser.suspendedUntil,
+  stakeLimit: appUser.stakeLimit,
+  email: appUser.email,
+  createdAt: appUser.createdAt,
+} as const;

@@ -179,6 +179,9 @@ export function paymentBrandsForMethod(
   countryCode?: string | null
 ): PaymentBrandId[] {
   switch (method) {
+    case "mtn_momo": return ["mtn_momo"];
+    case "moov_money": return ["moov_money"];
+    case "celtiis": return ["celtiis"];
     case "paypal":
       return ["paypal"];
     case "stripe":

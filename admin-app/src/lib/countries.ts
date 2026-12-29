@@ -938,11 +938,23 @@ export function maxSpendableLocalFromEur(
 ): number {
   if (!Number.isFinite(balanceEur) || balanceEur <= 0) return 0;
   const cfg = getCurrencyConfig(currency);
-  const raw = balanceEur * cfg.rateFromEur;
-  if (cfg.decimals === 0) {
-    return Math.max(0, Math.floor(raw + 1e-6));
+  if (!Number.isFinite(cfg.rateFromEur) || cfg.rateFromEur <= 0) return 0;
+  const scale = cfg.decimals === 0 ? 1 : 100;
+  const balance = balanceEur;
+
+  // Chercher en unités locales entières après la même conversion au pivot :
+  // évite de perdre une unité lorsque le pivot a été arrondi.
+  let low = 0;
+  let high = Math.min(
+    Number.MAX_SAFE_INTEGER,
+    Math.ceil((balance + 0.0000005) * cfg.rateFromEur * scale) + 1
+  );
+  while (low < high) {
+    const mid = low + Math.ceil((high - low) / 2);
+    if (localToEur(mid / scale, currency) <= balance) low = mid;
+    else high = mid - 1;
   }
-  return Math.max(0, Math.floor((raw + 1e-6) * 100) / 100);
+  return low / scale;
 }
 
 export function localToEur(
