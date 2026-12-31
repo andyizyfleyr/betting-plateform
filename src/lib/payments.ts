@@ -7,6 +7,7 @@ import { appUser, deposits, webhookEvents } from "@/db/schema";
 import { invalidateUserCaches } from "@/lib/active-state-cache";
 import { getAdminSettingSync, type PaymentSettings } from "@/lib/admin-settings";
 import { smsPaymentEnabled } from "@/lib/sms-payment/config";
+import { cryptoPaymentEnabled } from "@/lib/crypto-payment/config";
 import {
   eurToLocal,
   getCurrencyConfig,
@@ -44,6 +45,8 @@ export interface PublicPaymentClientConfig {
     gift_card: boolean;
     /** Paiement par SMS (Bénin) : actif si l'admin l'a activé ET un numéro est renseigné. */
     sms: boolean;
+    /** Dépôt USDT (TRON/TRC20) : actif si l'admin l'a activé ET l'adresse env. est valide. */
+    crypto: boolean;
   };
   /** Numéros Mobile Money affichés (pays → compte). */
   mobileMoneyAccounts: Array<{ country: string; label: string; number: string }>;
@@ -105,6 +108,7 @@ export function publicPaymentClientConfig(): PublicPaymentClientConfig {
       sepa: enabled.has("sepa"),
       gift_card: enabled.has("gift_card"),
       sms: smsPaymentEnabled(),
+      crypto: cryptoPaymentEnabled(),
     },
     mobileMoneyAccounts: pay.mobileMoneyAccounts ?? [],
   };

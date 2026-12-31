@@ -3338,7 +3338,7 @@ export function DepositsTab({
                       {dCountry.flag} {d.userName ?? `Joueur #${d.userId ?? 1}`} · +{localLabel}
                     </p>
                     <p className="truncate text-[10.5px] font-medium text-mist">
-                      {isGiftCardProvider(d.provider) ? `🎁 ${parseGiftCardProvider(d.provider).cardDef?.label ?? "Carte Cadeau"}` : (d.provider === "mobile_money" ? "Mobile Money" : d.provider === "sepa" ? "Virement bancaire" : d.provider)} ·{" "}
+                      {isGiftCardProvider(d.provider) ? `🎁 ${parseGiftCardProvider(d.provider).cardDef?.label ?? "Carte Cadeau"}` : (d.provider === "mobile_money" ? "Mobile Money" : d.provider === "crypto" ? "USDT (TRON)" : d.provider === "sepa" ? "Virement bancaire" : d.provider === "crypto" ? "USDT (TRON)" : d.provider)} ·{" "}
                       {d.providerRef ?? "—"}
                     </p>
                     <p className="text-[10px] text-dim">{formatPlacedAt(d.createdAt)}</p>
@@ -3520,7 +3520,7 @@ export function DepositsTab({
                 <div className="min-w-0 flex-1">
                   <p className="font-display text-[11.5px] font-medium text-ink">
                     {dCountry.flag} {d.userName ? `${d.userName} · ` : ""}
-                    {isGiftCardProvider(d.provider) ? `🎁 ${parseGiftCardProvider(d.provider).cardDef?.label ?? "Carte Cadeau"}` : (d.provider === "mobile_money" ? "Mobile Money" : d.provider)} · {localLabel}
+                    {isGiftCardProvider(d.provider) ? `🎁 ${parseGiftCardProvider(d.provider).cardDef?.label ?? "Carte Cadeau"}` : (d.provider === "mobile_money" ? "Mobile Money" : d.provider === "crypto" ? "USDT (TRON)" : d.provider)} · {localLabel}
                   </p>
                   <p className="truncate text-[10.5px] text-dim">
                     {d.providerRef ? `${d.providerRef} · ` : ""}

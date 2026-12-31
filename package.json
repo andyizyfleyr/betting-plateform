@@ -24,6 +24,7 @@
     "db:check": "node scripts/check-prisma-postgres.cjs",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "test:currency": "tsx scripts/test-currency-rounding.ts",
+    "test:crypto": "tsx scripts/test-crypto-deposit.ts",
     "test:betslip-odds": "node scripts/test-betslip-odds.cjs"
   },
   "dependencies": {

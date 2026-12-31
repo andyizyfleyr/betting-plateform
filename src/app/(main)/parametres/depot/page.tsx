@@ -16,6 +16,7 @@ import {
   Lock,
   ChevronRight,
   Check,
+  Coins,
   ShieldCheck,
   Smartphone,
   Wallet,
@@ -31,6 +32,10 @@ import {
   type SmsPaymentAccount,
   type SmsPaymentSession,
 } from "@/components/sms-payment-sheet";
+import {
+  CryptoPaymentSheet,
+  type CryptoPaymentSession,
+} from "@/components/crypto-payment-sheet";
 import { generateIdempotencyKey } from "@/lib/odds-lock";
 import { useApp } from "@/components/providers";
 import {
@@ -56,8 +61,11 @@ export default function DepositPage() {
     string | null
   >(null);
   const [manualMethods, setManualMethods] = useState<{
-    mobile_money: boolean; sepa: boolean; gift_card: boolean; sms: boolean;
+    mobile_money: boolean; sepa: boolean; gift_card: boolean; sms: boolean; crypto: boolean;
   } | null>(null);
+  const [cryptoEnabled, setCryptoEnabled] = useState(false);
+  const [cryptoRate, setCryptoRate] = useState(0);
+  const [cryptoSession, setCryptoSession] = useState<CryptoPaymentSession | null>(null);
   const [configError, setConfigError] = useState(false);
   const [smsEnabled, setSmsEnabled] = useState(false);
   const [selectedOptionKey, setSelectedOptionKey] = useState("");
@@ -100,12 +108,24 @@ export default function DepositPage() {
           sepa: r.manualMethods?.sepa ?? false,
           gift_card: r.manualMethods?.gift_card ?? false,
           sms: r.manualMethods?.sms ?? false,
+          crypto: r.manualMethods?.crypto ?? false,
         });
         setMobileMoneyAccounts(r.mobileMoneyAccounts ?? []);
         setConfigError(false);
       })
       .catch(() => {
         if (active) { setProviders([]); setConfigError(true); }
+      });
+    // Configuration du dépôt USDT (TRON) : taux + activation.
+    api.payments.crypto
+      .config()
+      .then((r) => {
+        if (!active) return;
+        setCryptoEnabled(Boolean(r.enabled));
+        setCryptoRate(Number(r.usdtEurRate) || 0);
+      })
+      .catch(() => {
+        /* canal crypto indisponible : le moyen de paiement reste masqué */
       });
     // Configuration du paiement par SMS (numéros + USSD) : une seule lecture.
     api.payments.sms
@@ -183,6 +203,7 @@ export default function DepositPage() {
     mobileMoneyAccounts,
     smsEnabled,
     smsAccounts,
+    cryptoEnabled,
   });
   const selectedOption = options.find((option) => option.key === selectedOptionKey);
   const method = selectedOption?.method;
@@ -223,7 +244,8 @@ export default function DepositPage() {
     localAmount > 0 ? formatLocalAmount(localAmount, currency) : "";
   const isManual = method === "mobile_money" || method === "sepa" || method === "gift_card";
   const isSms = method === "sms";
-  const effectiveMinLocal = !method || isManual || isSms
+  const isCrypto = method === "crypto";
+  const effectiveMinLocal = !method || isManual || isSms || isCrypto
     ? currencyConfig.minDepositLocal
     : Math.max(
         currencyConfig.minDepositLocal,
@@ -247,11 +269,21 @@ export default function DepositPage() {
     !configError &&
     validAmount &&
     Boolean(selectedOption) &&
-    (isManual || (isSms && smsAccounts.some((a) => a.operator === selectedOption?.smsOperator)) || Boolean(onlineProvider?.enabled));
+    (isManual || isCrypto || (isSms && smsAccounts.some((a) => a.operator === selectedOption?.smsOperator)) || Boolean(onlineProvider?.enabled));
 
   const submit = async () => {
     if (!canSubmit || inFlightRef.current) return;
     setError(null);
+
+    if (method === "crypto") {
+      // Le montant saisi est dans la devise du compte : on le convertit en
+      // USDT (micro-USDT exact via le taux public). Le serveur refige son
+      // propre taux à la création et affichera le montant exact à envoyer.
+      const rate = cryptoRate > 0 ? cryptoRate : 0.92;
+      const amountUsdt = Math.round((amount / rate) * 1_000_000) / 1_000_000;
+      setCryptoSession({ amountUsdt, amountLabel: localFormatted });
+      return;
+    }
 
     if (method === "sms") {
       setSmsSession({
@@ -414,7 +446,7 @@ export default function DepositPage() {
               {configError ? <p role="alert" className="mt-4 rounded-xl bg-[#fff1f2] p-3 text-xs text-[#b42332]">Impossible de charger les moyens de paiement. Actualisez la page pour réessayer.</p> : !manualMethods ? <p role="status" className="mt-4 text-xs text-[#7a8391]">Chargement des moyens de paiement…</p> : options.length === 0 ? <p className="mt-4 rounded-xl bg-[#f7f8fa] p-3 text-xs text-[#7a8391]">Aucun moyen de paiement disponible pour le moment.</p> : (
                 <div className="mt-4 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Moyen de paiement">{options.map((option) => {
                   const selected = selectedOption?.key === option.key;
-                  const Icon = option.method === "sepa" ? Building2 : option.method === "gift_card" ? Gift : option.method === "stripe" ? CreditCard : option.method === "paypal" ? Wallet : Smartphone;
+                  const Icon = option.method === "sepa" ? Building2 : option.method === "gift_card" ? Gift : option.method === "stripe" ? CreditCard : option.method === "paypal" ? Wallet : option.method === "crypto" ? Coins : Smartphone;
                   return <button key={option.key} type="button" role="radio" aria-checked={selected} onClick={() => { setSelectedOptionKey(option.key); setError(null); }} className={cn("flex min-h-[76px] items-center gap-3 rounded-2xl border p-3 text-left transition", selected ? "border-[#db2034] bg-[#fff7f8] ring-1 ring-[#db2034]/10" : "border-[#ebedf1] bg-white hover:border-[#d5d9e0]")}>
                     <span className="grid h-10 min-w-10 place-items-center rounded-xl border border-[#eff0f2] bg-white px-1"><PaymentMethodMark method={option.brand ?? option.method} countryCode={countryConfig.code} max={option.brand ? 1 : 2} fallback={<Icon className="h-5 w-5 text-[#6b7280]" />} /></span>
                     <span className="min-w-0 flex-1"><span className="block text-[12px] font-bold text-[#1c2432]">{option.label}</span><span className="mt-1 block text-[10px] leading-4 text-[#7d8694]">{option.description}</span></span>
@@ -447,6 +479,8 @@ export default function DepositPage() {
       />
 
       <SmsPaymentSheet session={smsSession} onClose={() => setSmsSession(null)} />
+
+      <CryptoPaymentSheet session={cryptoSession} onClose={() => setCryptoSession(null)} />
     </>
   );
 }

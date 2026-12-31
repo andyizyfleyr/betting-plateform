@@ -33,9 +33,11 @@ import {
   Smartphone,
   Wallet,
   X,
+  Coins,
 } from "lucide-react-native";
 import { PulseFlashLoader } from "@/components/pulse-flash-loader";
 import { SmsPaymentSheet } from "@/components/sms-payment-sheet";
+import { CryptoPaymentSheet } from "@/components/crypto-payment-sheet";
 import { useApp } from "@/context/app-context";
 import {
   api,
@@ -101,6 +103,10 @@ export default function DepositScreen() {
   // Canal « Paiement par SMS » (Mobile Money USSD) piloté par l'admin.
   const [smsConfig, setSmsConfig] = useState<SmsPublicConfig | null>(null);
   const [smsSheetOpen, setSmsSheetOpen] = useState(false);
+  const [cryptoSheetOpen, setCryptoSheetOpen] = useState(false);
+  const [cryptoSheetAmountUsdt, setCryptoSheetAmountUsdt] = useState(0);
+  const [cryptoEnabled, setCryptoEnabled] = useState(false);
+  const [cryptoRate, setCryptoRate] = useState(0);
   // Canal ouvert d'après `/api/payments` (source déjà chargée par l'écran) et
   // état de chargement détaillé de `/api/payments/sms`.
   const [smsRemoteEnabled, setSmsRemoteEnabled] = useState(false);
@@ -158,14 +164,14 @@ export default function DepositScreen() {
   const [sheetError, setSheetError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (activePathname !== "/parametres/depot" || step === 1 || manualSheetOpen || smsSheetOpen) return;
+    if (activePathname !== "/parametres/depot" || step === 1 || manualSheetOpen || smsSheetOpen || cryptoSheetOpen) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       setError(null);
       setStep(previousDepositStep(step));
       return true;
     });
     return () => subscription.remove();
-  }, [activePathname, step, manualSheetOpen, smsSheetOpen]);
+  }, [activePathname, step, manualSheetOpen, smsSheetOpen, cryptoSheetOpen]);
 
   const inFlightRef = useRef(false);
   const idempotencySlotRef = useRef<{ key: string; sig: string } | null>(null);
@@ -220,6 +226,24 @@ export default function DepositScreen() {
     void loadSmsConfig();
   }, [loadSmsConfig]);
 
+  // Configuration du canal USDT (TRON) : activation + taux EUR/USDT.
+  useEffect(() => {
+    let active = true;
+    api.payments.crypto
+      .config()
+      .then((c) => {
+        if (!active) return;
+        setCryptoEnabled(Boolean(c.enabled));
+        setCryptoRate(Number(c.usdtEurRate) || 0);
+      })
+      .catch(() => {
+        /* canal crypto indisponible : le moyen de paiement reste masqué */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -230,7 +254,7 @@ export default function DepositScreen() {
     }
   }, [loadProviders, loadSmsConfig]);
 
-  const options = buildDepositOptions({ countryCode: countryConfig.code, manualMethods, providers, mobileMoneyAccounts, smsEnabled: Boolean(smsConfig?.enabled), smsAccounts: smsConfig?.accounts ?? [] });
+  const options = buildDepositOptions({ countryCode: countryConfig.code, manualMethods, providers, mobileMoneyAccounts, smsEnabled: Boolean(smsConfig?.enabled), smsAccounts: smsConfig?.accounts ?? [], cryptoEnabled });
   const selectedOption = options.find((option) => option.key === selectedOptionKey);
   const method = selectedOption?.method;
 
@@ -271,8 +295,9 @@ export default function DepositScreen() {
   const localFormatted = validLocalLabel(localAmount, currency);
   const isManual = method === "mobile_money" || method === "sepa" || method === "gift_card";
   const isSms = method === "sms";
+  const isCrypto = method === "crypto";
   const smsAvailable = Boolean(smsConfig?.enabled) || smsRemoteEnabled;
-  const effectiveMinLocal = !method || isManual || isSms
+  const effectiveMinLocal = !method || isManual || isSms || isCrypto
     ? currencyConfig.minDepositLocal
     : Math.max(
         currencyConfig.minDepositLocal,
@@ -297,12 +322,23 @@ export default function DepositScreen() {
     validAmount &&
     Boolean(selectedOption) &&
     (isManual ||
+      isCrypto ||
       Boolean(onlineProvider?.enabled) ||
       (isSms && smsAvailable));
 
   const openCheckoutSheet = async () => {
     if (!canOpenCheckout || inFlightRef.current) return;
     setError(null);
+
+    if (isCrypto) {
+      // Montant saisi dans la devise du compte → USDT (taux public, micro-USDT
+      // exact pour l'affichage ; le serveur refige son taux à la création).
+      const rate = cryptoRate > 0 ? cryptoRate : 0.92;
+      setCryptoSheetAmountUsdt(Math.round((amount / rate) * 1_000_000) / 1_000_000);
+      triggerHaptic("light", hapticsEnabled);
+      setCryptoSheetOpen(true);
+      return;
+    }
 
     if (isSms) {
       let channel = smsConfig;
@@ -523,7 +559,7 @@ export default function DepositScreen() {
             <Text style={styles.eyebrow}>ÉTAPE 02</Text><Text style={styles.sectionTitle}>Choisir un moyen de paiement</Text><Text style={styles.sectionSub}>Les moyens disponibles pour votre compte</Text>
             {configError ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>Impossible de charger les moyens de paiement. Actualisez la page pour réessayer.</Text></View> : !manualMethods ? <Text style={styles.sectionSub}>Chargement des moyens de paiement…</Text> : options.length === 0 ? <Text style={styles.sectionSub}>Aucun moyen de paiement disponible pour le moment.</Text> : <View style={styles.methodsGrid} accessibilityRole="radiogroup">{options.map((option) => {
               const selected = selectedOption?.key === option.key;
-              const Icon = option.method === "sepa" ? Building2 : option.method === "gift_card" ? Gift : option.method === "stripe" ? CreditCard : option.method === "paypal" ? Wallet : Smartphone;
+              const Icon = option.method === "sepa" ? Building2 : option.method === "gift_card" ? Gift : option.method === "stripe" ? CreditCard : option.method === "paypal" ? Wallet : option.method === "crypto" ? Coins : Smartphone;
               return <Pressable key={option.key} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => { setSelectedOptionKey(option.key); setError(null); }} style={[styles.methodCell, selected && styles.methodCellSelected]}>
                 <View style={styles.methodIcon}><PaymentMethodMark method={option.brand ?? option.method} countryCode={countryConfig.code} max={option.brand ? 1 : 2} fallback={<Icon size={19} color={COLORS.mist} />} /></View>
                 <View style={{ flex: 1 }}><Text style={styles.methodLabel}>{option.label}</Text><Text style={styles.methodSub}>{option.description}</Text></View>
@@ -845,6 +881,22 @@ export default function DepositScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <CryptoPaymentSheet
+        visible={cryptoSheetOpen}
+        amountUsdt={cryptoSheetAmountUsdt}
+        amountLabel={localFormatted}
+        onClose={() => setCryptoSheetOpen(false)}
+        onCredited={() => {
+          bumpBets();
+          void api
+            .wallet({ forceRefresh: true })
+            .then((w) => {
+              if (typeof w.balance === "number") setBalance(w.balance);
+            })
+            .catch(() => undefined);
+        }}
+      />
 
       <SmsPaymentSheet
         visible={smsSheetOpen}

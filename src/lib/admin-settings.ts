@@ -32,6 +32,7 @@ export type AdminSettingKey =
   | "security"
   | "players"
   | "sms_payment"
+  | "crypto_payment"
   | "maintenance"
   | "player_texts";
 
@@ -396,6 +397,52 @@ export function activeSmsPaymentAccounts(
 ): SmsPaymentAccount[] {
   return settings.accounts.filter((a) => (a.number ?? "").replace(/\s+/g, "").length >= 8);
 }
+
+/* ------------------------------------------------------------------ */
+/* Dépôt USDT (TRON / TRC20)                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Réglages du canal de dépôt USDT/TRC20. L'adresse de réception vit dans
+ * l'environnement (`CRYPTO_TRON_RECEIVING_ADDRESS`) et non en base : la faire
+ * pivoter impose un redéploiement explicite et ne peut pas être déclenchée
+ * par une simple écriture admin en pleine fenêtre de dépôt.
+ */
+export interface CryptoPaymentSettings {
+  /** Active l'affichage du moyen de paiement côté joueur. */
+  enabled: boolean;
+  /** Fenêtre d'acceptation d'un transfert après création de la demande (minutes). */
+  windowMinutes: number;
+  /** Demandes simultanées maximum par joueur. */
+  maxOpenPerUser: number;
+  /** Soumissions de TXID maximum par joueur et par heure. */
+  maxSubmitsPerHour: number;
+  /** Nombre maximal de vérifications par demande avant échec définitif. */
+  maxAttemptsPerDeposit: number;
+  /** Montant minimal d'un dépôt, en USDT. */
+  minUsdt: number;
+  /** Montant maximal d'un dépôt, en USDT. */
+  maxUsdt: number;
+  /** Taux de conversion figé à la création de chaque demande (1 USDT = x EUR). */
+  usdtEurRate: number;
+  /** Confirmations TRON exigées avant crédit (19 blocs ≈ 57 s, plafond SR). */
+  requiredConfirmations: number;
+}
+
+export const DEFAULT_CRYPTO_PAYMENT: CryptoPaymentSettings = {
+  enabled: false,
+  // 24 h : largement de quoi envoyer le transfert et soumettre le TXID,
+  // sans laisser des demandes ouvertes indéfiniment.
+  windowMinutes: 24 * 60,
+  maxOpenPerUser: 3,
+  maxSubmitsPerHour: 6,
+  maxAttemptsPerDeposit: 5,
+  minUsdt: 5,
+  maxUsdt: 2000,
+  // Valeur de repli (≈ parité EUR/USD) : à aligner sur le cours réel par l'admin.
+  usdtEurRate: 0.92,
+  requiredConfirmations: 19,
+};
 
 /** Liste blanche effective des expéditeurs SMS (comptes + extras admin). */
 export function smsSenderWhitelist(settings: SmsPaymentSettings): string[] {
@@ -863,6 +910,12 @@ export const ADMIN_SETTINGS_CATALOG: Record<
     description: "Numéros Mobile Money, codes USSD et expéditeurs SMS autorisés",
     default: DEFAULT_SMS_PAYMENT as unknown as Record<string, unknown>,
     validate: (v) => !!v && typeof v === "object" && Array.isArray((v as SmsPaymentSettings).accounts),
+  },
+  crypto_payment: {
+    label: "Dépôt USDT (TRON)",
+    description: "Taux EUR/USDT, seuils, confirmations et fenêtre du dépôt TRC20",
+    default: DEFAULT_CRYPTO_PAYMENT as unknown as Record<string, unknown>,
+    validate: (v) => !!v && typeof v === "object" && typeof (v as CryptoPaymentSettings).usdtEurRate === "number",
   },
   player_texts: {
     label: "Textes pour les joueurs",

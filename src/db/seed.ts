@@ -1,5 +1,6 @@
 import { backfillCorruptFinishedOdds } from "@/db/odds-backfill";
 import { ensureSmsPaymentSchema } from "@/lib/sms-payment/schema";
+import { ensureCryptoPaymentSchema } from "@/lib/crypto-payment/schema";
 import { ensureAdminAuditSchema } from "@/lib/admin-audit-schema";
 import { ensureBroadcastSchema } from "@/lib/broadcast";
 import { ensureContentPages } from "@/lib/content-pages";
@@ -365,6 +366,8 @@ async function runSeedInternal(): Promise<void> {
     await ensureDepositBonusCap();
     // Tables du paiement par SMS (Bénin) : DDL idempotente, une seule fois.
     await ensureSmsPaymentSchema();
+    // Tables du dépôt USDT (TRON/TRC20) : DDL idempotente, une seule fois.
+    await ensureCryptoPaymentSchema();
     // Journal d'audit de l'administration : DDL idempotente, une seule fois.
     await ensureAdminAuditSchema();
     // Historique des messages envoyés aux joueurs : DDL idempotente.
