@@ -728,6 +728,55 @@ export interface SmsPublicConfig {
   payments?: SmsPayment[];
 }
 
+export type CryptoDepositStatus =
+  | "awaiting_transfer"
+  | "verifying"
+  | "detected"
+  | "credited"
+  | "invalid"
+  | "already_used"
+  | "expired"
+  | "failed";
+
+export interface CryptoPayment {
+  ref: string;
+  status: CryptoDepositStatus;
+  network: string;
+  token: string;
+  contractAddress: string;
+  receivingAddress: string;
+  amountUsdt: number;
+  amountMicro: number;
+  amountEur: number;
+  creditedAmountEur: number | null;
+  rateEurPerUsdt: number;
+  txHash: string | null;
+  fromAddress: string | null;
+  blockNumber: number | null;
+  confirmations: number | null;
+  attempts: number;
+  failCode: string | null;
+  failReason: string | null;
+  credited: boolean;
+  expiresAt: string;
+  secondsLeft: number;
+  createdAt: string;
+}
+
+export interface CryptoPublicConfig {
+  enabled: boolean;
+  network: string;
+  token: string;
+  contractAddress: string;
+  receivingAddress: string | null;
+  minUsdt: number;
+  maxUsdt: number;
+  usdtEurRate: number;
+  requiredConfirmations: number;
+  windowMinutes: number;
+  payments?: CryptoPayment[];
+}
+
 export const api = {
   realtime: () => request<RealtimeConfigResponse>("/api/realtime"),
   matchesSlim: (opts?: RequestExtraOptions) =>
@@ -1048,6 +1097,7 @@ export const api = {
           sepa: boolean;
           gift_card: boolean;
           sms?: boolean;
+          crypto?: boolean;
         };
         mobileMoneyAccounts?: Array<{
           country: string;
@@ -1126,6 +1176,32 @@ export const api = {
       status: (ref: string) =>
         request<{ ok: boolean; payment: SmsPayment }>(
           `/api/payments/sms/${encodeURIComponent(ref)}`,
+        ),
+    },
+    /** Dépôt USDT (TRON/TRC20) : adresse de réception + vérification du TXID on-chain. */
+    crypto: {
+      config: () => request<CryptoPublicConfig>("/api/payments/crypto"),
+      create: (payload: { amountUsdt: number; idempotencyKey: string }) =>
+        request<{ ok: boolean; payment: CryptoPayment; deduplicated?: boolean }>(
+          "/api/payments/crypto",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          },
+        ),
+      submit: (ref: string, payload: { txHash: string }) =>
+        request<{ ok: boolean; payment: CryptoPayment; matched: boolean }>(
+          `/api/payments/crypto/${encodeURIComponent(ref)}/submit`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          },
+        ),
+      status: (ref: string) =>
+        request<{ ok: boolean; payment: CryptoPayment }>(
+          `/api/payments/crypto/${encodeURIComponent(ref)}`,
         ),
     },
   },

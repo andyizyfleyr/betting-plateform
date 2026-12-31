@@ -420,6 +420,55 @@ export interface SmsPublicConfig {
   payments?: SmsPaymentInfo[];
 }
 
+export type CryptoDepositStatus =
+  | "awaiting_transfer"
+  | "verifying"
+  | "detected"
+  | "credited"
+  | "invalid"
+  | "already_used"
+  | "expired"
+  | "failed";
+
+export interface CryptoPaymentInfo {
+  ref: string;
+  status: CryptoDepositStatus;
+  network: string;
+  token: string;
+  contractAddress: string;
+  receivingAddress: string;
+  amountUsdt: number;
+  amountMicro: number;
+  amountEur: number;
+  creditedAmountEur: number | null;
+  rateEurPerUsdt: number;
+  txHash: string | null;
+  fromAddress: string | null;
+  blockNumber: number | null;
+  confirmations: number | null;
+  attempts: number;
+  failCode: string | null;
+  failReason: string | null;
+  credited: boolean;
+  expiresAt: string;
+  secondsLeft: number;
+  createdAt: string;
+}
+
+export interface CryptoPublicConfig {
+  enabled: boolean;
+  network: string;
+  token: string;
+  contractAddress: string;
+  receivingAddress: string | null;
+  minUsdt: number;
+  maxUsdt: number;
+  usdtEurRate: number;
+  requiredConfirmations: number;
+  windowMinutes: number;
+  payments?: CryptoPaymentInfo[];
+}
+
 export interface ClientWithdrawal {
   id: number;
   userId: number;
@@ -1231,6 +1280,30 @@ export const api = {
       status: (ref: string) =>
         requestJson<{ ok: boolean; payment: SmsPaymentInfo }>(
           `/api/payments/sms/${encodeURIComponent(ref)}`,
+          { bypassEtag: true },
+        ),
+    },
+    /** Dépôt USDT (TRON/TRC20) : adresse de réception + vérification du TXID on-chain. */
+    crypto: {
+      config: () =>
+        requestJson<CryptoPublicConfig>("/api/payments/crypto", {
+          bypassEtag: true,
+          forceRefresh: true,
+        }),
+      create: (payload: { amountUsdt: number; idempotencyKey: string }) =>
+        requestJson<{
+          ok: boolean;
+          payment: CryptoPaymentInfo;
+          deduplicated?: boolean;
+        }>("/api/payments/crypto", { method: "POST", body: payload }),
+      submit: (ref: string, payload: { txHash: string }) =>
+        requestJson<{ ok: boolean; payment: CryptoPaymentInfo; matched: boolean }>(
+          `/api/payments/crypto/${encodeURIComponent(ref)}/submit`,
+          { method: "POST", body: payload },
+        ),
+      status: (ref: string) =>
+        requestJson<{ ok: boolean; payment: CryptoPaymentInfo }>(
+          `/api/payments/crypto/${encodeURIComponent(ref)}`,
           { bypassEtag: true },
         ),
     },

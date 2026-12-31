@@ -1,4 +1,4 @@
-export type DepositMethod = "mobile_money" | "sms" | "sepa" | "gift_card" | "stripe" | "paypal";
+export type DepositMethod = "mobile_money" | "sms" | "sepa" | "gift_card" | "stripe" | "paypal" | "crypto";
 export type SmsOperator = "mtn" | "moov" | "celtiis";
 export type DepositAccount = { country: string; label: string; number: string };
 export type DepositOption = {
@@ -17,6 +17,7 @@ type OptionsInput = {
   providers: Array<{ id: string; enabled: boolean }>;
   mobileMoneyAccounts: DepositAccount[];
   smsEnabled: boolean;
+  cryptoEnabled?: boolean;
   smsAccounts: Array<{ operator: SmsOperator; label: string; number: string }>;
 };
 
@@ -56,6 +57,10 @@ export function buildDepositOptions(input: OptionsInput): DepositOption[] {
   if (input.manualMethods?.sepa) {
     result.push({ key: "sepa", method: "sepa", label: "Virement bancaire", description: "Vérification après réception" });
   }
+  if (input.cryptoEnabled) {
+    result.push({ key: "crypto", method: "crypto", label: "USDT (TRON)", brand: "usdt",
+      description: "Transfert TRC20 · vérification on-chain du TXID" });
+  }
   if (input.manualMethods?.gift_card) {
     result.push({ key: "gift_card", method: "gift_card", label: "Carte cadeau ou ticket", description: "Vérification manuelle · types à confirmer" });
   }
@@ -87,4 +92,19 @@ export function smsDestination(
     number: payment?.payToNumber ?? "",
     reusedDifferentOperator: Boolean(payment && selected && payment.operator !== selected.operator),
   };
+}
+
+/** Libellés des états réellement renvoyés par le service de dépôt USDT. */
+export function cryptoPaymentStatusLabel(status: string): string {
+  switch (status) {
+    case "awaiting_transfer": return "En attente de votre transfert";
+    case "verifying": return "Vérification en cours";
+    case "detected": return "Transaction détectée — confirmations en cours";
+    case "credited": return "Crédité";
+    case "invalid": return "Transaction invalide";
+    case "already_used": return "Transaction déjà utilisée";
+    case "expired": return "Expiré ou introuvable";
+    case "failed": return "Échec définitif";
+    default: return "Statut indisponible";
+  }
 }

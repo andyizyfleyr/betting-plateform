@@ -179,7 +179,9 @@ export async function GET(req: NextRequest) {
               ? "Paiement par SMS"
               : d.provider.startsWith("gift_card")
                 ? "Carte cadeau"
-                : "Carte Stripe";
+                : d.provider === "crypto"
+                  ? "USDT (TRON)"
+                  : "Carte Stripe";
     const sub =
       d.status === "credited" || d.status === "paid"
         ? "Crédité sur le solde"

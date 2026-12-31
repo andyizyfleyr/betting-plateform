@@ -258,6 +258,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   mobile_money: "Mobile Money",
   sepa: "Virement SEPA",
   gift_card: "Carte cadeau",
+  crypto: "USDT (TRON)",
 };
 
 const NOTIFICATION_LABELS: Record<string, string> = {

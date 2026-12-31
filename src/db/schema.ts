@@ -654,6 +654,145 @@ export const smsDevices = pgTable("sms_devices", {
   createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
 });
 
+/* ------------------------------------------------------------------------- */
+/* Dépôt USDT (TRON / TRC20) — vérification on-chain du TXID                  */
+/* ------------------------------------------------------------------------- */
+
+/** Token pris en charge par le module de dépôt crypto. */
+export type CryptoDepositToken = "USDT";
+
+/** Réseau pris en charge par le module de dépôt crypto. */
+export type CryptoDepositNetwork = "TRON";
+
+/**
+ * Statuts d'un dépôt USDT :
+ * - `awaiting_transfer` : créé, le joueur doit encore envoyer les USDT ;
+ * - `verifying`         : TXID soumis, vérification on-chain en cours ;
+ * - `detected`          : transfert valide détecté, confirmations insuffisantes ;
+ * - `credited`          : confirmé on-chain, solde crédité (fin de vie) ;
+ * - `invalid`           : dernière vérification rejetée (motif dans `fail_code`) ;
+ * - `already_used`      : TXID déjà rattaché à un autre dépôt ;
+ * - `expired`           : fenêtre de validité dépassée ;
+ * - `failed`            : nombre maximal de vérifications atteintes.
+ */
+export type CryptoDepositStatus =
+  | "awaiting_transfer"
+  | "verifying"
+  | "detected"
+  | "credited"
+  | "invalid"
+  | "already_used"
+  | "expired"
+  | "failed";
+
+/** Demande de dépôt USDT : montant attendu **en micro-USDT entiers** (1 USDT = 1e6). */
+export const cryptoDeposits = pgTable("crypto_deposits", {
+  id: serial("id").primaryKey(),
+  /** Référence publique opaque (`CRY-XXXXXXXXXX`) utilisée pour le suivi. */
+  ref: text("ref").notNull().unique(),
+  userId: integer("user_id").notNull().references(() => appUser.id),
+  network: text("network").notNull().default("TRON").$type<CryptoDepositNetwork>(),
+  token: text("token").notNull().default("USDT").$type<CryptoDepositToken>(),
+  /** Contrat TRC20 attendu (adresse Base58, figée à la création). */
+  contractAddress: text("contract_address").notNull(),
+  /** Adresse de réception affichée au joueur (figée à la création). */
+  receivingAddress: text("receiving_address").notNull(),
+  /** Montant attendu par le joueur, en micro-USDT (exact, sans flottant). */
+  expectedAmountMicro: bigint("expected_amount_micro", { mode: "number" }).notNull(),
+  /** Montant attendu en USDT (décimal, pour l'affichage). */
+  expectedAmountUsdt: doublePrecision("expected_amount_usdt").notNull(),
+  /** Taux EUR/USDT figé à la création : seul ce taux sert au crédit. */
+  rateEurPerUsdt: doublePrecision("rate_eur_per_usdt").notNull(),
+  /** Contre-valeur EUR attendue (pivot 6 décimales), figée à la création. */
+  amountEur: doublePrecision("amount_eur").notNull(),
+  /** Montant réellement reçu on-chain (micro-USDT), rempli après vérification. */
+  receivedAmountMicro: bigint("received_amount_micro", { mode: "number" }),
+  /** Montant EUR réellement crédité, rempli uniquement au crédit. */
+  creditedAmountEur: doublePrecision("credited_amount_eur"),
+  status: text("status").notNull().default("awaiting_transfer").$type<CryptoDepositStatus>(),
+  /** TXID soumis par le joueur (normalisé en hex minuscules, 64 caractères). */
+  txHash: text("tx_hash"),
+  /** Expéditeur on-chain du transfert vérifié. */
+  fromAddress: text("from_address"),
+  blockNumber: integer("block_number"),
+  confirmations: integer("confirmations"),
+  attempts: integer("attempts").notNull().default(0),
+  /** Code du dernier rejet : `TX_NOT_FOUND`, `WRONG_TOKEN`, `AMOUNT_MISMATCH`… */
+  failCode: text("fail_code"),
+  failReason: text("fail_reason"),
+  /** Dépôt effectif inséré dans `deposits` au moment du crédit. */
+  depositId: integer("deposit_id"),
+  idempotencyKey: text("idempotency_key"),
+  expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+  verifiedAt: timestamp("verified_at", { mode: "date" }),
+  creditedAt: timestamp("credited_at", { mode: "date" }),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+/**
+ * Journal append-only des transferts TRC20 observés sur l'adresse de réception :
+ * chaque TXID vu sur la chaîne est conservé une seule fois (index unique), même
+ * s'il ne correspond à aucune demande — c'est la trace exploitable en litige.
+ */
+export const cryptoBlockchainEvents = pgTable("crypto_blockchain_events", {
+  id: serial("id").primaryKey(),
+  txHash: text("tx_hash").notNull().unique(),
+  network: text("network").notNull().default("TRON"),
+  blockNumber: integer("block_number"),
+  blockTimestamp: timestamp("block_timestamp", { mode: "date" }),
+  fromAddress: text("from_address"),
+  toAddress: text("to_address"),
+  contractAddress: text("contract_address"),
+  amountMicro: bigint("amount_micro", { mode: "number" }),
+  tokenSymbol: text("token_symbol").notNull().default("USDT"),
+  confirmed: integer("confirmed").notNull().default(0),
+  raw: jsonb("raw"),
+  /** Demande crypto rattachée à ce transfert, si elle a été identifiée. */
+  cryptoDepositId: integer("crypto_deposit_id"),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+/**
+ * Écritures comptables immuables du module crypto : une ligne par crédit,
+ * jamais modifiée ni supprimée. `crypto_deposit_id` est unique : un dépôt ne
+ * peut produire qu'une seule écriture, donc qu'un seul crédit de solde.
+ */
+export const cryptoLedgerEntries = pgTable("crypto_ledger_entries", {
+  id: serial("id").primaryKey(),
+  cryptoDepositId: integer("crypto_deposit_id").notNull().unique(),
+  userId: integer("user_id").notNull(),
+  /** Ligne `deposits` correspondante (`provider = 'crypto'`). */
+  depositId: integer("deposit_id"),
+  txHash: text("tx_hash").notNull(),
+  /** Montant reçu on-chain, en micro-USDT (source de vérité du crédit). */
+  amountMicro: bigint("amount_micro", { mode: "number" }).notNull(),
+  rateEurPerUsdt: doublePrecision("rate_eur_per_usdt").notNull(),
+  /** Montant crédité sur le solde (pivot EUR). */
+  amountEur: doublePrecision("amount_eur").notNull(),
+  /** Bonus de dépôt accordé dans la même transaction (0 si aucun). */
+  bonusEur: doublePrecision("bonus_eur").notNull().default(0),
+  /** Solde du joueur après crédit (et bonus), sous verrou. */
+  balanceAfter: doublePrecision("balance_after"),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+/**
+ * Historique immuable des transitions d'un dépôt crypto : une ligne append-only
+ * par événement (création, soumission, détection, rejet, crédit, expiration).
+ */
+export const cryptoDepositEvents = pgTable("crypto_deposit_events", {
+  id: serial("id").primaryKey(),
+  cryptoDepositId: integer("crypto_deposit_id").notNull(),
+  userId: integer("user_id").notNull(),
+  eventType: text("event_type").notNull(),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status"),
+  details: jsonb("details"),
+  createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+});
+
 /**
  * Journal d'audit de l'administration : une ligne par action sensible.
  * Aucune donnée bancaire, uniquement de quoi savoir qui a fait quoi et quand.
@@ -680,3 +819,7 @@ export type AdminAuditRow = typeof adminAuditLog.$inferSelect;
 export type SmsPaymentRow = typeof smsPayments.$inferSelect;
 export type SmsInboxRow = typeof smsInbox.$inferSelect;
 export type SmsDeviceRow = typeof smsDevices.$inferSelect;
+export type CryptoDepositRow = typeof cryptoDeposits.$inferSelect;
+export type CryptoBlockchainEventRow = typeof cryptoBlockchainEvents.$inferSelect;
+export type CryptoLedgerEntryRow = typeof cryptoLedgerEntries.$inferSelect;
+export type CryptoDepositEventRow = typeof cryptoDepositEvents.$inferSelect;
