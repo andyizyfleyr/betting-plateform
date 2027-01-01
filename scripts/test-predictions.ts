@@ -6,6 +6,7 @@
 import {
   evaluateEspnMatchOutcome,
   evaluatePriceUp,
+  isRealEspnFixtureRef,
   pickMostGoalsWinner,
 } from "../src/lib/prediction-sources";
 import {
@@ -252,6 +253,13 @@ async function main() {
   check("mi-temps domicile direct ∈ (0,44 ; 0,46)", pHtHome != null && pHtHome > 0.44 && pHtHome < 0.46, `p=${pHtHome}`);
   check("marché joueur non coté direct → null", bookmakerYesProbability("any_player_brace", quote, gameLines) === null);
   check("deux buteurs non coté direct → null", bookmakerYesProbability("any_two_scorers", quote, gameLines) === null);
+
+  console.log("aucune prédiction sur les matchs virtuels :");
+  check("match réel manual + externalId → accepté", isRealEspnFixtureRef({ externalId: "704545", source: "manual" }));
+  check("match source virtual → refusé", !isRealEspnFixtureRef({ externalId: "704545", source: "virtual" }));
+  check("sans externalId (virtuel classique) → refusé", !isRealEspnFixtureRef({ externalId: null, source: "virtual" }));
+  check("externalId vide → refusé", !isRealEspnFixtureRef({ externalId: "  ", source: "manual" }));
+  check("externalId absent → refusé", !isRealEspnFixtureRef({ source: "manual" }));
 
   console.log("fermeture des paris au coup d'envoi :");
   const kickoff = new Date("2026-09-01T18:00:00.000Z");

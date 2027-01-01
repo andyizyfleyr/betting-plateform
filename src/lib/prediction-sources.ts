@@ -41,6 +41,24 @@ export interface EspnMatchExtraData {
   line?: number | null;
 }
 
+/**
+ * Une fixture ne peut porter une question de prédiction que si c'est un
+ * match **réel** suivi par ESPN : identifiant externe présent et jamais
+ * un match du moteur virtuel (`matches.source = "virtual"`, qui n'a pas
+ * d'identifiant ESPN). Garde-fou explicite — les prédictions ne doivent
+ * rien proposer sur des matchs virtuels ou scriptés.
+ */
+export function isRealEspnFixtureRef(fixture: {
+  externalId?: string | null;
+  source?: string | null;
+}): boolean {
+  return (
+    typeof fixture.externalId === "string" &&
+    fixture.externalId.trim().length > 0 &&
+    fixture.source !== "virtual"
+  );
+}
+
 export function evaluateEspnMatchOutcome(
   rule: string,
   homeScore: number,

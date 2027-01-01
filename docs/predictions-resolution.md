@@ -149,6 +149,10 @@ Vivier cible : 24 questions ouvertes, 12 créations max par passage.
 2. **Sport depuis la base** : fixtures `upcoming` déjà synchronisées/importées
    (horizon 48 h) → questions « plus de 2,5 buts » + au plus une question
    « ligue la plus prolifique » si ≥ 3 ligues ont ≥ 2 fixtures. **0 appel externe.**
+   Les matchs du moteur virtuel/scriptés sont **explicitement exclus**
+   (`matches.source <> 'virtual'` en requête, garde-fou
+   `isRealEspnFixtureRef` repris à la création de toute question de match) :
+   les prédictions ne proposent rien sur des matchs virtuels.
 3. **Découverte ESPN en repli** : uniquement si la base n'a aucune fixture.
    Appels bornés aux 4 ligues majeures (`eng.1`, `esp.1`, `ger.1`, `fra.1`),
    2 jours, et **throttlés en base** (`admin_settings.prediction_discovery_last_at`,

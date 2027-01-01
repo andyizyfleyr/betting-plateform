@@ -16,6 +16,7 @@ import {
   evaluatePriceUp,
   fetchBinanceCloseAt,
   fetchBinancePrice,
+  isRealEspnFixtureRef,
   pickMostGoalsWinner,
   type EspnMatchExtraData,
 } from "@/lib/prediction-sources";
@@ -1165,6 +1166,8 @@ function fmtDayLabel(ms: number): string {
 }
 
 interface UpcomingFixtureLite {
+  /** Source de la ligne match : jamais "virtual" (voir isRealEspnFixtureRef). */
+  source: string;
   externalId: string;
   externalLeague: string | null;
   homeTeam: string;
@@ -1179,6 +1182,7 @@ interface UpcomingFixtureLite {
 async function listUpcomingDbFixtures(nowMs: number): Promise<UpcomingFixtureLite[]> {
   const rows = await db
     .select({
+      source: matches.source,
       externalId: matches.externalId,
       externalLeague: matches.externalLeague,
       homeTeam: matches.homeTeam,
@@ -1192,6 +1196,9 @@ async function listUpcomingDbFixtures(nowMs: number): Promise<UpcomingFixtureLit
     .where(
       and(
         sql`${matches.externalId} IS NOT NULL`,
+        // Jamais les matchs du moteur virtuel/scriptés : seuls les
+        // matchs réels suivis (source != "virtual") portent des questions.
+        sql`${matches.source} <> 'virtual'`,
         eq(matches.status, "upcoming"),
         sql`${matches.startsAt} > ${new Date(nowMs).toISOString()}::timestamptz::timestamp`,
         sql`${matches.startsAt} <= ${new Date(nowMs + GEN_FIXTURE_HORIZON_MS).toISOString()}::timestamptz::timestamp`
@@ -1199,7 +1206,9 @@ async function listUpcomingDbFixtures(nowMs: number): Promise<UpcomingFixtureLit
     )
     .orderBy(asc(matches.startsAt))
     .limit(80);
-  return rows.filter((r): r is UpcomingFixtureLite => Boolean(r.externalId));
+  return rows.filter((r): r is UpcomingFixtureLite =>
+    isRealEspnFixtureRef(r)
+  );
 }
 
 async function linkedOpenMatchRefs(): Promise<Set<string>> {
@@ -1469,6 +1478,11 @@ export async function createEspnMatchPredictionQuestion(
   },
   opts?: { skipDedup?: boolean; fetchLines?: boolean }
 ): Promise<{ created: boolean; id?: number }> {
+  // Rien sur les matchs virtuels/scriptés : une question de match exige
+  // une référence ESPN réelle (les virtuels n'en ont pas).
+  if (!isRealEspnFixtureRef({ externalId: input.externalId })) {
+    return { created: false };
+  }
   const rule =
     input.rule &&
     (PREDICTION_MATCH_RULES as readonly string[]).includes(input.rule)
@@ -1732,6 +1746,8 @@ async function createSportQuestionsFromDiscovery(
       if (!(t > nowMs && t <= horizon)) continue;
       linked.add(f.externalId);
       await insertGeneratedQuestion({
+        // Découverte ESPN : matchs réels par construction.
+        source: "manual",
         externalId: f.externalId,
         externalLeague: f.externalLeague,
         homeTeam: f.homeTeam,
