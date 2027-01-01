@@ -23,6 +23,7 @@ import {
   fetchEspnMatchFinalState,
 } from "@/lib/real-sports-feed";
 import { settlePendingCombos } from "./combo";
+import { verifiedGoalSequence } from "@/db/fixtures";
 import {
   invalidateQuestionScheduleCache,
   isAnyQuestionDueNow,
@@ -378,6 +379,8 @@ interface RealMatchLite {
   awayTeam: string;
   homeScore: number | null;
   awayScore: number | null;
+  htHomeScore: number | null;
+  htAwayScore: number | null;
   status: string;
   feedStatusNote: string | null;
   startsAt: Date;
@@ -490,21 +493,35 @@ async function resolveRealQuestion(
     return { kind: "settled", resolution: winner, evidence };
   }
 
-  // espn_match : score final réel, en base d'abord (0 appel externe),
-  // puis repli direct sur le résumé ESPN si le match n'y figure pas.
+  // espn_match : score final réel, en base d'abord (0 appel externe ;
+  // mi-temps incluse), puis repli résumé ESPN si le match n'y figure pas
+  // ou si les données temporelles manquent en base.
   const ref = q.sourceRef ?? "";
   const m = ref ? ctx.matchByRef.get(ref) : undefined;
-  if (m) {
-    if (m.status === "finished" && m.homeScore != null && m.awayScore != null) {
+  if (m?.status === "finished" && m.homeScore != null && m.awayScore != null) {
+    const resolution = evaluateEspnMatchOutcome(
+      q.rule,
+      m.homeScore,
+      m.awayScore,
+      { htHomeScore: m.htHomeScore, htAwayScore: m.htAwayScore }
+    );
+    if (resolution) {
+      const htSuffix =
+        (q.rule === "first_half_goal" || q.rule === "second_half_goal") &&
+        m.htHomeScore != null &&
+        m.htAwayScore != null
+          ? ` (mi-temps ${m.htHomeScore}–${m.htAwayScore})`
+          : "";
       return {
         kind: "settled",
-        resolution: evaluateEspnMatchOutcome(q.rule, m.homeScore, m.awayScore),
-        evidence: `${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} (match terminé)`,
+        resolution,
+        evidence: `${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam}${htSuffix} (match terminé)`,
       };
     }
-    if (isExplicitVoidNote(m.feedStatusNote)) {
-      return { kind: "void", evidence: `Match annulé (${m.feedStatusNote})` };
-    }
+    // Marché temporel sans données en base : repli résumé ESPN ci-dessous.
+  } else if (m && isExplicitVoidNote(m.feedStatusNote)) {
+    return { kind: "void", evidence: `Match annulé (${m.feedStatusNote})` };
+  } else if (m) {
     return graceExceeded
       ? { kind: "void", evidence: "Match jamais terminé dans le délai" }
       : { kind: "pending" };
@@ -523,11 +540,44 @@ async function resolveRealQuestion(
     feed.homeScore != null &&
     feed.awayScore != null
   ) {
-    return {
-      kind: "settled",
-      resolution: evaluateEspnMatchOutcome(q.rule, feed.homeScore, feed.awayScore),
-      evidence: `${feed.homeTeam} ${feed.homeScore}–${feed.awayScore} ${feed.awayTeam} (ESPN)`,
-    };
+    const seq = verifiedGoalSequence(feed.homeScore, feed.awayScore, feed.events);
+    const firstGoalScorer =
+      seq && seq.length > 0
+        ? seq[0].side
+        : feed.homeScore + feed.awayScore === 0
+          ? ("none" as const)
+          : null;
+    const resolution = evaluateEspnMatchOutcome(
+      q.rule,
+      feed.homeScore,
+      feed.awayScore,
+      {
+        htHomeScore: feed.htHomeScore,
+        htAwayScore: feed.htAwayScore,
+        firstGoalScorer,
+      }
+    );
+    if (resolution) {
+      const htSuffix =
+        (q.rule === "first_half_goal" || q.rule === "second_half_goal") &&
+        feed.htHomeScore != null &&
+        feed.htAwayScore != null
+          ? ` (mi-temps ${feed.htHomeScore}–${feed.htAwayScore})`
+          : "";
+      const firstGoalSuffix =
+        (q.rule === "first_goal_home" || q.rule === "first_goal_away") &&
+        firstGoalScorer &&
+        firstGoalScorer !== "none"
+          ? ` · premier but : ${firstGoalScorer === "home" ? feed.homeTeam : feed.awayTeam}`
+          : "";
+      return {
+        kind: "settled",
+        resolution,
+        evidence: `${feed.homeTeam} ${feed.homeScore}–${feed.awayScore} ${feed.awayTeam}${htSuffix}${firstGoalSuffix} (ESPN)`,
+      };
+    }
+    // Données temporelles toujours manquantes : attente, puis annulation
+    // remboursée après le délai de grâce (jamais de règlement deviné).
   }
   if (feed?.status === "postponed" && graceExceeded) {
     return { kind: "void", evidence: "Match reporté sans reprogrammation" };
@@ -553,6 +603,8 @@ async function settleRealQuestions(
     awayTeam: matches.awayTeam,
     homeScore: matches.homeScore,
     awayScore: matches.awayScore,
+    htHomeScore: matches.htHomeScore,
+    htAwayScore: matches.htAwayScore,
     status: matches.status,
     feedStatusNote: matches.feedStatusNote,
     startsAt: matches.startsAt,
@@ -859,6 +911,16 @@ export const PREDICTION_MATCH_RULES = [
   "btts",
   "over35",
   "draw",
+  "over45",
+  "win2_home",
+  "win2_away",
+  "any_team_2",
+  "home_clean_sheet",
+  "away_clean_sheet",
+  "first_half_goal",
+  "second_half_goal",
+  "first_goal_home",
+  "first_goal_away",
 ] as const;
 export type PredictionMatchRule = (typeof PREDICTION_MATCH_RULES)[number];
 
@@ -870,6 +932,16 @@ const MATCH_RULE_ODDS: Record<string, { yes: number; no: number }> = {
   away_win: { yes: 1.9, no: 1.9 },
   over35: { yes: 2.3, no: 1.65 },
   draw: { yes: 3.2, no: 1.4 },
+  over45: { yes: 3.6, no: 1.32 },
+  win2_home: { yes: 2.6, no: 1.55 },
+  win2_away: { yes: 2.6, no: 1.55 },
+  any_team_2: { yes: 1.3, no: 3.0 },
+  home_clean_sheet: { yes: 2.3, no: 1.62 },
+  away_clean_sheet: { yes: 2.3, no: 1.62 },
+  first_half_goal: { yes: 1.55, no: 2.45 },
+  second_half_goal: { yes: 1.42, no: 2.9 },
+  first_goal_home: { yes: 2.0, no: 1.85 },
+  first_goal_away: { yes: 2.0, no: 1.85 },
 };
 
 export function buildMatchPredictionTitle(
@@ -888,6 +960,26 @@ export function buildMatchPredictionTitle(
       return `${homeTeam} vs ${awayTeam} : le match va-t-il se terminer par un nul ?`;
     case "over35":
       return `${homeTeam} vs ${awayTeam} : plus de 3,5 buts ?`;
+    case "win2_home":
+      return `${homeTeam} va-t-il gagner par au moins 2 buts d'écart ?`;
+    case "win2_away":
+      return `${awayTeam} va-t-il gagner par au moins 2 buts d'écart ?`;
+    case "any_team_2":
+      return `${homeTeam} vs ${awayTeam} : une équipe va-t-elle marquer au moins 2 buts ?`;
+    case "home_clean_sheet":
+      return `${homeTeam} va-t-il garder ses cages inviolées ?`;
+    case "away_clean_sheet":
+      return `${awayTeam} va-t-il garder ses cages inviolées ?`;
+    case "first_half_goal":
+      return `${homeTeam} vs ${awayTeam} : un but en première mi-temps ?`;
+    case "second_half_goal":
+      return `${homeTeam} vs ${awayTeam} : un but en deuxième période ?`;
+    case "first_goal_home":
+      return `${homeTeam} va-t-il marquer le premier but ?`;
+    case "first_goal_away":
+      return `${awayTeam} va-t-il marquer le premier but ?`;
+    case "over45":
+      return `${homeTeam} vs ${awayTeam} : plus de 4,5 buts ?`;
     default:
       return `${homeTeam} vs ${awayTeam} : plus de 2,5 buts ?`;
   }
@@ -965,14 +1057,20 @@ export async function createEspnMatchPredictionQuestion(
 const GEN_RULE_CYCLE: string[] = [
   "over25",
   "btts",
+  "first_goal_home",
   "home_win",
+  "over45",
   "over25",
+  "win2_home",
+  "first_half_goal",
   "away_win",
-  "over25",
-  "btts",
   "over35",
-  "home_win",
+  "any_team_2",
   "draw",
+  "over25",
+  "home_clean_sheet",
+  "second_half_goal",
+  "first_goal_away",
 ];
 let genRuleCursor = 0;
 
