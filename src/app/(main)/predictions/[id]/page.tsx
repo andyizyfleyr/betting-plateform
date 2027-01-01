@@ -278,6 +278,11 @@ export default function PredictionDetailPage() {
               <h2 className="mt-1 font-display text-[12px] font-bold leading-snug text-ink lg:text-[13.5px]">
                 {question.question}
               </h2>
+              {question.status === "resolved" && question.evidence ? (
+                <p className="mt-1.5 text-[10px] leading-relaxed text-mist lg:text-[11px]">
+                  Source : {question.evidence}
+                </p>
+              ) : null}
             </section>
 
             {/* Issues compactes en une seule ligne chacune */}

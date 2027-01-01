@@ -134,6 +134,12 @@ async function ensureSchemaColumns(): Promise<void> {
       ALTER TABLE "bets" ADD COLUMN IF NOT EXISTS "risk_flag" text;
       ALTER TABLE "bets" ADD COLUMN IF NOT EXISTS "settled_at" timestamp;
       ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "options" jsonb;
+      ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source" text DEFAULT 'draw' NOT NULL;
+      ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source_ref" text;
+      ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source_league" text;
+      ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "rule" text DEFAULT '' NOT NULL;
+      ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "reference_value" double precision;
+      ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "resolution_evidence" text;
       ALTER TABLE "bets" ADD COLUMN IF NOT EXISTS "idempotency_key" text;
       ALTER TABLE "bets" ADD COLUMN IF NOT EXISTS "cashout_idempotency_key" text;
       ALTER TABLE "prediction_bets" ADD COLUMN IF NOT EXISTS "cash_out_amount" double precision;
@@ -474,6 +480,12 @@ async function runSeedInternal(): Promise<void> {
         ALTER TABLE "bets" ADD COLUMN IF NOT EXISTS "risk_flag" text;
         ALTER TABLE "bets" ADD COLUMN IF NOT EXISTS "settled_at" timestamp;
         ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "options" jsonb;
+        ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source" text DEFAULT 'draw' NOT NULL;
+        ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source_ref" text;
+        ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source_league" text;
+        ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "rule" text DEFAULT '' NOT NULL;
+        ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "reference_value" double precision;
+        ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "resolution_evidence" text;
         ALTER TABLE "bets" ADD COLUMN IF NOT EXISTS "idempotency_key" text;
         ALTER TABLE "bets" ADD COLUMN IF NOT EXISTS "cashout_idempotency_key" text;
         ALTER TABLE "prediction_bets" ADD COLUMN IF NOT EXISTS "cash_out_amount" double precision;
@@ -850,6 +862,12 @@ async function runSeedInternal(): Promise<void> {
       "status" text DEFAULT 'open' NOT NULL,
       "resolution" text,
       "seed_value" integer DEFAULT 0 NOT NULL,
+      "source" text DEFAULT 'draw' NOT NULL,
+      "source_ref" text,
+      "source_league" text,
+      "rule" text DEFAULT '' NOT NULL,
+      "reference_value" double precision,
+      "resolution_evidence" text,
       "odds_yes" double precision NOT NULL,
       "odds_no" double precision NOT NULL,
       "options" jsonb,
@@ -864,6 +882,12 @@ async function runSeedInternal(): Promise<void> {
 
   await db.execute(sql`
     ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "options" jsonb;
+    ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source" text DEFAULT 'draw' NOT NULL;
+    ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source_ref" text;
+    ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "source_league" text;
+    ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "rule" text DEFAULT '' NOT NULL;
+    ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "reference_value" double precision;
+    ALTER TABLE "prediction_questions" ADD COLUMN IF NOT EXISTS "resolution_evidence" text;
   `);
 
   await db.execute(sql`

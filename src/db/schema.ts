@@ -224,6 +224,22 @@ export const predictionQuestions = pgTable("prediction_questions", {
   status: text("status").notNull().default("open"),
   resolution: text("resolution"),
   seedValue: integer("seed_value").notNull().default(0),
+  /**
+   * Source d'autorité de l'issue : "draw" (tirage serveur historique, questions
+   * manuelles/legacy), "espn_match" (match réel suivi), "espn_league_goals"
+   * (comparaison de buts entre ligues) ou "binance_price" (prix de référence).
+   */
+  source: text("source").notNull().default("draw"),
+  /** Référence source : externalId ESPN (espn_match) ou symbole Binance (binance_price). */
+  sourceRef: text("source_ref"),
+  /** Slug de ligue ESPN associé (espn_match uniquement, pour le repli summary). */
+  sourceLeague: text("source_league"),
+  /** Règle d'évaluation : "over25" | "home_win" | "most_goals" | "price_up". */
+  rule: text("rule").notNull().default(""),
+  /** Valeur de référence figée à la création (prix Binance à l'ouverture). */
+  referenceValue: doublePrecision("reference_value"),
+  /** Preuve lisible de la valeur observée à la résolution (audit/litiges). */
+  resolutionEvidence: text("resolution_evidence"),
   oddsYes: doublePrecision("odds_yes").notNull(),
   oddsNo: doublePrecision("odds_no").notNull(),
   /** Options pour les questions à choix multiples (null = question binaire Oui/Non). */

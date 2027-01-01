@@ -154,6 +154,7 @@ export async function GET(req: NextRequest) {
       noCount: q.noCount,
       resolvesAt: q.resolvesAt.toISOString(),
       resolvedAt: q.resolvedAt ? q.resolvedAt.toISOString() : null,
+      evidence: q.resolutionEvidence ?? null,
       myBet: mine.length > 0 ? mine[mine.length - 1] : null,
     };
   });

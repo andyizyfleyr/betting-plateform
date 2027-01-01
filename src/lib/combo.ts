@@ -137,6 +137,7 @@ export function resolveComboLegStatus(
 
   const q = leg.questionId ? questionMap.get(leg.questionId) : undefined;
   if (!q) return "void";
+  if (q.status === "void") return "void";
   if (q.status !== "resolved" || !q.resolution) return "pending";
   return q.resolution === leg.selection ? "won" : "lost";
 }

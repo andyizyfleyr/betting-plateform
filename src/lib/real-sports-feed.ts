@@ -2215,6 +2215,18 @@ async function fetchMatchSummary(
   return null;
 }
 
+/**
+ * État final d'un match ESPN par identifiant externe — utilisé par les
+ * résolveurs de prédictions quand le match n'existe pas (encore) en base.
+ * Réutilise `fetchMatchSummary` (avec son repli `/all/summary` borné).
+ */
+export async function fetchEspnMatchFinalState(
+  externalId: string,
+  leagueSlug?: string | null
+): Promise<ParsedFeedMatch | null> {
+  return fetchMatchSummary(externalId, leagueSlug);
+}
+
 let cachedSettlementMode: { mode: RealMatchSettlementMode; ts: number } | null =
   null;
 

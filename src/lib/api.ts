@@ -225,6 +225,7 @@ export interface ClientPrediction {
   noCount: number;
   resolvesAt: string;
   resolvedAt: string | null;
+  evidence?: string | null;
   myBet?: {
     selection: string;
     selectionLabel?: string;
