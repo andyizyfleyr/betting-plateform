@@ -86,7 +86,7 @@ Probabilités resserrées dans [4 % ; 93 %], cotes bornées dans
 [1,12 ; 7,50] dans tous les cas : un parieur avisé doit battre le prix
 du marché (ou le modèle) **et** la marge pour être en espérance
 positive. Les cotes sont figées à la création ; l'admin peut les
-ajuster via « Éditer » (les paris déjà placés gardent leur cote).
+ajuster via « Éditer » (les paris déjà placés gardent leur cote). Les questions ouvertes créées avant la tarification dynamique sont retarifiées une fois par migration (`predictions_odds_v1`) ; seuls les paris futurs y sont sensibles.
 
 ## Import admin
 

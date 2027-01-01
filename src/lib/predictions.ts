@@ -761,9 +761,165 @@ export async function ensurePredictionTitleFormatV2(): Promise<void> {
   }
 }
 
+const ODDS_REPRICE_MARKER = "predictions_odds_v1";
+let oddsRepriceDone = false;
+
+function parseTwoTeamPredictionTitle(
+  title: string,
+  rule: string
+): { homeTeam: string; awayTeam: string } | null {
+  const vs = /^(.+) vs (.+) : /.exec(title);
+  if (vs) return { homeTeam: vs[1], awayTeam: vs[2] };
+  const beat = /^(.+) va-t-il battre (.+) \?$/.exec(title);
+  if (beat) {
+    return rule === "away_win"
+      ? { homeTeam: beat[2], awayTeam: beat[1] }
+      : { homeTeam: beat[1], awayTeam: beat[2] };
+  }
+  return null;
+}
+
+/**
+ * Retarification UNIQUE des questions sport déjà ouvertes avec les
+ * anciennes cotes fixes : même algorithme qu'à la création (marché
+ * 1XBet direct, sinon modèle Poisson sur les cotes stockées du match,
+ * sinon table resserrée). Les paris déjà placés gardent leur cote
+ * verrouillée — seuls les paris futurs sont concernés. Marquée en
+ * base ; idempotente (les ajustements admin postérieurs restent).
+ */
+export async function ensurePredictionOddsV3(): Promise<void> {
+  if (oddsRepriceDone) return;
+  try {
+    const existing = await db
+      .select({ settingKey: adminSettings.settingKey })
+      .from(adminSettings)
+      .where(eq(adminSettings.settingKey, ODDS_REPRICE_MARKER))
+      .limit(1);
+    if (existing.length > 0) {
+      oddsRepriceDone = true;
+      return;
+    }
+
+    const open = await db
+      .select({
+        id: predictionQuestions.id,
+        question: predictionQuestions.question,
+        rule: predictionQuestions.rule,
+        sourceRef: predictionQuestions.sourceRef,
+        resolvesAt: predictionQuestions.resolvesAt,
+        oddsYes: predictionQuestions.oddsYes,
+        oddsNo: predictionQuestions.oddsNo,
+      })
+      .from(predictionQuestions)
+      .where(
+        and(
+          eq(predictionQuestions.status, "open"),
+          eq(predictionQuestions.source, "espn_match")
+        )
+      );
+
+    const refs = [
+      ...new Set(
+        open
+          .map((q) => q.sourceRef)
+          .filter((r): r is string => Boolean(r))
+      ),
+    ];
+    const matchByRef = new Map<
+      string,
+      {
+        homeTeam: string;
+        awayTeam: string;
+        startsAt: Date;
+        oddsHome: number;
+        oddsDraw: number | null;
+        oddsAway: number;
+      }
+    >();
+    if (refs.length > 0) {
+      const rows = await db
+        .select({
+          externalId: matches.externalId,
+          homeTeam: matches.homeTeam,
+          awayTeam: matches.awayTeam,
+          startsAt: matches.startsAt,
+          oddsHome: matches.oddsHome,
+          oddsDraw: matches.oddsDraw,
+          oddsAway: matches.oddsAway,
+        })
+        .from(matches)
+        .where(inArray(matches.externalId, refs));
+      for (const r of rows) {
+        if (r.externalId) matchByRef.set(r.externalId, r);
+      }
+    }
+
+    let changed = 0;
+    for (const q of open) {
+      const rule = (PREDICTION_MATCH_RULES as readonly string[]).includes(
+        q.rule
+      )
+        ? q.rule
+        : "over25";
+      const m = q.sourceRef ? matchByRef.get(q.sourceRef) : undefined;
+      let homeTeam = "";
+      let awayTeam = "";
+      // Créées automatiquement, les questions résolvent à coup d'envoi + 3,5 h.
+      let startsAt = new Date(q.resolvesAt.getTime() - 3.5 * 3_600_000);
+      let oddsHome: number | null = null;
+      let oddsDraw: number | null = null;
+      let oddsAway: number | null = null;
+      if (m) {
+        homeTeam = m.homeTeam;
+        awayTeam = m.awayTeam;
+        startsAt = m.startsAt;
+        oddsHome = m.oddsHome;
+        oddsDraw = m.oddsDraw;
+        oddsAway = m.oddsAway;
+      } else {
+        const parsed = parseTwoTeamPredictionTitle(q.question, rule);
+        if (parsed) {
+          homeTeam = parsed.homeTeam;
+          awayTeam = parsed.awayTeam;
+        }
+      }
+      const odds = await computeEspnQuestionOdds(
+        { rule, homeTeam, awayTeam, startsAt, oddsHome, oddsDraw, oddsAway },
+        {}
+      );
+      if (odds.yes !== q.oddsYes || odds.no !== q.oddsNo) {
+        await db
+          .update(predictionQuestions)
+          .set({ oddsYes: odds.yes, oddsNo: odds.no })
+          .where(
+            and(
+              eq(predictionQuestions.id, q.id),
+              eq(predictionQuestions.status, "open")
+            )
+          );
+        changed++;
+      }
+    }
+
+    await db
+      .insert(adminSettings)
+      .values({
+        settingKey: ODDS_REPRICE_MARKER,
+        value: { ready: true },
+        updatedAt: new Date(),
+      })
+      .onConflictDoNothing();
+    oddsRepriceDone = true;
+    if (changed > 0) invalidatePredictionsCatalogCache(true);
+  } catch {
+    // Retenté au prochain passage (base pas encore alignée, etc.)
+  }
+}
+
 export async function settleResolvedQuestions() {
   await ensureLegacyDrawQuestionsCleared();
   await ensurePredictionTitleFormatV2();
+  await ensurePredictionOddsV3();
   if (!(await isAnyQuestionDueNow())) {
     return;
   }
@@ -1008,30 +1164,24 @@ export function buildMatchPredictionTitle(
 }
 
 /**
- * Crée la question « prédiction » liée à un match réel (génération automatique
- * ET import admin). Dédupliquée par (référence match, règle) parmi les
- * questions ouvertes, sauf si l'appelant a déjà dédupliqué (`skipDedup`).
+ * Cotes Oui/Non d'une question « match réel » : marché bookmaker direct
+ * (1XBet) prioritaire, sinon modèle de Poisson sur les cotes 1X2 du
+ * match, sinon table fixe de secours. Partagé par la création et par la
+ * retarification des questions existantes.
  */
-export async function createEspnMatchPredictionQuestion(
+async function computeEspnQuestionOdds(
   input: {
-    externalId: string;
-    externalLeague: string | null;
+    rule: string;
     homeTeam: string;
     awayTeam: string;
     startsAt: Date;
-    rule?: string;
-    /** Cotes 1X2 du match (base ou découverte) : tarification dynamique. */
     oddsHome?: number | null;
     oddsDraw?: number | null;
     oddsAway?: number | null;
   },
-  opts?: { skipDedup?: boolean; fetchLines?: boolean }
-): Promise<{ created: boolean; id?: number }> {
-  const rule =
-    input.rule &&
-    (PREDICTION_MATCH_RULES as readonly string[]).includes(input.rule)
-      ? input.rule
-      : "over25";
+  opts?: { fetchLines?: boolean }
+): Promise<{ yes: number; no: number }> {
+  const rule = input.rule;
   const fallbackOdds = MATCH_RULE_ODDS[rule] ?? { yes: 1.72, no: 1.81 };
   const pricing =
     input.oddsHome != null && input.oddsAway != null
@@ -1080,6 +1230,46 @@ export async function createEspnMatchPredictionQuestion(
   } catch {
     // Bookmaker indisponible : prix du modèle / table de secours conservé.
   }
+  return odds;
+}
+
+/**
+ * Crée la question « prédiction » liée à un match réel (génération automatique
+ * ET import admin). Dédupliquée par (référence match, règle) parmi les
+ * questions ouvertes, sauf si l'appelant a déjà dédupliqué (`skipDedup`).
+ */
+export async function createEspnMatchPredictionQuestion(
+  input: {
+    externalId: string;
+    externalLeague: string | null;
+    homeTeam: string;
+    awayTeam: string;
+    startsAt: Date;
+    rule?: string;
+    /** Cotes 1X2 du match (base ou découverte) : tarification dynamique. */
+    oddsHome?: number | null;
+    oddsDraw?: number | null;
+    oddsAway?: number | null;
+  },
+  opts?: { skipDedup?: boolean; fetchLines?: boolean }
+): Promise<{ created: boolean; id?: number }> {
+  const rule =
+    input.rule &&
+    (PREDICTION_MATCH_RULES as readonly string[]).includes(input.rule)
+      ? input.rule
+      : "over25";
+  const odds = await computeEspnQuestionOdds(
+    {
+      rule,
+      homeTeam: input.homeTeam,
+      awayTeam: input.awayTeam,
+      startsAt: input.startsAt,
+      oddsHome: input.oddsHome,
+      oddsDraw: input.oddsDraw,
+      oddsAway: input.oddsAway,
+    },
+    { fetchLines: opts?.fetchLines }
+  );
   if (!opts?.skipDedup) {
     const [existing] = await db
       .select({ id: predictionQuestions.id })
@@ -1344,6 +1534,7 @@ async function createSportQuestionsFromDiscovery(
  */
 export async function ensureOpenPredictions(now = Date.now()): Promise<void> {
   await ensurePredictionTitleFormatV2();
+  await ensurePredictionOddsV3();
   const [{ openCount }] = await db
     .select({ openCount: sql<number>`count(*)::int` })
     .from(predictionQuestions)
