@@ -25,7 +25,6 @@ import {
   Check,
   ChevronRight,
   Copy,
-  ShieldCheck,
   CreditCard,
   Gift,
   History,
@@ -552,13 +551,13 @@ export default function DepositScreen() {
             <View style={styles.quickGrid}>{currencyConfig.depositPresetsLocal.map((q) => <Pressable key={q} accessibilityRole="button" accessibilityState={{ selected: localAmount === q }} onPress={() => setAmountText(String(q))} style={[styles.quickChip, localAmount === q && styles.quickChipActive]}><Text numberOfLines={1} style={[styles.quickChipText, localAmount === q && { color: "#c7192c" }]}>{formatPresetChip(q, currency)}</Text></Pressable>)}</View>
             <Pressable accessibilityRole="button" disabled={!validBaseAmount} onPress={() => { setError(null); setStep(nextDepositStep(1, validBaseAmount, false)); }} style={[styles.submitBtn, validBaseAmount ? styles.submitBtnReady : styles.submitBtnDisabled]}><Text style={[styles.submitBtnText, !validBaseAmount && { color: COLORS.dim }]}>Continuer</Text><ChevronRight size={16} color={validBaseAmount ? "#ffffff" : COLORS.dim} /></Pressable>
           </View>
-          <View style={styles.bonusNote}><Text style={styles.bonusNoteText}>Bonus de dépôt : +50 % sur le 1er dépôt, +75 % sur le 2e, +100 % sur le 3e{bonusCapEur > 0 ? ` · maximum ${formatEurAsCurrency(bonusCapEur, currency)} par bonus` : ""} · mises 4× à cote ≥ 1,30 avant retrait du bonus · un retrait anticipé annule le bonus restant.</Text></View>
+          <View style={styles.bonusNote}><Text style={styles.bonusNoteText}>+50 %, +75 %, +100 % sur vos 3 premiers dépôts{bonusCapEur > 0 ? ` · max ${formatEurAsCurrency(bonusCapEur, currency)}` : ""} · mises 4× à cote ≥ 1,30 avant retrait du bonus.</Text></View>
           </> : null}
           {step === 2 ? <>
 
           <View style={styles.card}>
-            <Text style={styles.eyebrow}>ÉTAPE 02</Text><Text style={styles.sectionTitle}>Choisir un moyen de paiement</Text><Text style={styles.sectionSub}>Les moyens disponibles pour votre compte</Text>
-            {configError ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>Impossible de charger les moyens de paiement. Actualisez la page pour réessayer.</Text></View> : !manualMethods ? <Text style={styles.sectionSub}>Chargement des moyens de paiement…</Text> : options.length === 0 ? <Text style={styles.sectionSub}>Aucun moyen de paiement disponible pour le moment.</Text> : <View style={styles.methodsGrid} accessibilityRole="radiogroup">{options.map((option) => {
+            <Text style={styles.eyebrow}>ÉTAPE 02</Text><Text style={styles.sectionTitle}>Choisir un moyen de paiement</Text>
+            {configError ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>Chargement impossible. Actualisez la page.</Text></View> : !manualMethods ? <Text style={styles.sectionSub}>Chargement des moyens de paiement…</Text> : options.length === 0 ? <Text style={styles.sectionSub}>Aucun moyen disponible.</Text> : <View style={styles.methodsGrid} accessibilityRole="radiogroup">{options.map((option) => {
               const selected = selectedOption?.key === option.key;
               const Icon = option.method === "sepa" ? Building2 : option.method === "gift_card" ? Gift : option.method === "stripe" ? CreditCard : option.method === "paypal" ? Wallet : option.method === "crypto" ? Coins : Smartphone;
               return <Pressable key={option.key} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => { setSelectedOptionKey(option.key); setError(null); }} style={[styles.methodCell, selected && styles.methodCellSelected]}>
@@ -573,13 +572,13 @@ export default function DepositScreen() {
           </> : null}
           {step === 3 ? <View style={styles.card}>
             <Text style={styles.eyebrow}>RÉCAPITULATIF</Text><Text style={styles.sectionTitle}>Votre dépôt</Text>
-            <View style={styles.summary}><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Moyen</Text><Text style={styles.summaryValue}>{selectedOption?.label ?? "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Montant demandé</Text><Text style={styles.summaryValue}>{localFormatted || "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Frais éventuels</Text><Text style={styles.summaryLabel}>À vérifier auprès du prestataire</Text></View></View>
-            <View style={styles.summaryTotal}><Text style={styles.summaryTotalLabel}>Montant demandé au crédit</Text><Text style={styles.summaryTotalValue}>{localFormatted || "—"}</Text></View>
-            <Text style={styles.disclaimer}>Le solde est crédité après confirmation et vérification du paiement. Les frais éventuels peuvent être facturés séparément.</Text>
+            <View style={styles.summary}><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Moyen</Text><Text style={styles.summaryValue}>{selectedOption?.label ?? "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Montant demandé</Text><Text style={styles.summaryValue}>{localFormatted || "—"}</Text></View><View style={styles.summaryLine}><Text style={styles.summaryLabel}>Frais éventuels</Text><Text style={styles.summaryLabel}>Selon le prestataire</Text></View></View>
+            
+            
             {error ? <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></View> : null}
             <Pressable accessibilityRole="button" disabled={!canOpenCheckout} onPress={() => void openCheckoutSheet()} style={[styles.submitBtn, canOpenCheckout ? styles.submitBtnReady : styles.submitBtnDisabled]}>{loading && !manualSheetOpen ? <ActivityIndicator size="small" color="#ffffff" /> : <><Text style={[styles.submitBtnText, !canOpenCheckout && { color: COLORS.dim }]}>Continuer</Text><ChevronRight size={16} color={canOpenCheckout ? "#ffffff" : COLORS.dim} /></>}</Pressable>
             <Pressable accessibilityRole="button" disabled={loading} onPress={() => { setError(null); setStep(2); }} style={[styles.wizardBack, { marginTop: 8 }]}><Text style={styles.wizardBackText}>Retour</Text></Pressable>
-            <View style={styles.secureRow}><ShieldCheck size={14} color="#89919e" /><Text style={styles.secureText}>Crédit après confirmation du paiement</Text></View>
+            
           </View> : null}
 
         </View>
@@ -813,8 +812,8 @@ export default function DepositScreen() {
               </View>
             ) : (
               <View style={{ marginTop: 12 }}>
-                <View style={styles.sheetHintBox}><Text style={styles.sheetHintText}>{manualSheetMethod === "mobile_money" ? "1. Envoyez le montant au numéro communiqué. 2. Indiquez la référence du transfert. Votre demande sera vérifiée avant crédit." : "Demandez les coordonnées bancaires au support, effectuez votre virement puis indiquez sa référence. Le crédit intervient après réception et vérification."}</Text></View>
-                {manualSheetMethod === "mobile_money" && manualAccount?.number ? <View style={{ marginTop: 12, padding: 12, borderWidth: 1, borderColor: COLORS.edge, borderRadius: 12 }}><Text style={styles.sheetHintText}>Numéro à payer · {manualAccount.label}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}><Text selectable style={{ flex: 1, fontWeight: "700", color: COLORS.ink }}>{manualAccount.number}</Text><Pressable accessibilityRole="button" onPress={() => { void Clipboard.setStringAsync(manualAccount.number).then(() => setNumberCopied(true)).catch(() => setSheetError("Copie impossible : sélectionnez le numéro.")); }} style={{ flexDirection: "row", gap: 4, padding: 8, borderRadius: 8, backgroundColor: COLORS.elev }}><Copy size={14} color={COLORS.ink} /><Text>{numberCopied ? "Copié" : "Copier"}</Text></Pressable></View></View> : manualSheetMethod === "mobile_money" ? <Text style={[styles.sheetHintText, { marginTop: 10 }]}>Coordonnées indisponibles ici : contactez le support avant d’effectuer un transfert.</Text> : null}
+                <View style={styles.sheetHintBox}><Text style={styles.sheetHintText}>{manualSheetMethod === "mobile_money" ? "1. Envoyez le montant au numéro. 2. Indiquez la référence. Crédit après vérification." : "Demandez les coordonnées au support, virez, puis indiquez la référence. Crédit après vérification."}</Text></View>
+                {manualSheetMethod === "mobile_money" && manualAccount?.number ? <View style={{ marginTop: 12, padding: 12, borderWidth: 1, borderColor: COLORS.edge, borderRadius: 12 }}><Text style={styles.sheetHintText}>Numéro à payer · {manualAccount.label}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}><Text selectable style={{ flex: 1, fontWeight: "700", color: COLORS.ink }}>{manualAccount.number}</Text><Pressable accessibilityRole="button" onPress={() => { void Clipboard.setStringAsync(manualAccount.number).then(() => setNumberCopied(true)).catch(() => setSheetError("Copie impossible : sélectionnez le numéro.")); }} style={{ flexDirection: "row", gap: 4, padding: 8, borderRadius: 8, backgroundColor: COLORS.elev }}><Copy size={14} color={COLORS.ink} /><Text>{numberCopied ? "Copié" : "Copier"}</Text></Pressable></View></View> : manualSheetMethod === "mobile_money" ? <Text style={[styles.sheetHintText, { marginTop: 10 }]}>Coordonnées indisponibles : contactez le support.</Text> : null}
 
                 <Text style={[styles.fieldCaps, { marginTop: 12 }]}>
                   {manualSheetMethod === "mobile_money"

@@ -329,7 +329,7 @@ export default function ParametresPage() {
         <div className="pt-3 sm:pt-5">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#c21c30]">ESPACE PERSONNEL</p>
           <h1 className="mt-1 text-[22px] font-bold tracking-tight text-[#151b2b]">Mon compte</h1>
-          <p className="mt-1 text-xs text-[#7b8492]">Votre profil et vos préférences, au même endroit.</p>
+          
         </div>
 
         <section aria-label="Mon profil" className="overflow-hidden rounded-[20px] border border-[#e8eaf0] bg-white">
@@ -343,10 +343,10 @@ export default function ParametresPage() {
 
         <div className="grid items-start gap-3 lg:grid-cols-2">
           <section className="overflow-hidden rounded-[20px] border border-[#e8eaf0] bg-white">
-            <Link href="/parametres/transactions" className="flex min-h-[60px] items-center gap-3 px-3.5 py-3 hover:bg-[#f8f9fb] sm:px-4"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#f3f4f7] text-[#4b5563]"><History className="h-4 w-4" strokeWidth={2.1} /></span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-ink">Activité</span><span className="mt-1 block text-[11px] text-[#929aa7]">Dernières opérations</span></span><ChevronRight className="h-4 w-4 shrink-0 text-dim" /></Link>
+            <Link href="/parametres/transactions" className="flex min-h-[60px] items-center gap-3 px-3.5 py-3 hover:bg-[#f8f9fb] sm:px-4"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#f3f4f7] text-[#4b5563]"><History className="h-4 w-4" strokeWidth={2.1} /></span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-ink">Activité</span></span><ChevronRight className="h-4 w-4 shrink-0 text-dim" /></Link>
           </section>
           <section className="overflow-hidden rounded-[20px] border border-[#e8eaf0] bg-white">
-            <div className="px-4 pb-1 pt-4 sm:px-5"><h2 className="text-sm font-bold text-[#151b2b]">Préférences</h2><p className="mt-1 text-[11px] text-[#89919e]">Personnalisez votre expérience</p></div>
+            <div className="px-4 pb-1 pt-4 sm:px-5"><h2 className="text-sm font-bold text-[#151b2b]">Préférences</h2></div>
             <div className="flex min-h-[72px] items-center justify-between gap-3 px-4 py-3 sm:px-5"><div className="flex min-w-0 items-center gap-3"><IconBox><SlidersHorizontal className="h-4 w-4" /></IconBox><p className="text-xs font-semibold text-ink">Format des cotes</p></div><div className="flex shrink-0 rounded-xl bg-elev p-0.5">{(["decimal", "fractional"] as const).map(fmt => <button key={fmt} type="button" onClick={() => patch({ oddsFormat: fmt }, "Format des cotes mis à jour")} aria-pressed={(user?.oddsFormat ?? "decimal") === fmt} className={cn("rounded-lg px-2.5 py-1.5 text-[10px] font-medium", (user?.oddsFormat ?? "decimal") === fmt ? "bg-white text-ink shadow-2xs" : "text-mist")}>{fmt === "decimal" ? "1.85" : "17/20"}</button>)}</div></div>
             <SwitchRow Icon={<Bell className="h-4 w-4" />} label="Toutes les notifications" checked={user?.notifications ?? true} onChange={(v) => patch({ notifications: v, notifyMatches: v, notifyBets: v, notifyPayments: v }, v ? "Toutes les notifications activées" : "Notifications désactivées")} last />
           </section>
