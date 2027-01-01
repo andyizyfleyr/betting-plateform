@@ -18,7 +18,16 @@ import {
   fetchBinancePrice,
   pickMostGoalsWinner,
 } from "@/lib/prediction-sources";
-import { fitMatchPricing, priceRuleOdds } from "@/lib/prediction-odds";
+import {
+  fitMatchPricing,
+  priceDirectOdds,
+  priceRuleOdds,
+} from "@/lib/prediction-odds";
+import {
+  ensureGameLinesForMatch,
+  getGameLines,
+  getPreMatchQuote,
+} from "@/lib/odds-1xbet";
 import {
   discoverUpcomingRealMatches,
   fetchEspnMatchFinalState,
@@ -1016,7 +1025,7 @@ export async function createEspnMatchPredictionQuestion(
     oddsDraw?: number | null;
     oddsAway?: number | null;
   },
-  opts?: { skipDedup?: boolean }
+  opts?: { skipDedup?: boolean; fetchLines?: boolean }
 ): Promise<{ created: boolean; id?: number }> {
   const rule =
     input.rule &&
@@ -1032,7 +1041,45 @@ export async function createEspnMatchPredictionQuestion(
           oddsAway: input.oddsAway,
         })
       : null;
-  const odds = priceRuleOdds(rule, pricing, fallbackOdds);
+  let odds = priceRuleOdds(rule, pricing, fallbackOdds);
+  // Marchés cotés directement par le bookmaker de référence (1XBet,
+  // catalogue déjà rafraîchi par les synchronisations) : prioritaires
+  // sur le modèle de Poisson quand ils existent pour cette règle.
+  try {
+    const quote = getPreMatchQuote(
+      input.homeTeam,
+      input.awayTeam,
+      input.startsAt
+    );
+    if (quote) {
+      let lines = getGameLines(quote.gameId);
+      const needsLines =
+        rule === "btts" ||
+        rule === "first_half_goal" ||
+        rule === "second_half_goal";
+      // Lignes détaillées (BTTS, mi-temps…) : téléchargement uniquement
+      // sur demande explicite (import admin interactif), jamais dans le
+      // tick automatique — les lignes déjà en cache restent utilisées.
+      if (!lines && needsLines && opts?.fetchLines) {
+        await ensureGameLinesForMatch(
+          input.homeTeam,
+          input.awayTeam,
+          2500,
+          {
+            status: "upcoming",
+            homeScore: null,
+            awayScore: null,
+            startsAt: input.startsAt,
+          }
+        );
+        lines = getGameLines(quote.gameId);
+      }
+      const direct = priceDirectOdds(rule, quote, lines);
+      if (direct) odds = direct;
+    }
+  } catch {
+    // Bookmaker indisponible : prix du modèle / table de secours conservé.
+  }
   if (!opts?.skipDedup) {
     const [existing] = await db
       .select({ id: predictionQuestions.id })

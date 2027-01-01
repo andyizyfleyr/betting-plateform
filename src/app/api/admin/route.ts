@@ -1184,7 +1184,7 @@ async function handleAdminPost(
         oddsHome: numOdds(fx.oddsHome),
         oddsDraw: numOdds(fx.oddsDraw),
         oddsAway: numOdds(fx.oddsAway),
-      });
+      }, { fetchLines: true });
       return NextResponse.json({
         ok: true,
         created: res.created,

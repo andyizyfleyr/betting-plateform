@@ -9,7 +9,9 @@ import {
   pickMostGoalsWinner,
 } from "../src/lib/prediction-sources";
 import {
+  bookmakerYesProbability,
   fitMatchPricing,
+  priceDirectOdds,
   priceRuleOdds,
   ruleYesProbability,
 } from "../src/lib/prediction-odds";
@@ -102,6 +104,55 @@ async function main() {
   const evenOver = evenMatch ? ruleYesProbability("over25", evenMatch) : 0;
   check("over25 : cote de nul basse (match ouvert) > nul haut (fermé)", strongHome != null && evenMatch != null && strongOver > evenOver);
   check("probas 1X2 cohérentes", strongHome != null && Math.abs(strongHome.pHome + strongHome.pDraw + strongHome.pAway - 1) < 1e-9);
+
+  console.log("tarification directe bookmaker (1XBet) :");
+  const quote = {
+    oddsHome: 2.0,
+    oddsDraw: 3.5,
+    oddsAway: 4.0,
+    totals: [
+      { line: 2.5, over: 1.9, under: 1.9 },
+      { line: 3.5, over: 2.6, under: 1.5 },
+    ],
+    teamTotals: {
+      home: [{ line: 0.5, over: 1.25, under: 3.8 }],
+      away: [{ line: 0.5, over: 2.4, under: 1.58 }],
+    },
+    handicaps: [
+      { line: -1.5, home: 2.1, away: 1.75 },
+      { line: 1.5, home: 1.7, away: 2.2 },
+    ],
+  };
+  const gameLines = {
+    btts: { yes: 1.8, no: 2.0 },
+    subGames: [
+      { kind: "h1", totals: [{ line: 0.5, over: 1.65, under: 2.2 }] },
+      { kind: "h2", totals: [{ line: 0.5, over: 1.5, under: 2.5 }] },
+    ],
+  };
+  const pOver25 = bookmakerYesProbability("over25", quote, null);
+  check("1XBet over25 1,90/1,90 → p = 0,5", pOver25 === 0.5);
+  const overDirect = priceDirectOdds("over25", quote, null);
+  check("prix direct over25 ≈ 1,90 (marge 5 %)", overDirect != null && Math.abs(overDirect.yes - 1.9) < 0.011 && Math.abs(overDirect.no - 1.9) < 0.011, overDirect ? `${overDirect.yes}/${overDirect.no}` : "null");
+  check("ligne 4,5 absente → null (repli modèle)", bookmakerYesProbability("over45", quote, null) === null);
+  const pHomeWin = bookmakerYesProbability("home_win", quote, null);
+  check("1X2 normalisé : pHome ∈ (0,46 ; 0,50)", pHomeWin != null && pHomeWin > 0.46 && pHomeWin < 0.5);
+  const pWin2H = bookmakerYesProbability("win2_home", quote, null);
+  check("handicap −1,5 → win2_home ≈ 0,45", pWin2H != null && pWin2H > 0.44 && pWin2H < 0.47);
+  const pWin2A = bookmakerYesProbability("win2_away", quote, null);
+  check("handicap +1,5 non couvert → win2_away ≈ 0,44", pWin2A != null && pWin2A > 0.42 && pWin2A < 0.46);
+  const pCsH = bookmakerYesProbability("home_clean_sheet", quote, null);
+  check("TT extérieur 0,5 « moins » → home_clean_sheet ≈ 0,60", pCsH != null && pCsH > 0.59 && pCsH < 0.62);
+  const pBtts = bookmakerYesProbability("btts", quote, gameLines);
+  check("BTTS direct (game lines) ≈ 0,53", pBtts != null && pBtts > 0.52 && pBtts < 0.54);
+  check("BTTS sans lignes → null", bookmakerYesProbability("btts", quote, null) === null);
+  const pFh = bookmakerYesProbability("first_half_goal", quote, gameLines);
+  check("h1 total 0,5 « plus » → first_half_goal ≈ 0,57", pFh != null && pFh > 0.56 && pFh < 0.58);
+  check("quote bloquée → null", bookmakerYesProbability("over25", { ...quote, blocked: true }, gameLines) === null);
+  check("ligne bloquée (groupe 17) → null", bookmakerYesProbability("over25", { ...quote, blockedLines: [{ groupId: 17, line: 2.5 }] }, null) === null);
+  check("any_team_2 non coté direct → null", bookmakerYesProbability("any_team_2", quote, gameLines) === null);
+  check("first_goal non coté direct → null", bookmakerYesProbability("first_goal_home", quote, gameLines) === null);
+  check("quote absente → null", bookmakerYesProbability("over25", null, null) === null);
 
   console.log("price_up (clôture en hausse) :");
   check("réf 100 → 101 : yes", evaluatePriceUp(100, 101) === "yes");
