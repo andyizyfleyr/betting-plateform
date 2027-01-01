@@ -1990,6 +1990,15 @@ type PredictionFixture = DiscoveredOfficialFixture & {
  * même patron que l'import des matchs : découverte ESPN puis création
  * d'une question liée au match (résolution automatique au score final).
  */
+const PREDICTION_RULE_BUTTONS: { rule: string; label: string; cls: string }[] = [
+  { rule: "over25", label: "Plus de 2,5 buts", cls: "bg-emerald-600 text-white active:scale-95" },
+  { rule: "home_win", label: "Victoire domicile", cls: "bg-ink text-white active:scale-95" },
+  { rule: "btts", label: "Les 2 équipes marquent", cls: "border border-edge bg-white text-ink active:scale-95" },
+  { rule: "away_win", label: "Victoire extérieure", cls: "border border-edge bg-white text-ink active:scale-95" },
+  { rule: "over35", label: "Plus de 3,5 buts", cls: "border border-edge bg-white text-ink active:scale-95" },
+  { rule: "draw", label: "Match nul", cls: "border border-edge bg-white text-ink active:scale-95" },
+];
+
 function PredictionFixtureImporter({
   act,
 }: {
@@ -2045,7 +2054,7 @@ function PredictionFixtureImporter({
     return () => clearTimeout(t);
   }, [open, loadFixtures]);
 
-  const doImport = async (f: PredictionFixture, rule: "over25" | "home_win") => {
+  const doImport = async (f: PredictionFixture, rule: string) => {
     const ok = await act(
       {
         action: "importPredictionQuestion",
@@ -2186,9 +2195,9 @@ function PredictionFixtureImporter({
                 return (
                   <div
                     key={f.externalId}
-                    className="flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-white px-3 py-2"
+                    className="rounded-xl border border-edge bg-white px-3 py-2"
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0">
                       <p className="truncate text-[11.5px] font-semibold text-ink">
                         {f.homeTeam} vs {f.awayTeam}
                       </p>
@@ -2197,44 +2206,33 @@ function PredictionFixtureImporter({
                         {isLive ? " · en cours" : ""}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={linked.includes("over25") || isLive}
-                      onClick={() => void doImport(f, "over25")}
-                      className={cn(
-                        importBtnCls,
-                        linked.includes("over25")
-                          ? "bg-emerald-600/10 text-emerald-700"
-                          : "bg-emerald-600 text-white active:scale-95"
-                      )}
-                    >
-                      {linked.includes("over25") ? (
-                        <>
-                          <CheckCircle2 size={12} /> Importée
-                        </>
-                      ) : (
-                        "Plus de 2,5 buts"
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={linked.includes("home_win") || isLive}
-                      onClick={() => void doImport(f, "home_win")}
-                      className={cn(
-                        importBtnCls,
-                        linked.includes("home_win")
-                          ? "bg-emerald-600/10 text-emerald-700"
-                          : "bg-ink text-white active:scale-95"
-                      )}
-                    >
-                      {linked.includes("home_win") ? (
-                        <>
-                          <CheckCircle2 size={12} /> Importée
-                        </>
-                      ) : (
-                        "Victoire domicile"
-                      )}
-                    </button>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {PREDICTION_RULE_BUTTONS.map((rb) => {
+                        const done = linked.includes(rb.rule);
+                        return (
+                          <button
+                            key={rb.rule}
+                            type="button"
+                            disabled={done || isLive}
+                            onClick={() => void doImport(f, rb.rule)}
+                            className={cn(
+                              importBtnCls,
+                              done
+                                ? "bg-emerald-600/10 text-emerald-700"
+                                : rb.cls
+                            )}
+                          >
+                            {done ? (
+                              <>
+                                <CheckCircle2 size={12} /> Importée
+                              </>
+                            ) : (
+                              rb.label
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })}
