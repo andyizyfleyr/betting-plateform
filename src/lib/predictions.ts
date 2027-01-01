@@ -18,6 +18,7 @@ import {
   fetchBinancePrice,
   pickMostGoalsWinner,
 } from "@/lib/prediction-sources";
+import { fitMatchPricing, priceRuleOdds } from "@/lib/prediction-odds";
 import {
   discoverUpcomingRealMatches,
   fetchEspnMatchFinalState,
@@ -862,6 +863,9 @@ interface UpcomingFixtureLite {
   homeTeam: string;
   awayTeam: string;
   startsAt: Date;
+  oddsHome: number;
+  oddsDraw: number | null;
+  oddsAway: number;
 }
 
 /** Fixtures réelles déjà synchronisées/importées en base (0 appel externe). */
@@ -873,6 +877,9 @@ async function listUpcomingDbFixtures(nowMs: number): Promise<UpcomingFixtureLit
       homeTeam: matches.homeTeam,
       awayTeam: matches.awayTeam,
       startsAt: matches.startsAt,
+      oddsHome: matches.oddsHome,
+      oddsDraw: matches.oddsDraw,
+      oddsAway: matches.oddsAway,
     })
     .from(matches)
     .where(
@@ -925,23 +932,29 @@ export const PREDICTION_MATCH_RULES = [
 export type PredictionMatchRule = (typeof PREDICTION_MATCH_RULES)[number];
 
 /** Cotes fixes par défaut selon la règle (bookmaker à cote fixe). */
+/**
+ * Table fixe de SECOURS, utilisée uniquement quand les cotes 1X2 du match
+ * sont inexploitables (tarification dynamique par défaut — voir
+ * `prediction-odds.ts`). Valeurs resserrées : la maison ne sert plus de
+ * cotes « généreuses » par défaut.
+ */
 const MATCH_RULE_ODDS: Record<string, { yes: number; no: number }> = {
-  over25: { yes: 1.85, no: 1.95 },
-  btts: { yes: 1.85, no: 1.95 },
-  home_win: { yes: 1.9, no: 1.9 },
-  away_win: { yes: 1.9, no: 1.9 },
-  over35: { yes: 2.3, no: 1.65 },
-  draw: { yes: 3.2, no: 1.4 },
-  over45: { yes: 3.6, no: 1.32 },
-  win2_home: { yes: 2.6, no: 1.55 },
-  win2_away: { yes: 2.6, no: 1.55 },
-  any_team_2: { yes: 1.3, no: 3.0 },
-  home_clean_sheet: { yes: 2.3, no: 1.62 },
-  away_clean_sheet: { yes: 2.3, no: 1.62 },
-  first_half_goal: { yes: 1.55, no: 2.45 },
-  second_half_goal: { yes: 1.42, no: 2.9 },
-  first_goal_home: { yes: 2.0, no: 1.85 },
-  first_goal_away: { yes: 2.0, no: 1.85 },
+  over25: { yes: 1.72, no: 1.81 },
+  btts: { yes: 1.72, no: 1.81 },
+  home_win: { yes: 1.77, no: 1.77 },
+  away_win: { yes: 1.77, no: 1.77 },
+  over35: { yes: 2.14, no: 1.53 },
+  draw: { yes: 2.98, no: 1.3 },
+  over45: { yes: 3.35, no: 1.23 },
+  win2_home: { yes: 2.42, no: 1.44 },
+  win2_away: { yes: 2.42, no: 1.44 },
+  any_team_2: { yes: 1.21, no: 2.79 },
+  home_clean_sheet: { yes: 2.14, no: 1.51 },
+  away_clean_sheet: { yes: 2.14, no: 1.51 },
+  first_half_goal: { yes: 1.44, no: 2.28 },
+  second_half_goal: { yes: 1.32, no: 2.7 },
+  first_goal_home: { yes: 1.86, no: 1.72 },
+  first_goal_away: { yes: 1.86, no: 1.72 },
 };
 
 export function buildMatchPredictionTitle(
@@ -998,6 +1011,10 @@ export async function createEspnMatchPredictionQuestion(
     awayTeam: string;
     startsAt: Date;
     rule?: string;
+    /** Cotes 1X2 du match (base ou découverte) : tarification dynamique. */
+    oddsHome?: number | null;
+    oddsDraw?: number | null;
+    oddsAway?: number | null;
   },
   opts?: { skipDedup?: boolean }
 ): Promise<{ created: boolean; id?: number }> {
@@ -1006,7 +1023,16 @@ export async function createEspnMatchPredictionQuestion(
     (PREDICTION_MATCH_RULES as readonly string[]).includes(input.rule)
       ? input.rule
       : "over25";
-  const odds = MATCH_RULE_ODDS[rule] ?? { yes: 1.85, no: 1.95 };
+  const fallbackOdds = MATCH_RULE_ODDS[rule] ?? { yes: 1.72, no: 1.81 };
+  const pricing =
+    input.oddsHome != null && input.oddsAway != null
+      ? fitMatchPricing({
+          oddsHome: input.oddsHome,
+          oddsDraw: input.oddsDraw ?? null,
+          oddsAway: input.oddsAway,
+        })
+      : null;
+  const odds = priceRuleOdds(rule, pricing, fallbackOdds);
   if (!opts?.skipDedup) {
     const [existing] = await db
       .select({ id: predictionQuestions.id })
@@ -1252,6 +1278,9 @@ async function createSportQuestionsFromDiscovery(
         homeTeam: f.homeTeam,
         awayTeam: f.awayTeam,
         startsAt,
+        oddsHome: f.oddsHome,
+        oddsDraw: f.oddsDraw,
+        oddsAway: f.oddsAway,
       });
       created++;
     }

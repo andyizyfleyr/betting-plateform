@@ -1170,6 +1170,10 @@ async function handleAdminPost(
         (PREDICTION_MATCH_RULES as readonly string[]).includes(body.rule)
           ? body.rule
           : "over25";
+      const numOdds = (v: unknown): number | null => {
+        const n = Number(v);
+        return Number.isFinite(n) && n > 1.01 ? n : null;
+      };
       const res = await createEspnMatchPredictionQuestion({
         externalId,
         externalLeague,
@@ -1177,6 +1181,9 @@ async function handleAdminPost(
         awayTeam,
         startsAt,
         rule,
+        oddsHome: numOdds(fx.oddsHome),
+        oddsDraw: numOdds(fx.oddsDraw),
+        oddsAway: numOdds(fx.oddsAway),
       });
       return NextResponse.json({
         ok: true,

@@ -8,6 +8,11 @@ import {
   evaluatePriceUp,
   pickMostGoalsWinner,
 } from "../src/lib/prediction-sources";
+import {
+  fitMatchPricing,
+  priceRuleOdds,
+  ruleYesProbability,
+} from "../src/lib/prediction-odds";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail?: string) {
@@ -73,6 +78,30 @@ async function main() {
   check("first_goal_home 0–0 sans scorer → no", evaluateEspnMatchOutcome("first_goal_home", 0, 0) === "no");
   check("first_goal_home buts sans chrono → null", evaluateEspnMatchOutcome("first_goal_home", 2, 1) === null);
   check("first_goal_away scorer none → no", evaluateEspnMatchOutcome("first_goal_away", 0, 0, { firstGoalScorer: "none" }) === "no");
+
+  console.log("tarification dynamique (prediction-odds) :");
+  const strongHome = fitMatchPricing({ oddsHome: 1.5, oddsDraw: 4.2, oddsAway: 6.5 });
+  check("fit domicile fort : λdom > λext", strongHome != null && strongHome.lambdaHome > strongHome.lambdaAway);
+  check("fit domicile fort : pHome > 0,5", strongHome != null && strongHome.pHome > 0.5);
+  const evenMatch = fitMatchPricing({ oddsHome: 2.6, oddsDraw: 3.3, oddsAway: 2.6 });
+  check("fit équilibré : λdom ≈ λext", evenMatch != null && Math.abs(evenMatch.lambdaHome - evenMatch.lambdaAway) < 0.25);
+  check("fit sans cote nulle → null", fitMatchPricing({ oddsHome: 1.9, oddsDraw: null, oddsAway: 3.4 }) === null);
+  check("fit cotes invalides → null", fitMatchPricing({ oddsHome: 0.9, oddsDraw: 3.0, oddsAway: 3.0 }) === null);
+  const fb = { yes: 1.72, no: 1.81 };
+  const pricedOver = priceRuleOdds("over25", evenMatch, fb);
+  const impliedSum = 1 / pricedOver.yes + 1 / pricedOver.no;
+  check("marge maison ≈ 110 % (somme implicite)", impliedSum > 1.07 && impliedSum < 1.14, `somme=${impliedSum.toFixed(3)}`);
+  check("repli table sans modèle", priceRuleOdds("over25", null, fb) === fb);
+  const homeWinStrong = priceRuleOdds("home_win", strongHome, fb);
+  const homeWinEven = priceRuleOdds("home_win", evenMatch, fb);
+  check("cote domicile plus basse quand favori", strongHome != null && evenMatch != null && homeWinStrong.yes < homeWinEven.yes);
+  check("cote extérieur plus haute quand outsider", strongHome != null && evenMatch != null && homeWinStrong.no > homeWinEven.no);
+  const longShot = priceRuleOdds("first_goal_away", strongHome, fb);
+  check("outsider extrême borné [1,12 ; 7,50]", longShot.yes <= 7.5 && longShot.yes >= 1.12 && longShot.no >= 1.12);
+  const strongOver = strongHome ? ruleYesProbability("over25", strongHome) : 0;
+  const evenOver = evenMatch ? ruleYesProbability("over25", evenMatch) : 0;
+  check("over25 : cote de nul basse (match ouvert) > nul haut (fermé)", strongHome != null && evenMatch != null && strongOver > evenOver);
+  check("probas 1X2 cohérentes", strongHome != null && Math.abs(strongHome.pHome + strongHome.pDraw + strongHome.pAway - 1) < 1e-9);
 
   console.log("price_up (clôture en hausse) :");
   check("réf 100 → 101 : yes", evaluatePriceUp(100, 101) === "yes");
