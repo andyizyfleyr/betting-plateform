@@ -42,6 +42,7 @@ const publicQuestionColumns = {
   noCount: predictionQuestions.noCount,
   resolvesAt: predictionQuestions.resolvesAt,
   resolvedAt: predictionQuestions.resolvedAt,
+  resolutionEvidence: predictionQuestions.resolutionEvidence,
 };
 
 export async function GET(req: NextRequest) {
@@ -89,6 +90,7 @@ export async function GET(req: NextRequest) {
         noCount: q.noCount,
         resolvesAt: q.resolvesAt.toISOString(),
         resolvedAt: q.resolvedAt ? q.resolvedAt.toISOString() : null,
+        evidence: q.resolutionEvidence ?? null,
         myBet: null,
       }));
 

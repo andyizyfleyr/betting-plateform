@@ -25,7 +25,8 @@
     "db:migrate": "tsx scripts/db-migrate.ts",
     "test:currency": "tsx scripts/test-currency-rounding.ts",
     "test:crypto": "tsx scripts/test-crypto-deposit.ts",
-    "test:betslip-odds": "node scripts/test-betslip-odds.cjs"
+    "test:betslip-odds": "node scripts/test-betslip-odds.cjs",
+    "test:predictions": "tsx scripts/test-predictions.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1160.0",

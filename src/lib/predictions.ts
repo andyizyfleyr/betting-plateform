@@ -1,13 +1,27 @@
 import { schedulePushNotifications } from "@/lib/push-notifications";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  adminSettings,
   appUser,
   comboBets,
+  matches,
   predictionBets,
   predictionQuestions,
   type PredictionOption,
+  type PredictionQuestionRow,
 } from "@/db/schema";
+import {
+  evaluateEspnMatchOutcome,
+  evaluatePriceUp,
+  fetchBinanceCloseAt,
+  fetchBinancePrice,
+  pickMostGoalsWinner,
+} from "@/lib/prediction-sources";
+import {
+  discoverUpcomingRealMatches,
+  fetchEspnMatchFinalState,
+} from "@/lib/real-sports-feed";
 import { settlePendingCombos } from "./combo";
 import {
   invalidateQuestionScheduleCache,
@@ -120,7 +134,8 @@ export function resolveQuestion(
 export async function settleQuestion(
   questionId: number,
   resolution: string,
-  effectiveAt?: Date
+  effectiveAt?: Date,
+  evidence?: string | null
 ) {
   const nowMs = Date.now();
   const resolvedAt =
@@ -136,6 +151,7 @@ export async function settleQuestion(
       SET
         "status" = 'resolved',
         "resolution" = ${resolution},
+        "resolution_evidence" = ${evidence ?? null},
         "resolved_at" = ${resolvedIso}::timestamptz::timestamp
       WHERE "id" = ${questionId}
       RETURNING "id"
@@ -181,6 +197,51 @@ export async function settleQuestion(
 }
 
 /**
+ * Annule une question réelle impossible à résoudre (match annulé/introuvable,
+ * source durablement injoignable) : mises remboursées en une seule requête SQL
+ * CTE, puis règlement des combinés (jambes de prédiction → `void`).
+ */
+export async function voidQuestion(questionId: number, evidence?: string | null) {
+  const nowIso = new Date().toISOString();
+  await db.execute(sql`
+    WITH q_upd AS (
+      UPDATE "prediction_questions"
+      SET
+        "status" = 'void',
+        "resolution_evidence" = ${evidence ?? null}
+      WHERE "id" = ${questionId}
+        AND "status" = 'open'
+      RETURNING "id"
+    ),
+    voided AS (
+      UPDATE "prediction_bets" AS pb
+      SET
+        "status" = 'void',
+        "settled_at" = ${nowIso}::timestamptz::timestamp
+      FROM q_upd
+      WHERE pb."question_id" = ${questionId}
+        AND pb."status" = 'pending'
+      RETURNING pb."user_id", pb."stake"
+    )
+    UPDATE "app_user" AS u
+    SET "balance" = ROUND((u."balance" + agg.refund)::numeric, 6)::float8
+    FROM (
+      SELECT "user_id", SUM("stake")::float8 AS refund
+      FROM voided
+      GROUP BY "user_id"
+    ) AS agg
+    WHERE u."id" = agg."user_id"
+  `);
+
+  invalidateQuestionScheduleCache();
+  invalidatePredictionsCatalogCache(true);
+  schedulePushNotifications();
+  notifyBetsSettledOrMutated();
+  await settlePendingCombos();
+  invalidateHouseHealthCache();
+}
+
+/**
  * Réouverture propre d'une question par l'administrateur en 1 seule transaction SQL groupée :
  * - Annule les gains déjà versés sur les tickets « won » (agrégés par joueur)
  * - Remet les tickets « won » et « lost » en « pending »
@@ -193,6 +254,7 @@ export async function reopenSettledQuestion(questionId: number): Promise<boolean
       SET
         "status" = 'open',
         "resolution" = NULL,
+        "resolution_evidence" = NULL,
         "resolved_at" = NULL,
         "resolves_at" = CASE
           WHEN pq."resolves_at" <= now() + interval '1 minute'
@@ -240,9 +302,268 @@ export async function reopenSettledQuestion(questionId: number): Promise<boolean
   return (res.rows?.length ?? 0) > 0;
 }
 
+const REAL_SOURCES = new Set(["espn_match", "espn_league_goals", "binance_price"]);
+
 /**
- * Résout les questions échues (resolvesAt dépassé) et règle les paris en attente
- * selon leurs cotes fixes individuelles.
+ * Délai de grâce (72 h) après l'échéance avant l'annulation avec
+ * remboursement d'une question réelle dont la source ne conclut pas.
+ * Avant ce délai : la question reste ouverte et est retentée à chaque tick.
+ */
+const REAL_GRACE_MS = 72 * 3_600_000;
+
+interface RealMatchLite {
+  externalId: string | null;
+  externalLeague: string | null;
+  homeTeam: string;
+  awayTeam: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  status: string;
+  feedStatusNote: string | null;
+  startsAt: Date;
+}
+
+function isExplicitVoidNote(note: string | null | undefined): boolean {
+  if (!note) return false;
+  const n = note.toUpperCase();
+  return (
+    n.includes("CANCELLED") ||
+    n.includes("CANCELED") ||
+    n.includes("VOIDED") ||
+    n.includes("ABANDONED")
+  );
+}
+
+function formatRefPrice(n: number): string {
+  return n >= 100
+    ? Math.round(n).toLocaleString("fr-FR")
+    : String(Number(n.toFixed(4)));
+}
+
+type RealResolution =
+  | { kind: "settled"; resolution: string; evidence: string }
+  | { kind: "void"; evidence: string }
+  | { kind: "pending" };
+
+/**
+ * Évalue UNE question réelle échue contre sa source d'autorité.
+ * - `settled` : issue réelle observée (+ preuve lisible)
+ * - `pending` : source pas encore concluante → retentée au tick suivant
+ * - `void`    : source définitivement muette (délai de grâce dépassé ou
+ *               annulation explicite) → remboursement des mises
+ * Une erreur de source ne devient JAMAIS un tirage aléatoire.
+ */
+async function resolveRealQuestion(
+  q: PredictionQuestionRow,
+  ctx: {
+    matchByRef: Map<string, RealMatchLite>;
+    leagueMatches: RealMatchLite[];
+    nowMs: number;
+  }
+): Promise<RealResolution> {
+  const graceExceeded = ctx.nowMs > q.resolvesAt.getTime() + REAL_GRACE_MS;
+
+  if (q.source === "binance_price") {
+    const symbol = (q.sourceRef ?? "BTCUSDT").toUpperCase();
+    const reference = q.referenceValue;
+    if (reference == null || !(reference > 0)) {
+      return graceExceeded
+        ? { kind: "void", evidence: "Prix de référence absent" }
+        : { kind: "pending" };
+    }
+    const observed = await fetchBinanceCloseAt(symbol, q.resolvesAt.getTime());
+    if (observed == null) {
+      return graceExceeded
+        ? { kind: "void", evidence: "Source Binance injoignable à l'échéance" }
+        : { kind: "pending" };
+    }
+    return {
+      kind: "settled",
+      resolution: evaluatePriceUp(reference, observed),
+      evidence: `${symbol} : ${formatRefPrice(reference)} → ${formatRefPrice(observed)} (bougie de clôture du ${q.resolvesAt.toISOString()})`,
+    };
+  }
+
+  if (q.source === "espn_league_goals") {
+    const options = q.options ?? [];
+    const keys = options.map((o) => o.key);
+    const inWindow = ctx.leagueMatches.filter(
+      (m) =>
+        m.externalLeague != null &&
+        keys.includes(m.externalLeague) &&
+        m.startsAt.getTime() >= q.createdAt.getTime() &&
+        m.startsAt.getTime() <= q.resolvesAt.getTime()
+    );
+    const blocking = inWindow.some(
+      (m) => m.status !== "finished" && !isExplicitVoidNote(m.feedStatusNote)
+    );
+    if (blocking || inWindow.length === 0) {
+      return graceExceeded
+        ? { kind: "void", evidence: "Fenêtre de ligues incomplète à l'échéance" }
+        : { kind: "pending" };
+    }
+    const sums = new Map<string, number>();
+    for (const m of inWindow) {
+      if (
+        m.status !== "finished" ||
+        m.homeScore == null ||
+        m.awayScore == null ||
+        !m.externalLeague
+      ) {
+        continue;
+      }
+      sums.set(
+        m.externalLeague,
+        (sums.get(m.externalLeague) ?? 0) + m.homeScore + m.awayScore
+      );
+    }
+    const winner = pickMostGoalsWinner(keys, sums);
+    if (!winner) {
+      return graceExceeded
+        ? { kind: "void", evidence: "Aucun match terminé dans la fenêtre" }
+        : { kind: "pending" };
+    }
+    const labelOf = new Map(options.map((o) => [o.key, o.label]));
+    const evidence = keys
+      .map((k) => `${labelOf.get(k) ?? k} ${sums.get(k) ?? 0} buts`)
+      .join(" · ");
+    return { kind: "settled", resolution: winner, evidence };
+  }
+
+  // espn_match : score final réel, en base d'abord (0 appel externe),
+  // puis repli direct sur le résumé ESPN si le match n'y figure pas.
+  const ref = q.sourceRef ?? "";
+  const m = ref ? ctx.matchByRef.get(ref) : undefined;
+  if (m) {
+    if (m.status === "finished" && m.homeScore != null && m.awayScore != null) {
+      return {
+        kind: "settled",
+        resolution: evaluateEspnMatchOutcome(q.rule, m.homeScore, m.awayScore),
+        evidence: `${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} (match terminé)`,
+      };
+    }
+    if (isExplicitVoidNote(m.feedStatusNote)) {
+      return { kind: "void", evidence: `Match annulé (${m.feedStatusNote})` };
+    }
+    return graceExceeded
+      ? { kind: "void", evidence: "Match jamais terminé dans le délai" }
+      : { kind: "pending" };
+  }
+  if (!ref) {
+    return graceExceeded
+      ? { kind: "void", evidence: "Référence de match absente" }
+      : { kind: "pending" };
+  }
+  const feed = await fetchEspnMatchFinalState(ref, q.sourceLeague).catch(
+    () => null
+  );
+  if (
+    feed &&
+    feed.status === "finished" &&
+    feed.homeScore != null &&
+    feed.awayScore != null
+  ) {
+    return {
+      kind: "settled",
+      resolution: evaluateEspnMatchOutcome(q.rule, feed.homeScore, feed.awayScore),
+      evidence: `${feed.homeTeam} ${feed.homeScore}–${feed.awayScore} ${feed.awayTeam} (ESPN)`,
+    };
+  }
+  if (feed?.status === "postponed" && graceExceeded) {
+    return { kind: "void", evidence: "Match reporté sans reprogrammation" };
+  }
+  return graceExceeded
+    ? { kind: "void", evidence: "Match introuvable ou non terminé" }
+    : { kind: "pending" };
+}
+
+/**
+ * Règle toutes les questions réelles échues en lots économiques :
+ * 1 requête matchs par identifiant externe, 1 requête par fenêtre de ligues,
+ * et au plus 1 appel externe par question (Binance ou résumé ESPN en repli).
+ */
+async function settleRealQuestions(
+  realDue: PredictionQuestionRow[],
+  nowMs: number
+): Promise<void> {
+  const matchSelect = {
+    externalId: matches.externalId,
+    externalLeague: matches.externalLeague,
+    homeTeam: matches.homeTeam,
+    awayTeam: matches.awayTeam,
+    homeScore: matches.homeScore,
+    awayScore: matches.awayScore,
+    status: matches.status,
+    feedStatusNote: matches.feedStatusNote,
+    startsAt: matches.startsAt,
+  };
+
+  const matchRefs = [
+    ...new Set(
+      realDue
+        .filter((q) => q.source === "espn_match")
+        .map((q) => q.sourceRef)
+        .filter((r): r is string => Boolean(r))
+    ),
+  ];
+  const matchByRef = new Map<string, RealMatchLite>();
+  if (matchRefs.length > 0) {
+    const rows = await db
+      .select(matchSelect)
+      .from(matches)
+      .where(inArray(matches.externalId, matchRefs));
+    for (const r of rows) {
+      if (r.externalId) matchByRef.set(r.externalId, r);
+    }
+  }
+
+  let leagueMatches: RealMatchLite[] = [];
+  const leagueQs = realDue.filter((q) => q.source === "espn_league_goals");
+  if (leagueQs.length > 0) {
+    const slugs = [
+      ...new Set(leagueQs.flatMap((q) => (q.options ?? []).map((o) => o.key))),
+    ];
+    if (slugs.length > 0) {
+      const minStart = new Date(
+        Math.min(...leagueQs.map((q) => q.createdAt.getTime()))
+      );
+      const maxEnd = new Date(
+        Math.max(...leagueQs.map((q) => q.resolvesAt.getTime()))
+      );
+      leagueMatches = await db
+        .select(matchSelect)
+        .from(matches)
+        .where(
+          and(
+            inArray(matches.externalLeague, slugs),
+            sql`${matches.startsAt} >= ${minStart.toISOString()}::timestamptz::timestamp`,
+            sql`${matches.startsAt} <= ${maxEnd.toISOString()}::timestamptz::timestamp`
+          )
+        );
+    }
+  }
+
+  for (const q of realDue) {
+    let res: RealResolution;
+    try {
+      res = await resolveRealQuestion(q, { matchByRef, leagueMatches, nowMs });
+    } catch {
+      // Source en erreur transitoire : on retentera au tick suivant.
+      res = { kind: "pending" };
+    }
+    if (res.kind === "settled") {
+      await settleQuestion(q.id, res.resolution, q.resolvesAt, res.evidence);
+    } else if (res.kind === "void") {
+      await voidQuestion(q.id, res.evidence);
+    }
+    // pending : rien à faire — la question reste due et sera retentée.
+  }
+}
+
+/**
+ * Résout les questions échues (resolvesAt dépassé) :
+ * - sources réelles (ESPN/Binance) : issue observée sur la source ;
+ * - questions manuelles/legacy (`source = "draw"`) : tirage serveur historique.
  */
 export async function settleResolvedQuestions() {
   if (!(await isAnyQuestionDueNow())) {
@@ -261,119 +582,344 @@ export async function settleResolvedQuestions() {
 
   if (due.length === 0) return;
 
-  const dueIds = due.map((q) => q.id);
-  const dueSet = new Set(dueIds);
-  const [allPending, pendingCombos, health] = await Promise.all([
-    db
-      .select({
-        questionId: predictionBets.questionId,
-        selection: predictionBets.selection,
-        stake: predictionBets.stake,
-        odds: predictionBets.odds,
-      })
-      .from(predictionBets)
-      .where(
-        and(
-          inArray(predictionBets.questionId, dueIds),
-          eq(predictionBets.status, "pending")
-        )
-      ),
-    db
-      .select({
-        stake: comboBets.stake,
-        baseOdds: comboBets.baseOdds,
-        legs: comboBets.legs,
-      })
-      .from(comboBets)
-      .where(eq(comboBets.status, "pending")),
-    getGlobalHouseHealth(),
-  ]);
+  const drawDue = due.filter((q) => !q.source || !REAL_SOURCES.has(q.source));
+  const realDue = due.filter((q) => q.source && REAL_SOURCES.has(q.source));
 
-  const byQ = new Map<number, Array<{ selection: string; stake: number; odds: number }>>();
-  for (const b of allPending) {
-    const list = byQ.get(b.questionId) ?? [];
-    list.push(b);
-    byQ.set(b.questionId, list);
-  }
-  for (const cb of pendingCombos) {
-    for (const leg of cb.legs ?? []) {
-      if (leg.kind !== "prediction" || !leg.questionId || leg.status !== "pending") continue;
-      if (!dueSet.has(leg.questionId)) continue;
-      const list = byQ.get(leg.questionId) ?? [];
-      const effOdds = Math.min(20, leg.odds * Math.pow(Math.max(1, cb.baseOdds / Math.max(1.01, leg.odds)), 0.3));
-      list.push({ selection: leg.selection, stake: cb.stake, odds: effOdds });
-      byQ.set(leg.questionId, list);
+  if (drawDue.length > 0) {
+    const dueIds = drawDue.map((q) => q.id);
+    const dueSet = new Set(dueIds);
+    const [allPending, pendingCombos, health] = await Promise.all([
+      db
+        .select({
+          questionId: predictionBets.questionId,
+          selection: predictionBets.selection,
+          stake: predictionBets.stake,
+          odds: predictionBets.odds,
+        })
+        .from(predictionBets)
+        .where(
+          and(
+            inArray(predictionBets.questionId, dueIds),
+            eq(predictionBets.status, "pending")
+          )
+        ),
+      db
+        .select({
+          stake: comboBets.stake,
+          baseOdds: comboBets.baseOdds,
+          legs: comboBets.legs,
+        })
+        .from(comboBets)
+        .where(eq(comboBets.status, "pending")),
+      getGlobalHouseHealth(),
+    ]);
+
+    const byQ = new Map<number, Array<{ selection: string; stake: number; odds: number }>>();
+    for (const b of allPending) {
+      const list = byQ.get(b.questionId) ?? [];
+      list.push(b);
+      byQ.set(b.questionId, list);
+    }
+    for (const cb of pendingCombos) {
+      for (const leg of cb.legs ?? []) {
+        if (leg.kind !== "prediction" || !leg.questionId || leg.status !== "pending") continue;
+        if (!dueSet.has(leg.questionId)) continue;
+        const list = byQ.get(leg.questionId) ?? [];
+        const effOdds = Math.min(20, leg.odds * Math.pow(Math.max(1, cb.baseOdds / Math.max(1.01, leg.odds)), 0.3));
+        list.push({ selection: leg.selection, stake: cb.stake, odds: effOdds });
+        byQ.set(leg.questionId, list);
+      }
+    }
+
+    for (const q of drawDue) {
+      const resolution = resolveQuestion(q, byQ.get(q.id) ?? [], health.tightness);
+      await settleQuestion(q.id, resolution, q.resolvesAt);
     }
   }
 
-  for (const q of due) {
-    const resolution = resolveQuestion(q, byQ.get(q.id) ?? [], health.tightness);
-    await settleQuestion(q.id, resolution, q.resolvesAt);
+  if (realDue.length > 0) {
+    await settleRealQuestions(realDue, Date.now());
   }
 }
 
 const MIN_OPEN_PREDICTIONS = 12;
+const GEN_MAX_PER_RUN = 6;
+const GEN_FIXTURE_HORIZON_MS = 48 * 3_600_000;
+const DISCOVERY_THROTTLE_KEY = "prediction_discovery_last_at";
+const DISCOVERY_THROTTLE_MS = 6 * 3_600_000;
 
-const ROLLING_PREDICTION_TEMPLATES: Array<{
-  category: string;
-  buildTitle: (label: string) => string;
-  oddsYes: number;
-  oddsNo: number;
-  hoursAhead: number;
-  options?: PredictionOption[];
-}> = [
-  {
-    category: "Sport",
-    buildTitle: (lbl) => `Quel championnat produira le plus de buts lors de la session ${lbl} ?`,
-    oddsYes: 2.0,
-    oddsNo: 2.0,
-    hoursAhead: 36,
-    options: [
-      { key: "premier_league", label: "Premier League", odds: 2.65 },
-      { key: "bundesliga", label: "Bundesliga", odds: 2.9 },
-      { key: "liga", label: "Liga", odds: 4.1 },
-      { key: "ligue_1", label: "Ligue 1", odds: 4.8 },
-    ],
-  },
-  {
-    category: "Crypto",
-    buildTitle: (lbl) => `Le Bitcoin clôturera-t-il en hausse sur la fenêtre ${lbl} ?`,
-    oddsYes: 1.86,
-    oddsNo: 1.96,
-    hoursAhead: 24,
-  },
-  {
-    category: "Sport",
-    buildTitle: (lbl) => `Un club outsider s'imposera-t-il sur la série ${lbl} ?`,
-    oddsYes: 1.78,
-    oddsNo: 2.05,
-    hoursAhead: 18,
-  },
-  {
-    category: "Actus",
-    buildTitle: (lbl) => `Quel secteur dominera les marchés tech sur l'échéance ${lbl} ?`,
-    oddsYes: 2.0,
-    oddsNo: 2.0,
-    hoursAhead: 48,
-    options: [
-      { key: "ia_cloud", label: "IA & Cloud", odds: 2.15 },
-      { key: "semiconducteurs", label: "Semi-conducteurs", odds: 2.85 },
-      { key: "cybersecurite", label: "Cybersécurité", odds: 4.4 },
-      { key: "robotique", label: "Robotique", odds: 5.8 },
-    ],
-  },
-  {
-    category: "Culture",
-    buildTitle: (lbl) => `Une sortie streaming dépassera-t-elle 25 M de vues sur la période ${lbl} ?`,
-    oddsYes: 1.74,
-    oddsNo: 2.1,
-    hoursAhead: 60,
-  },
+const LEAGUE_GOALS_OPTIONS: Array<{ slug: string; label: string; odds: number }> = [
+  { slug: "eng.1", label: "Premier League", odds: 2.65 },
+  { slug: "ger.1", label: "Bundesliga", odds: 2.9 },
+  { slug: "esp.1", label: "LaLiga", odds: 4.1 },
+  { slug: "fra.1", label: "Ligue 1", odds: 4.8 },
 ];
 
+const DISCOVERY_SLUG_ORDER = ["eng.1", "esp.1", "ger.1", "fra.1"] as const;
+
+function nextUtcMidnightMs(fromMs: number): number {
+  const d = new Date(fromMs);
+  d.setUTCHours(24, 0, 0, 0);
+  return d.getTime();
+}
+
+function fmtDayLabel(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+interface UpcomingFixtureLite {
+  externalId: string;
+  externalLeague: string | null;
+  homeTeam: string;
+  awayTeam: string;
+  startsAt: Date;
+}
+
+/** Fixtures réelles déjà synchronisées/importées en base (0 appel externe). */
+async function listUpcomingDbFixtures(nowMs: number): Promise<UpcomingFixtureLite[]> {
+  const rows = await db
+    .select({
+      externalId: matches.externalId,
+      externalLeague: matches.externalLeague,
+      homeTeam: matches.homeTeam,
+      awayTeam: matches.awayTeam,
+      startsAt: matches.startsAt,
+    })
+    .from(matches)
+    .where(
+      and(
+        sql`${matches.externalId} IS NOT NULL`,
+        eq(matches.status, "upcoming"),
+        sql`${matches.startsAt} > ${new Date(nowMs).toISOString()}::timestamptz::timestamp`,
+        sql`${matches.startsAt} <= ${new Date(nowMs + GEN_FIXTURE_HORIZON_MS).toISOString()}::timestamptz::timestamp`
+      )
+    )
+    .orderBy(asc(matches.startsAt))
+    .limit(40);
+  return rows.filter((r): r is UpcomingFixtureLite => Boolean(r.externalId));
+}
+
+async function linkedOpenMatchRefs(): Promise<Set<string>> {
+  const rows = await db
+    .select({ ref: predictionQuestions.sourceRef })
+    .from(predictionQuestions)
+    .where(
+      and(
+        eq(predictionQuestions.source, "espn_match"),
+        eq(predictionQuestions.status, "open"),
+        sql`${predictionQuestions.sourceRef} IS NOT NULL`
+      )
+    );
+  return new Set(rows.map((r) => r.ref).filter((r): r is string => Boolean(r)));
+}
+
+async function insertOver25Question(f: UpcomingFixtureLite): Promise<void> {
+  await db.insert(predictionQuestions).values({
+    question: `Plus de 2,5 buts dans ${f.homeTeam} – ${f.awayTeam} ?`,
+    category: "Sport",
+    status: "open",
+    seedValue: 0,
+    oddsYes: 1.85,
+    oddsNo: 1.95,
+    options: null,
+    source: "espn_match",
+    sourceRef: f.externalId,
+    sourceLeague: f.externalLeague,
+    rule: "over25",
+    referenceValue: null,
+    volume: 0,
+    yesCount: 0,
+    noCount: 0,
+    resolvesAt: new Date(f.startsAt.getTime() + 3.5 * 3_600_000),
+  });
+}
+
 /**
- * Maintient automatiquement un vivier actif de questions ouvertes même si
- * personne ne visite le site ou l'interface admin pendant plusieurs jours.
+ * Fenêtre crypto quotidienne : référence = prix Binance au moment de la
+ * création, échéance = minuit UTC. 1 appel Binance par jour au maximum.
+ */
+async function ensureDailyBtcQuestion(nowMs: number): Promise<boolean> {
+  const windowEndMs = nextUtcMidnightMs(nowMs);
+  if (windowEndMs - nowMs < 15 * 60_000) return false;
+  const [existing] = await db
+    .select({ id: predictionQuestions.id })
+    .from(predictionQuestions)
+    .where(
+      and(
+        eq(predictionQuestions.source, "binance_price"),
+        eq(predictionQuestions.sourceRef, "BTCUSDT"),
+        eq(predictionQuestions.status, "open"),
+        sql`${predictionQuestions.resolvesAt} = ${new Date(windowEndMs).toISOString()}::timestamptz::timestamp`
+      )
+    )
+    .limit(1);
+  if (existing) return false;
+  const price = await fetchBinancePrice("BTCUSDT");
+  if (price == null) return false;
+  await db.insert(predictionQuestions).values({
+    question: `Le Bitcoin clôturera-t-il en hausse sur la fenêtre du ${fmtDayLabel(windowEndMs - 24 * 3_600_000)} ?`,
+    category: "Crypto",
+    status: "open",
+    seedValue: 0,
+    oddsYes: 1.86,
+    oddsNo: 1.96,
+    options: null,
+    source: "binance_price",
+    sourceRef: "BTCUSDT",
+    sourceLeague: null,
+    rule: "price_up",
+    referenceValue: price,
+    volume: 0,
+    yesCount: 0,
+    noCount: 0,
+    resolvesAt: new Date(windowEndMs),
+  });
+  return true;
+}
+
+/**
+ * Question multi « ligue la plus prolifique » — créée uniquement quand la
+ * base contient assez de fixtures réelles (≥ 3 ligues, ≥ 2 matchs chacune)
+ * sur la fenêtre des 48 h, ce qui garantit une résolution en base sans
+ * aucun appel externe supplémentaire.
+ */
+async function maybeCreateLeagueGoalsQuestion(
+  fixtures: UpcomingFixtureLite[],
+  nowMs: number
+): Promise<boolean> {
+  const countBySlug = new Map<string, number>();
+  for (const f of fixtures) {
+    if (f.externalLeague) {
+      countBySlug.set(f.externalLeague, (countBySlug.get(f.externalLeague) ?? 0) + 1);
+    }
+  }
+  const eligible = LEAGUE_GOALS_OPTIONS.filter(
+    (o) => (countBySlug.get(o.slug) ?? 0) >= 2
+  );
+  if (eligible.length < 3) return false;
+  const [existing] = await db
+    .select({ id: predictionQuestions.id })
+    .from(predictionQuestions)
+    .where(
+      and(
+        eq(predictionQuestions.source, "espn_league_goals"),
+        eq(predictionQuestions.status, "open"),
+        sql`${predictionQuestions.resolvesAt} > ${new Date(nowMs).toISOString()}::timestamptz::timestamp`
+      )
+    )
+    .limit(1);
+  if (existing) return false;
+  await db.insert(predictionQuestions).values({
+    question: `Quel championnat produira le plus de buts lors de la session du ${fmtDayLabel(nowMs)} ?`,
+    category: "Sport",
+    status: "open",
+    seedValue: 0,
+    oddsYes: 2.0,
+    oddsNo: 2.0,
+    options: eligible.map((o) => ({ key: o.slug, label: o.label, odds: o.odds })),
+    source: "espn_league_goals",
+    sourceRef: null,
+    sourceLeague: null,
+    rule: "most_goals",
+    referenceValue: null,
+    volume: 0,
+    yesCount: 0,
+    noCount: 0,
+    resolvesAt: new Date(nowMs + GEN_FIXTURE_HORIZON_MS),
+  });
+  return true;
+}
+
+/**
+ * Garde-fou de quota : la découverte ESPN (repli quand la base n'a aucune
+ * fixture) est tentée au plus une fois toutes les 6 h, horodatée en base
+ * (les instances serverless sans mémoire partagée restent bornées).
+ */
+async function discoveryThrottleAllows(nowMs: number): Promise<boolean> {
+  try {
+    const [row] = await db
+      .select({ value: adminSettings.value })
+      .from(adminSettings)
+      .where(eq(adminSettings.settingKey, DISCOVERY_THROTTLE_KEY))
+      .limit(1);
+    const ts = Number((row?.value as { ts?: unknown } | undefined)?.ts ?? 0);
+    return !Number.isFinite(ts) || ts <= 0 || nowMs - ts >= DISCOVERY_THROTTLE_MS;
+  } catch {
+    return false;
+  }
+}
+
+async function markDiscoveryAttempt(nowMs: number): Promise<void> {
+  try {
+    await db
+      .insert(adminSettings)
+      .values({
+        settingKey: DISCOVERY_THROTTLE_KEY,
+        value: { ts: nowMs },
+        updatedAt: new Date(nowMs),
+      })
+      .onConflictDoUpdate({
+        target: adminSettings.settingKey,
+        set: { value: { ts: nowMs }, updatedAt: new Date(nowMs) },
+      });
+  } catch {
+    /* throttle best-effort : un échec d'écriture ne doit pas bloquer la génération */
+  }
+}
+
+/**
+ * Repli de génération : découverte des fixtures ESPN des 4 ligues majeures
+ * sur 2 jours. N'est appelé que si la base n'a aucune fixture à venir —
+ * les questions créées sont ensuite résolues via le résumé ESPN direct.
+ */
+async function createSportQuestionsFromDiscovery(
+  needed: number,
+  nowMs: number
+): Promise<number> {
+  if (needed <= 0) return 0;
+  if (!(await discoveryThrottleAllows(nowMs))) return 0;
+  await markDiscoveryAttempt(nowMs);
+  const linked = await linkedOpenMatchRefs();
+  const horizon = nowMs + GEN_FIXTURE_HORIZON_MS;
+  const perSlug = await Promise.all(
+    DISCOVERY_SLUG_ORDER.map(async (slug) => {
+      try {
+        return await discoverUpcomingRealMatches(slug, 2);
+      } catch {
+        return null;
+      }
+    })
+  );
+  let created = 0;
+  for (const res of perSlug) {
+    if (!res || !res.reachable) continue;
+    for (const f of res.fixtures) {
+      if (created >= needed) break;
+      if (f.status !== "upcoming" || linked.has(f.externalId)) continue;
+      const startsAt = new Date(f.startsAt);
+      const t = startsAt.getTime();
+      if (!(t > nowMs && t <= horizon)) continue;
+      linked.add(f.externalId);
+      await insertOver25Question({
+        externalId: f.externalId,
+        externalLeague: f.externalLeague,
+        homeTeam: f.homeTeam,
+        awayTeam: f.awayTeam,
+        startsAt,
+      });
+      created++;
+    }
+    if (created >= needed) break;
+  }
+  return created;
+}
+
+/**
+ * Maintient un vivier de questions RÉELLES ouvertes même si personne ne
+ * visite le site : fenêtre BTC quotidienne + fixtures ESPN à venir
+ * (base d'abord, découverte throttlée ensuite). Aucune question fictive
+ * n'est plus générée ; les questions manuelles admin gardent le tirage.
  */
 export async function ensureOpenPredictions(now = Date.now()): Promise<void> {
   const [{ openCount }] = await db
@@ -388,38 +934,49 @@ export async function ensureOpenPredictions(now = Date.now()): Promise<void> {
 
   if (openCount >= MIN_OPEN_PREDICTIONS) return;
 
-  const needed = Math.min(5, MIN_OPEN_PREDICTIONS - openCount);
-  const slotId = Math.floor(now / (12 * 3_600_000));
-  const dateObj = new Date(now);
-  const label = `${String(dateObj.getUTCDate()).padStart(2, "0")}/${String(
-    dateObj.getUTCMonth() + 1
-  ).padStart(2, "0")} #${slotId % 100}`;
+  const needed = Math.min(GEN_MAX_PER_RUN, MIN_OPEN_PREDICTIONS - openCount);
+  let created = 0;
 
-  for (let i = 0; i < needed; i++) {
-    const tpl =
-      ROLLING_PREDICTION_TEMPLATES[(slotId + i) % ROLLING_PREDICTION_TEMPLATES.length];
-    const title = tpl.buildTitle(label);
-    const seedValue = ((slotId * 7919 + i * 104729) >>> 0) % 1_000_000 + 1000;
-    const resolvesAt = new Date(now + tpl.hoursAhead * 3_600_000 + i * 3_600_000);
-
-    await db
-      .insert(predictionQuestions)
-      .values({
-        question: title,
-        category: tpl.category,
-        status: "open",
-        seedValue,
-        oddsYes: tpl.oddsYes,
-        oddsNo: tpl.oddsNo,
-        options: tpl.options ?? null,
-        volume: 0,
-        yesCount: 0,
-        noCount: 0,
-        resolvesAt,
-      })
-      .onConflictDoNothing();
+  try {
+    if (await ensureDailyBtcQuestion(now)) created++;
+  } catch {
+    /* Binance injoignable : retenté au prochain passage */
   }
-  invalidateQuestionScheduleCache();
-  invalidatePredictionsCatalogCache();
-}
 
+  let dbFixtures: UpcomingFixtureLite[] = [];
+  if (created < needed) {
+    dbFixtures = await listUpcomingDbFixtures(now).catch(() => []);
+    if (dbFixtures.length > 0) {
+      const linked = await linkedOpenMatchRefs().catch(
+        () => new Set<string>()
+      );
+      for (const f of dbFixtures) {
+        if (created >= needed) break;
+        if (linked.has(f.externalId)) continue;
+        linked.add(f.externalId);
+        await insertOver25Question(f);
+        created++;
+      }
+      if (created < needed) {
+        try {
+          if (await maybeCreateLeagueGoalsQuestion(dbFixtures, now)) created++;
+        } catch {
+          /* génération multi best-effort */
+        }
+      }
+    }
+  }
+
+  if (created < needed && dbFixtures.length === 0) {
+    try {
+      created += await createSportQuestionsFromDiscovery(needed - created, now);
+    } catch {
+      /* découverte best-effort, throttlée en base */
+    }
+  }
+
+  if (created > 0) {
+    invalidateQuestionScheduleCache();
+    invalidatePredictionsCatalogCache();
+  }
+}
