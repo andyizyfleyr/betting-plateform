@@ -625,37 +625,65 @@ async function settleRealQuestions(
  * - sources réelles (ESPN/Binance) : issue observée sur la source ;
  * - questions manuelles/legacy (`source = "draw"`) : tirage serveur historique.
  */
-const TITLE_FORMAT_MARKER = "predictions_title_format_v1";
+const TITLE_FORMAT_MARKER = "predictions_title_format_v2";
 let titleFormatDone = false;
 
+const OLD_OVER25_TITLE_RE = /^Plus de 2,5 buts dans (.+) \u2013 (.+) \?$/;
+const OLD_BTC_TITLE_RE = /^Le Bitcoin clôturera-t-il en hausse sur la fenêtre du .+ \?$/;
+const NEW_BTC_TITLE = "Le prix du Bitcoin va-t-il augmenter aujourd'hui ?";
+
 /**
- * Retitrage UNIQUE des questions réelles déjà ouvertes avec l'ancien format
- * (« Plus de 2,5 buts dans A – B ? » → « A vs B : plus de 2,5 buts ? »).
- * Marquée en base comme le nettoyage legacy ; idempotente (motif strict).
+ * Retitrage UNIQUE des questions réelles déjà ouvertes avec l'ancien format :
+ * - sport : « Plus de 2,5 buts dans A – B ? » → « A vs B : plus de 2,5 buts ? »
+ * - crypto : « Le Bitcoin clôturera-t-il… » → « Le prix du Bitcoin va-t-il… ? »
+ * Parsing en JS (aucun regexp SQL) : déterministe quelle que soit la
+ * configuration du driver. Marquée en base ; idempotente (motifs stricts).
  */
 export async function ensurePredictionTitleFormatV2(): Promise<void> {
   if (titleFormatDone) return;
   try {
-    const check = await db.execute(sql`
-      SELECT EXISTS (
-        SELECT 1 FROM "admin_settings" WHERE "setting_key" = ${TITLE_FORMAT_MARKER}
-      ) AS done
-    `);
-    if ((check.rows?.[0] as { done?: boolean } | undefined)?.done) {
+    const existing = await db
+      .select({ settingKey: adminSettings.settingKey })
+      .from(adminSettings)
+      .where(eq(adminSettings.settingKey, TITLE_FORMAT_MARKER))
+      .limit(1);
+    if (existing.length > 0) {
       titleFormatDone = true;
       return;
     }
-    await db.execute(sql`
-      UPDATE "prediction_questions"
-      SET "question" = regexp_replace(
-        "question",
-        '^Plus de 2,5 buts dans (.+) – (.+) \?$',
-        '\1 vs \2 : plus de 2,5 buts ?'
-      )
-      WHERE "status" = 'open'
-        AND "source" = 'espn_match'
-        AND "question" LIKE 'Plus de 2,5 buts dans % – %'
-    `);
+
+    const openReal = await db
+      .select({
+        id: predictionQuestions.id,
+        question: predictionQuestions.question,
+        source: predictionQuestions.source,
+      })
+      .from(predictionQuestions)
+      .where(
+        and(
+          eq(predictionQuestions.status, "open"),
+          inArray(predictionQuestions.source, ["espn_match", "binance_price"])
+        )
+      );
+
+    let retitled = 0;
+    for (const row of openReal) {
+      let next: string | null = null;
+      if (row.source === "espn_match") {
+        const m = OLD_OVER25_TITLE_RE.exec(row.question);
+        if (m) next = `${m[1]} vs ${m[2]} : plus de 2,5 buts ?`;
+      } else if (row.source === "binance_price" && OLD_BTC_TITLE_RE.test(row.question)) {
+        next = NEW_BTC_TITLE;
+      }
+      if (next && next !== row.question) {
+        await db
+          .update(predictionQuestions)
+          .set({ question: next })
+          .where(eq(predictionQuestions.id, row.id));
+        retitled++;
+      }
+    }
+
     await db
       .insert(adminSettings)
       .values({
@@ -665,7 +693,7 @@ export async function ensurePredictionTitleFormatV2(): Promise<void> {
       })
       .onConflictDoNothing();
     titleFormatDone = true;
-    invalidatePredictionsCatalogCache(true);
+    if (retitled > 0) invalidatePredictionsCatalogCache(true);
   } catch {
     // Retenté au prochain passage (base pas encore alignée, etc.)
   }
@@ -1085,6 +1113,7 @@ async function createSportQuestionsFromDiscovery(
  * n'est plus générée ; les questions manuelles admin gardent le tirage.
  */
 export async function ensureOpenPredictions(now = Date.now()): Promise<void> {
+  await ensurePredictionTitleFormatV2();
   const [{ openCount }] = await db
     .select({ openCount: sql<number>`count(*)::int` })
     .from(predictionQuestions)

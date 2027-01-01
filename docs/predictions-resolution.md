@@ -51,7 +51,7 @@ Formulations courtes et explicites, générées par `buildMatchPredictionTitle` 
 
 Les questions ouvertes créées avec l'ancien format (« Plus de 2,5 buts dans
 A – B ? ») sont retitrées une fois par `ensurePredictionTitleFormatV2`
-(marqueur `predictions_title_format_v1`).
+(marqueur `predictions_title_format_v2`, parsing en JS).
 
 ## Import admin
 
