@@ -53,6 +53,14 @@ Vivier cible : 12 questions ouvertes, 6 créations max par passage.
   ne tournent que s'il reste des créations à faire.
 - Catalogue public inchangé côté client (mobile non impacté, pas d'OTA).
 
+## Schéma
+
+Colonnes additives idempotentes dans `src/db/seed.ts` : blocs de création
+(base neuve) **et** `ensureSchemaColumns()`. Sur une base déjà initialisée,
+seul le rejeu du bloc d'alignement crée les colonnes — d'où le marqueur
+`columns_align_v2` (un bump de version rejoue l'alignement une seule fois ;
+sans lui, la base de production répond 42703 « column does not exist »).
+
 ## Tests
 
 `npm run test:predictions` — évaluateurs purs (`src/lib/prediction-sources.ts`) :
