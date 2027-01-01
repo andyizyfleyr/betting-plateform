@@ -104,8 +104,11 @@ CRYPTO_TRON_RECEIVING_ADDRESS=T...        # adresse TRON valide (testnet pour es
 TRONGRID_API_KEY=                          # optionnel, recommandé en production
 TRONGRID_API_BASE=https://api.trongrid.io  # https://api.nileex.io pour Shasta/Nile
 
-# 2) Réglage admin `crypto_payment` : enabled=true, usdtEurRate, minUsdt/maxUsdt,
-#    requiredConfirmations (19 par défaut), windowMinutes...
+# 2) Onglet admin « Dépôt USDT » (/admin/crypto-payments) : activer le canal,
+#    usdtEurRate, minUsdt/maxUsdt, requiredConfirmations (19 par défaut),
+#    windowMinutes... L'onglet affiche aussi l'état de l'adresse env.
+#    (Compatibilité : l'ancienne case « USDT (TRON) » des moyens de paiement
+#    génériques active aussi le canal, avec les valeurs par défaut.)
 #    NB : le contrat code vise le mainnet USDT TRC20 ; sur un réseau de test,
 #    aligner TRONGRID_API_BASE et la constante contrat avant tout essai réel.
 
@@ -152,8 +155,11 @@ Modifiés : `src/db/schema.ts` (4 tables + types), `src/db/seed.ts` (hook DDL),
 `src/app/api/wallet/route.ts` (libellé), `src/lib/api.ts` + `mobile/src/lib/api.ts`
 (client crypto), `src/lib/deposit-options.ts` + `mobile/src/lib/deposit-options.ts`,
 `src/app/(main)/parametres/depot/page.tsx`, `mobile/app/(main)/parametres/depot.tsx`,
-`src/components/admin/admin-tabs.tsx`, `src/components/admin/settings-tab.tsx`
-(libellés), `.env.example`, `package.json` (script `test:crypto`).
+`src/components/admin/admin-tabs.tsx` (libellés),
+`src/components/admin/crypto-payments-tab.tsx` + `src/app/api/admin/crypto-payments/route.ts`
++ page `/admin/crypto-payments` (onglet de configuration dédié, ajouté après coup :
+la case générique des moyens de paiement ne pilotait pas l'activation),
+`.env.example`, `package.json` (script `test:crypto`).
 
 ## 8. Contrôles de sécurité restant à effectuer (avant mise en production)
 

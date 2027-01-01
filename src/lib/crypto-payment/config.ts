@@ -221,14 +221,30 @@ export function cryptoReceivingAddress(): string | null {
   return isValidTronAddress(raw) ? raw : null;
 }
 
+/**
+ * Le réglage admin autorise-t-il le canal ? Deux sources acceptées :
+ * le réglage dédié `crypto_payment.enabled` (onglet admin « Dépôt USDT »)
+ * et, par compatibilité, la case « USDT (TRON) » des moyens de paiement
+ * génériques (`payments.enabledMethods`) cochée avant cet onglet.
+ */
+export function cryptoSettingsEnabled(): boolean {
+  if (cryptoPaymentSettings().enabled) return true;
+  const payments = getAdminSettingSync("payments") as { enabledMethods?: unknown };
+  return Array.isArray(payments.enabledMethods) && payments.enabledMethods.includes("crypto");
+}
+
 /** Le moyen de paiement est-il proposable au joueur ? */
 export function cryptoPaymentEnabled(): boolean {
   const settings = cryptoPaymentSettings();
-  return settings.enabled && cryptoReceivingAddress() !== null && settings.usdtEurRate > 0;
+  return cryptoSettingsEnabled() && cryptoReceivingAddress() !== null && settings.usdtEurRate > 0;
 }
 
 export interface PublicCryptoPaymentConfig {
   enabled: boolean;
+  /** Réglage admin actif (onglet « Dépôt USDT » ou ancienne case générique). */
+  settingsEnabled: boolean;
+  /** Adresse de réception présente et valide dans l'environnement (booléen seul). */
+  addressConfigured: boolean;
   network: typeof CRYPTO_NETWORK;
   token: typeof CRYPTO_TOKEN;
   contractAddress: string;
@@ -247,6 +263,8 @@ export function publicCryptoPaymentConfig(): PublicCryptoPaymentConfig {
   const enabled = cryptoPaymentEnabled();
   return {
     enabled,
+    settingsEnabled: cryptoSettingsEnabled(),
+    addressConfigured: cryptoReceivingAddress() !== null,
     network: CRYPTO_NETWORK,
     token: CRYPTO_TOKEN,
     contractAddress: USDT_TRC20_CONTRACT_BASE58,

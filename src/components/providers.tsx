@@ -89,6 +89,7 @@ export type AdminTabKey =
   | "bets"
   | "deposits"
   | "sms"
+  | "crypto"
   | "database"
   | "audit"
   | "content"

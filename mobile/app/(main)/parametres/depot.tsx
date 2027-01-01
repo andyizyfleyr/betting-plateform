@@ -181,6 +181,7 @@ export default function DepositScreen() {
       const r = await api.payments.providers();
       setProviders(r.providers);
       setManualMethods({ mobile_money: r.manualMethods?.mobile_money ?? false, sepa: r.manualMethods?.sepa ?? false, gift_card: r.manualMethods?.gift_card ?? false, sms: r.manualMethods?.sms ?? false });
+      if (r.manualMethods?.crypto) setCryptoEnabled(true);
       setMobileMoneyAccounts(r.mobileMoneyAccounts ?? []);
       setConfigError(false);
       const smsOn = Boolean(r.manualMethods?.sms);
@@ -233,7 +234,7 @@ export default function DepositScreen() {
       .config()
       .then((c) => {
         if (!active) return;
-        setCryptoEnabled(Boolean(c.enabled));
+        setCryptoEnabled((prev) => prev || Boolean(c.enabled));
         setCryptoRate(Number(c.usdtEurRate) || 0);
       })
       .catch(() => {

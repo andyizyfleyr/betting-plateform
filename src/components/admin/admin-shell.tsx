@@ -40,6 +40,7 @@ import { DiagnosticCard } from "./diagnostic-card";
 import { BroadcastCard } from "./broadcast-card";
 import { ContentTab } from "./content-tab";
 import { SmsPaymentsTab } from "./sms-payments-tab";
+import { CryptoPaymentsTab } from "./crypto-payments-tab";
 
 function tabFromPathname(pathname: string): TabKey {
   const hit = TABS.find((t) => pathname === t.href || pathname === `${t.href}/`);
@@ -134,7 +135,11 @@ export function AdminShell() {
         </div>
       )}
 
-      {tab === "sms" ? (
+      {tab === "crypto" ? (
+        <div className="mt-3">
+          <CryptoPaymentsTab />
+        </div>
+      ) : tab === "sms" ? (
         <div className="mt-3">
           <SmsPaymentsTab />
         </div>

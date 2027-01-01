@@ -765,6 +765,8 @@ export interface CryptoPayment {
 
 export interface CryptoPublicConfig {
   enabled: boolean;
+  settingsEnabled?: boolean;
+  addressConfigured?: boolean;
   network: string;
   token: string;
   contractAddress: string;
