@@ -3,13 +3,14 @@
  *
  * Ce module ne dépend NI de la base de données NI d'aucun autre module
  * serveur : les évaluateurs y sont purs (testables hors ligne) et seuls les
- * fetchs Binance (API publique sans clé) y sont effectués. L'orchestration
- * (lecture des matchs en base, repli ESPN, règlement) vit dans
- * `src/lib/predictions.ts`.
+ * fetchs de prix publics y sont effectués (Binance sans clé, repli CoinGecko
+ * — Binance est souvent injoignable/geo-bloqué depuis les runtimes cloud).
+ * L'orchestration (lecture des matchs en base, repli ESPN, règlement) vit
+ * dans `src/lib/predictions.ts`.
  *
- * Économie de quotas : Binance n'est appelé qu'à la génération d'une fenêtre
- * crypto (1×/jour) et à la résolution d'une question échue (1×/question) —
- * jamais sur le chemin de lecture du catalogue.
+ * Économie de quotas : les APIs de prix ne sont appelées qu'à la génération
+ * d'une fenêtre crypto (1×/jour) et à la résolution d'une question échue
+ * (1×/question) — jamais sur le chemin de lecture du catalogue.
  */
 
 export type EspnMatchRule = "over25" | "home_win";
@@ -80,7 +81,66 @@ async function fetchJsonTimeout(url: string, timeoutMs = 6000): Promise<unknown>
   }
 }
 
-/** Prix courant d'un symbole Binance (ex. BTCUSDT). `null` si source injoignable. */
+const COINGECKO_IDS: Record<string, string> = {
+  BTCUSDT: "bitcoin",
+  ETHUSDT: "ethereum",
+  BNBUSDT: "binancecoin",
+  SOLUSDT: "solana",
+  XRPUSDT: "ripple",
+};
+
+async function fetchCoingeckoPriceUsd(symbol: string): Promise<number | null> {
+  const id = COINGECKO_IDS[symbol];
+  if (!id) return null;
+  const json = await fetchJsonTimeout(
+    `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd`
+  );
+  if (json && typeof json === "object") {
+    const entry = (json as Record<string, { usd?: unknown }>)[id];
+    const price = Number(entry?.usd);
+    if (Number.isFinite(price) && price > 0) return price;
+  }
+  return null;
+}
+
+/** Prix CoinGecko le plus proche d'un horodatage (fenêtre ±2 min). */
+async function fetchCoingeckoCloseAtUsd(
+  symbol: string,
+  timestampMs: number
+): Promise<number | null> {
+  const id = COINGECKO_IDS[symbol];
+  if (!id) return null;
+  const from = Math.floor((timestampMs - 120_000) / 1000);
+  const to = Math.ceil((timestampMs + 120_000) / 1000);
+  const json = await fetchJsonTimeout(
+    `https://api.coingecko.com/api/v3/coins/${id}/market_chart/range?vs_currency=usd&from=${from}&to=${to}`
+  );
+  if (json && typeof json === "object") {
+    const prices = (json as { prices?: unknown }).prices;
+    if (Array.isArray(prices) && prices.length > 0) {
+      let best: number | null = null;
+      let bestDelta = Infinity;
+      for (const point of prices as unknown[]) {
+        if (!Array.isArray(point)) continue;
+        const t = Number(point[0]);
+        const p = Number(point[1]);
+        if (!Number.isFinite(t) || !Number.isFinite(p) || p <= 0) continue;
+        const delta = Math.abs(t - timestampMs);
+        if (delta < bestDelta) {
+          bestDelta = delta;
+          best = p;
+        }
+      }
+      if (best != null) return best;
+    }
+  }
+  return null;
+}
+
+/**
+ * Prix courant d'un symbole crypto (ex. BTCUSDT) : Binance d'abord, repli
+ * CoinGecko (USD ≈ USDT). `null` uniquement si toutes les sources échouent.
+ */
 export async function fetchBinancePrice(symbol: string): Promise<number | null> {
   const sym = symbol.trim().toUpperCase();
   if (!isValidSymbol(sym)) return null;
@@ -91,7 +151,7 @@ export async function fetchBinancePrice(symbol: string): Promise<number | null> 
     const price = Number((json as { price?: unknown }).price);
     if (Number.isFinite(price) && price > 0) return price;
   }
-  return null;
+  return fetchCoingeckoPriceUsd(sym);
 }
 
 /**
@@ -115,5 +175,7 @@ export async function fetchBinanceCloseAt(
     const close = Number(candle[4]);
     if (Number.isFinite(close) && close > 0) return close;
   }
+  const coingeckoClose = await fetchCoingeckoCloseAtUsd(sym, timestampMs);
+  if (coingeckoClose != null) return coingeckoClose;
   return fetchBinancePrice(sym);
 }

@@ -440,7 +440,7 @@ async function resolveRealQuestion(
     return {
       kind: "settled",
       resolution: evaluatePriceUp(reference, observed),
-      evidence: `${symbol} : ${formatRefPrice(reference)} → ${formatRefPrice(observed)} (bougie de clôture du ${q.resolvesAt.toISOString()})`,
+      evidence: `${symbol} : ${formatRefPrice(reference)} → ${formatRefPrice(observed)} (clôture du ${q.resolvesAt.toISOString()})`,
     };
   }
 
