@@ -69,6 +69,7 @@ export async function GET(req: NextRequest) {
       const rows = await db
         .select(publicQuestionColumns)
         .from(predictionQuestions)
+        .where(sql`${predictionQuestions.source} IS DISTINCT FROM 'legacy_draw' AND ${predictionQuestions.status} <> 'void'`)
         .orderBy(
           asc(sql`CASE ${predictionQuestions.status} WHEN 'open' THEN 0 ELSE 1 END`),
           asc(predictionQuestions.resolvesAt),

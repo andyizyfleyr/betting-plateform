@@ -63,7 +63,12 @@ export async function GET(req: NextRequest) {
   const status = req.nextUrl.searchParams.get("status");
   const category = req.nextUrl.searchParams.get("category");
 
-  const filters: SQL[] = [];
+  const filters: SQL[] = [
+    // Questions héritées « tirage » nettoyées (legacy_draw) et annulées (void)
+    // hors du catalogue joueur ; l'historique des paris n'est pas affecté.
+    sql`${predictionQuestions.source} IS DISTINCT FROM 'legacy_draw'`,
+    sql`${predictionQuestions.status} <> 'void'`,
+  ];
   if (status === "open" || status === "resolved") {
     filters.push(eq(predictionQuestions.status, status));
   }
