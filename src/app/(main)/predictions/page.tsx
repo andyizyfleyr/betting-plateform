@@ -466,7 +466,7 @@ function MultiChoiceQuestionCard({
         </span>
         <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
           <Clock className="h-3 w-3" strokeWidth={2.2} />
-          {live ? "En cours" : expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
+          {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
         </span>
       </div>
 
@@ -568,7 +568,7 @@ function BinaryQuestionCard({
         </span>
         <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
           <Clock className="h-3 w-3" strokeWidth={2.2} />
-          {live ? "En cours" : expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
+          {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
         </span>
       </div>
 

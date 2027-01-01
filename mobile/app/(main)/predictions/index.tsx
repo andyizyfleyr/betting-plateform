@@ -494,7 +494,7 @@ function MultiChoiceQuestionCard({
           <View style={styles.timeRow}>
             <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
             <Text style={styles.cardTimeText}>
-              {live ? "En cours" : expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
+              {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
             </Text>
           </View>
         </View>
@@ -722,7 +722,7 @@ function BinaryQuestionCard({
           <View style={styles.timeRow}>
             <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
             <Text style={styles.cardTimeText}>
-              {live ? "En cours" : expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
+              {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
             </Text>
           </View>
         </View>

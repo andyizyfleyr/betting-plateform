@@ -275,7 +275,7 @@ export default function PredictionDetailScreen() {
                   ? "Résolue"
                   : live
                     ? "En cours"
-                    : formatResolves(mergedQuestion.resolvesAt, nowMs)}
+                    : formatResolves(mergedQuestion.kickoffAt ?? mergedQuestion.resolvesAt, nowMs)}
               </Text>
             </View>
           ) : null}
