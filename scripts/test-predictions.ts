@@ -46,6 +46,34 @@ async function main() {
   check("over35 2–1 → no", evaluateEspnMatchOutcome("over35", 2, 1) === "no");
   check("over35 3–0 → no", evaluateEspnMatchOutcome("over35", 3, 0) === "no");
 
+  console.log("over45 / win2 / any_team_2 / cages inviolées :");
+  check("over45 3–2 → yes", evaluateEspnMatchOutcome("over45", 3, 2) === "yes");
+  check("over45 2–2 → no", evaluateEspnMatchOutcome("over45", 2, 2) === "no");
+  check("win2_home 2–0 → yes", evaluateEspnMatchOutcome("win2_home", 2, 0) === "yes");
+  check("win2_home 2–1 → no", evaluateEspnMatchOutcome("win2_home", 2, 1) === "no");
+  check("win2_away 0–3 → yes", evaluateEspnMatchOutcome("win2_away", 0, 3) === "yes");
+  check("win2_away 1–1 → no", evaluateEspnMatchOutcome("win2_away", 1, 1) === "no");
+  check("any_team_2 2–0 → yes", evaluateEspnMatchOutcome("any_team_2", 2, 0) === "yes");
+  check("any_team_2 1–1 → no", evaluateEspnMatchOutcome("any_team_2", 1, 1) === "no");
+  check("home_clean_sheet 2–0 → yes", evaluateEspnMatchOutcome("home_clean_sheet", 2, 0) === "yes");
+  check("home_clean_sheet 2–1 → no", evaluateEspnMatchOutcome("home_clean_sheet", 2, 1) === "no");
+  check("away_clean_sheet 0–1 → yes", evaluateEspnMatchOutcome("away_clean_sheet", 0, 1) === "yes");
+  check("away_clean_sheet 1–1 → no", evaluateEspnMatchOutcome("away_clean_sheet", 1, 1) === "no");
+
+  console.log("marchés temporels (mi-temps / premier but) :");
+  check("first_half_goal ht 1–0 → yes", evaluateEspnMatchOutcome("first_half_goal", 2, 1, { htHomeScore: 1, htAwayScore: 0 }) === "yes");
+  check("first_half_goal ht 0–0 → no", evaluateEspnMatchOutcome("first_half_goal", 2, 1, { htHomeScore: 0, htAwayScore: 0 }) === "no");
+  check("first_half_goal sans ht → null", evaluateEspnMatchOutcome("first_half_goal", 2, 1) === null);
+  check("second_half_goal ht 0–0, ft 2–1 → yes", evaluateEspnMatchOutcome("second_half_goal", 2, 1, { htHomeScore: 0, htAwayScore: 0 }) === "yes");
+  check("second_half_goal ht 2–1, ft 2–1 → no", evaluateEspnMatchOutcome("second_half_goal", 2, 1, { htHomeScore: 2, htAwayScore: 1 }) === "no");
+  check("second_half_goal sans ht → null", evaluateEspnMatchOutcome("second_half_goal", 2, 1) === null);
+  check("first_goal_home scorer home → yes", evaluateEspnMatchOutcome("first_goal_home", 2, 1, { firstGoalScorer: "home" }) === "yes");
+  check("first_goal_home scorer away → no", evaluateEspnMatchOutcome("first_goal_home", 1, 2, { firstGoalScorer: "away" }) === "no");
+  check("first_goal_away scorer away → yes", evaluateEspnMatchOutcome("first_goal_away", 1, 2, { firstGoalScorer: "away" }) === "yes");
+  check("first_goal_home 0–0 sans scorer → no", evaluateEspnMatchOutcome("first_goal_home", 0, 0) === "no");
+  check("first_goal_home buts sans chrono → null", evaluateEspnMatchOutcome("first_goal_home", 2, 1) === null);
+  check("first_goal_away scorer none → no", evaluateEspnMatchOutcome("first_goal_away", 0, 0, { firstGoalScorer: "none" }) === "no");
+
   console.log("price_up (clôture en hausse) :");
   check("réf 100 → 101 : yes", evaluatePriceUp(100, 101) === "yes");
   check("réf 100 → 99 : no", evaluatePriceUp(100, 99) === "no");

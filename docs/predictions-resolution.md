@@ -10,7 +10,7 @@ qui détermine comment son issue est calculée à l'échéance. Le paiement
 |---|---|---|
 | `draw` | Manuelles admin (post-basculement) | Tirage serveur historique (`resolveQuestion`, probabilités implicites pondérées par l'exposition bookmaker) |
 | `legacy_draw` | Anciennes questions fictives (nettoyées) | Masquées du catalogue joueur ; voir « Nettoyage des questions héritées » |
-| `espn_match` | 6 règles : `over25`, `btts`, `home_win`, `away_win`, `over35`, `draw` (voir « Titres ») | Score final du match réel : d'abord la ligne `matches` synchronisée (par `externalId`), repli direct sur le résumé ESPN (`fetchEspnMatchFinalState`) si le match n'est pas en base |
+| `espn_match` | 16 règles en 4 familles : buts, vainqueur, défenses, temps de jeu (voir « Titres ») | Score final du match réel : d'abord la ligne `matches` synchronisée (par `externalId`), repli direct sur le résumé ESPN (`fetchEspnMatchFinalState`) si le match n'est pas en base |
 | `espn_league_goals` | « Quel championnat produira le plus de buts… ? » (`rule = most_goals`, clés d'options = slugs ESPN) | Somme des buts des matchs terminés de chaque ligue dans la fenêtre `[createdAt, resolvesAt]` ; égalité → première option dans l'ordre |
 | `binance_price` | « Le Bitcoin clôturera-t-il en hausse… ? » (`rule = price_up`) | Prix figé à la création (`referenceValue`) vs clôture à l'échéance : bougie 1 min Binance, repli prix CoinGecko le plus proche de l'échéance (`fetchBinanceCloseAt`) |
 
@@ -44,11 +44,17 @@ combiné est intégralement annulé).
 
 Formulations courtes et explicites, générées par `buildMatchPredictionTitle` :
 
-- « Arsenal vs Ipswich : plus de 2,5 buts ? » (`over25`)
-- « Arsenal vs Ipswich : les deux équipes vont-elles marquer ? » (`btts`)
-- « Arsenal va-t-il battre Ipswich ? » (`home_win`) / « Ipswich va-t-il battre Arsenal ? » (`away_win`)
-- « Arsenal vs Ipswich : plus de 3,5 buts ? » (`over35`)
-- « Arsenal vs Ipswich : le match va-t-il se terminer par un nul ? » (`draw`)
+- Buts : `over25` / `over35` / `over45` (« plus de X buts ? »), `btts`
+  (« les deux équipes vont-elles marquer ? »), `any_team_2`
+  (« une équipe va-t-elle marquer au moins 2 buts ? »)
+- Vainqueur : `home_win` / `away_win` (« X va-t-il battre Y ? »),
+  `win2_home` / `win2_away` (« gagner par au moins 2 buts d'écart »),
+  `draw` (« le match va-t-il se terminer par un nul ? »)
+- Défenses : `home_clean_sheet` / `away_clean_sheet`
+  (« X va-t-il garder ses cages inviolées ? »)
+- Temps de jeu : `first_half_goal` / `second_half_goal`
+  (« un but en première / deuxième période ? »),
+  `first_goal_home` / `first_goal_away` (« X va-t-il marquer le premier but ? »)
 - « Le prix du Bitcoin va-t-il augmenter aujourd'hui ? »
 - « Quelle ligue marquera le plus de buts dans les 2 prochains jours ? »
 
@@ -61,12 +67,15 @@ A – B ? ») sont retitrées une fois par `ensurePredictionTitleFormatV2`
 Onglet Questions de l'admin → « Importer des prédictions (matchs réels) » :
 découverte du calendrier officiel par ligue/horizon
 (`discoverPredictionFixtures`, même flux que l'import des matchs), puis
-import par affiche — 6 types de questions au choix (`over25`, `btts`,
-`home_win`, `away_win`, `over35`, `draw`; cotes par défaut par règle,
-`MATCH_RULE_ODDS`) — via `importPredictionQuestion`, qui délègue à
+import par affiche — marché choisi dans un select par affiche
+(16 règles en 4 familles ; cotes par défaut par règle, `MATCH_RULE_ODDS`) — via `importPredictionQuestion`, qui délègue à
 `createEspnMatchPredictionQuestion` (dédupliquée par match + règle).
 La génération automatique fait aussi tourner ces règles d'une création
-à l'autre (`GEN_RULE_CYCLE`), une question par match.
+à l'autre (`GEN_RULE_CYCLE`), une question par match. Les marchés
+temporels lisent le score à la mi-temps (en base) et la chronologie
+vérifiée du résumé ESPN (`verifiedGoalSequence`) ; sans données
+fiables, la question reste en attente puis est annulée remboursée
+après le délai de grâce — jamais réglée sur une chronologie devinée.
 
 ## Génération automatique (`ensureOpenPredictions`)
 

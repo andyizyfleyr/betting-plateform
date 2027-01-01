@@ -1990,14 +1990,53 @@ type PredictionFixture = DiscoveredOfficialFixture & {
  * même patron que l'import des matchs : découverte ESPN puis création
  * d'une question liée au match (résolution automatique au score final).
  */
-const PREDICTION_RULE_BUTTONS: { rule: string; label: string; cls: string }[] = [
-  { rule: "over25", label: "Plus de 2,5 buts", cls: "bg-emerald-600 text-white active:scale-95" },
-  { rule: "home_win", label: "Victoire domicile", cls: "bg-ink text-white active:scale-95" },
-  { rule: "btts", label: "Les 2 équipes marquent", cls: "border border-edge bg-white text-ink active:scale-95" },
-  { rule: "away_win", label: "Victoire extérieure", cls: "border border-edge bg-white text-ink active:scale-95" },
-  { rule: "over35", label: "Plus de 3,5 buts", cls: "border border-edge bg-white text-ink active:scale-95" },
-  { rule: "draw", label: "Match nul", cls: "border border-edge bg-white text-ink active:scale-95" },
+const PREDICTION_MARKETS: {
+  group: string;
+  rules: { rule: string; label: string }[];
+}[] = [
+  {
+    group: "Buts",
+    rules: [
+      { rule: "over25", label: "Plus de 2,5 buts" },
+      { rule: "over35", label: "Plus de 3,5 buts" },
+      { rule: "over45", label: "Plus de 4,5 buts" },
+      { rule: "btts", label: "Les 2 équipes marquent" },
+      { rule: "any_team_2", label: "Une équipe marque 2+ buts" },
+    ],
+  },
+  {
+    group: "Vainqueur",
+    rules: [
+      { rule: "home_win", label: "Victoire domicile" },
+      { rule: "away_win", label: "Victoire extérieure" },
+      { rule: "win2_home", label: "Domicile gagne par 2+ buts" },
+      { rule: "win2_away", label: "Extérieur gagne par 2+ buts" },
+      { rule: "draw", label: "Match nul" },
+    ],
+  },
+  {
+    group: "Défenses",
+    rules: [
+      { rule: "home_clean_sheet", label: "Domicile sans encaisser" },
+      { rule: "away_clean_sheet", label: "Extérieur sans encaisser" },
+    ],
+  },
+  {
+    group: "Temps de jeu",
+    rules: [
+      { rule: "first_half_goal", label: "Un but en 1re période" },
+      { rule: "second_half_goal", label: "Un but en 2e période" },
+      { rule: "first_goal_home", label: "Premier but : domicile" },
+      { rule: "first_goal_away", label: "Premier but : extérieur" },
+    ],
+  },
 ];
+const PREDICTION_RULE_LABELS: Record<string, string> = Object.fromEntries(
+  PREDICTION_MARKETS.flatMap((g) => g.rules.map((r) => [r.rule, r.label]))
+);
+const PREDICTION_ALL_RULES: string[] = PREDICTION_MARKETS.flatMap((g) =>
+  g.rules.map((r) => r.rule)
+);
 
 function PredictionFixtureImporter({
   act,
@@ -2009,6 +2048,7 @@ function PredictionFixtureImporter({
   const [daysAhead, setDaysAhead] = useState<number>(7);
   const [loading, setLoading] = useState(false);
   const [fixtures, setFixtures] = useState<PredictionFixture[] | null>(null);
+  const [ruleByRef, setRuleByRef] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; msg: string } | null>(null);
   const autoLoadedRef = useRef(false);
 
@@ -2085,11 +2125,19 @@ function PredictionFixtureImporter({
             )
           : prev
       );
+      const nextOpen = PREDICTION_ALL_RULES.find(
+        (r) => r !== rule && !(f.predictionLinkedRules ?? []).includes(r)
+      );
+      if (nextOpen) {
+        setRuleByRef((prev) => ({ ...prev, [f.externalId]: nextOpen }));
+      }
     }
   };
 
+  const marketSelectCls =
+    "h-9 min-w-0 flex-1 rounded-lg border border-edge bg-white px-2 text-[11px] font-medium text-ink outline-none focus:border-emerald-600 disabled:opacity-50";
   const importBtnCls =
-    "inline-flex h-8 items-center gap-1 rounded-lg px-2.5 font-display text-[10.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-3 font-display text-[11px] font-semibold text-white transition-colors active:scale-95 disabled:cursor-not-allowed disabled:bg-edge disabled:text-mist";
 
   return (
     <div className="glass-card overflow-hidden rounded-2xl border-emerald-600/25">
@@ -2111,7 +2159,7 @@ function PredictionFixtureImporter({
               Importer des prédictions (matchs réels)
             </p>
             <p className="truncate text-[10px] text-mist">
-              Question créée depuis une vraie affiche — résolue automatiquement au score final
+              {"Choisis le marché de l'affiche, puis importe — résolution automatique au coup de sifflet final"}
             </p>
           </div>
         </div>
@@ -2181,7 +2229,7 @@ function PredictionFixtureImporter({
           ) : fixtures && fixtures.length === 0 ? (
             <p className="py-3 text-center text-[11px] text-mist">Aucun match à venir sur cette sélection.</p>
           ) : fixtures ? (
-            <div className="max-h-[380px] space-y-1.5 overflow-y-auto pr-1">
+            <div className="max-h-[480px] space-y-2 overflow-y-auto pr-1">
               {fixtures.map((f) => {
                 const linked = f.predictionLinkedRules ?? [];
                 const dateLabel = new Date(f.startsAt).toLocaleDateString("fr-FR", {
@@ -2192,46 +2240,80 @@ function PredictionFixtureImporter({
                   minute: "2-digit",
                 });
                 const isLive = f.status === "live";
+                const selectedRule =
+                  ruleByRef[f.externalId] ??
+                  PREDICTION_ALL_RULES.find((r) => !linked.includes(r)) ??
+                  "over25";
+                const selectedImported = linked.includes(selectedRule);
                 return (
                   <div
                     key={f.externalId}
-                    className="rounded-xl border border-edge bg-white px-3 py-2"
+                    className="rounded-xl border border-edge bg-white px-3 py-2.5"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-[11.5px] font-semibold text-ink">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 truncate text-[12px] font-semibold text-ink">
                         {f.homeTeam} vs {f.awayTeam}
                       </p>
-                      <p className="truncate text-[10px] text-mist">
-                        {f.leagueLabel} · {dateLabel}
-                        {isLive ? " · en cours" : ""}
-                      </p>
+                      <span className="shrink-0 rounded-md bg-elev px-1.5 py-0.5 text-[9.5px] font-medium text-mist">
+                        {dateLabel}
+                      </span>
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {PREDICTION_RULE_BUTTONS.map((rb) => {
-                        const done = linked.includes(rb.rule);
-                        return (
-                          <button
-                            key={rb.rule}
-                            type="button"
-                            disabled={done || isLive}
-                            onClick={() => void doImport(f, rb.rule)}
-                            className={cn(
-                              importBtnCls,
-                              done
-                                ? "bg-emerald-600/10 text-emerald-700"
-                                : rb.cls
-                            )}
+                    <p className="mt-0.5 truncate text-[10px] text-mist">
+                      {f.leagueLabel}
+                      {isLive ? " · en cours" : ""}
+                    </p>
+                    {linked.length > 0 ? (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {linked.map((r) => (
+                          <span
+                            key={r}
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5 text-[9.5px] font-medium text-emerald-700"
                           >
-                            {done ? (
-                              <>
-                                <CheckCircle2 size={12} /> Importée
-                              </>
-                            ) : (
-                              rb.label
-                            )}
-                          </button>
-                        );
-                      })}
+                            <CheckCircle2 size={11} />
+                            {PREDICTION_RULE_LABELS[r] ?? r}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="mt-2 flex items-center gap-2">
+                      <select
+                        aria-label="Marché de la prédiction"
+                        value={selectedRule}
+                        disabled={isLive}
+                        onChange={(e) =>
+                          setRuleByRef((prev) => ({
+                            ...prev,
+                            [f.externalId]: e.target.value,
+                          }))
+                        }
+                        className={marketSelectCls}
+                      >
+                        {PREDICTION_MARKETS.map((g) => (
+                          <optgroup key={g.group} label={g.group}>
+                            {g.rules.map((r) => {
+                              const done = linked.includes(r.rule);
+                              return (
+                                <option
+                                  key={r.rule}
+                                  value={r.rule}
+                                  disabled={done}
+                                >
+                                  {r.label}
+                                  {done ? " — importée" : ""}
+                                </option>
+                              );
+                            })}
+                          </optgroup>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={isLive || selectedImported}
+                        onClick={() => void doImport(f, selectedRule)}
+                        className={importBtnCls}
+                      >
+                        Importer
+                      </button>
                     </div>
                   </div>
                 );

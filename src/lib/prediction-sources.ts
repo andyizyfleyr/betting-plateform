@@ -16,11 +16,25 @@
 export type EspnMatchRule = "over25" | "home_win";
 
 /** Issue Oui/Non d'une question binaire liée à un match réel terminé. */
+/**
+ * Données temporelles optionnelles (mi-temps, premier buteur) lues dans le
+ * résumé ESPN / la base. Absentes → les marchés concernés retournent
+ * `null` (question en attente, jamais devinée).
+ */
+export interface EspnMatchExtraData {
+  htHomeScore?: number | null;
+  htAwayScore?: number | null;
+  /** Équipe du premier but vérifié ; "none" = match sans aucun but. */
+  firstGoalScorer?: "home" | "away" | "none" | null;
+}
+
 export function evaluateEspnMatchOutcome(
   rule: string,
   homeScore: number,
-  awayScore: number
-): "yes" | "no" {
+  awayScore: number,
+  extra?: EspnMatchExtraData
+): "yes" | "no" | null {
+  const total = homeScore + awayScore;
   if (rule === "home_win") {
     return homeScore > awayScore ? "yes" : "no";
   }
@@ -30,15 +44,49 @@ export function evaluateEspnMatchOutcome(
   if (rule === "draw") {
     return homeScore === awayScore ? "yes" : "no";
   }
+  if (rule === "win2_home") {
+    return homeScore - awayScore >= 2 ? "yes" : "no";
+  }
+  if (rule === "win2_away") {
+    return awayScore - homeScore >= 2 ? "yes" : "no";
+  }
+  if (rule === "home_clean_sheet") {
+    return awayScore === 0 ? "yes" : "no";
+  }
+  if (rule === "away_clean_sheet") {
+    return homeScore === 0 ? "yes" : "no";
+  }
+  if (rule === "any_team_2") {
+    return homeScore >= 2 || awayScore >= 2 ? "yes" : "no";
+  }
   if (rule === "btts") {
     // Les deux équipes marquent (≥ 1 but chacune).
     return homeScore > 0 && awayScore > 0 ? "yes" : "no";
   }
+  if (rule === "over45") {
+    return total > 4 ? "yes" : "no";
+  }
   if (rule === "over35") {
-    return homeScore + awayScore > 3 ? "yes" : "no";
+    return total > 3 ? "yes" : "no";
+  }
+  if (rule === "first_half_goal" || rule === "second_half_goal") {
+    const htHome = extra?.htHomeScore;
+    const htAway = extra?.htAwayScore;
+    if (htHome == null || htAway == null) return null;
+    const htGoals = htHome + htAway;
+    const inPeriod = rule === "first_half_goal" ? htGoals : total - htGoals;
+    return inPeriod >= 1 ? "yes" : "no";
+  }
+  if (rule === "first_goal_home" || rule === "first_goal_away") {
+    const scorer = extra?.firstGoalScorer;
+    if (scorer === "home") return rule === "first_goal_home" ? "yes" : "no";
+    if (scorer === "away") return rule === "first_goal_away" ? "yes" : "no";
+    if (scorer === "none") return "no";
+    // Chronologie inconnue : seul un 0-0 tranche (personne n'a marqué).
+    return total === 0 ? "no" : null;
   }
   // "over25" (défaut) : plus de 2,5 buts dans le match.
-  return homeScore + awayScore > 2 ? "yes" : "no";
+  return total > 2 ? "yes" : "no";
 }
 
 /** Issue « prix en hausse » : strictement supérieur à la référence figée. */
