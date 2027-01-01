@@ -1981,6 +1981,271 @@ export function MatchControls({
 /* ---------------- Pronostics ---------------- */
 
 
+type PredictionFixture = DiscoveredOfficialFixture & {
+  predictionLinkedRules?: string[];
+};
+
+/**
+ * Import de questions de prédiction depuis le calendrier officiel —
+ * même patron que l'import des matchs : découverte ESPN puis création
+ * d'une question liée au match (résolution automatique au score final).
+ */
+function PredictionFixtureImporter({
+  act,
+}: {
+  act: (p: Record<string, unknown>, key: string, msg: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [leagueSlug, setLeagueSlug] = useState<string>("all");
+  const [daysAhead, setDaysAhead] = useState<number>(7);
+  const [loading, setLoading] = useState(false);
+  const [fixtures, setFixtures] = useState<PredictionFixture[] | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; msg: string } | null>(null);
+  const autoLoadedRef = useRef(false);
+
+  const loadFixtures = useCallback(async (slug: string, days: number) => {
+    setLoading(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "discoverPredictionFixtures",
+          leagueSlug: slug,
+          daysAhead: days,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        reachable?: boolean;
+        fixtures?: PredictionFixture[];
+      };
+      if (!res.ok) throw new Error(data.error ?? "Impossible de charger le calendrier");
+      setFixtures(data.fixtures ?? []);
+      if (data.reachable === false) {
+        setFeedback({ kind: "err", msg: "Calendrier officiel injoignable pour le moment" });
+      }
+    } catch (e) {
+      setFeedback({
+        kind: "err",
+        msg: e instanceof Error ? e.message : "Erreur de connexion au calendrier officiel",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open || autoLoadedRef.current) return;
+    autoLoadedRef.current = true;
+    const t = setTimeout(() => {
+      void loadFixtures("all", 7);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [open, loadFixtures]);
+
+  const doImport = async (f: PredictionFixture, rule: "over25" | "home_win") => {
+    const ok = await act(
+      {
+        action: "importPredictionQuestion",
+        rule,
+        fixture: {
+          externalId: f.externalId,
+          externalLeague: f.externalLeague,
+          homeTeam: f.homeTeam,
+          awayTeam: f.awayTeam,
+          startsAt: f.startsAt,
+        },
+      },
+      `imp-pred-${f.externalId}-${rule}`,
+      "Question importée"
+    );
+    if (ok) {
+      setFixtures((prev) =>
+        prev
+          ? prev.map((x) =>
+              x.externalId === f.externalId
+                ? {
+                    ...x,
+                    predictionLinkedRules: [
+                      ...new Set([...(x.predictionLinkedRules ?? []), rule]),
+                    ],
+                  }
+                : x
+            )
+          : prev
+      );
+    }
+  };
+
+  const importBtnCls =
+    "inline-flex h-8 items-center gap-1 rounded-lg px-2.5 font-display text-[10.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+
+  return (
+    <div className="glass-card overflow-hidden rounded-2xl border-emerald-600/25">
+      <button
+        type="button"
+        onClick={() => {
+          const next = !open;
+          setOpen(next);
+          if (next && fixtures === null && !loading) {
+            void loadFixtures(leagueSlug, daysAhead);
+          }
+        }}
+        className="flex w-full items-center justify-between px-4 py-3.5 text-left"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <CalendarPlus className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.4} />
+          <div className="min-w-0">
+            <p className="truncate font-display text-[11.5px] font-medium text-ink">
+              Importer des prédictions (matchs réels)
+            </p>
+            <p className="truncate text-[10px] text-mist">
+              Question créée depuis une vraie affiche — résolue automatiquement au score final
+            </p>
+          </div>
+        </div>
+        <ChevronDown
+          className={cn("h-4 w-4 shrink-0 text-dim transition-transform", open && "rotate-180")}
+          strokeWidth={2.2}
+        />
+      </button>
+
+      {open && (
+        <div className="space-y-3 border-t border-edge p-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={leagueSlug}
+              onChange={(e) => {
+                const next = e.target.value;
+                setLeagueSlug(next);
+                void loadFixtures(next, daysAhead);
+              }}
+              className="h-10 min-w-[180px] flex-1 rounded-xl border border-edge bg-white px-3 text-[11px] font-medium text-ink outline-none focus:border-emerald-600"
+            >
+              <option value="all">Toutes les grandes compétitions</option>
+              {OFFERED_SOCCER_LEAGUES.map((lg) => (
+                <option key={lg.slug} value={lg.slug}>
+                  {lg.label}
+                </option>
+              ))}
+            </select>
+            <div className="flex items-center gap-1 rounded-xl border border-edge bg-elev p-1">
+              {[
+                { d: 1, label: "24h" },
+                { d: 3, label: "3 j" },
+                { d: 7, label: "7 j" },
+                { d: 14, label: "14 j" },
+              ].map(({ d, label }) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => {
+                    setDaysAhead(d);
+                    void loadFixtures(leagueSlug, d);
+                  }}
+                  className={cn(
+                    "h-8 rounded-lg px-2.5 font-display text-[10.5px] transition-colors",
+                    daysAhead === d ? "bg-ink font-medium text-white" : "font-medium text-mist"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {feedback ? (
+            <p
+              className={cn(
+                "rounded-xl px-3 py-2 text-[11px] font-medium",
+                feedback.kind === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+              )}
+            >
+              {feedback.msg}
+            </p>
+          ) : null}
+
+          {loading ? (
+            <p className="py-3 text-center text-[11px] text-mist">Chargement du calendrier officiel…</p>
+          ) : fixtures && fixtures.length === 0 ? (
+            <p className="py-3 text-center text-[11px] text-mist">Aucun match à venir sur cette sélection.</p>
+          ) : fixtures ? (
+            <div className="max-h-[380px] space-y-1.5 overflow-y-auto pr-1">
+              {fixtures.map((f) => {
+                const linked = f.predictionLinkedRules ?? [];
+                const dateLabel = new Date(f.startsAt).toLocaleDateString("fr-FR", {
+                  weekday: "short",
+                  day: "2-digit",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+                const isLive = f.status === "live";
+                return (
+                  <div
+                    key={f.externalId}
+                    className="flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-white px-3 py-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[11.5px] font-semibold text-ink">
+                        {f.homeTeam} vs {f.awayTeam}
+                      </p>
+                      <p className="truncate text-[10px] text-mist">
+                        {f.leagueLabel} · {dateLabel}
+                        {isLive ? " · en cours" : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={linked.includes("over25") || isLive}
+                      onClick={() => void doImport(f, "over25")}
+                      className={cn(
+                        importBtnCls,
+                        linked.includes("over25")
+                          ? "bg-emerald-600/10 text-emerald-700"
+                          : "bg-emerald-600 text-white active:scale-95"
+                      )}
+                    >
+                      {linked.includes("over25") ? (
+                        <>
+                          <CheckCircle2 size={12} /> Importée
+                        </>
+                      ) : (
+                        "Plus de 2,5 buts"
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={linked.includes("home_win") || isLive}
+                      onClick={() => void doImport(f, "home_win")}
+                      className={cn(
+                        importBtnCls,
+                        linked.includes("home_win")
+                          ? "bg-emerald-600/10 text-emerald-700"
+                          : "bg-ink text-white active:scale-95"
+                      )}
+                    >
+                      {linked.includes("home_win") ? (
+                        <>
+                          <CheckCircle2 size={12} /> Importée
+                        </>
+                      ) : (
+                        "Victoire domicile"
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function QuestionsTab({
   questions,
   busy,
@@ -2093,6 +2358,7 @@ export function QuestionsTab({
 
   return (
     <div className="flex flex-col gap-3">
+      <PredictionFixtureImporter act={act} />
       <div className="glass-card overflow-hidden rounded-2xl">
         <button
           type="button"
