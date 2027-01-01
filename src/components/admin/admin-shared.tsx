@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType } from "react";
 import {
+  Coins,
   MessageSquare,
   BarChart3,
   Brain,
@@ -35,6 +36,7 @@ export type TabKey =
   | "bets"
   | "deposits"
   | "sms"
+  | "crypto"
   | "database"
   | "audit"
   | "content"
@@ -62,6 +64,7 @@ export const TABS: {
   { key: "deposits", label: "Finance", title: "Trésorerie · Dépôts & Retraits", href: "/admin/deposits", Icon: CircleDollarSign },
   { key: "users", label: "Joueurs", title: "Comptes joueurs", href: "/admin/users", Icon: Users },
   { key: "sms", label: "Paiement SMS", title: "Paiement par SMS", href: "/admin/sms-payments", Icon: MessageSquare },
+  { key: "crypto", label: "Dépôt USDT", title: "Dépôt USDT (TRON)", href: "/admin/crypto-payments", Icon: Coins },
   { key: "ml", label: "IA & ML", title: "Intelligence artificielle & Modèles", href: "/admin/ml", Icon: Brain },
   { key: "database", label: "Base de données", title: "Base de données", href: "/admin/database", Icon: Database },
   { key: "audit", label: "Journal", title: "Journal d’audit", href: "/admin/audit", Icon: History },

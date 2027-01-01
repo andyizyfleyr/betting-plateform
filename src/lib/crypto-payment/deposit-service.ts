@@ -19,6 +19,7 @@ import {
 import {
   cryptoPaymentSettings,
   cryptoReceivingAddress,
+  cryptoSettingsEnabled,
   microToUsdtNumber,
   normalizeTxHash,
   usdtToMicro,
@@ -131,7 +132,7 @@ export async function createCryptoDeposit(input: {
   // Lecture sync du réglage : sans cache chaud on retomberait sur « désactivé ».
   await ensureAdminSettingsWarm({ keys: ["crypto_payment"] });
   const settings = cryptoPaymentSettings();
-  if (!settings.enabled) {
+  if (!cryptoSettingsEnabled()) {
     return { ok: false, status: 403, error: "Le dépôt USDT est désactivé", code: "CRYPTO_DISABLED" };
   }
   const receivingAddress = cryptoReceivingAddress();

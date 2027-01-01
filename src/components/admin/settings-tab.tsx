@@ -258,7 +258,8 @@ const PAYMENT_LABELS: Record<string, string> = {
   mobile_money: "Mobile Money",
   sepa: "Virement SEPA",
   gift_card: "Carte cadeau",
-  crypto: "USDT (TRON)",
+  // Pas de « crypto » ici : le dépôt USDT se configure dans son onglet dédié
+  // (« Dépôt USDT »), avec taux et adresse. Cette case générique ne pilotait rien.
 };
 
 const NOTIFICATION_LABELS: Record<string, string> = {

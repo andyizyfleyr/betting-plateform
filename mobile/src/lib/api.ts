@@ -457,6 +457,8 @@ export interface CryptoPaymentInfo {
 
 export interface CryptoPublicConfig {
   enabled: boolean;
+  settingsEnabled?: boolean;
+  addressConfigured?: boolean;
   network: string;
   token: string;
   contractAddress: string;
@@ -1211,6 +1213,7 @@ export const api = {
           sepa: boolean;
           gift_card: boolean;
           sms: boolean;
+          crypto?: boolean;
         };
       }>("/api/payments"),
     create: (

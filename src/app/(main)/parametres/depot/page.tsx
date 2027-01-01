@@ -110,6 +110,7 @@ export default function DepositPage() {
           sms: r.manualMethods?.sms ?? false,
           crypto: r.manualMethods?.crypto ?? false,
         });
+        if (r.manualMethods?.crypto) setCryptoEnabled(true);
         setMobileMoneyAccounts(r.mobileMoneyAccounts ?? []);
         setConfigError(false);
       })
@@ -121,7 +122,7 @@ export default function DepositPage() {
       .config()
       .then((r) => {
         if (!active) return;
-        setCryptoEnabled(Boolean(r.enabled));
+        setCryptoEnabled((prev) => prev || Boolean(r.enabled));
         setCryptoRate(Number(r.usdtEurRate) || 0);
       })
       .catch(() => {
