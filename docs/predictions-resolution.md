@@ -70,6 +70,23 @@ Formulations courtes et explicites, générées par `buildMatchPredictionTitle` 
   marquer ? ») — résolus uniquement depuis la chronologie des buts
   vérifiée (`buildPlayerGoalCounts`) ; sans comptages fiables, la
   question attend puis est annulée remboursée, jamais devinée.
+- Joueurs **nommés** (`<base>:<home|away>:<nom>`, nom libre) :
+  `player_anytime` (« Kylian Mbappé va-t-il marquer au moins un
+  but ? »), `player_brace` (« au moins 2 buts ? »),
+  `player_hattrick` (« un triplé ? ») — buts du joueur dans la
+  chronologie vérifiée (absent des comptages = 0 but) ;
+  `gk_clean_sheet` (« Thibaut Courtois va-t-il garder ses cages
+  inviolées ? ») et `gk_saves_over` (« plus de 3,5 arrêts ? »,
+  ligne figée dans `referenceValue`, stats `savesHome/savesAway`).
+  La génération automatique propose ces marchés pour les stars
+  curatées des grands clubs suivis (`STAR_SCORERS` /
+  `STAR_GOALKEEPERS` dans `predictions.ts`) avec repli générique si
+  l'équipe n'est pas dans la table ; l'import admin permet tout
+  joueur (groupe « Joueurs nommés / gardiens », nom + côté saisis).
+  Tarification modèle : buteur vedette ≈ 38 % des buts attendus de
+  son équipe (Poisson joueur), gardien depuis la grille / Poisson
+  d'arrêts (λ ≈ 3,1) — le catalogue 1XBet parsé ne cote pas les
+  joueurs nommés.
 - « Le prix du Bitcoin va-t-il augmenter aujourd'hui ? »
 - « Quelle ligue marquera le plus de buts dans les 2 prochains jours ? »
 

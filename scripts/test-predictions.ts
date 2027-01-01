@@ -7,7 +7,9 @@ import {
   evaluateEspnMatchOutcome,
   evaluatePriceUp,
   isRealEspnFixtureRef,
+  parsePlayerMarketRule,
   pickMostGoalsWinner,
+  playerGoalsInCounts,
 } from "../src/lib/prediction-sources";
 import {
   bookmakerYesProbability,
@@ -164,6 +166,17 @@ async function main() {
   const hattrickP = evenMatch ? ruleYesProbability("any_player_hattrick", evenMatch) : 0;
   const twoScorersP = evenMatch ? ruleYesProbability("any_two_scorers", evenMatch) : 0;
   check("marchés joueurs : triplé < doublé < deux buteurs", hattrickP < braceP && braceP < twoScorersP, `${hattrickP.toFixed(3)}/${braceP.toFixed(3)}/${twoScorersP.toFixed(3)}`);
+  const anytimeStrong = strongHome ? ruleYesProbability("player_anytime:home:Kylian Mbappé", strongHome) : 0;
+  const anytimeEven = evenMatch ? ruleYesProbability("player_anytime:home:Kylian Mbappé", evenMatch) : 0;
+  check("buteur vedette : anytime favori > match équilibré", anytimeStrong > anytimeEven, `${anytimeStrong.toFixed(3)}/${anytimeEven.toFixed(3)}`);
+  const braceNamed = strongHome ? ruleYesProbability("player_brace:home:Kylian Mbappé", strongHome) : 0;
+  const hattrickNamed = strongHome ? ruleYesProbability("player_hattrick:home:Kylian Mbappé", strongHome) : 0;
+  check("nommés : triplé < doublé < anytime", hattrickNamed < braceNamed && braceNamed < anytimeStrong);
+  const gkCsStrong = strongHome ? ruleYesProbability("gk_clean_sheet:home:Thibaut Courtois", strongHome) : 0;
+  const gkCsEven = evenMatch ? ruleYesProbability("gk_clean_sheet:home:Thibaut Courtois", evenMatch) : 0;
+  check("gardien : cages inviolées plus probables face à faible adv.", gkCsStrong > gkCsEven, `${gkCsStrong.toFixed(3)}/${gkCsEven.toFixed(3)}`);
+  const savesP = evenMatch ? ruleYesProbability("gk_saves_over:home:Thibaut Courtois", evenMatch, 3.5) : 0;
+  check("arrêts > 3,5 (λ≈3,1) ∈ (0,3 ; 0,55)", savesP > 0.3 && savesP < 0.55, `p=${savesP.toFixed(3)}`);
   const resultBttsHomeP = strongHome ? ruleYesProbability("result_btts_home", strongHome) : 0;
   check("résultat+BTTS domicile (favori) ∈ (0,15 ; 0,45)", resultBttsHomeP > 0.15 && resultBttsHomeP < 0.45, `p=${resultBttsHomeP.toFixed(3)}`);
 
@@ -253,6 +266,25 @@ async function main() {
   check("mi-temps domicile direct ∈ (0,44 ; 0,46)", pHtHome != null && pHtHome > 0.44 && pHtHome < 0.46, `p=${pHtHome}`);
   check("marché joueur non coté direct → null", bookmakerYesProbability("any_player_brace", quote, gameLines) === null);
   check("deux buteurs non coté direct → null", bookmakerYesProbability("any_two_scorers", quote, gameLines) === null);
+
+  console.log("marchés joueurs/gardiens nommés :");
+  check("parse player_brace:home:Kylian Mbappé", parsePlayerMarketRule("player_brace:home:Kylian Mbappé")?.name === "Kylian Mbappé");
+  check("parse sans nom → null", parsePlayerMarketRule("player_brace:home:") === null);
+  check("parse côté invalide → null", parsePlayerMarketRule("player_brace:mid:X") === null);
+  check("parse règle fixe → null", parsePlayerMarketRule("over25") === null);
+  check("comptages insensibles à la casse", playerGoalsInCounts({ "kylian mbappé": 2 }, "Kylian Mbappé") === 2);
+  check("joueur absent des comptages → 0", playerGoalsInCounts({ Autre: 1 }, "Kylian Mbappé") === 0);
+  check("comptages null → null", playerGoalsInCounts(null, "Kylian Mbappé") === null);
+  check("Mbappé doublé → anytime yes", evaluateEspnMatchOutcome("player_anytime:away:Kylian Mbappé", 1, 2, { playerGoalCounts: { "Kylian Mbappé": 2 } }) === "yes");
+  check("Mbappé doublé → brace yes", evaluateEspnMatchOutcome("player_brace:away:Kylian Mbappé", 1, 2, { playerGoalCounts: { "Kylian Mbappé": 2 } }) === "yes");
+  check("Mbappé doublé → hattrick no", evaluateEspnMatchOutcome("player_hattrick:away:Kylian Mbappé", 1, 2, { playerGoalCounts: { "Kylian Mbappé": 2 } }) === "no");
+  check("Yamal absent (0 but) → anytime no", evaluateEspnMatchOutcome("player_anytime:home:Lamine Yamal", 0, 0, { playerGoalCounts: {} }) === "no");
+  check("sans comptages vérifiés → null", evaluateEspnMatchOutcome("player_anytime:home:Lamine Yamal", 2, 0) === null);
+  check("Courtois cages inviolées (adv 0) → yes", evaluateEspnMatchOutcome("gk_clean_sheet:home:Thibaut Courtois", 2, 0) === "yes");
+  check("Courtois encaisse (adv 2) → no", evaluateEspnMatchOutcome("gk_clean_sheet:home:Thibaut Courtois", 2, 2) === "no");
+  check("arrêts 5 > 3,5 → yes", evaluateEspnMatchOutcome("gk_saves_over:away:Thibaut Courtois", 1, 1, { savesAway: 5, line: 3.5 }) === "yes");
+  check("arrêts 3 > 3,5 → no", evaluateEspnMatchOutcome("gk_saves_over:away:Thibaut Courtois", 1, 1, { savesAway: 3, line: 3.5 }) === "no");
+  check("arrêts inconnus → null", evaluateEspnMatchOutcome("gk_saves_over:away:Thibaut Courtois", 1, 1, { line: 3.5 }) === null);
 
   console.log("aucune prédiction sur les matchs virtuels :");
   check("match réel manual + externalId → accepté", isRealEspnFixtureRef({ externalId: "704545", source: "manual" }));

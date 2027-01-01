@@ -17,7 +17,9 @@ import {
   fetchBinanceCloseAt,
   fetchBinancePrice,
   isRealEspnFixtureRef,
+  parsePlayerMarketRule,
   pickMostGoalsWinner,
+  playerGoalsInCounts,
   type EspnMatchExtraData,
 } from "@/lib/prediction-sources";
 import {
@@ -399,6 +401,8 @@ interface RealMatchLite {
     cornersAway: number | null;
     yellowCardsHome: number | null;
     yellowCardsAway: number | null;
+    savesHome: number | null;
+    savesAway: number | null;
   } | null;
   redHome: number;
   redAway: number;
@@ -469,6 +473,24 @@ function settleStatsSuffix(rule: string, extra: EspnMatchExtraData): string {
     extra.cardsAway != null
   ) {
     return ` (cartons ${extra.cardsHome}–${extra.cardsAway})`;
+  }
+  const named = parsePlayerMarketRule(rule);
+  if (named) {
+    if (named.base === "gk_saves_over") {
+      const saves = named.side === "home" ? extra.savesHome : extra.savesAway;
+      return saves != null ? ` (${saves} arrêts de ${named.name})` : "";
+    }
+    if (
+      named.base === "player_anytime" ||
+      named.base === "player_brace" ||
+      named.base === "player_hattrick"
+    ) {
+      const goals = playerGoalsInCounts(extra.playerGoalCounts, named.name);
+      if (goals != null && goals > 0) {
+        return ` · ${named.name} (${goals} but${goals > 1 ? "s" : ""})`;
+      }
+    }
+    return "";
   }
   if (
     (rule === "any_player_brace" || rule === "any_player_hattrick") &&
@@ -609,6 +631,8 @@ async function resolveRealQuestion(
         stats?.yellowCardsAway != null
           ? stats.yellowCardsAway + (m.redAway ?? 0)
           : null,
+      savesHome: stats?.savesHome ?? null,
+      savesAway: stats?.savesAway ?? null,
       playerGoalCounts: buildPlayerGoalCounts(
         m.homeScore,
         m.awayScore,
@@ -684,6 +708,8 @@ async function resolveRealQuestion(
         feedStats?.yellowCardsAway != null
           ? feedStats.yellowCardsAway + feed.redAway
           : null,
+      savesHome: feedStats?.savesHome ?? null,
+      savesAway: feedStats?.savesAway ?? null,
       playerGoalCounts: buildPlayerGoalCounts(
         feed.homeScore,
         feed.awayScore,
@@ -995,11 +1021,7 @@ export async function ensurePredictionOddsV3(): Promise<void> {
 
     let changed = 0;
     for (const q of open) {
-      const rule = (PREDICTION_MATCH_RULES as readonly string[]).includes(
-        q.rule
-      )
-        ? q.rule
-        : "over25";
+      const rule = isValidMatchRule(q.rule) ? q.rule : "over25";
       const m = q.sourceRef ? matchByRef.get(q.sourceRef) : undefined;
       let homeTeam = "";
       let awayTeam = "";
@@ -1258,6 +1280,18 @@ export const PREDICTION_MATCH_RULES = [
 ] as const;
 export type PredictionMatchRule = (typeof PREDICTION_MATCH_RULES)[number];
 
+/**
+ * Règle acceptée : règle fixe du catalogue, ou règle nommée joueur/gardien
+ * `<base>:<home|away>:<nom>` (parsée et bornée par `parsePlayerMarketRule`).
+ */
+export function isValidMatchRule(rule: unknown): rule is string {
+  if (typeof rule !== "string" || !rule) return false;
+  return (
+    (PREDICTION_MATCH_RULES as readonly string[]).includes(rule) ||
+    parsePlayerMarketRule(rule) != null
+  );
+}
+
 /** Cotes fixes par défaut selon la règle (bookmaker à cote fixe). */
 /**
  * Table fixe de SECOURS, utilisée uniquement quand les cotes 1X2 du match
@@ -1293,6 +1327,12 @@ const MATCH_RULE_ODDS: Record<string, { yes: number; no: number }> = {
   any_player_brace: { yes: 4.2, no: 1.28 },
   any_player_hattrick: { yes: 9.5, no: 1.1 },
   any_two_scorers: { yes: 1.65, no: 1.9 },
+  // Bases des marchés nommés (<base>:<côté>:<joueur>) — repli par préfixe.
+  player_anytime: { yes: 2.1, no: 1.65 },
+  player_brace: { yes: 5.2, no: 1.2 },
+  player_hattrick: { yes: 15, no: 1.06 },
+  gk_clean_sheet: { yes: 2.3, no: 1.55 },
+  gk_saves_over: { yes: 1.8, no: 1.9 },
 };
 
 function frLine(line: number): string {
@@ -1305,6 +1345,21 @@ export function buildMatchPredictionTitle(
   awayTeam: string,
   opts?: { line?: number | null }
 ): string {
+  const named = parsePlayerMarketRule(rule);
+  if (named) {
+    switch (named.base) {
+      case "player_anytime":
+        return `${named.name} va-t-il marquer au moins un but ?`;
+      case "player_brace":
+        return `${named.name} va-t-il marquer au moins 2 buts ?`;
+      case "player_hattrick":
+        return `${named.name} va-t-il inscrire un triplé ?`;
+      case "gk_clean_sheet":
+        return `${named.name} va-t-il garder ses cages inviolées ?`;
+      case "gk_saves_over":
+        return `${named.name} va-t-il faire plus de ${frLine(opts?.line ?? 3.5)} arrêts ?`;
+    }
+  }
   switch (rule) {
     case "home_win":
       return `${homeTeam} va-t-il battre ${awayTeam} ?`;
@@ -1386,8 +1441,14 @@ async function computeEspnQuestionOdds(
   // imposer sa ligne centrale (voir ci-dessous), toujours reflétée dans
   // le titre et `referenceValue`.
   let line: number | null =
-    rule === "corners_over" ? 9.5 : rule === "cards_over" ? 3.5 : null;
-  const fallbackOdds = MATCH_RULE_ODDS[rule] ?? { yes: 1.72, no: 1.81 };
+    rule === "corners_over"
+      ? 9.5
+      : rule === "cards_over" || rule.startsWith("gk_saves_over:")
+        ? 3.5
+        : null;
+  const fallbackOdds =
+    MATCH_RULE_ODDS[rule] ??
+    MATCH_RULE_ODDS[rule.split(":")[0]] ?? { yes: 1.72, no: 1.81 };
   const pricing =
     input.oddsHome != null && input.oddsAway != null
       ? fitMatchPricing({
@@ -1484,10 +1545,7 @@ export async function createEspnMatchPredictionQuestion(
     return { created: false };
   }
   const rule =
-    input.rule &&
-    (PREDICTION_MATCH_RULES as readonly string[]).includes(input.rule)
-      ? input.rule
-      : "over25";
+    input.rule && isValidMatchRule(input.rule) ? input.rule : "over25";
   const odds = await computeEspnQuestionOdds(
     {
       rule,
@@ -1568,14 +1626,103 @@ const GEN_RULE_CYCLE: string[] = [
   "over25",
   "home_clean_sheet",
   "cards_over",
+  "star_anytime_home",
   "second_half_goal",
   "first_goal_away",
+  "star_brace_away",
+  "star_gk_home",
+  "star_gk_saves_away",
+  "star_anytime_away",
 ];
 let genRuleCursor = 0;
 
+/**
+ * Stars curatées des grands clubs des ligues suivies (buteur vedette et
+ * gardien n°1), pour les marchés nommés de la génération automatique.
+ * Correspondance par fragment de nom d'équipe normalisé ; une équipe
+ * absente de la table retombe sur le marché générique équivalent.
+ * L'admin peut créer n'importe quel marché nommé via l'import (nom libre).
+ */
+const STAR_SCORERS: Array<{ club: string; player: string }> = [
+  { club: "real madrid", player: "Kylian Mbappé" },
+  { club: "fc barcelone", player: "Lamine Yamal" },
+  { club: "barcelone", player: "Lamine Yamal" },
+  { club: "barca", player: "Lamine Yamal" },
+  { club: "manchester city", player: "Erling Haaland" },
+  { club: "liverpool", player: "Mohamed Salah" },
+  { club: "arsenal", player: "Bukayo Saka" },
+  { club: "chelsea", player: "Cole Palmer" },
+  { club: "bayern", player: "Harry Kane" },
+  { club: "dortmund", player: "Serhou Guirassy" },
+  { club: "leverkusen", player: "Patrik Schick" },
+  { club: "inter milan", player: "Lautaro Martínez" },
+  { club: "inter", player: "Lautaro Martínez" },
+  { club: "ac milan", player: "Rafael Leão" },
+  { club: "milan", player: "Rafael Leão" },
+  { club: "naples", player: "Romelu Lukaku" },
+  { club: "atletico", player: "Julián Álvarez" },
+  { club: "paris", player: "Ousmane Dembélé" },
+  { club: "marseille", player: "Mason Greenwood" },
+  { club: "lille", player: "Olivier Giroud" },
+];
+
+const STAR_GOALKEEPERS: Array<{ club: string; player: string }> = [
+  { club: "real madrid", player: "Thibaut Courtois" },
+  { club: "manchester city", player: "Gianluigi Donnarumma" },
+  { club: "liverpool", player: "Alisson Becker" },
+  { club: "arsenal", player: "David Raya" },
+  { club: "bayern", player: "Manuel Neuer" },
+  { club: "dortmund", player: "Gregor Kobel" },
+  { club: "inter", player: "Yann Sommer" },
+  { club: "ac milan", player: "Mike Maignan" },
+  { club: "milan", player: "Mike Maignan" },
+  { club: "naples", player: "Alex Meret" },
+  { club: "paris", player: "Lucas Chevalier" },
+  { club: "atletico", player: "Jan Oblak" },
+];
+
+function normalizeClubName(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function pickStar(
+  table: Array<{ club: string; player: string }>,
+  team: string
+): string | null {
+  const t = normalizeClubName(team);
+  const hit = table.find((e) => t.includes(e.club));
+  return hit ? hit.player : null;
+}
+
+/** Marchés nommés du cycle : pseudo-règles résolues en joueur nommé ou repli générique. */
+function resolveGeneratedRule(cycleRule: string, f: UpcomingFixtureLite): string {
+  const scorerHome = pickStar(STAR_SCORERS, f.homeTeam);
+  const scorerAway = pickStar(STAR_SCORERS, f.awayTeam);
+  const gkHome = pickStar(STAR_GOALKEEPERS, f.homeTeam);
+  const gkAway = pickStar(STAR_GOALKEEPERS, f.awayTeam);
+  switch (cycleRule) {
+    case "star_anytime_home":
+      return scorerHome ? `player_anytime:home:${scorerHome}` : "any_two_scorers";
+    case "star_brace_away":
+      return scorerAway ? `player_brace:away:${scorerAway}` : "any_player_brace";
+    case "star_anytime_away":
+      return scorerAway ? `player_anytime:away:${scorerAway}` : "any_two_scorers";
+    case "star_gk_home":
+      return gkHome ? `gk_clean_sheet:home:${gkHome}` : "home_clean_sheet";
+    case "star_gk_saves_away":
+      return gkAway ? `gk_saves_over:away:${gkAway}` : "away_clean_sheet";
+    default:
+      return cycleRule;
+  }
+}
+
 async function insertGeneratedQuestion(f: UpcomingFixtureLite): Promise<void> {
-  const rule = GEN_RULE_CYCLE[genRuleCursor % GEN_RULE_CYCLE.length];
+  const cycleRule = GEN_RULE_CYCLE[genRuleCursor % GEN_RULE_CYCLE.length];
   genRuleCursor++;
+  const rule = resolveGeneratedRule(cycleRule, f);
   await createEspnMatchPredictionQuestion({ ...f, rule }, { skipDedup: true });
 }
 

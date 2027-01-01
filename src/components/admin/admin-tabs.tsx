@@ -2056,6 +2056,16 @@ const PREDICTION_MARKETS: {
       { rule: "any_two_scorers", label: "Deux joueurs différents marquent" },
     ],
   },
+  {
+    group: "Joueurs nommés / gardiens (saisir le nom)",
+    rules: [
+      { rule: "named:player_anytime", label: "Joueur nommé : marque 1+ but" },
+      { rule: "named:player_brace", label: "Joueur nommé : marque 2+ buts" },
+      { rule: "named:player_hattrick", label: "Joueur nommé : triplé" },
+      { rule: "named:gk_clean_sheet", label: "Gardien nommé : cages inviolées" },
+      { rule: "named:gk_saves_over", label: "Gardien nommé : arrêts (plus de 3,5)" },
+    ],
+  },
 ];
 const PREDICTION_RULE_LABELS: Record<string, string> = Object.fromEntries(
   PREDICTION_MARKETS.flatMap((g) => g.rules.map((r) => [r.rule, r.label]))
@@ -2075,6 +2085,8 @@ function PredictionFixtureImporter({
   const [loading, setLoading] = useState(false);
   const [fixtures, setFixtures] = useState<PredictionFixture[] | null>(null);
   const [ruleByRef, setRuleByRef] = useState<Record<string, string>>({});
+  const [playerNameByRef, setPlayerNameByRef] = useState<Record<string, string>>({});
+  const [playerSideByRef, setPlayerSideByRef] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; msg: string } | null>(null);
   const autoLoadedRef = useRef(false);
 
@@ -2274,6 +2286,15 @@ function PredictionFixtureImporter({
                   PREDICTION_ALL_RULES.find((r) => !linked.includes(r)) ??
                   "over25";
                 const selectedImported = linked.includes(selectedRule);
+                const namedBase = selectedRule.startsWith("named:")
+                  ? selectedRule.slice("named:".length)
+                  : null;
+                const playerName = (playerNameByRef[f.externalId] ?? "").trim();
+                const playerSide = playerSideByRef[f.externalId] ?? "home";
+                const effectiveRule =
+                  namedBase != null
+                    ? `${namedBase}:${playerSide}:${playerName}`
+                    : selectedRule;
                 return (
                   <div
                     key={f.externalId}
@@ -2337,13 +2358,49 @@ function PredictionFixtureImporter({
                       </select>
                       <button
                         type="button"
-                        disabled={isLive || selectedImported}
-                        onClick={() => void doImport(f, selectedRule)}
+                        disabled={
+                          isLive ||
+                          selectedImported ||
+                          (namedBase != null && playerName.length === 0)
+                        }
+                        onClick={() => void doImport(f, effectiveRule)}
                         className={importBtnCls}
                       >
                         Importer
                       </button>
                     </div>
+                    {namedBase != null ? (
+                      <div className="mt-2 flex items-center gap-2">
+                        <select
+                          aria-label="Équipe du joueur"
+                          value={playerSide}
+                          disabled={isLive}
+                          onChange={(e) =>
+                            setPlayerSideByRef((prev) => ({
+                              ...prev,
+                              [f.externalId]: e.target.value,
+                            }))
+                          }
+                          className="h-9 shrink-0 rounded-lg border border-edge bg-white px-2 text-[11px] font-medium text-ink outline-none focus:border-emerald-600 disabled:opacity-50"
+                        >
+                          <option value="home">{f.homeTeam}</option>
+                          <option value="away">{f.awayTeam}</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={playerNameByRef[f.externalId] ?? ""}
+                          disabled={isLive}
+                          onChange={(e) =>
+                            setPlayerNameByRef((prev) => ({
+                              ...prev,
+                              [f.externalId]: e.target.value,
+                            }))
+                          }
+                          placeholder="Nom du joueur (ex. Kylian Mbappé)"
+                          className="h-9 min-w-0 flex-1 rounded-lg border border-edge bg-white px-2 text-[11px] font-medium text-ink outline-none focus:border-emerald-600 disabled:opacity-50"
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}

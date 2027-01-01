@@ -148,6 +148,19 @@ export function fitMatchPricing(
 }
 
 /** P(X > line) pour X ~ Poisson(lambda) — totaux statistiques (corners, cartons). */
+function sumGrid(
+  grid: number[][],
+  cond: (h: number, a: number) => boolean
+): number {
+  let s = 0;
+  for (let i = 0; i <= GRID_MAX; i++) {
+    for (let j = 0; j <= GRID_MAX; j++) {
+      if (cond(i, j)) s += grid[i][j];
+    }
+  }
+  return s;
+}
+
 function poissonGreaterThan(lambda: number, line: number): number {
   const k = Math.floor(line);
   let term = Math.exp(-lambda);
@@ -170,6 +183,28 @@ export function ruleYesProbability(
   pricing: MatchPricing,
   line?: number | null
 ): number {
+  // Marchés joueurs/gardien nommés : `<base>:<home|away>:<nom>`.
+  if (rule.startsWith("player_") || rule.startsWith("gk_")) {
+    const [base, side] = rule.split(":");
+    const lambdaSide =
+      side === "away" ? pricing.lambdaAway : pricing.lambdaHome;
+    if (base === "gk_clean_sheet") {
+      return sumGrid(pricing.grid, (h, a) =>
+        side === "away" ? h === 0 : a === 0
+      );
+    }
+    if (base === "gk_saves_over") {
+      // Arrêts d'un gardien par match ≈ 3,1 en moyenne (ligues majeures).
+      return poissonGreaterThan(3.1, line ?? 3.5);
+    }
+    // Buteur vedette : ~38 % des buts attendus de son équipe (Poisson joueur).
+    const mu = lambdaSide * 0.38;
+    const e = Math.exp(-mu);
+    if (base === "player_anytime") return 1 - e;
+    if (base === "player_brace") return 1 - e * (1 + mu);
+    if (base === "player_hattrick") return 1 - e * (1 + mu + (mu * mu) / 2);
+    return 0.5;
+  }
   const g = pricing.grid;
   const sumWhere = (cond: (h: number, a: number) => boolean): number => {
     let s = 0;

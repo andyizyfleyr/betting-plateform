@@ -32,6 +32,9 @@ export interface EspnMatchExtraData {
   /** Cartons jaunes + rouges de chaque équipe, si disponibles. */
   cardsHome?: number | null;
   cardsAway?: number | null;
+  /** Arrêts des gardiens (stats officielles), si disponibles. */
+  savesHome?: number | null;
+  savesAway?: number | null;
   /**
    * Nombre de buts par joueur (noms normalisés), uniquement quand la
    * chronologie des buts est complète et vérifiée (marchés joueurs).
@@ -57,6 +60,62 @@ export function isRealEspnFixtureRef(fixture: {
     fixture.externalId.trim().length > 0 &&
     fixture.source !== "virtual"
   );
+}
+
+export type PlayerMarketBase =
+  | "player_anytime"
+  | "player_brace"
+  | "player_hattrick"
+  | "gk_clean_sheet"
+  | "gk_saves_over";
+
+export interface ParsedPlayerMarketRule {
+  base: PlayerMarketBase;
+  /** Équipe du joueur dans le match (pricing + gardien). */
+  side: "home" | "away";
+  /** Nom d'affichage du joueur, tel que publié par ESPN. */
+  name: string;
+}
+
+/**
+ * Règles nommées : `<base>:<home|away>:<Nom du joueur>` — ex.
+ * `player_brace:home:Kylian Mbappé`, `gk_clean_sheet:away:Thibaut Courtois`.
+ * Le nom voyage dans la règle (aucune colonne ajoutée) ; la résolution
+ * compare aux comptages vérifiés des buteurs.
+ */
+export function parsePlayerMarketRule(
+  rule: string
+): ParsedPlayerMarketRule | null {
+  const parts = rule.split(":");
+  if (parts.length < 3) return null;
+  const base = parts[0] as PlayerMarketBase;
+  if (
+    base !== "player_anytime" &&
+    base !== "player_brace" &&
+    base !== "player_hattrick" &&
+    base !== "gk_clean_sheet" &&
+    base !== "gk_saves_over"
+  ) {
+    return null;
+  }
+  const side = parts[1];
+  if (side !== "home" && side !== "away") return null;
+  const name = parts.slice(2).join(":").trim();
+  if (!name || name.length > 60) return null;
+  return { base, side, name };
+}
+
+/** Buts d'un joueur nommé dans les comptages vérifiés (matching insensible casse/espaces). */
+export function playerGoalsInCounts(
+  counts: Record<string, number> | null | undefined,
+  name: string
+): number | null {
+  if (!counts) return null;
+  const key = name.trim().toLowerCase();
+  for (const [k, v] of Object.entries(counts)) {
+    if (k.trim().toLowerCase() === key) return v;
+  }
+  return 0;
 }
 
 export function evaluateEspnMatchOutcome(
@@ -150,6 +209,35 @@ export function evaluateEspnMatchOutcome(
       return values.some((n) => n >= 3) ? "yes" : "no";
     }
     return values.length >= 2 ? "yes" : "no";
+  }
+  const named = parsePlayerMarketRule(rule);
+  if (named) {
+    if (
+      named.base === "player_anytime" ||
+      named.base === "player_brace" ||
+      named.base === "player_hattrick"
+    ) {
+      // Seulement sur chronologie vérifiée ; absent des comptages = 0 but.
+      const goals = playerGoalsInCounts(extra?.playerGoalCounts, named.name);
+      if (goals == null) return null;
+      const threshold =
+        named.base === "player_anytime"
+          ? 1
+          : named.base === "player_brace"
+            ? 2
+            : 3;
+      return goals >= threshold ? "yes" : "no";
+    }
+    if (named.base === "gk_clean_sheet") {
+      const conceded = named.side === "home" ? awayScore : homeScore;
+      return conceded === 0 ? "yes" : "no";
+    }
+    // gk_saves_over
+    const saves =
+      named.side === "home" ? extra?.savesHome : extra?.savesAway;
+    const line = extra?.line;
+    if (saves == null || line == null) return null;
+    return saves > line ? "yes" : "no";
   }
   if (rule === "first_half_goal" || rule === "second_half_goal") {
     const htHome = extra?.htHomeScore;
