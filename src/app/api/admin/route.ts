@@ -53,6 +53,7 @@ import { reconcileRedCardCounts, sanitizeMatchEvents } from "@/lib/match-events"
 import { getAdminMlOverview, retrainAllMlModels } from "@/lib/ml-engine";
 import {
   createEspnMatchPredictionQuestion,
+  PREDICTION_MATCH_RULES,
   reopenSettledQuestion,
   round2,
   settleQuestion,
@@ -1164,7 +1165,11 @@ async function handleAdminPost(
       if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
         return NextResponse.json({ error: "Match déjà commencé ou date invalide" }, { status: 400 });
       }
-      const rule = body.rule === "home_win" ? "home_win" : "over25";
+      const rule =
+        typeof body.rule === "string" &&
+        (PREDICTION_MATCH_RULES as readonly string[]).includes(body.rule)
+          ? body.rule
+          : "over25";
       const res = await createEspnMatchPredictionQuestion({
         externalId,
         externalLeague,

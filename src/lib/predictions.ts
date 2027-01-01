@@ -851,14 +851,46 @@ async function linkedOpenMatchRefs(): Promise<Set<string>> {
 }
 
 /** Intitulé clair et court d'une question liée à un match réel. */
+/** Règles « match réel » importables (admin) et générées automatiquement. */
+export const PREDICTION_MATCH_RULES = [
+  "over25",
+  "home_win",
+  "away_win",
+  "btts",
+  "over35",
+  "draw",
+] as const;
+export type PredictionMatchRule = (typeof PREDICTION_MATCH_RULES)[number];
+
+/** Cotes fixes par défaut selon la règle (bookmaker à cote fixe). */
+const MATCH_RULE_ODDS: Record<string, { yes: number; no: number }> = {
+  over25: { yes: 1.85, no: 1.95 },
+  btts: { yes: 1.85, no: 1.95 },
+  home_win: { yes: 1.9, no: 1.9 },
+  away_win: { yes: 1.9, no: 1.9 },
+  over35: { yes: 2.3, no: 1.65 },
+  draw: { yes: 3.2, no: 1.4 },
+};
+
 export function buildMatchPredictionTitle(
   rule: string,
   homeTeam: string,
   awayTeam: string
 ): string {
-  return rule === "home_win"
-    ? `${homeTeam} va-t-il battre ${awayTeam} ?`
-    : `${homeTeam} vs ${awayTeam} : plus de 2,5 buts ?`;
+  switch (rule) {
+    case "home_win":
+      return `${homeTeam} va-t-il battre ${awayTeam} ?`;
+    case "away_win":
+      return `${awayTeam} va-t-il battre ${homeTeam} ?`;
+    case "btts":
+      return `${homeTeam} vs ${awayTeam} : les deux équipes vont-elles marquer ?`;
+    case "draw":
+      return `${homeTeam} vs ${awayTeam} : le match va-t-il se terminer par un nul ?`;
+    case "over35":
+      return `${homeTeam} vs ${awayTeam} : plus de 3,5 buts ?`;
+    default:
+      return `${homeTeam} vs ${awayTeam} : plus de 2,5 buts ?`;
+  }
 }
 
 /**
@@ -877,7 +909,12 @@ export async function createEspnMatchPredictionQuestion(
   },
   opts?: { skipDedup?: boolean }
 ): Promise<{ created: boolean; id?: number }> {
-  const rule = input.rule === "home_win" ? "home_win" : "over25";
+  const rule =
+    input.rule &&
+    (PREDICTION_MATCH_RULES as readonly string[]).includes(input.rule)
+      ? input.rule
+      : "over25";
+  const odds = MATCH_RULE_ODDS[rule] ?? { yes: 1.85, no: 1.95 };
   if (!opts?.skipDedup) {
     const [existing] = await db
       .select({ id: predictionQuestions.id })
@@ -900,8 +937,8 @@ export async function createEspnMatchPredictionQuestion(
       category: "Sport",
       status: "open",
       seedValue: 0,
-      oddsYes: rule === "home_win" ? 1.9 : 1.85,
-      oddsNo: rule === "home_win" ? 1.9 : 1.95,
+      oddsYes: odds.yes,
+      oddsNo: odds.no,
       options: null,
       source: "espn_match",
       sourceRef: input.externalId,
@@ -919,11 +956,30 @@ export async function createEspnMatchPredictionQuestion(
   return { created: true, id: row?.id };
 }
 
-async function insertOver25Question(f: UpcomingFixtureLite): Promise<void> {
-  await createEspnMatchPredictionQuestion(
-    { ...f, rule: "over25" },
-    { skipDedup: true }
-  );
+/**
+ * Rotation des types de questions en génération automatique : le vivier
+ * ne doit pas être composé que de « plus de 2,5 buts ». Une question par
+ * match (déduplication par référence en amont), la règle tourne d'une
+ * création à l'autre. Pondérée « over25 » (la plus lisible).
+ */
+const GEN_RULE_CYCLE: string[] = [
+  "over25",
+  "btts",
+  "home_win",
+  "over25",
+  "away_win",
+  "over25",
+  "btts",
+  "over35",
+  "home_win",
+  "draw",
+];
+let genRuleCursor = 0;
+
+async function insertGeneratedQuestion(f: UpcomingFixtureLite): Promise<void> {
+  const rule = GEN_RULE_CYCLE[genRuleCursor % GEN_RULE_CYCLE.length];
+  genRuleCursor++;
+  await createEspnMatchPredictionQuestion({ ...f, rule }, { skipDedup: true });
 }
 
 /**
@@ -1092,7 +1148,7 @@ async function createSportQuestionsFromDiscovery(
       const t = startsAt.getTime();
       if (!(t > nowMs && t <= horizon)) continue;
       linked.add(f.externalId);
-      await insertOver25Question({
+      await insertGeneratedQuestion({
         externalId: f.externalId,
         externalLeague: f.externalLeague,
         homeTeam: f.homeTeam,
@@ -1146,7 +1202,7 @@ export async function ensureOpenPredictions(now = Date.now()): Promise<void> {
         if (created >= needed) break;
         if (linked.has(f.externalId)) continue;
         linked.add(f.externalId);
-        await insertOver25Question(f);
+        await insertGeneratedQuestion(f);
         created++;
       }
       if (created < needed) {

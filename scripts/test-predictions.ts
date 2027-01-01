@@ -32,6 +32,20 @@ async function main() {
   check("1–1 (nul) → no", evaluateEspnMatchOutcome("home_win", 1, 1) === "no");
   check("0–2 → no", evaluateEspnMatchOutcome("home_win", 0, 2) === "no");
 
+  console.log("btts / away_win / draw / over35 :");
+  check("btts 2–1 → yes", evaluateEspnMatchOutcome("btts", 2, 1) === "yes");
+  check("btts 2–0 → no", evaluateEspnMatchOutcome("btts", 2, 0) === "no");
+  check("btts 0–0 → no", evaluateEspnMatchOutcome("btts", 0, 0) === "no");
+  check("away_win 1–2 → yes", evaluateEspnMatchOutcome("away_win", 1, 2) === "yes");
+  check("away_win 2–1 → no", evaluateEspnMatchOutcome("away_win", 2, 1) === "no");
+  check("away_win 1–1 → no", evaluateEspnMatchOutcome("away_win", 1, 1) === "no");
+  check("draw 1–1 → yes", evaluateEspnMatchOutcome("draw", 1, 1) === "yes");
+  check("draw 0–0 → yes", evaluateEspnMatchOutcome("draw", 0, 0) === "yes");
+  check("draw 2–1 → no", evaluateEspnMatchOutcome("draw", 2, 1) === "no");
+  check("over35 2–2 → yes", evaluateEspnMatchOutcome("over35", 2, 2) === "yes");
+  check("over35 2–1 → no", evaluateEspnMatchOutcome("over35", 2, 1) === "no");
+  check("over35 3–0 → no", evaluateEspnMatchOutcome("over35", 3, 0) === "no");
+
   console.log("price_up (clôture en hausse) :");
   check("réf 100 → 101 : yes", evaluatePriceUp(100, 101) === "yes");
   check("réf 100 → 99 : no", evaluatePriceUp(100, 99) === "no");

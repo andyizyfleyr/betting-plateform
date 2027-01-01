@@ -24,6 +24,19 @@ export function evaluateEspnMatchOutcome(
   if (rule === "home_win") {
     return homeScore > awayScore ? "yes" : "no";
   }
+  if (rule === "away_win") {
+    return awayScore > homeScore ? "yes" : "no";
+  }
+  if (rule === "draw") {
+    return homeScore === awayScore ? "yes" : "no";
+  }
+  if (rule === "btts") {
+    // Les deux équipes marquent (≥ 1 but chacune).
+    return homeScore > 0 && awayScore > 0 ? "yes" : "no";
+  }
+  if (rule === "over35") {
+    return homeScore + awayScore > 3 ? "yes" : "no";
+  }
   // "over25" (défaut) : plus de 2,5 buts dans le match.
   return homeScore + awayScore > 2 ? "yes" : "no";
 }
