@@ -1,6 +1,6 @@
 import { schedulePushNotifications } from "@/lib/push-notifications";
 import { enterDbEgressRoute } from "@/lib/db-egress-meter";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { adminPublicUserColumns, requireAdmin } from "@/lib/admin-auth";
 import { db } from "@/db";
@@ -52,6 +52,7 @@ import { displayHydrationColumns } from "@/lib/match-hydration-projection";
 import { reconcileRedCardCounts, sanitizeMatchEvents } from "@/lib/match-events";
 import { getAdminMlOverview, retrainAllMlModels } from "@/lib/ml-engine";
 import {
+  createEspnMatchPredictionQuestion,
   reopenSettledQuestion,
   round2,
   settleQuestion,
@@ -1091,6 +1092,92 @@ async function handleAdminPost(
         reachable,
         extendedWindow,
         fixtures,
+      });
+    }
+
+    if (action === "discoverPredictionFixtures") {
+      const rawSlug =
+        typeof body.leagueSlug === "string" && body.leagueSlug.trim()
+          ? body.leagueSlug.trim()
+          : "top";
+      const leagueSlug = rawSlug === "all" ? "top" : rawSlug;
+      if (leagueSlug !== "top" && !isAllowedRealLeague(leagueSlug)) {
+        return NextResponse.json({ error: "Compétition non autorisée" }, { status: 400 });
+      }
+      const daysAhead =
+        typeof body.daysAhead === "number" && Number.isFinite(body.daysAhead)
+          ? Math.max(1, Math.min(14, Math.round(body.daysAhead)))
+          : 7;
+
+      const { fixtures, reachable } = await discoverUpcomingRealMatches(
+        leagueSlug,
+        daysAhead
+      );
+
+      const refs = fixtures.map((f) => f.externalId);
+      const linkedByRef = new Map<string, string[]>();
+      if (refs.length > 0) {
+        const linked = await db
+          .select({
+            ref: predictionQuestions.sourceRef,
+            rule: predictionQuestions.rule,
+          })
+          .from(predictionQuestions)
+          .where(
+            and(
+              eq(predictionQuestions.source, "espn_match"),
+              eq(predictionQuestions.status, "open"),
+              inArray(predictionQuestions.sourceRef, refs)
+            )
+          );
+        for (const l of linked) {
+          if (!l.ref) continue;
+          const arr = linkedByRef.get(l.ref) ?? [];
+          arr.push(l.rule);
+          linkedByRef.set(l.ref, arr);
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        reachable,
+        fixtures: fixtures.map((f) => ({
+          ...f,
+          predictionLinkedRules: linkedByRef.get(f.externalId) ?? [],
+        })),
+      });
+    }
+
+    if (action === "importPredictionQuestion") {
+      const fx = (body.fixture ?? {}) as Record<string, unknown>;
+      const externalId = String(fx.externalId ?? "").trim();
+      const externalLeague = String(fx.externalLeague ?? "").trim();
+      const homeTeam = String(fx.homeTeam ?? "").trim();
+      const awayTeam = String(fx.awayTeam ?? "").trim();
+      if (!externalId || !homeTeam || !awayTeam) {
+        return NextResponse.json({ error: "Affiche incomplète" }, { status: 400 });
+      }
+      if (!externalLeague || !isAllowedRealLeague(externalLeague)) {
+        return NextResponse.json({ error: "Compétition non autorisée" }, { status: 400 });
+      }
+      const startsAt = new Date(String(fx.startsAt ?? ""));
+      if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
+        return NextResponse.json({ error: "Match déjà commencé ou date invalide" }, { status: 400 });
+      }
+      const rule = body.rule === "home_win" ? "home_win" : "over25";
+      const res = await createEspnMatchPredictionQuestion({
+        externalId,
+        externalLeague,
+        homeTeam,
+        awayTeam,
+        startsAt,
+        rule,
+      });
+      return NextResponse.json({
+        ok: true,
+        created: res.created,
+        duplicate: !res.created,
+        id: res.id ?? null,
       });
     }
 

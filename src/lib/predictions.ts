@@ -625,8 +625,55 @@ async function settleRealQuestions(
  * - sources réelles (ESPN/Binance) : issue observée sur la source ;
  * - questions manuelles/legacy (`source = "draw"`) : tirage serveur historique.
  */
+const TITLE_FORMAT_MARKER = "predictions_title_format_v1";
+let titleFormatDone = false;
+
+/**
+ * Retitrage UNIQUE des questions réelles déjà ouvertes avec l'ancien format
+ * (« Plus de 2,5 buts dans A – B ? » → « A vs B : plus de 2,5 buts ? »).
+ * Marquée en base comme le nettoyage legacy ; idempotente (motif strict).
+ */
+export async function ensurePredictionTitleFormatV2(): Promise<void> {
+  if (titleFormatDone) return;
+  try {
+    const check = await db.execute(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM "admin_settings" WHERE "setting_key" = ${TITLE_FORMAT_MARKER}
+      ) AS done
+    `);
+    if ((check.rows?.[0] as { done?: boolean } | undefined)?.done) {
+      titleFormatDone = true;
+      return;
+    }
+    await db.execute(sql`
+      UPDATE "prediction_questions"
+      SET "question" = regexp_replace(
+        "question",
+        '^Plus de 2,5 buts dans (.+) – (.+) \?$',
+        '\1 vs \2 : plus de 2,5 buts ?'
+      )
+      WHERE "status" = 'open'
+        AND "source" = 'espn_match'
+        AND "question" LIKE 'Plus de 2,5 buts dans % – %'
+    `);
+    await db
+      .insert(adminSettings)
+      .values({
+        settingKey: TITLE_FORMAT_MARKER,
+        value: { ready: true },
+        updatedAt: new Date(),
+      })
+      .onConflictDoNothing();
+    titleFormatDone = true;
+    invalidatePredictionsCatalogCache(true);
+  } catch {
+    // Retenté au prochain passage (base pas encore alignée, etc.)
+  }
+}
+
 export async function settleResolvedQuestions() {
   await ensureLegacyDrawQuestionsCleared();
+  await ensurePredictionTitleFormatV2();
   if (!(await isAnyQuestionDueNow())) {
     return;
   }
@@ -703,8 +750,8 @@ export async function settleResolvedQuestions() {
   }
 }
 
-const MIN_OPEN_PREDICTIONS = 12;
-const GEN_MAX_PER_RUN = 6;
+const MIN_OPEN_PREDICTIONS = 24;
+const GEN_MAX_PER_RUN = 12;
 const GEN_FIXTURE_HORIZON_MS = 48 * 3_600_000;
 const DISCOVERY_THROTTLE_KEY = "prediction_discovery_last_at";
 const DISCOVERY_THROTTLE_MS = 6 * 3_600_000;
@@ -757,7 +804,7 @@ async function listUpcomingDbFixtures(nowMs: number): Promise<UpcomingFixtureLit
       )
     )
     .orderBy(asc(matches.startsAt))
-    .limit(40);
+    .limit(80);
   return rows.filter((r): r is UpcomingFixtureLite => Boolean(r.externalId));
 }
 
@@ -775,25 +822,80 @@ async function linkedOpenMatchRefs(): Promise<Set<string>> {
   return new Set(rows.map((r) => r.ref).filter((r): r is string => Boolean(r)));
 }
 
+/** Intitulé clair et court d'une question liée à un match réel. */
+export function buildMatchPredictionTitle(
+  rule: string,
+  homeTeam: string,
+  awayTeam: string
+): string {
+  return rule === "home_win"
+    ? `${homeTeam} va-t-il battre ${awayTeam} ?`
+    : `${homeTeam} vs ${awayTeam} : plus de 2,5 buts ?`;
+}
+
+/**
+ * Crée la question « prédiction » liée à un match réel (génération automatique
+ * ET import admin). Dédupliquée par (référence match, règle) parmi les
+ * questions ouvertes, sauf si l'appelant a déjà dédupliqué (`skipDedup`).
+ */
+export async function createEspnMatchPredictionQuestion(
+  input: {
+    externalId: string;
+    externalLeague: string | null;
+    homeTeam: string;
+    awayTeam: string;
+    startsAt: Date;
+    rule?: string;
+  },
+  opts?: { skipDedup?: boolean }
+): Promise<{ created: boolean; id?: number }> {
+  const rule = input.rule === "home_win" ? "home_win" : "over25";
+  if (!opts?.skipDedup) {
+    const [existing] = await db
+      .select({ id: predictionQuestions.id })
+      .from(predictionQuestions)
+      .where(
+        and(
+          eq(predictionQuestions.source, "espn_match"),
+          eq(predictionQuestions.sourceRef, input.externalId),
+          eq(predictionQuestions.rule, rule),
+          eq(predictionQuestions.status, "open")
+        )
+      )
+      .limit(1);
+    if (existing) return { created: false, id: existing.id };
+  }
+  const [row] = await db
+    .insert(predictionQuestions)
+    .values({
+      question: buildMatchPredictionTitle(rule, input.homeTeam, input.awayTeam),
+      category: "Sport",
+      status: "open",
+      seedValue: 0,
+      oddsYes: rule === "home_win" ? 1.9 : 1.85,
+      oddsNo: rule === "home_win" ? 1.9 : 1.95,
+      options: null,
+      source: "espn_match",
+      sourceRef: input.externalId,
+      sourceLeague: input.externalLeague,
+      rule,
+      referenceValue: null,
+      volume: 0,
+      yesCount: 0,
+      noCount: 0,
+      resolvesAt: new Date(input.startsAt.getTime() + 3.5 * 3_600_000),
+    })
+    .returning({ id: predictionQuestions.id });
+  invalidateQuestionScheduleCache();
+  invalidatePredictionsCatalogCache();
+  return { created: true, id: row?.id };
+}
+
 async function insertOver25Question(f: UpcomingFixtureLite): Promise<void> {
-  await db.insert(predictionQuestions).values({
-    question: `Plus de 2,5 buts dans ${f.homeTeam} – ${f.awayTeam} ?`,
-    category: "Sport",
-    status: "open",
-    seedValue: 0,
-    oddsYes: 1.85,
-    oddsNo: 1.95,
-    options: null,
-    source: "espn_match",
-    sourceRef: f.externalId,
-    sourceLeague: f.externalLeague,
-    rule: "over25",
-    referenceValue: null,
-    volume: 0,
-    yesCount: 0,
-    noCount: 0,
-    resolvesAt: new Date(f.startsAt.getTime() + 3.5 * 3_600_000),
-  });
+  await createEspnMatchPredictionQuestion(
+    { ...f, rule: "over25" },
+    { skipDedup: true }
+  );
 }
 
 /**
@@ -819,7 +921,7 @@ async function ensureDailyBtcQuestion(nowMs: number): Promise<boolean> {
   const price = await fetchBinancePrice("BTCUSDT");
   if (price == null) return false;
   await db.insert(predictionQuestions).values({
-    question: `Le Bitcoin clôturera-t-il en hausse sur la fenêtre du ${fmtDayLabel(windowEndMs - 24 * 3_600_000)} ?`,
+    question: `Le prix du Bitcoin va-t-il augmenter aujourd'hui ?`,
     category: "Crypto",
     status: "open",
     seedValue: 0,
@@ -872,7 +974,7 @@ async function maybeCreateLeagueGoalsQuestion(
     .limit(1);
   if (existing) return false;
   await db.insert(predictionQuestions).values({
-    question: `Quel championnat produira le plus de buts lors de la session du ${fmtDayLabel(nowMs)} ?`,
+    question: `Quelle ligue marquera le plus de buts dans les 2 prochains jours ?`,
     category: "Sport",
     status: "open",
     seedValue: 0,
