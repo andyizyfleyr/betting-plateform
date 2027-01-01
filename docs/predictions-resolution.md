@@ -8,13 +8,27 @@ qui détermine comment son issue est calculée à l'échéance. Le paiement
 
 | `source` | Question | Résolution |
 |---|---|---|
-| `draw` | Manuelles admin / legacy | Tirage serveur historique (`resolveQuestion`, probabilités implicites pondérées par l'exposition bookmaker) |
+| `draw` | Manuelles admin (post-basculement) | Tirage serveur historique (`resolveQuestion`, probabilités implicites pondérées par l'exposition bookmaker) |
+| `legacy_draw` | Anciennes questions fictives (nettoyées) | Masquées du catalogue joueur ; voir « Nettoyage des questions héritées » |
 | `espn_match` | « Plus de 2,5 buts dans X – Y ? » (`rule = over25`) | Score final du match réel : d'abord la ligne `matches` synchronisée (par `externalId`), repli direct sur le résumé ESPN (`fetchEspnMatchFinalState`) si le match n'est pas en base |
 | `espn_league_goals` | « Quel championnat produira le plus de buts… ? » (`rule = most_goals`, clés d'options = slugs ESPN) | Somme des buts des matchs terminés de chaque ligue dans la fenêtre `[createdAt, resolvesAt]` ; égalité → première option dans l'ordre |
 | `binance_price` | « Le Bitcoin clôturera-t-il en hausse… ? » (`rule = price_up`) | Prix figé à la création (`referenceValue`) vs clôture de la bougie 1 min Binance à l'échéance (`fetchBinanceCloseAt`) |
 
 La valeur observée est stockée en texte lisible dans `resolution_evidence`
 (score, totaux de ligues, prix) et affichée sur la page détail web.
+
+## Nettoyage des questions héritées
+
+Au premier passage de `settleResolvedQuestions()` après le basculement,
+`ensureLegacyDrawQuestionsCleared()` (marqueur `predictions_legacy_draw_v1`) :
+
+- annule les questions `draw` **ouvertes** héritées (mises remboursées via `voidQuestion`) ;
+- réétiquette les `draw` **déjà résolues** en `legacy_draw`, filtrées hors du
+  catalogue public et de la route authentifiée (l'historique des paris des
+  joueurs, issu des tables de paris, n'est pas modifié).
+
+Les questions manuelles créées ensuite par l'admin restent en `draw`,
+visibles et résolues par tirage comme avant.
 
 ## Comportement en cas de source muette
 

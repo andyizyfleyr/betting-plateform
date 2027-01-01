@@ -304,6 +304,66 @@ export async function reopenSettledQuestion(questionId: number): Promise<boolean
 
 const REAL_SOURCES = new Set(["espn_match", "espn_league_goals", "binance_price"]);
 
+/** Marqueur du nettoyage unique des anciennes questions « tirage » (voir ci-dessous). */
+const LEGACY_DRAW_CLEANUP_MARKER = "predictions_legacy_draw_v1";
+let legacyDrawCleanupDone = false;
+
+/**
+ * Nettoyade UNIQUE (marqueur en base, matrice `admin_settings`) des questions
+ * héritées de l'ancien générateur fictif (`source = "draw"`) :
+ * - ouvertes : annulées avec remboursement intégral des mises (`voidQuestion`) ;
+ * - déjà résolues : réétiquetées `legacy_draw`, ce qui les masque du catalogue
+ *   public (les paris et l'historique des joueurs sont inchangés).
+ * Ciblée sur les questions existantes au moment du basculement : les questions
+ * manuelles créées ensuite par l'admin gardent leur source `draw` et restent
+ * visibles/résolues comme avant. Idempotent : un rejeu ne trouve plus rien.
+ */
+export async function ensureLegacyDrawQuestionsCleared(): Promise<void> {
+  if (legacyDrawCleanupDone) return;
+  try {
+    const check = await db.execute(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM "admin_settings" WHERE "setting_key" = ${LEGACY_DRAW_CLEANUP_MARKER}
+      ) AS done
+    `);
+    if ((check.rows?.[0] as { done?: boolean } | undefined)?.done) {
+      legacyDrawCleanupDone = true;
+      return;
+    }
+
+    const isLegacyDraw = sql`(${predictionQuestions.source} IS NULL OR ${predictionQuestions.source} = 'draw')`;
+
+    const legacyOpens = await db
+      .select({ id: predictionQuestions.id })
+      .from(predictionQuestions)
+      .where(and(eq(predictionQuestions.status, "open"), isLegacyDraw));
+    for (const r of legacyOpens) {
+      await voidQuestion(
+        r.id,
+        "Question remplacée par des prédictions réelles — mise remboursée"
+      );
+    }
+
+    await db
+      .update(predictionQuestions)
+      .set({ source: "legacy_draw" })
+      .where(and(eq(predictionQuestions.status, "resolved"), isLegacyDraw));
+
+    await db
+      .insert(adminSettings)
+      .values({
+        settingKey: LEGACY_DRAW_CLEANUP_MARKER,
+        value: { ready: true },
+        updatedAt: new Date(),
+      })
+      .onConflictDoNothing();
+    legacyDrawCleanupDone = true;
+  } catch {
+    // Base pas encore alignée (colonnes absentes) ou erreur transitoire :
+    // retenté au prochain passage, jamais bloquant pour le reste du flux.
+  }
+}
+
 /**
  * Délai de grâce (72 h) après l'échéance avant l'annulation avec
  * remboursement d'une question réelle dont la source ne conclut pas.
@@ -566,6 +626,7 @@ async function settleRealQuestions(
  * - questions manuelles/legacy (`source = "draw"`) : tirage serveur historique.
  */
 export async function settleResolvedQuestions() {
+  await ensureLegacyDrawQuestionsCleared();
   if (!(await isAnyQuestionDueNow())) {
     return;
   }
