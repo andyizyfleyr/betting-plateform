@@ -64,18 +64,29 @@ A – B ? ») sont retitrées une fois par `ensurePredictionTitleFormatV2`
 
 ## Cotes des questions sport
 
-Les cotes ne sont plus une table fixe par marché : à la création de la
-question, les cotes 1X2 du match (bookmaker si disponible, sinon modèle
-Elo/forme du flux — déjà stockées pour chaque match) sont converties en
-probabilités, un couple de Poisson (buts attendus domicile/extérieur)
-est ajusté dessus (`src/lib/prediction-odds.ts`), et chaque marché est
-tarifé depuis la grille de scores obtenue. Marge maison de 10 % par
-face (somme implicite ≈ 110 %), probabilités resserrées dans
-[4 % ; 93 %], cotes bornées dans [1,12 ; 7,50] : un parieur avisé doit
-battre le modèle **et** la marge pour être en espérance positive.
-Sans cotes 1X2 exploitables, repli sur la table fixe resserrée
-`MATCH_RULE_ODDS`. Les cotes sont figées à la création ; l'admin peut
-les ajuster via « Éditer » (les paris déjà placés gardent leur cote).
+Les cotes ne sont plus une table fixe par marché. À la création de la
+question, la tarification suit cet ordre de priorité
+(`src/lib/prediction-odds.ts`) :
+
+1. **Marchés du bookmaker (1XBet)** — le catalogue déjà rafraîchi par
+   les synchronisations (`getPreMatchQuote`) fournit les cotes réelles :
+   1X2, échelle des totaux (lignes 2,5 / 3,5 / 4,5), handicaps
+   (−1,5 / +1,5 pour les victoires par 2+ buts), totaux par équipe
+   (cages inviolées) ; via les lignes détaillées du jeu
+   (`ensureGameLinesForMatch`, téléchargées uniquement sur l'import
+   admin interactif) : « les deux équipes marquent » et les totaux de
+   mi-temps. Probabilités implicites normalisées, marge maison de 5 %.
+2. **Modèle** — pour les règles sans marché bookmaker direct (premier
+   but, une équipe marque 2+ buts…), les cotes 1X2 stockées du match
+   sont ajustées par un couple de Poisson et le marché est tarifé
+   depuis la grille de scores, marge de 10 %.
+3. **Table fixe resserrée** (`MATCH_RULE_ODDS`) en dernier secours.
+
+Probabilités resserrées dans [4 % ; 93 %], cotes bornées dans
+[1,12 ; 7,50] dans tous les cas : un parieur avisé doit battre le prix
+du marché (ou le modèle) **et** la marge pour être en espérance
+positive. Les cotes sont figées à la création ; l'admin peut les
+ajuster via « Éditer » (les paris déjà placés gardent leur cote).
 
 ## Import admin
 
@@ -83,7 +94,7 @@ Onglet Questions de l'admin → « Importer des prédictions (matchs réels) » 
 découverte du calendrier officiel par ligue/horizon
 (`discoverPredictionFixtures`, même flux que l'import des matchs), puis
 import par affiche — marché choisi dans un select par affiche
-(16 règles en 4 familles ; cotes dynamiques du modèle, repli `MATCH_RULE_ODDS` — voir « Cotes ») — via `importPredictionQuestion`, qui délègue à
+(16 règles en 4 familles ; cotes bookmaker 1XBet en priorité, modèle en repli — voir « Cotes ») — via `importPredictionQuestion`, qui délègue à
 `createEspnMatchPredictionQuestion` (dédupliquée par match + règle).
 La génération automatique fait aussi tourner ces règles d'une création
 à l'autre (`GEN_RULE_CYCLE`), une question par match. Les marchés

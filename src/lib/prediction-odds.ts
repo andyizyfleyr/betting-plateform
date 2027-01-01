@@ -209,6 +209,17 @@ function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
+function priceFromProbability(
+  pRaw: number,
+  margin: number
+): { yes: number; no: number } | null {
+  if (!Number.isFinite(pRaw) || pRaw <= 0 || pRaw >= 1) return null;
+  const p = clamp(pRaw, P_MIN, P_MAX);
+  const yes = clamp(1 / (p * (1 + margin)), ODDS_MIN, ODDS_MAX);
+  const no = clamp(1 / ((1 - p) * (1 + margin)), ODDS_MIN, ODDS_MAX);
+  return { yes: round2(yes), no: round2(no) };
+}
+
 /**
  * Cote Oui/Non pour un marché : probabilité du modèle, marge maison de
  * 10 % par face, probabilité resserrée et cotes bornées. Sans modèle
@@ -221,10 +232,182 @@ export function priceRuleOdds(
   fallback: { yes: number; no: number }
 ): { yes: number; no: number } {
   if (!pricing) return fallback;
-  const raw = ruleYesProbability(rule, pricing);
-  if (!Number.isFinite(raw) || raw <= 0 || raw >= 1) return fallback;
-  const p = clamp(raw, P_MIN, P_MAX);
-  const yes = clamp(1 / (p * (1 + HOUSE_MARGIN)), ODDS_MIN, ODDS_MAX);
-  const no = clamp(1 / ((1 - p) * (1 + HOUSE_MARGIN)), ODDS_MIN, ODDS_MAX);
-  return { yes: round2(yes), no: round2(no) };
+  return (
+    priceFromProbability(ruleYesProbability(rule, pricing), HOUSE_MARGIN) ??
+    fallback
+  );
+}
+
+/* ============================================================================
+ * Tarification directe bookmaker (1XBet)
+ *
+ * Le site cote déjà ses matchs depuis les endpoints 1XBet : le catalogue
+ * contient, par rencontre, le 1X2, l'échelle complète des totaux, les
+ * handicaps et les totaux par équipe, plus (via les « game lines ») le
+ * marché « les deux équipes marquent » et les sous-jeux de mi-temps.
+ * Quand le marché visé est coté chez le bookmaker, on prend SA
+ * probabilité implicite (normalisée) plutôt qu'une reconstruction de
+ * modèle — c'est le prix efficace du marché. Marge maison réduite à
+ * 5 % par face (le bookmaker a déjà fait le travail d'estimation) ;
+ * les règles sans marché direct retombent sur le modèle ci-dessus.
+ * ========================================================================== */
+
+export interface BookmakerLineLike {
+  line: number;
+  over: number;
+  under: number;
+}
+
+/** Forme minimale d'une citation 1XBet (`ProviderQuote`). */
+export interface BookmakerQuoteLike {
+  oddsHome: number;
+  oddsDraw: number;
+  oddsAway: number;
+  totals: BookmakerLineLike[];
+  teamTotals: { home: BookmakerLineLike[]; away: BookmakerLineLike[] };
+  handicaps: { line: number; home: number; away: number }[];
+  blocked?: boolean;
+  blockedLines?: Array<{ groupId: number; line: number }>;
+}
+
+/** Forme minimale des lignes détaillées d'un match (`GameLinesQuote`). */
+export interface BookmakerLinesLike {
+  btts: { yes: number; no: number } | null;
+  subGames: { kind: string; totals: BookmakerLineLike[] }[];
+}
+
+const DIRECT_MARGIN = 0.05;
+// Groupes 1XBet : 17 = total du match, 2 = handicaps, 15/62 = totaux d'équipe.
+const GROUP_TOTALS = 17;
+const GROUP_HANDICAPS = 2;
+const GROUP_TEAM_TOTALS = [15, 62] as const;
+
+function validBookOdds(v: number): boolean {
+  return Number.isFinite(v) && v > 1.01;
+}
+
+/** Probabilité normalisée de l'issue « oui » dans un marché à deux issues. */
+function twoWayYesProbability(
+  yesOdds: number,
+  noOdds: number
+): number | null {
+  if (!validBookOdds(yesOdds) || !validBookOdds(noOdds)) return null;
+  const iY = 1 / yesOdds;
+  const iN = 1 / noOdds;
+  return iY / (iY + iN);
+}
+
+function findBookLine<T extends { line: number }>(
+  lines: T[] | undefined | null,
+  target: number
+): T | null {
+  if (!lines) return null;
+  return lines.find((l) => Math.abs(l.line - target) < 1e-9) ?? null;
+}
+
+function isBookLineBlocked(
+  quote: BookmakerQuoteLike,
+  groupIds: readonly number[],
+  line: number
+): boolean {
+  return (quote.blockedLines ?? []).some(
+    (b) => groupIds.includes(b.groupId) && Math.abs(b.line - line) < 1e-9
+  );
+}
+
+/**
+ * Probabilité implicite normalisée du marché bookmaker pour la règle,
+ * ou `null` si le bookmaker ne cote pas ce marché pour ce match
+ * (absent, suspendu ou marché bloqué).
+ */
+export function bookmakerYesProbability(
+  rule: string,
+  quote: BookmakerQuoteLike | null,
+  lines: BookmakerLinesLike | null
+): number | null {
+  if (!quote || quote.blocked) return null;
+  switch (rule) {
+    case "home_win":
+    case "away_win":
+    case "draw": {
+      const { oddsHome, oddsDraw, oddsAway } = quote;
+      if (
+        !validBookOdds(oddsHome) ||
+        !validBookOdds(oddsDraw) ||
+        !validBookOdds(oddsAway)
+      ) {
+        return null;
+      }
+      const iH = 1 / oddsHome;
+      const iD = 1 / oddsDraw;
+      const iA = 1 / oddsAway;
+      const tot = iH + iD + iA;
+      return rule === "home_win"
+        ? iH / tot
+        : rule === "away_win"
+          ? iA / tot
+          : iD / tot;
+    }
+    case "over25":
+    case "over35":
+    case "over45": {
+      const target = rule === "over25" ? 2.5 : rule === "over35" ? 3.5 : 4.5;
+      if (isBookLineBlocked(quote, [GROUP_TOTALS], target)) return null;
+      const l = findBookLine(quote.totals, target);
+      return l ? twoWayYesProbability(l.over, l.under) : null;
+    }
+    case "win2_home": {
+      // Handicap domicile −1,5 couvert = victoire par au moins 2 buts.
+      if (isBookLineBlocked(quote, [GROUP_HANDICAPS], -1.5)) return null;
+      const l = findBookLine(quote.handicaps, -1.5);
+      return l ? twoWayYesProbability(l.home, l.away) : null;
+    }
+    case "win2_away": {
+      // Handicap domicile +1,5 non couvert = victoire extérieure par 2+ buts.
+      if (isBookLineBlocked(quote, [GROUP_HANDICAPS], 1.5)) return null;
+      const l = findBookLine(quote.handicaps, 1.5);
+      return l ? twoWayYesProbability(l.away, l.home) : null;
+    }
+    case "home_clean_sheet": {
+      // L'extérieur ne marque pas : total extérieur, ligne 0,5, issue « moins ».
+      if (isBookLineBlocked(quote, GROUP_TEAM_TOTALS, 0.5)) return null;
+      const l = findBookLine(quote.teamTotals?.away, 0.5);
+      return l ? twoWayYesProbability(l.under, l.over) : null;
+    }
+    case "away_clean_sheet": {
+      if (isBookLineBlocked(quote, GROUP_TEAM_TOTALS, 0.5)) return null;
+      const l = findBookLine(quote.teamTotals?.home, 0.5);
+      return l ? twoWayYesProbability(l.under, l.over) : null;
+    }
+    case "btts": {
+      if (!lines?.btts) return null;
+      return twoWayYesProbability(lines.btts.yes, lines.btts.no);
+    }
+    case "first_half_goal":
+    case "second_half_goal": {
+      const kind = rule === "first_half_goal" ? "h1" : "h2";
+      const sub = lines?.subGames?.find((s) => s.kind === kind);
+      if (!sub) return null;
+      const l = findBookLine(sub.totals, 0.5);
+      return l ? twoWayYesProbability(l.over, l.under) : null;
+    }
+    default:
+      // any_team_2, first_goal_* : pas de marché direct — modèle Poisson.
+      return null;
+  }
+}
+
+/**
+ * Cote Oui/Non tirée directement du marché bookmaker (probabilité
+ * normalisée + marge de 5 %), ou `null` quand le bookmaker ne cote pas
+ * le marché (l'appelant garde alors le prix du modèle).
+ */
+export function priceDirectOdds(
+  rule: string,
+  quote: BookmakerQuoteLike | null,
+  lines: BookmakerLinesLike | null
+): { yes: number; no: number } | null {
+  const p = bookmakerYesProbability(rule, quote, lines);
+  if (p == null) return null;
+  return priceFromProbability(p, DIRECT_MARGIN);
 }
