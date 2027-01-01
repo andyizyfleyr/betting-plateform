@@ -62,13 +62,28 @@ Les questions ouvertes créées avec l'ancien format (« Plus de 2,5 buts dans
 A – B ? ») sont retitrées une fois par `ensurePredictionTitleFormatV2`
 (marqueur `predictions_title_format_v2`, parsing en JS).
 
+## Cotes des questions sport
+
+Les cotes ne sont plus une table fixe par marché : à la création de la
+question, les cotes 1X2 du match (bookmaker si disponible, sinon modèle
+Elo/forme du flux — déjà stockées pour chaque match) sont converties en
+probabilités, un couple de Poisson (buts attendus domicile/extérieur)
+est ajusté dessus (`src/lib/prediction-odds.ts`), et chaque marché est
+tarifé depuis la grille de scores obtenue. Marge maison de 10 % par
+face (somme implicite ≈ 110 %), probabilités resserrées dans
+[4 % ; 93 %], cotes bornées dans [1,12 ; 7,50] : un parieur avisé doit
+battre le modèle **et** la marge pour être en espérance positive.
+Sans cotes 1X2 exploitables, repli sur la table fixe resserrée
+`MATCH_RULE_ODDS`. Les cotes sont figées à la création ; l'admin peut
+les ajuster via « Éditer » (les paris déjà placés gardent leur cote).
+
 ## Import admin
 
 Onglet Questions de l'admin → « Importer des prédictions (matchs réels) » :
 découverte du calendrier officiel par ligue/horizon
 (`discoverPredictionFixtures`, même flux que l'import des matchs), puis
 import par affiche — marché choisi dans un select par affiche
-(16 règles en 4 familles ; cotes par défaut par règle, `MATCH_RULE_ODDS`) — via `importPredictionQuestion`, qui délègue à
+(16 règles en 4 familles ; cotes dynamiques du modèle, repli `MATCH_RULE_ODDS` — voir « Cotes ») — via `importPredictionQuestion`, qui délègue à
 `createEspnMatchPredictionQuestion` (dédupliquée par match + règle).
 La génération automatique fait aussi tourner ces règles d'une création
 à l'autre (`GEN_RULE_CYCLE`), une question par match. Les marchés
