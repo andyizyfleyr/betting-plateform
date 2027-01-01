@@ -31,7 +31,7 @@ export function buildDepositOptions(input: OptionsInput): DepositOption[] {
       const brand = account.operator === "mtn" ? "mtn_momo" : account.operator === "moov" ? "moov_money" : "celtiis";
       result.push({ key: `sms:${account.operator}`, method: "sms", smsOperator: account.operator, brand,
         label: account.label || ({ mtn: "MTN MoMo", moov: "Moov Money", celtiis: "Celtiis" } as const)[account.operator],
-        description: "Transfert Mobile Money · vérification par SMS" });
+        description: "Mobile Money · vérif. par SMS" });
     }
   }
   if (input.manualMethods?.mobile_money) {
@@ -41,28 +41,28 @@ export function buildDepositOptions(input: OptionsInput): DepositOption[] {
     if (accounts.length) {
       for (const [index, account] of accounts.entries()) {
         result.push({ key: `manual:${index}`, method: "mobile_money", label: account.label || "Mobile Money",
-          description: "Transfert manuel · vérification par l’équipe", account });
+          description: "Vérification par l’équipe", account });
       }
     } else {
       result.push({ key: "manual", method: "mobile_money", label: "Mobile Money",
-        description: "Transfert manuel · coordonnées auprès du support" });
+        description: "Via le support" });
     }
   }
   if (input.providers.some((p) => p.id === "stripe" && p.enabled)) {
-    result.push({ key: "stripe", method: "stripe", label: "Carte bancaire", description: "Paiement chez le prestataire" });
+    result.push({ key: "stripe", method: "stripe", label: "Carte bancaire", description: "En ligne" });
   }
   if (input.providers.some((p) => p.id === "paypal" && p.enabled)) {
-    result.push({ key: "paypal", method: "paypal", label: "PayPal", description: "Continuer avec PayPal" });
+    result.push({ key: "paypal", method: "paypal", label: "PayPal", description: "En ligne" });
   }
   if (input.manualMethods?.sepa) {
-    result.push({ key: "sepa", method: "sepa", label: "Virement bancaire", description: "Vérification après réception" });
+    result.push({ key: "sepa", method: "sepa", label: "Virement bancaire", description: "Après réception" });
   }
   if (input.cryptoEnabled) {
     result.push({ key: "crypto", method: "crypto", label: "USDT (TRON)", brand: "usdt",
-      description: "Transfert TRC20 · vérification on-chain du TXID" });
+      description: "TRC20 · vérification auto" });
   }
   if (input.manualMethods?.gift_card) {
-    result.push({ key: "gift_card", method: "gift_card", label: "Carte cadeau ou ticket", description: "Vérification manuelle · types à confirmer" });
+    result.push({ key: "gift_card", method: "gift_card", label: "Carte cadeau ou ticket", description: "Vérification manuelle" });
   }
   return result;
 }

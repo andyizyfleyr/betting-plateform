@@ -353,7 +353,7 @@ export default function ParametresScreen() {
         toast({
           kind: "info",
           title: "Client Expo Go détecté",
-          description: "Les mises à jour OTA sont servies automatiquement par /api/expo.",
+          description: "Service automatique via /api/expo.",
         });
       } else if (res.status === "disabled") {
         toast({
@@ -485,7 +485,7 @@ export default function ParametresScreen() {
           <View style={styles.accountHeader}>
             <Text style={styles.accountEyebrow}>ESPACE PERSONNEL</Text>
             <Text style={styles.accountTitle}>Mon compte</Text>
-            <Text style={styles.accountSubtitle}>Votre profil et vos préférences, au même endroit.</Text>
+            
           </View>
           <View style={styles.accountCard}>
             <View style={styles.profileHero}>
@@ -540,14 +540,14 @@ export default function ParametresScreen() {
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.navRowTitle}>Activité</Text>
-                <Text style={styles.navRowSub}>Dernières opérations</Text>
+                
               </View>
               <ChevronRight size={16} color={COLORS.dim} strokeWidth={2.2} />
             </Pressable>
 
           </View>
           <View style={styles.accountCard}>
-            <View style={styles.groupHeading}><Text style={styles.groupTitle}>Préférences</Text><Text style={styles.groupSubtitle}>Personnalisez votre expérience</Text></View>
+            <View style={styles.groupHeading}><Text style={styles.groupTitle}>Préférences</Text></View>
             {/* Format des cotes */}
             <View style={[styles.prefRow, styles.rowBottomDivider]}>
               <View style={styles.prefLeft}>

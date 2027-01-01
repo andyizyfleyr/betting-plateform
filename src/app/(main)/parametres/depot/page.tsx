@@ -17,7 +17,6 @@ import {
   ChevronRight,
   Check,
   Coins,
-  ShieldCheck,
   Smartphone,
   Wallet,
 } from "lucide-react";
@@ -438,13 +437,13 @@ export default function DepositPage() {
               <div className="mt-4 grid grid-cols-5 gap-1.5">{currencyConfig.depositPresetsLocal.map((q) => <button key={q} type="button" onClick={() => setAmountText(String(q))} aria-pressed={localAmount === q} className={cn("h-10 min-w-0 rounded-xl border text-[10px] font-semibold tabular-nums transition", localAmount === q ? "border-[#dc1f33] bg-[#fff1f2] text-[#c7192c]" : "border-[#eceef2] bg-white text-[#525b6a]")}><span className="block truncate px-0.5">{formatPresetChip(q, currency)}</span></button>)}</div>
               <button type="button" disabled={!validBaseAmount} onClick={() => { setError(null); setStep(nextDepositStep(1, validBaseAmount, false)); }} className={cn("mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white", validBaseAmount ? "bg-[#dc1026]" : "cursor-not-allowed bg-[#cdd2da]")}>Continuer <ChevronRight className="h-4 w-4" /></button>
             </section>
-            <details className="rounded-2xl border border-[#f2e5c9] bg-[#fffaf0] px-4 py-3 text-[11px] leading-relaxed text-[#866c34]"><summary className="cursor-pointer font-semibold">Informations sur le bonus de dépôt</summary><p className="mt-2">Bonus de dépôt : +50 % sur le 1er, +75 % sur le 2e et +100 % sur le 3e dépôt {bonusCapEur > 0 && <>· maximum {formatEurAsCurrency(bonusCapEur, currency)} par bonus</>} · mises 4× à cote ≥ 1,30 avant retrait du bonus ; un retrait anticipé annule le bonus restant.</p></details>
+            <details className="rounded-2xl border border-[#f2e5c9] bg-[#fffaf0] px-4 py-3 text-[11px] leading-relaxed text-[#866c34]"><summary className="cursor-pointer font-semibold">Informations sur le bonus de dépôt</summary><p className="mt-2">+50 %, +75 %, +100 % sur vos 3 premiers dépôts{bonusCapEur > 0 && <> · max {formatEurAsCurrency(bonusCapEur, currency)}</>} · mises 4× à cote ≥ 1,30 avant retrait du bonus.</p></details>
             </>}
             {step === 2 && <>
 
             <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.04)] sm:p-5">
-              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">ÉTAPE 02</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Choisir un moyen de paiement</h2><p className="mt-1 text-xs text-[#88909d]">Les moyens disponibles pour votre compte</p>
-              {configError ? <p role="alert" className="mt-4 rounded-xl bg-[#fff1f2] p-3 text-xs text-[#b42332]">Impossible de charger les moyens de paiement. Actualisez la page pour réessayer.</p> : !manualMethods ? <p role="status" className="mt-4 text-xs text-[#7a8391]">Chargement des moyens de paiement…</p> : options.length === 0 ? <p className="mt-4 rounded-xl bg-[#f7f8fa] p-3 text-xs text-[#7a8391]">Aucun moyen de paiement disponible pour le moment.</p> : (
+              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">ÉTAPE 02</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Choisir un moyen de paiement</h2>
+              {configError ? <p role="alert" className="mt-4 rounded-xl bg-[#fff1f2] p-3 text-xs text-[#b42332]">Chargement impossible. Actualisez la page.</p> : !manualMethods ? <p role="status" className="mt-4 text-xs text-[#7a8391]">Chargement des moyens de paiement…</p> : options.length === 0 ? <p className="mt-4 rounded-xl bg-[#f7f8fa] p-3 text-xs text-[#7a8391]">Aucun moyen disponible.</p> : (
                 <div className="mt-4 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Moyen de paiement">{options.map((option) => {
                   const selected = selectedOption?.key === option.key;
                   const Icon = option.method === "sepa" ? Building2 : option.method === "gift_card" ? Gift : option.method === "stripe" ? CreditCard : option.method === "paypal" ? Wallet : option.method === "crypto" ? Coins : Smartphone;
@@ -462,13 +461,13 @@ export default function DepositPage() {
 
           {step === 3 && <section className="rounded-[20px] border border-[#e8eaf0] bg-white p-4 shadow-[0_3px_16px_rgba(15,23,42,0.04)] sm:p-5 lg:sticky lg:top-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#a0a6b1]">RÉCAPITULATIF</p><h2 className="mt-1 text-[15px] font-bold text-[#151b2b]">Votre dépôt</h2>
-            <div className="mt-4 space-y-3 border-b border-[#eef0f3] pb-4 text-xs"><div className="flex justify-between gap-3"><span className="text-[#89919e]">Moyen</span><span className="text-right font-semibold text-[#253040]">{selectedOption?.label ?? "—"}</span></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Montant demandé</span><span className="font-semibold text-[#253040]">{localFormatted || "—"}</span></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Frais éventuels</span><span className="text-right text-[#626b79]">À vérifier auprès du prestataire</span></div></div>
-            <div className="mt-4 flex justify-between gap-3"><span className="text-xs font-semibold text-[#485161]">Montant demandé au crédit</span><span className="text-base font-bold text-[#151b2b]">{localFormatted || "—"}</span></div>
-            <p className="mt-2 text-[10px] leading-relaxed text-[#89919e]">Le solde est crédité après confirmation et vérification du paiement. Les frais éventuels peuvent être facturés séparément.</p>
+            <div className="mt-4 space-y-3 border-b border-[#eef0f3] pb-4 text-xs"><div className="flex justify-between gap-3"><span className="text-[#89919e]">Moyen</span><span className="text-right font-semibold text-[#253040]">{selectedOption?.label ?? "—"}</span></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Montant demandé</span><span className="font-semibold text-[#253040]">{localFormatted || "—"}</span></div><div className="flex justify-between gap-3"><span className="text-[#89919e]">Frais éventuels</span><span className="text-right text-[#626b79]">Selon le prestataire</span></div></div>
+            
+            
             {error && <p role="alert" className="mt-3 rounded-xl bg-[#fff1f2] p-3 text-xs text-[#b42332]">{error}</p>}
             <button type="button" disabled={!canSubmit} onClick={() => void submit()} className={cn("mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white", canSubmit ? "bg-[#dc1026] active:scale-[0.99]" : "cursor-not-allowed bg-[#cdd2da]")}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Continuer <ChevronRight className="h-4 w-4" /></>}</button>
             <button type="button" disabled={loading} onClick={() => { setError(null); setStep(2); }} className="mt-2 h-11 w-full rounded-xl border border-[#e4e7ec] text-sm font-semibold text-[#525b6a] disabled:opacity-50">Retour</button>
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#89919e]"><ShieldCheck className="h-3.5 w-3.5" /> Crédit après confirmation du paiement</p>
+            
           </section>}
         </div>
       </div>
