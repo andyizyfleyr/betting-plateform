@@ -37,7 +37,7 @@ const CURRENCY_ALIGN_MARKER_KEY = "currency_align_v1";
 // renvoyait avant d'ajouter les colonnes (suspended, suspended_until, stake_limit,
 // currency...) -> erreur 42703 « column does not exist ». Ce bloc s'exécute donc
 // indépendamment du marqueur v21, une fois pour toutes.
-const COLUMNS_ALIGN_MARKER_KEY = "columns_align_v1";
+const COLUMNS_ALIGN_MARKER_KEY = "columns_align_v2"; // v2 : + prediction_questions.source/source_ref/source_league/rule/reference_value/resolution_evidence (42703 en prod sinon)
 const VIRTUAL_DURATION_ALIGN_MARKER_KEY = "virtual_duration_align_v1";
 
 // Marqueur : purge unique du compte de démonstration historique (`demo@pulse.app`).
