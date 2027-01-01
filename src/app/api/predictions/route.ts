@@ -6,6 +6,9 @@ import { ensureSeeded } from "@/db/seed";
 import { notifyNewBetPlaced } from "@/lib/active-state-cache";
 import { appUser, predictionBets, predictionQuestions } from "@/db/schema";
 import {
+  isBettingClosed,
+  isPredictionLive,
+  matchKickoffAt,
   round2,
 } from "@/lib/predictions";
 import {
@@ -157,6 +160,12 @@ export async function GET(req: NextRequest) {
       volume: q.volume,
       yesCount: q.yesCount,
       noCount: q.noCount,
+      source: q.source,
+      kickoffAt: (() => {
+        const k = matchKickoffAt(q);
+        return k ? k.toISOString() : null;
+      })(),
+      live: isPredictionLive(q),
       resolvesAt: q.resolvesAt.toISOString(),
       resolvedAt: q.resolvedAt ? q.resolvedAt.toISOString() : null,
       evidence: q.resolutionEvidence ?? null,
@@ -419,14 +428,14 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    if (question.status !== "open") {
-      return { kind: "error", status: 400, error: "Cette question est résolue" };
-    }
-    if (question.resolvesAt.getTime() <= Date.now()) {
+    if (isBettingClosed(question)) {
       return {
         kind: "error",
         status: 400,
-        error: "Les paris sont clos sur cette question",
+        error:
+          question.status !== "open"
+            ? "Cette question est résolue"
+            : "Les paris sont clos sur cette question",
       };
     }
 

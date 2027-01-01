@@ -2002,6 +2002,9 @@ const PREDICTION_MARKETS: {
       { rule: "over45", label: "Plus de 4,5 buts" },
       { rule: "btts", label: "Les 2 équipes marquent" },
       { rule: "any_team_2", label: "Une équipe marque 2+ buts" },
+      { rule: "result_btts_home", label: "Domicile gagne + les 2 équipes marquent" },
+      { rule: "result_btts_away", label: "Extérieur gagne + les 2 équipes marquent" },
+      { rule: "result_btts_draw", label: "Nul + les 2 équipes marquent" },
     ],
   },
   {
@@ -2028,6 +2031,29 @@ const PREDICTION_MARKETS: {
       { rule: "second_half_goal", label: "Un but en 2e période" },
       { rule: "first_goal_home", label: "Premier but : domicile" },
       { rule: "first_goal_away", label: "Premier but : extérieur" },
+    ],
+  },
+  {
+    group: "Mi-temps",
+    rules: [
+      { rule: "ht_home_win", label: "Domicile mène à la mi-temps" },
+      { rule: "ht_away_win", label: "Extérieur mène à la mi-temps" },
+      { rule: "ht_draw", label: "Égalité à la mi-temps" },
+    ],
+  },
+  {
+    group: "Statistiques du match",
+    rules: [
+      { rule: "corners_over", label: "Plus de corners (ligne bookmaker)" },
+      { rule: "cards_over", label: "Plus de cartons (ligne bookmaker)" },
+    ],
+  },
+  {
+    group: "Joueurs",
+    rules: [
+      { rule: "any_player_brace", label: "Un joueur marque 2+ buts (doublé)" },
+      { rule: "any_player_hattrick", label: "Un joueur inscrit un triplé" },
+      { rule: "any_two_scorers", label: "Deux joueurs différents marquent" },
     ],
   },
 ];

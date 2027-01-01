@@ -26,6 +26,19 @@ export interface EspnMatchExtraData {
   htAwayScore?: number | null;
   /** Équipe du premier but vérifié ; "none" = match sans aucun but. */
   firstGoalScorer?: "home" | "away" | "none" | null;
+  /** Corners du match (stats officielles), si disponibles. */
+  cornersHome?: number | null;
+  cornersAway?: number | null;
+  /** Cartons jaunes + rouges de chaque équipe, si disponibles. */
+  cardsHome?: number | null;
+  cardsAway?: number | null;
+  /**
+   * Nombre de buts par joueur (noms normalisés), uniquement quand la
+   * chronologie des buts est complète et vérifiée (marchés joueurs).
+   */
+  playerGoalCounts?: Record<string, number> | null;
+  /** Ligne des marchés totaux statistiques (corners_over, cards_over). */
+  line?: number | null;
 }
 
 export function evaluateEspnMatchOutcome(
@@ -68,6 +81,57 @@ export function evaluateEspnMatchOutcome(
   }
   if (rule === "over35") {
     return total > 3 ? "yes" : "no";
+  }
+  if (rule === "result_btts_home") {
+    // Victoire domicile avec les deux équipes qui marquent.
+    return homeScore > awayScore && homeScore > 0 && awayScore > 0
+      ? "yes"
+      : "no";
+  }
+  if (rule === "result_btts_away") {
+    return awayScore > homeScore && homeScore > 0 && awayScore > 0
+      ? "yes"
+      : "no";
+  }
+  if (rule === "result_btts_draw") {
+    return homeScore === awayScore && homeScore > 0 ? "yes" : "no";
+  }
+  if (
+    rule === "ht_home_win" ||
+    rule === "ht_away_win" ||
+    rule === "ht_draw"
+  ) {
+    const htHome = extra?.htHomeScore;
+    const htAway = extra?.htAwayScore;
+    if (htHome == null || htAway == null) return null;
+    if (rule === "ht_home_win") return htHome > htAway ? "yes" : "no";
+    if (rule === "ht_away_win") return htAway > htHome ? "yes" : "no";
+    return htHome === htAway ? "yes" : "no";
+  }
+  if (rule === "corners_over" || rule === "cards_over") {
+    const homeStat =
+      rule === "corners_over" ? extra?.cornersHome : extra?.cardsHome;
+    const awayStat =
+      rule === "corners_over" ? extra?.cornersAway : extra?.cardsAway;
+    const line = extra?.line;
+    if (homeStat == null || awayStat == null || line == null) return null;
+    return homeStat + awayStat > line ? "yes" : "no";
+  }
+  if (
+    rule === "any_player_brace" ||
+    rule === "any_player_hattrick" ||
+    rule === "any_two_scorers"
+  ) {
+    const counts = extra?.playerGoalCounts;
+    if (!counts) return null;
+    const values = Object.values(counts);
+    if (rule === "any_player_brace") {
+      return values.some((n) => n >= 2) ? "yes" : "no";
+    }
+    if (rule === "any_player_hattrick") {
+      return values.some((n) => n >= 3) ? "yes" : "no";
+    }
+    return values.length >= 2 ? "yes" : "no";
   }
   if (rule === "first_half_goal" || rule === "second_half_goal") {
     const htHome = extra?.htHomeScore;

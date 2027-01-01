@@ -322,6 +322,13 @@ export interface ClientPrediction {
   volume?: number;
   yesCount?: number;
   noCount?: number;
+  /** Source d'autorité serveur (espn_match, binance_price…) si exposée. */
+  source?: string | null;
+  /** Coup d'envoi du match associé (questions espn_match), sinon null. */
+  kickoffAt?: string | null;
+  /** Vrai dès le coup d'envoi : les paris sont fermés (miroir serveur). */
+  live?: boolean;
+  evidence?: string | null;
   resolvesAt: string;
   resolvedAt: string | null;
   myBet?: {

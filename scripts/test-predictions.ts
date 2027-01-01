@@ -11,10 +11,18 @@ import {
 import {
   bookmakerYesProbability,
   fitMatchPricing,
+  pickCentralTotalLine,
   priceDirectOdds,
   priceRuleOdds,
   ruleYesProbability,
 } from "../src/lib/prediction-odds";
+import {
+  isBettingClosed,
+  isLiveQuestion,
+  isPredictionBettingClosed,
+  isPredictionLive,
+  matchKickoffAt,
+} from "../src/lib/prediction-live";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail?: string) {
@@ -81,6 +89,43 @@ async function main() {
   check("first_goal_home buts sans chrono → null", evaluateEspnMatchOutcome("first_goal_home", 2, 1) === null);
   check("first_goal_away scorer none → no", evaluateEspnMatchOutcome("first_goal_away", 0, 0, { firstGoalScorer: "none" }) === "no");
 
+  console.log("marchés résultat + BTTS / mi-temps 1X2 :");
+  check("result_btts_home 2–1 → yes", evaluateEspnMatchOutcome("result_btts_home", 2, 1) === "yes");
+  check("result_btts_home 2–0 → no (clean sheet)", evaluateEspnMatchOutcome("result_btts_home", 2, 0) === "no");
+  check("result_btts_home 1–2 → no", evaluateEspnMatchOutcome("result_btts_home", 1, 2) === "no");
+  check("result_btts_away 1–2 → yes", evaluateEspnMatchOutcome("result_btts_away", 1, 2) === "yes");
+  check("result_btts_away 1–1 → no", evaluateEspnMatchOutcome("result_btts_away", 1, 1) === "no");
+  check("result_btts_draw 1–1 → yes", evaluateEspnMatchOutcome("result_btts_draw", 1, 1) === "yes");
+  check("result_btts_draw 0–0 → no", evaluateEspnMatchOutcome("result_btts_draw", 0, 0) === "no");
+  check("result_btts_draw 2–1 → no", evaluateEspnMatchOutcome("result_btts_draw", 2, 1) === "no");
+  check("ht_home_win ht 1–0 → yes", evaluateEspnMatchOutcome("ht_home_win", 2, 1, { htHomeScore: 1, htAwayScore: 0 }) === "yes");
+  check("ht_home_win ht 0–0 → no", evaluateEspnMatchOutcome("ht_home_win", 2, 1, { htHomeScore: 0, htAwayScore: 0 }) === "no");
+  check("ht_away_win ht 0–1 → yes", evaluateEspnMatchOutcome("ht_away_win", 1, 2, { htHomeScore: 0, htAwayScore: 1 }) === "yes");
+  check("ht_draw ht 1–1 → yes", evaluateEspnMatchOutcome("ht_draw", 3, 1, { htHomeScore: 1, htAwayScore: 1 }) === "yes");
+  check("ht_draw ht 1–0 → no", evaluateEspnMatchOutcome("ht_draw", 3, 1, { htHomeScore: 1, htAwayScore: 0 }) === "no");
+  check("ht_home_win sans ht → null", evaluateEspnMatchOutcome("ht_home_win", 2, 1) === null);
+
+  console.log("marchés statistiques (corners / cartons) :");
+  check("corners_over 7+5=12 > 9,5 → yes", evaluateEspnMatchOutcome("corners_over", 2, 1, { cornersHome: 7, cornersAway: 5, line: 9.5 }) === "yes");
+  check("corners_over 4+4=8 > 9,5 → no", evaluateEspnMatchOutcome("corners_over", 2, 1, { cornersHome: 4, cornersAway: 4, line: 9.5 }) === "no");
+  check("corners_over égalité ligne 12 → no", evaluateEspnMatchOutcome("corners_over", 2, 1, { cornersHome: 6, cornersAway: 6, line: 12 }) === "no");
+  check("corners_over sans stats → null", evaluateEspnMatchOutcome("corners_over", 2, 1, { line: 9.5 }) === null);
+  check("corners_over sans ligne → null", evaluateEspnMatchOutcome("corners_over", 2, 1, { cornersHome: 7, cornersAway: 5 }) === null);
+  check("cards_over 2+2=4 > 3,5 → yes", evaluateEspnMatchOutcome("cards_over", 2, 1, { cardsHome: 2, cardsAway: 2, line: 3.5 }) === "yes");
+  check("cards_over 1+1=2 > 3,5 → no", evaluateEspnMatchOutcome("cards_over", 2, 1, { cardsHome: 1, cardsAway: 1, line: 3.5 }) === "no");
+  check("cards_over sans stats → null", evaluateEspnMatchOutcome("cards_over", 2, 1, { line: 3.5 }) === null);
+
+  console.log("marchés joueurs (comptages vérifiés uniquement) :");
+  check("doublé → brace yes", evaluateEspnMatchOutcome("any_player_brace", 2, 1, { playerGoalCounts: { A: 2, B: 1 } }) === "yes");
+  check("doublé → hattrick no", evaluateEspnMatchOutcome("any_player_hattrick", 2, 1, { playerGoalCounts: { A: 2, B: 1 } }) === "no");
+  check("triplé → hattrick yes", evaluateEspnMatchOutcome("any_player_hattrick", 3, 0, { playerGoalCounts: { A: 3 } }) === "yes");
+  check("triplé seul → deux buteurs no", evaluateEspnMatchOutcome("any_two_scorers", 3, 0, { playerGoalCounts: { A: 3 } }) === "no");
+  check("deux buteurs distincts → yes", evaluateEspnMatchOutcome("any_two_scorers", 2, 1, { playerGoalCounts: { A: 1, B: 1, C: 1 } }) === "yes");
+  check("1–0 un buteur → brace no", evaluateEspnMatchOutcome("any_player_brace", 1, 0, { playerGoalCounts: { A: 1 } }) === "no");
+  check("0–0 aucun buteur → deux buteurs no", evaluateEspnMatchOutcome("any_two_scorers", 0, 0, { playerGoalCounts: {} }) === "no");
+  check("sans comptages vérifiés → null", evaluateEspnMatchOutcome("any_player_brace", 2, 1) === null);
+  check("comptages null → null", evaluateEspnMatchOutcome("any_two_scorers", 2, 1, { playerGoalCounts: null }) === null);
+
   console.log("tarification dynamique (prediction-odds) :");
   const strongHome = fitMatchPricing({ oddsHome: 1.5, oddsDraw: 4.2, oddsAway: 6.5 });
   check("fit domicile fort : λdom > λext", strongHome != null && strongHome.lambdaHome > strongHome.lambdaAway);
@@ -104,6 +149,22 @@ async function main() {
   const evenOver = evenMatch ? ruleYesProbability("over25", evenMatch) : 0;
   check("over25 : cote de nul basse (match ouvert) > nul haut (fermé)", strongHome != null && evenMatch != null && strongOver > evenOver);
   check("probas 1X2 cohérentes", strongHome != null && Math.abs(strongHome.pHome + strongHome.pDraw + strongHome.pAway - 1) < 1e-9);
+  const htSum = strongHome
+    ? ruleYesProbability("ht_home_win", strongHome) +
+      ruleYesProbability("ht_away_win", strongHome) +
+      ruleYesProbability("ht_draw", strongHome)
+    : 0;
+  check("probas mi-temps 1X2 ≈ 1", htSum > 0.98 && htSum < 1.02, `somme=${htSum.toFixed(3)}`);
+  const cornersP = evenMatch ? ruleYesProbability("corners_over", evenMatch, 9.5) : 0;
+  check("corners > 9,5 (λ≈10,2) ∈ (0,45 ; 0,65)", cornersP > 0.45 && cornersP < 0.65, `p=${cornersP.toFixed(3)}`);
+  const cardsP = evenMatch ? ruleYesProbability("cards_over", evenMatch, 3.5) : 0;
+  check("cartons > 3,5 (λ≈4,3) ∈ (0,5 ; 0,75)", cardsP > 0.5 && cardsP < 0.75, `p=${cardsP.toFixed(3)}`);
+  const braceP = evenMatch ? ruleYesProbability("any_player_brace", evenMatch) : 0;
+  const hattrickP = evenMatch ? ruleYesProbability("any_player_hattrick", evenMatch) : 0;
+  const twoScorersP = evenMatch ? ruleYesProbability("any_two_scorers", evenMatch) : 0;
+  check("marchés joueurs : triplé < doublé < deux buteurs", hattrickP < braceP && braceP < twoScorersP, `${hattrickP.toFixed(3)}/${braceP.toFixed(3)}/${twoScorersP.toFixed(3)}`);
+  const resultBttsHomeP = strongHome ? ruleYesProbability("result_btts_home", strongHome) : 0;
+  check("résultat+BTTS domicile (favori) ∈ (0,15 ; 0,45)", resultBttsHomeP > 0.15 && resultBttsHomeP < 0.45, `p=${resultBttsHomeP.toFixed(3)}`);
 
   console.log("tarification directe bookmaker (1XBet) :");
   const quote = {
@@ -125,9 +186,33 @@ async function main() {
   };
   const gameLines = {
     btts: { yes: 1.8, no: 2.0 },
+    resultBtts: {
+      home: { yes: 2.4, no: 1.6 },
+      draw: { yes: 4.75, no: 1.18 },
+      away: { yes: 5.5, no: 1.15 },
+    },
     subGames: [
-      { kind: "h1", totals: [{ line: 0.5, over: 1.65, under: 2.2 }] },
+      {
+        kind: "h1",
+        totals: [{ line: 0.5, over: 1.65, under: 2.2 }],
+        result: { home: 2.2, draw: 3.0, away: 4.5 },
+      },
       { kind: "h2", totals: [{ line: 0.5, over: 1.5, under: 2.5 }] },
+      {
+        kind: "corners",
+        totals: [
+          { line: 8.5, over: 1.55, under: 2.35 },
+          { line: 9.5, over: 1.9, under: 1.9 },
+          { line: 10.5, over: 2.5, under: 1.5 },
+        ],
+      },
+      {
+        kind: "cards",
+        totals: [
+          { line: 3.5, over: 2.0, under: 1.8 },
+          { line: 4.5, over: 2.7, under: 1.45 },
+        ],
+      },
     ],
   };
   const pOver25 = bookmakerYesProbability("over25", quote, null);
@@ -153,6 +238,37 @@ async function main() {
   check("any_team_2 non coté direct → null", bookmakerYesProbability("any_team_2", quote, gameLines) === null);
   check("first_goal non coté direct → null", bookmakerYesProbability("first_goal_home", quote, gameLines) === null);
   check("quote absente → null", bookmakerYesProbability("over25", null, null) === null);
+  const centralCorners = pickCentralTotalLine(gameLines.subGames[2].totals);
+  check("ligne centrale corners = 9,5", centralCorners?.line === 9.5);
+  check("ligne centrale vide → null", pickCentralTotalLine([]) === null);
+  const pCorners = bookmakerYesProbability("corners_over", quote, gameLines, 9.5);
+  check("corners direct 1,90/1,90 à 9,5 → p = 0,5", pCorners === 0.5);
+  check("corners sans ligne demandée → null", bookmakerYesProbability("corners_over", quote, gameLines) === null);
+  const pCards = bookmakerYesProbability("cards_over", quote, gameLines, 3.5);
+  check("cartons direct à 3,5 ∈ (0,44 ; 0,50)", pCards != null && pCards > 0.44 && pCards < 0.5, `p=${pCards}`);
+  const pResultBttsHome = bookmakerYesProbability("result_btts_home", quote, gameLines);
+  check("résultat+BTTS domicile direct ≈ 0,40", pResultBttsHome != null && Math.abs(pResultBttsHome - 0.4) < 0.005, `p=${pResultBttsHome}`);
+  const pHtHome = bookmakerYesProbability("ht_home_win", quote, gameLines);
+  check("mi-temps domicile direct ∈ (0,44 ; 0,46)", pHtHome != null && pHtHome > 0.44 && pHtHome < 0.46, `p=${pHtHome}`);
+  check("marché joueur non coté direct → null", bookmakerYesProbability("any_player_brace", quote, gameLines) === null);
+  check("deux buteurs non coté direct → null", bookmakerYesProbability("any_two_scorers", quote, gameLines) === null);
+
+  console.log("fermeture des paris au coup d'envoi :");
+  const kickoff = new Date("2026-09-01T18:00:00.000Z");
+  const resolvesAt = new Date(kickoff.getTime() + 3.5 * 3_600_000);
+  const matchQ = { source: "espn_match", status: "open", resolvesAt };
+  check("coup d'envoi = resolvesAt − 3,5 h", matchKickoffAt(matchQ)?.getTime() === kickoff.getTime());
+  check("avant le match : paris ouverts", !isBettingClosed(matchQ, new Date(kickoff.getTime() - 60_000)));
+  check("avant le match : pas en cours", !isPredictionLive(matchQ, new Date(kickoff.getTime() - 60_000)));
+  check("au coup d'envoi : paris fermés", isBettingClosed(matchQ, kickoff));
+  check("pendant le match : en cours", isPredictionLive(matchQ, new Date(kickoff.getTime() + 30 * 60_000)));
+  check("question résolue : fermée", isBettingClosed({ ...matchQ, status: "resolved" }, new Date(kickoff.getTime() - 60_000)));
+  check("question résolue : pas en cours", !isPredictionLive({ ...matchQ, status: "resolved" }, new Date(kickoff.getTime() + 60_000)));
+  check("BTC avant clôture : ouvert", !isBettingClosed({ source: "binance_price", status: "open", resolvesAt }, kickoff));
+  check("miroir client : en cours après coup d'envoi", isLiveQuestion({ source: "espn_match", status: "open", resolvesAt: resolvesAt.toISOString() }, kickoff.getTime() + 1_000));
+  check("miroir client : fermé après coup d'envoi", isPredictionBettingClosed({ source: "espn_match", status: "open", resolvesAt: resolvesAt.toISOString() }, kickoff.getTime() + 1_000));
+  check("miroir client : non-espn suit resolvesAt", !isPredictionBettingClosed({ source: "binance_price", status: "open", resolvesAt: resolvesAt.toISOString() }, kickoff.getTime()));
+  check("kickoffAt explicite prioritaire", matchKickoffAt({ source: "espn_match", kickoffAt: kickoff, resolvesAt })?.getTime() === kickoff.getTime());
 
   console.log("price_up (clôture en hausse) :");
   check("réf 100 → 101 : yes", evaluatePriceUp(100, 101) === "yes");

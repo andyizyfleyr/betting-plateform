@@ -46,6 +46,10 @@ import {
   type PredictionOptionClient,
 } from "@/lib/api";
 import { eur, formatOdds, formatPlacedAt } from "@/lib/format";
+import {
+  isLiveQuestion,
+  isPredictionBettingClosed,
+} from "@/lib/prediction-live";
 import { useScreenActive, useRouter } from "@/lib/router";
 import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
@@ -265,7 +269,7 @@ export default function PredictionsScreen() {
           selection,
           selectionLabel: label,
           odds,
-          startsAt: q.resolvesAt,
+          startsAt: q.kickoffAt ?? q.resolvesAt,
         });
         triggerHaptic("light", hapticsEnabled);
         if (res === "full") {
@@ -444,7 +448,8 @@ function MultiChoiceQuestionCard({
   const { oddsFormat, toast } = useApp();
   const isInCombo = useComboIsIn();
   const toggleComboLeg = useComboStore((s) => s.toggle);
-  const expired = new Date(q.resolvesAt).getTime() <= nowMs;
+  const live = isLiveQuestion(q, nowMs);
+  const expired = isPredictionBettingClosed(q, nowMs);
   const comboUid = `pred-${q.id}`;
 
   const sortedOptions = useMemo(
@@ -489,7 +494,7 @@ function MultiChoiceQuestionCard({
           <View style={styles.timeRow}>
             <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
             <Text style={styles.cardTimeText}>
-              {expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
+              {live ? "En cours" : expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
             </Text>
           </View>
         </View>
@@ -520,7 +525,7 @@ function MultiChoiceQuestionCard({
             selection: opt.key,
             selectionLabel: opt.label,
             odds: opt.odds,
-            startsAt: q.resolvesAt,
+            startsAt: q.kickoffAt ?? q.resolvesAt,
           };
 
           return (
@@ -700,7 +705,8 @@ function BinaryQuestionCard({
   const { oddsFormat, toast } = useApp();
   const isInCombo = useComboIsIn();
   const toggleComboLeg = useComboStore((s) => s.toggle);
-  const expired = new Date(q.resolvesAt).getTime() <= nowMs;
+  const live = isLiveQuestion(q, nowMs);
+  const expired = isPredictionBettingClosed(q, nowMs);
   const comboUid = `pred-${q.id}`;
 
   return (
@@ -716,7 +722,7 @@ function BinaryQuestionCard({
           <View style={styles.timeRow}>
             <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
             <Text style={styles.cardTimeText}>
-              {expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
+              {live ? "En cours" : expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
             </Text>
           </View>
         </View>
@@ -764,7 +770,7 @@ function BinaryQuestionCard({
                   selection: side.key,
                   selectionLabel: side.label,
                   odds: side.odds,
-                  startsAt: q.resolvesAt,
+                  startsAt: q.kickoffAt ?? q.resolvesAt,
                 });
 
                 if (res === "added" || res === "replaced") {

@@ -17,9 +17,11 @@ import {
   fetchBinanceCloseAt,
   fetchBinancePrice,
   pickMostGoalsWinner,
+  type EspnMatchExtraData,
 } from "@/lib/prediction-sources";
 import {
   fitMatchPricing,
+  pickCentralTotalLine,
   priceDirectOdds,
   priceRuleOdds,
 } from "@/lib/prediction-odds";
@@ -391,9 +393,92 @@ interface RealMatchLite {
   awayScore: number | null;
   htHomeScore: number | null;
   htAwayScore: number | null;
+  realStats: {
+    cornersHome: number | null;
+    cornersAway: number | null;
+    yellowCardsHome: number | null;
+    yellowCardsAway: number | null;
+  } | null;
+  redHome: number;
+  redAway: number;
+  events: Array<{ type: string; team: string; minute?: number; player?: string }> | null;
   status: string;
   feedStatusNote: string | null;
   startsAt: Date;
+}
+
+/**
+ * Fermeture des paris au coup d'envoi : logique pure partagée avec le
+ * client (miroir exact), ré-exportée ici pour les routes serveur.
+ */
+export {
+  isBettingClosed,
+  isPredictionLive,
+  matchKickoffAt,
+} from "@/lib/prediction-live";
+
+interface GoalEventLike {
+  type: string;
+  team: string;
+  player?: string;
+}
+
+/**
+ * Comptage des buts par joueur (noms d'affichage conservés, fusion
+ * insensible à la casse) — uniquement si la chronologie des buts est
+ * complète et vérifiée par rapport au score officiel. Sinon `null`
+ * (marchés joueurs en attente, jamais devinés).
+ */
+function buildPlayerGoalCounts(
+  homeScore: number,
+  awayScore: number,
+  events: GoalEventLike[] | null | undefined
+): Record<string, number> | null {
+  const goals = (events ?? []).filter((e) => e.type === "goal");
+  if (goals.length !== homeScore + awayScore) return null;
+  if (goals.filter((g) => g.team === "home").length !== homeScore) {
+    return null;
+  }
+  const byNorm = new Map<string, { name: string; goals: number }>();
+  for (const g of goals) {
+    const raw = g.player?.trim();
+    if (!raw) return null;
+    const key = raw.toLowerCase();
+    const cur = byNorm.get(key);
+    if (cur) cur.goals++;
+    else byNorm.set(key, { name: raw, goals: 1 });
+  }
+  const counts: Record<string, number> = {};
+  for (const v of byNorm.values()) counts[v.name] = v.goals;
+  return counts;
+}
+
+/** Preuve lisible des marchés statistiques/joueurs (corners, cartons, doublé). */
+function settleStatsSuffix(rule: string, extra: EspnMatchExtraData): string {
+  if (
+    rule === "corners_over" &&
+    extra.cornersHome != null &&
+    extra.cornersAway != null
+  ) {
+    return ` (corners ${extra.cornersHome}–${extra.cornersAway})`;
+  }
+  if (
+    rule === "cards_over" &&
+    extra.cardsHome != null &&
+    extra.cardsAway != null
+  ) {
+    return ` (cartons ${extra.cardsHome}–${extra.cardsAway})`;
+  }
+  if (
+    (rule === "any_player_brace" || rule === "any_player_hattrick") &&
+    extra.playerGoalCounts
+  ) {
+    const top = Object.entries(extra.playerGoalCounts)
+      .filter(([, n]) => n >= 2)
+      .sort((a, b) => b[1] - a[1])[0];
+    if (top) return ` · ${top[0]} (${top[1]} buts)`;
+  }
+  return "";
 }
 
 function isExplicitVoidNote(note: string | null | undefined): boolean {
@@ -509,23 +594,49 @@ async function resolveRealQuestion(
   const ref = q.sourceRef ?? "";
   const m = ref ? ctx.matchByRef.get(ref) : undefined;
   if (m?.status === "finished" && m.homeScore != null && m.awayScore != null) {
+    const stats = m.realStats;
+    const extra: EspnMatchExtraData = {
+      htHomeScore: m.htHomeScore,
+      htAwayScore: m.htAwayScore,
+      cornersHome: stats?.cornersHome ?? null,
+      cornersAway: stats?.cornersAway ?? null,
+      cardsHome:
+        stats?.yellowCardsHome != null
+          ? stats.yellowCardsHome + (m.redHome ?? 0)
+          : null,
+      cardsAway:
+        stats?.yellowCardsAway != null
+          ? stats.yellowCardsAway + (m.redAway ?? 0)
+          : null,
+      playerGoalCounts: buildPlayerGoalCounts(
+        m.homeScore,
+        m.awayScore,
+        m.events
+      ),
+      line: q.referenceValue,
+    };
     const resolution = evaluateEspnMatchOutcome(
       q.rule,
       m.homeScore,
       m.awayScore,
-      { htHomeScore: m.htHomeScore, htAwayScore: m.htAwayScore }
+      extra
     );
     if (resolution) {
       const htSuffix =
-        (q.rule === "first_half_goal" || q.rule === "second_half_goal") &&
+        (q.rule === "first_half_goal" ||
+          q.rule === "second_half_goal" ||
+          q.rule === "ht_home_win" ||
+          q.rule === "ht_away_win" ||
+          q.rule === "ht_draw") &&
         m.htHomeScore != null &&
         m.htAwayScore != null
           ? ` (mi-temps ${m.htHomeScore}–${m.htAwayScore})`
           : "";
+      const statsSuffix = settleStatsSuffix(q.rule, extra);
       return {
         kind: "settled",
         resolution,
-        evidence: `${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam}${htSuffix} (match terminé)`,
+        evidence: `${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam}${htSuffix}${statsSuffix} (match terminé)`,
       };
     }
     // Marché temporel sans données en base : repli résumé ESPN ci-dessous.
@@ -557,23 +668,46 @@ async function resolveRealQuestion(
         : feed.homeScore + feed.awayScore === 0
           ? ("none" as const)
           : null;
+    const feedStats = feed.realStats;
+    const extra: EspnMatchExtraData = {
+      htHomeScore: feed.htHomeScore,
+      htAwayScore: feed.htAwayScore,
+      firstGoalScorer,
+      cornersHome: feedStats?.cornersHome ?? null,
+      cornersAway: feedStats?.cornersAway ?? null,
+      cardsHome:
+        feedStats?.yellowCardsHome != null
+          ? feedStats.yellowCardsHome + feed.redHome
+          : null,
+      cardsAway:
+        feedStats?.yellowCardsAway != null
+          ? feedStats.yellowCardsAway + feed.redAway
+          : null,
+      playerGoalCounts: buildPlayerGoalCounts(
+        feed.homeScore,
+        feed.awayScore,
+        feed.events
+      ),
+      line: q.referenceValue,
+    };
     const resolution = evaluateEspnMatchOutcome(
       q.rule,
       feed.homeScore,
       feed.awayScore,
-      {
-        htHomeScore: feed.htHomeScore,
-        htAwayScore: feed.htAwayScore,
-        firstGoalScorer,
-      }
+      extra
     );
     if (resolution) {
       const htSuffix =
-        (q.rule === "first_half_goal" || q.rule === "second_half_goal") &&
+        (q.rule === "first_half_goal" ||
+          q.rule === "second_half_goal" ||
+          q.rule === "ht_home_win" ||
+          q.rule === "ht_away_win" ||
+          q.rule === "ht_draw") &&
         feed.htHomeScore != null &&
         feed.htAwayScore != null
           ? ` (mi-temps ${feed.htHomeScore}–${feed.htAwayScore})`
           : "";
+      const statsSuffix = settleStatsSuffix(q.rule, extra);
       const firstGoalSuffix =
         (q.rule === "first_goal_home" || q.rule === "first_goal_away") &&
         firstGoalScorer &&
@@ -583,7 +717,7 @@ async function resolveRealQuestion(
       return {
         kind: "settled",
         resolution,
-        evidence: `${feed.homeTeam} ${feed.homeScore}–${feed.awayScore} ${feed.awayTeam}${htSuffix}${firstGoalSuffix} (ESPN)`,
+        evidence: `${feed.homeTeam} ${feed.homeScore}–${feed.awayScore} ${feed.awayTeam}${htSuffix}${statsSuffix}${firstGoalSuffix} (ESPN)`,
       };
     }
     // Données temporelles toujours manquantes : attente, puis annulation
@@ -615,6 +749,10 @@ async function settleRealQuestions(
     awayScore: matches.awayScore,
     htHomeScore: matches.htHomeScore,
     htAwayScore: matches.htAwayScore,
+    realStats: matches.realStats,
+    redHome: matches.redHome,
+    redAway: matches.redAway,
+    events: matches.events,
     status: matches.status,
     feedStatusNote: matches.feedStatusNote,
     startsAt: matches.startsAt,
@@ -890,7 +1028,11 @@ export async function ensurePredictionOddsV3(): Promise<void> {
       if (odds.yes !== q.oddsYes || odds.no !== q.oddsNo) {
         await db
           .update(predictionQuestions)
-          .set({ oddsYes: odds.yes, oddsNo: odds.no })
+          .set({
+            oddsYes: odds.yes,
+            oddsNo: odds.no,
+            ...(odds.line != null ? { referenceValue: odds.line } : {}),
+          })
           .where(
             and(
               eq(predictionQuestions.id, q.id),
@@ -1093,6 +1235,17 @@ export const PREDICTION_MATCH_RULES = [
   "second_half_goal",
   "first_goal_home",
   "first_goal_away",
+  "result_btts_home",
+  "result_btts_away",
+  "result_btts_draw",
+  "ht_home_win",
+  "ht_away_win",
+  "ht_draw",
+  "corners_over",
+  "cards_over",
+  "any_player_brace",
+  "any_player_hattrick",
+  "any_two_scorers",
 ] as const;
 export type PredictionMatchRule = (typeof PREDICTION_MATCH_RULES)[number];
 
@@ -1120,12 +1273,28 @@ const MATCH_RULE_ODDS: Record<string, { yes: number; no: number }> = {
   second_half_goal: { yes: 1.32, no: 2.7 },
   first_goal_home: { yes: 1.86, no: 1.72 },
   first_goal_away: { yes: 1.86, no: 1.72 },
+  corners_over: { yes: 1.65, no: 1.95 },
+  cards_over: { yes: 1.5, no: 2.3 },
+  result_btts_home: { yes: 1.95, no: 1.75 },
+  result_btts_away: { yes: 2.05, no: 1.68 },
+  result_btts_draw: { yes: 5.2, no: 1.24 },
+  ht_home_win: { yes: 1.77, no: 1.77 },
+  ht_away_win: { yes: 1.77, no: 1.77 },
+  ht_draw: { yes: 2.88, no: 1.26 },
+  any_player_brace: { yes: 4.2, no: 1.28 },
+  any_player_hattrick: { yes: 9.5, no: 1.1 },
+  any_two_scorers: { yes: 1.65, no: 1.9 },
 };
+
+function frLine(line: number): string {
+  return String(line).replace(".", ",");
+}
 
 export function buildMatchPredictionTitle(
   rule: string,
   homeTeam: string,
-  awayTeam: string
+  awayTeam: string,
+  opts?: { line?: number | null }
 ): string {
   switch (rule) {
     case "home_win":
@@ -1158,6 +1327,28 @@ export function buildMatchPredictionTitle(
       return `${awayTeam} va-t-il marquer le premier but ?`;
     case "over45":
       return `${homeTeam} vs ${awayTeam} : plus de 4,5 buts ?`;
+    case "result_btts_home":
+      return `${homeTeam} va-t-il gagner alors que les deux équipes auront marqué ?`;
+    case "result_btts_away":
+      return `${awayTeam} va-t-il gagner alors que les deux équipes auront marqué ?`;
+    case "result_btts_draw":
+      return `${homeTeam} vs ${awayTeam} : match nul avec des buts des deux côtés ?`;
+    case "ht_home_win":
+      return `${homeTeam} va-t-il mener à la mi-temps ?`;
+    case "ht_away_win":
+      return `${awayTeam} va-t-il mener à la mi-temps ?`;
+    case "ht_draw":
+      return `${homeTeam} vs ${awayTeam} : égalité à la mi-temps ?`;
+    case "corners_over":
+      return `${homeTeam} vs ${awayTeam} : plus de ${frLine(opts?.line ?? 9.5)} corners dans le match ?`;
+    case "cards_over":
+      return `${homeTeam} vs ${awayTeam} : plus de ${frLine(opts?.line ?? 3.5)} cartons (jaunes et rouges) ?`;
+    case "any_player_brace":
+      return `${homeTeam} vs ${awayTeam} : un joueur va-t-il marquer au moins 2 buts ?`;
+    case "any_player_hattrick":
+      return `${homeTeam} vs ${awayTeam} : un joueur va-t-il inscrire un triplé ?`;
+    case "any_two_scorers":
+      return `${homeTeam} vs ${awayTeam} : au moins deux joueurs différents vont-ils marquer ?`;
     default:
       return `${homeTeam} vs ${awayTeam} : plus de 2,5 buts ?`;
   }
@@ -1180,8 +1371,13 @@ async function computeEspnQuestionOdds(
     oddsAway?: number | null;
   },
   opts?: { fetchLines?: boolean }
-): Promise<{ yes: number; no: number }> {
+): Promise<{ yes: number; no: number; line: number | null }> {
   const rule = input.rule;
+  // Ligne par défaut des marchés totaux statistiques ; le bookmaker peut
+  // imposer sa ligne centrale (voir ci-dessous), toujours reflétée dans
+  // le titre et `referenceValue`.
+  let line: number | null =
+    rule === "corners_over" ? 9.5 : rule === "cards_over" ? 3.5 : null;
   const fallbackOdds = MATCH_RULE_ODDS[rule] ?? { yes: 1.72, no: 1.81 };
   const pricing =
     input.oddsHome != null && input.oddsAway != null
@@ -1191,7 +1387,7 @@ async function computeEspnQuestionOdds(
           oddsAway: input.oddsAway,
         })
       : null;
-  let odds = priceRuleOdds(rule, pricing, fallbackOdds);
+  let odds = priceRuleOdds(rule, pricing, fallbackOdds, line);
   // Marchés cotés directement par le bookmaker de référence (1XBet,
   // catalogue déjà rafraîchi par les synchronisations) : prioritaires
   // sur le modèle de Poisson quand ils existent pour cette règle.
@@ -1206,7 +1402,15 @@ async function computeEspnQuestionOdds(
       const needsLines =
         rule === "btts" ||
         rule === "first_half_goal" ||
-        rule === "second_half_goal";
+        rule === "second_half_goal" ||
+        rule === "corners_over" ||
+        rule === "cards_over" ||
+        rule === "result_btts_home" ||
+        rule === "result_btts_away" ||
+        rule === "result_btts_draw" ||
+        rule === "ht_home_win" ||
+        rule === "ht_away_win" ||
+        rule === "ht_draw";
       // Lignes détaillées (BTTS, mi-temps…) : téléchargement uniquement
       // sur demande explicite (import admin interactif), jamais dans le
       // tick automatique — les lignes déjà en cache restent utilisées.
@@ -1224,13 +1428,25 @@ async function computeEspnQuestionOdds(
         );
         lines = getGameLines(quote.gameId);
       }
-      const direct = priceDirectOdds(rule, quote, lines);
-      if (direct) odds = direct;
+      if (rule === "corners_over" || rule === "cards_over") {
+        const kind = rule === "corners_over" ? "corners" : "cards";
+        const sub = lines?.subGames.find((s) => s.kind === kind);
+        const central = sub ? pickCentralTotalLine(sub.totals) : null;
+        if (central) {
+          line = central.line;
+          odds =
+            priceDirectOdds(rule, quote, lines, line) ??
+            priceRuleOdds(rule, pricing, fallbackOdds, line);
+        }
+      } else {
+        const direct = priceDirectOdds(rule, quote, lines);
+        if (direct) odds = direct;
+      }
     }
   } catch {
     // Bookmaker indisponible : prix du modèle / table de secours conservé.
   }
-  return odds;
+  return { ...odds, line };
 }
 
 /**
@@ -1288,7 +1504,9 @@ export async function createEspnMatchPredictionQuestion(
   const [row] = await db
     .insert(predictionQuestions)
     .values({
-      question: buildMatchPredictionTitle(rule, input.homeTeam, input.awayTeam),
+      question: buildMatchPredictionTitle(rule, input.homeTeam, input.awayTeam, {
+        line: odds.line,
+      }),
       category: "Sport",
       status: "open",
       seedValue: 0,
@@ -1299,7 +1517,7 @@ export async function createEspnMatchPredictionQuestion(
       sourceRef: input.externalId,
       sourceLeague: input.externalLeague,
       rule,
-      referenceValue: null,
+      referenceValue: odds.line,
       volume: 0,
       yesCount: 0,
       noCount: 0,
@@ -1321,17 +1539,21 @@ const GEN_RULE_CYCLE: string[] = [
   "over25",
   "btts",
   "first_goal_home",
+  "corners_over",
   "home_win",
+  "result_btts_home",
   "over45",
-  "over25",
+  "any_player_brace",
   "win2_home",
   "first_half_goal",
   "away_win",
+  "ht_home_win",
   "over35",
-  "any_team_2",
+  "any_two_scorers",
   "draw",
   "over25",
   "home_clean_sheet",
+  "cards_over",
   "second_half_goal",
   "first_goal_away",
 ];
