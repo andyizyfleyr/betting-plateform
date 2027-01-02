@@ -16,6 +16,8 @@ qui détermine comment son issue est calculée à l'échéance. Le paiement
 
 La valeur observée est stockée en texte lisible dans `resolution_evidence`
 (score, totaux de ligues, prix) et affichée sur la page détail web.
+`resolved_at` (et `settled_at` des tickets) vaut l'**heure réelle du
+règlement** (tick de traitement), pas l'horaire prévu `resolvesAt`.
 
 ## Nettoyage des questions héritées
 

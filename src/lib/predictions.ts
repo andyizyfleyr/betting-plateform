@@ -150,12 +150,13 @@ export function resolveQuestion(
 export async function settleQuestion(
   questionId: number,
   resolution: string,
-  effectiveAt?: Date,
   evidence?: string | null
 ) {
   const nowMs = Date.now();
-  const resolvedAt =
-    effectiveAt && effectiveAt.getTime() <= nowMs ? effectiveAt : new Date(nowMs);
+  // Heure réelle du règlement (tick de traitement), jamais l'horaire
+  // prévu `resolvesAt` : l'affichage « Résolu · il y a X » et
+  // `settled_at` des tickets reflètent le paiement effectif.
+  const resolvedAt = new Date(nowMs);
   const resolvedIso = resolvedAt.toISOString();
   const nowIso = new Date(nowMs).toISOString();
 
@@ -839,7 +840,7 @@ async function settleRealQuestions(
       res = { kind: "pending" };
     }
     if (res.kind === "settled") {
-      await settleQuestion(q.id, res.resolution, q.resolvesAt, res.evidence);
+      await settleQuestion(q.id, res.resolution, res.evidence);
     } else if (res.kind === "void") {
       await voidQuestion(q.id, res.evidence);
     }
@@ -1152,7 +1153,7 @@ export async function settleResolvedQuestions() {
 
     for (const q of drawDue) {
       const resolution = resolveQuestion(q, byQ.get(q.id) ?? [], health.tightness);
-      await settleQuestion(q.id, resolution, q.resolvesAt);
+      await settleQuestion(q.id, resolution);
     }
   }
 
