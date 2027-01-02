@@ -194,22 +194,10 @@ export default function PredictionsScreen() {
     [searchedList]
   );
 
-  const resolvedList = useMemo(
-    () =>
-      [...searchedList.filter((q) => q.status !== "open")].sort(
-        (a, b) =>
-          new Date(b.resolvedAt ?? b.resolvesAt).getTime() -
-          new Date(a.resolvedAt ?? a.resolvesAt).getTime()
-      ),
-    [searchedList]
-  );
-
-  // Plus d'onglets de statut : la liste affiche tout — ouvertes en haut,
-  // puis résolues (classement par statut).
-  const statusPool = useMemo(
-    () => [...openList, ...resolvedList],
-    [openList, resolvedList]
-  );
+  // La page ne montre que les questions ouvertes (ou en cours) :
+  // les questions terminées n'y sont plus affichées — leur détail
+  // reste accessible depuis l'historique des paris.
+  const statusPool = openList;
 
   const counts = useMemo(() => {
     const map: Record<Category, number> = {
