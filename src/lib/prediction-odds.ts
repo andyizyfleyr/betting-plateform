@@ -147,11 +147,64 @@ export function fitMatchPricing(
   };
 }
 
-/** Probabilité « Oui » d'un marché depuis la grille de Poisson ajustée. */
+/** P(X > line) pour X ~ Poisson(lambda) — totaux statistiques (corners, cartons). */
+function sumGrid(
+  grid: number[][],
+  cond: (h: number, a: number) => boolean
+): number {
+  let s = 0;
+  for (let i = 0; i <= GRID_MAX; i++) {
+    for (let j = 0; j <= GRID_MAX; j++) {
+      if (cond(i, j)) s += grid[i][j];
+    }
+  }
+  return s;
+}
+
+function poissonGreaterThan(lambda: number, line: number): number {
+  const k = Math.floor(line);
+  let term = Math.exp(-lambda);
+  let cdf = term;
+  for (let i = 1; i <= k; i++) {
+    term *= lambda / i;
+    cdf += term;
+  }
+  return 1 - cdf;
+}
+
+/**
+ * Probabilité « Oui » d'un marché depuis la grille de Poisson ajustée.
+ * `line` n'est requis que pour les totaux statistiques (corners_over,
+ * cards_over) ; les marchés joueurs utilisent des heuristiques dérivées
+ * des buts attendus (pas de marché bookmaker direct pour ces règles).
+ */
 export function ruleYesProbability(
   rule: string,
-  pricing: MatchPricing
+  pricing: MatchPricing,
+  line?: number | null
 ): number {
+  // Marchés joueurs/gardien nommés : `<base>:<home|away>:<nom>`.
+  if (rule.startsWith("player_") || rule.startsWith("gk_")) {
+    const [base, side] = rule.split(":");
+    const lambdaSide =
+      side === "away" ? pricing.lambdaAway : pricing.lambdaHome;
+    if (base === "gk_clean_sheet") {
+      return sumGrid(pricing.grid, (h, a) =>
+        side === "away" ? h === 0 : a === 0
+      );
+    }
+    if (base === "gk_saves_over") {
+      // Arrêts d'un gardien par match ≈ 3,1 en moyenne (ligues majeures).
+      return poissonGreaterThan(3.1, line ?? 3.5);
+    }
+    // Buteur vedette : ~38 % des buts attendus de son équipe (Poisson joueur).
+    const mu = lambdaSide * 0.38;
+    const e = Math.exp(-mu);
+    if (base === "player_anytime") return 1 - e;
+    if (base === "player_brace") return 1 - e * (1 + mu);
+    if (base === "player_hattrick") return 1 - e * (1 + mu + (mu * mu) / 2);
+    return 0.5;
+  }
   const g = pricing.grid;
   const sumWhere = (cond: (h: number, a: number) => boolean): number => {
     let s = 0;
@@ -182,6 +235,43 @@ export function ruleYesProbability(
       return sumWhere((h, a) => h + a >= 5);
     case "any_team_2":
       return sumWhere((h, a) => h >= 2 || a >= 2);
+    case "result_btts_home":
+      return sumWhere((h, a) => h > a && h >= 1 && a >= 1);
+    case "result_btts_away":
+      return sumWhere((h, a) => a > h && h >= 1 && a >= 1);
+    case "result_btts_draw":
+      return sumWhere((h, a) => h === a && h >= 1);
+    case "ht_home_win":
+    case "ht_away_win":
+    case "ht_draw": {
+      // Grille des scores de mi-temps (éclaircissage ~44 % des λ).
+      const hg = buildGrid(0.44 * pricing.lambdaHome, 0.44 * pricing.lambdaAway);
+      let s = 0;
+      for (let i = 0; i <= GRID_MAX; i++) {
+        for (let j = 0; j <= GRID_MAX; j++) {
+          const ok =
+            rule === "ht_home_win"
+              ? i > j
+              : rule === "ht_away_win"
+                ? j > i
+                : i === j;
+          if (ok) s += hg[i][j];
+        }
+      }
+      return s;
+    }
+    case "corners_over":
+      // Total corners moyen des ligues majeures ≈ 10,2.
+      return poissonGreaterThan(10.2, line ?? 9.5);
+    case "cards_over":
+      // Jaunes + rouges confondus ≈ 4,3 par match en moyenne.
+      return poissonGreaterThan(4.3, line ?? 3.5);
+    case "any_player_brace":
+      return clamp(0.085 * mu, 0.1, 0.38);
+    case "any_player_hattrick":
+      return clamp(0.012 * mu ** 1.5, 0.02, 0.12);
+    case "any_two_scorers":
+      return clamp(0.17 * mu, 0.2, 0.75);
     case "home_clean_sheet":
       return sumWhere((_h, a) => a === 0);
     case "away_clean_sheet":
@@ -229,12 +319,15 @@ function priceFromProbability(
 export function priceRuleOdds(
   rule: string,
   pricing: MatchPricing | null,
-  fallback: { yes: number; no: number }
+  fallback: { yes: number; no: number },
+  line?: number | null
 ): { yes: number; no: number } {
   if (!pricing) return fallback;
   return (
-    priceFromProbability(ruleYesProbability(rule, pricing), HOUSE_MARGIN) ??
-    fallback
+    priceFromProbability(
+      ruleYesProbability(rule, pricing, line),
+      HOUSE_MARGIN
+    ) ?? fallback
   );
 }
 
@@ -273,7 +366,16 @@ export interface BookmakerQuoteLike {
 /** Forme minimale des lignes détaillées d'un match (`GameLinesQuote`). */
 export interface BookmakerLinesLike {
   btts: { yes: number; no: number } | null;
-  subGames: { kind: string; totals: BookmakerLineLike[] }[];
+  resultBtts?: {
+    home: { yes: number; no: number } | null;
+    draw: { yes: number; no: number } | null;
+    away: { yes: number; no: number } | null;
+  } | null;
+  subGames: {
+    kind: string;
+    totals: BookmakerLineLike[];
+    result?: { home: number; draw: number; away: number } | null;
+  }[];
 }
 
 const DIRECT_MARGIN = 0.05;
@@ -316,6 +418,28 @@ function isBookLineBlocked(
 }
 
 /**
+ * Ligne « centrale » d'une échelle de totaux bookmaker : celle dont les
+ * cotes plus/moins sont les plus équilibrées (le book y place sa ligne
+ * de référence). `null` si l'échelle est vide ou inexploitable.
+ */
+export function pickCentralTotalLine(
+  totals: BookmakerLineLike[] | undefined | null
+): BookmakerLineLike | null {
+  if (!totals?.length) return null;
+  let best: BookmakerLineLike | null = null;
+  let bestGap = Number.POSITIVE_INFINITY;
+  for (const t of totals) {
+    if (!validBookOdds(t.over) || !validBookOdds(t.under)) continue;
+    const gap = Math.abs(t.over - t.under);
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = t;
+    }
+  }
+  return best;
+}
+
+/**
  * Probabilité implicite normalisée du marché bookmaker pour la règle,
  * ou `null` si le bookmaker ne cote pas ce marché pour ce match
  * (absent, suspendu ou marché bloqué).
@@ -323,7 +447,8 @@ function isBookLineBlocked(
 export function bookmakerYesProbability(
   rule: string,
   quote: BookmakerQuoteLike | null,
-  lines: BookmakerLinesLike | null
+  lines: BookmakerLinesLike | null,
+  line?: number | null
 ): number | null {
   if (!quote || quote.blocked) return null;
   switch (rule) {
@@ -391,8 +516,54 @@ export function bookmakerYesProbability(
       const l = findBookLine(sub.totals, 0.5);
       return l ? twoWayYesProbability(l.over, l.under) : null;
     }
+    case "corners_over":
+    case "cards_over": {
+      const kind = rule === "corners_over" ? "corners" : "cards";
+      const sub = lines?.subGames?.find((s) => s.kind === kind);
+      if (!sub || line == null) return null;
+      const l = findBookLine(sub.totals, line);
+      return l ? twoWayYesProbability(l.over, l.under) : null;
+    }
+    case "result_btts_home":
+    case "result_btts_away":
+    case "result_btts_draw": {
+      const pair =
+        rule === "result_btts_home"
+          ? lines?.resultBtts?.home
+          : rule === "result_btts_away"
+            ? lines?.resultBtts?.away
+            : lines?.resultBtts?.draw;
+      if (!pair) return null;
+      return twoWayYesProbability(pair.yes, pair.no);
+    }
+    case "ht_home_win":
+    case "ht_away_win":
+    case "ht_draw": {
+      // 1X2 de la première période (sous-jeu h1), normalisé.
+      const sub = lines?.subGames?.find((s) => s.kind === "h1");
+      const result = sub?.result;
+      if (!result) return null;
+      const { home, draw, away } = result;
+      if (
+        !validBookOdds(home) ||
+        !validBookOdds(draw) ||
+        !validBookOdds(away)
+      ) {
+        return null;
+      }
+      const iH = 1 / home;
+      const iD = 1 / draw;
+      const iA = 1 / away;
+      const tot = iH + iD + iA;
+      return rule === "ht_home_win"
+        ? iH / tot
+        : rule === "ht_away_win"
+          ? iA / tot
+          : iD / tot;
+    }
     default:
-      // any_team_2, first_goal_* : pas de marché direct — modèle Poisson.
+      // any_team_2, first_goal_*, marchés joueurs : pas de marché direct
+      // — modèle Poisson / heuristiques.
       return null;
   }
 }
@@ -405,9 +576,10 @@ export function bookmakerYesProbability(
 export function priceDirectOdds(
   rule: string,
   quote: BookmakerQuoteLike | null,
-  lines: BookmakerLinesLike | null
+  lines: BookmakerLinesLike | null,
+  line?: number | null
 ): { yes: number; no: number } | null {
-  const p = bookmakerYesProbability(rule, quote, lines);
+  const p = bookmakerYesProbability(rule, quote, lines, line);
   if (p == null) return null;
   return priceFromProbability(p, DIRECT_MARGIN);
 }

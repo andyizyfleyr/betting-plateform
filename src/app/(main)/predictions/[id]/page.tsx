@@ -29,6 +29,10 @@ import {
   usePredictionsCatalogQuery,
 } from "@/lib/party-realtime";
 import { cn, formatKickoff, formatOdds } from "@/lib/format";
+import {
+  isLiveQuestion,
+  isPredictionBettingClosed,
+} from "@/lib/prediction-live";
 import { useComboLegs, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { PredictionSkeleton } from "@/components/pulse-skeleton";
 
@@ -112,16 +116,19 @@ export default function PredictionDetailPage() {
   );
 
   const question = fromCatalog !== undefined ? fromCatalog : fetchedQuestion;
-  const isOpen = question?.status === "open";
+  const isLive = question ? isLiveQuestion(question) : false;
+  const bettingClosed = question ? isPredictionBettingClosed(question) : true;
 
   useEffect(() => {
     if (invalidId) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchPrediction(false);
-    if (question && !isOpen) return;
+    // Polling y compris pendant le match : les paris y sont fermés,
+    // mais la page doit passer seule à l'état résolu en fin de match.
+    if (question && question.status !== "open") return;
     const id = setInterval(() => void fetchPrediction(false), pollIntervalMs);
     return () => clearInterval(id);
-  }, [invalidId, fetchPrediction, question, isOpen, pollIntervalMs]);
+  }, [invalidId, fetchPrediction, question, pollIntervalMs]);
 
   const handlePullRefresh = useCallback(async () => {
     await fetchPrediction(true);
@@ -151,7 +158,7 @@ export default function PredictionDetailPage() {
   );
 
   const pickOption = (optKey: string, optLabel: string, optOdds: number) => {
-    if (!question || question.status !== "open") return;
+    if (!question || question.status !== "open" || bettingClosed) return;
     if (comboQuickMode) {
       const res = toggleComboLeg({
         uid: `pred-${question.id}`,
@@ -163,7 +170,7 @@ export default function PredictionDetailPage() {
         selection: optKey,
         selectionLabel: optLabel,
         odds: optOdds,
-        startsAt: question.resolvesAt,
+        startsAt: question.kickoffAt ?? question.resolvesAt,
       });
       if (res === "full") {
         toast({
@@ -217,15 +224,19 @@ export default function PredictionDetailPage() {
           <span
             className={cn(
               "shrink-0 rounded-full px-2 py-0.5 font-display text-[9.5px] font-semibold",
-              question.status === "open"
-                ? "bg-win/12 text-win"
-                : question.status === "resolved"
-                  ? "bg-ink text-white"
-                  : "bg-elev text-mist"
+              question.status === "open" && isLive
+                ? "bg-betclic-red/10 text-betclic-red"
+                : question.status === "open"
+                  ? "bg-win/12 text-win"
+                  : question.status === "resolved"
+                    ? "bg-ink text-white"
+                    : "bg-elev text-mist"
             )}
           >
             {question.status === "open"
-              ? "Ouvert"
+              ? isLive
+                ? "En cours"
+                : "Ouvert"
               : question.status === "resolved"
                 ? "Résolu"
                 : "Clôturé"}
@@ -271,7 +282,9 @@ export default function PredictionDetailPage() {
                   <Clock className="h-3 w-3" />
                   {question.status === "resolved" && question.resolvedAt
                     ? `Résolu · ${formatKickoff(question.resolvedAt)}`
-                    : `Clôture · ${formatKickoff(question.resolvesAt)}`}
+                    : isLive
+                      ? "En cours · paris fermés au coup d'envoi"
+                      : `Clôture · ${formatKickoff(question.kickoffAt ?? question.resolvesAt)}`}
                 </span>
               </div>
 
@@ -301,7 +314,7 @@ export default function PredictionDetailPage() {
 
               <div className="mt-2 space-y-1.5">
                 {sortedOptions.map((opt) => {
-                  const locked = question.status !== "open";
+                  const locked = bettingClosed;
                   const isWinner =
                     question.status === "resolved" &&
                     question.resolution === opt.key;

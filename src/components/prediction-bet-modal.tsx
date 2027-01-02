@@ -25,6 +25,10 @@ import {
 } from "@/lib/countries";
 import { useComboLegs, useComboStore } from "@/lib/combo-store";
 import { cn, eur, formatKickoff, formatOdds } from "@/lib/format";
+import {
+  isLiveQuestion,
+  isPredictionBettingClosed,
+} from "@/lib/prediction-live";
 
 interface Props {
   question: ClientPrediction | null;
@@ -181,8 +185,12 @@ function PredictionBetSheet({
   const inComboExact = comboLegs.some(
     (l) => l.uid === comboUid && l.selection === selection
   );
+  // Paris fermés dès le coup d'envoi (miroir du refus serveur).
+  const bettingClosed = isPredictionBettingClosed(question);
+  const questionLive = isLiveQuestion(question);
 
   const handleAddToCombo = () => {
+    if (bettingClosed && !inComboExact) return;
     const res = toggleComboLeg({
       uid: comboUid,
       kind: "prediction",
@@ -193,7 +201,7 @@ function PredictionBetSheet({
       selection,
       selectionLabel: initialMeta.label,
       odds,
-      startsAt: question.resolvesAt,
+      startsAt: question.kickoffAt ?? question.resolvesAt,
     });
     if (res === "full") {
       toast({ kind: "error", title: "Coupon complet" });
@@ -214,6 +222,7 @@ function PredictionBetSheet({
   const confirm = async () => {
     if (
       phase !== "input" ||
+      bettingClosed ||
       !bettingLimitsReady || localStake > currencyConfig.maxComboStakeLocal ||
       localStake < currencyConfig.minStakeLocal ||
       overBalance ||
@@ -357,7 +366,11 @@ function PredictionBetSheet({
                   <span className="rounded-md bg-white px-2 py-0.5 font-display text-[9.5px] font-medium uppercase text-ink">
                     {question.category}
                   </span>
-                  <span>Clôture · {formatKickoff(question.resolvesAt)}</span>
+                  <span>
+                    {questionLive
+                      ? "En cours · paris fermés"
+                      : `Clôture · ${formatKickoff(question.kickoffAt ?? question.resolvesAt)}`}
+                  </span>
                 </div>
                 <p className="mt-1.5 line-clamp-2 font-display text-[11.5px] font-medium leading-snug text-ink">
                   {question.question}
@@ -473,6 +486,7 @@ function PredictionBetSheet({
                 <button
                   type="button"
                   disabled={
+                    bettingClosed ||
                     !bettingLimitsReady || localStake > currencyConfig.maxComboStakeLocal ||
       localStake < currencyConfig.minStakeLocal ||
                     overBalance ||

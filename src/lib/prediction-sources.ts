@@ -26,6 +26,96 @@ export interface EspnMatchExtraData {
   htAwayScore?: number | null;
   /** Équipe du premier but vérifié ; "none" = match sans aucun but. */
   firstGoalScorer?: "home" | "away" | "none" | null;
+  /** Corners du match (stats officielles), si disponibles. */
+  cornersHome?: number | null;
+  cornersAway?: number | null;
+  /** Cartons jaunes + rouges de chaque équipe, si disponibles. */
+  cardsHome?: number | null;
+  cardsAway?: number | null;
+  /** Arrêts des gardiens (stats officielles), si disponibles. */
+  savesHome?: number | null;
+  savesAway?: number | null;
+  /**
+   * Nombre de buts par joueur (noms normalisés), uniquement quand la
+   * chronologie des buts est complète et vérifiée (marchés joueurs).
+   */
+  playerGoalCounts?: Record<string, number> | null;
+  /** Ligne des marchés totaux statistiques (corners_over, cards_over). */
+  line?: number | null;
+}
+
+/**
+ * Une fixture ne peut porter une question de prédiction que si c'est un
+ * match **réel** suivi par ESPN : identifiant externe présent et jamais
+ * un match du moteur virtuel (`matches.source = "virtual"`, qui n'a pas
+ * d'identifiant ESPN). Garde-fou explicite — les prédictions ne doivent
+ * rien proposer sur des matchs virtuels ou scriptés.
+ */
+export function isRealEspnFixtureRef(fixture: {
+  externalId?: string | null;
+  source?: string | null;
+}): boolean {
+  return (
+    typeof fixture.externalId === "string" &&
+    fixture.externalId.trim().length > 0 &&
+    fixture.source !== "virtual"
+  );
+}
+
+export type PlayerMarketBase =
+  | "player_anytime"
+  | "player_brace"
+  | "player_hattrick"
+  | "gk_clean_sheet"
+  | "gk_saves_over";
+
+export interface ParsedPlayerMarketRule {
+  base: PlayerMarketBase;
+  /** Équipe du joueur dans le match (pricing + gardien). */
+  side: "home" | "away";
+  /** Nom d'affichage du joueur, tel que publié par ESPN. */
+  name: string;
+}
+
+/**
+ * Règles nommées : `<base>:<home|away>:<Nom du joueur>` — ex.
+ * `player_brace:home:Kylian Mbappé`, `gk_clean_sheet:away:Thibaut Courtois`.
+ * Le nom voyage dans la règle (aucune colonne ajoutée) ; la résolution
+ * compare aux comptages vérifiés des buteurs.
+ */
+export function parsePlayerMarketRule(
+  rule: string
+): ParsedPlayerMarketRule | null {
+  const parts = rule.split(":");
+  if (parts.length < 3) return null;
+  const base = parts[0] as PlayerMarketBase;
+  if (
+    base !== "player_anytime" &&
+    base !== "player_brace" &&
+    base !== "player_hattrick" &&
+    base !== "gk_clean_sheet" &&
+    base !== "gk_saves_over"
+  ) {
+    return null;
+  }
+  const side = parts[1];
+  if (side !== "home" && side !== "away") return null;
+  const name = parts.slice(2).join(":").trim();
+  if (!name || name.length > 60) return null;
+  return { base, side, name };
+}
+
+/** Buts d'un joueur nommé dans les comptages vérifiés (matching insensible casse/espaces). */
+export function playerGoalsInCounts(
+  counts: Record<string, number> | null | undefined,
+  name: string
+): number | null {
+  if (!counts) return null;
+  const key = name.trim().toLowerCase();
+  for (const [k, v] of Object.entries(counts)) {
+    if (k.trim().toLowerCase() === key) return v;
+  }
+  return 0;
 }
 
 export function evaluateEspnMatchOutcome(
@@ -68,6 +158,86 @@ export function evaluateEspnMatchOutcome(
   }
   if (rule === "over35") {
     return total > 3 ? "yes" : "no";
+  }
+  if (rule === "result_btts_home") {
+    // Victoire domicile avec les deux équipes qui marquent.
+    return homeScore > awayScore && homeScore > 0 && awayScore > 0
+      ? "yes"
+      : "no";
+  }
+  if (rule === "result_btts_away") {
+    return awayScore > homeScore && homeScore > 0 && awayScore > 0
+      ? "yes"
+      : "no";
+  }
+  if (rule === "result_btts_draw") {
+    return homeScore === awayScore && homeScore > 0 ? "yes" : "no";
+  }
+  if (
+    rule === "ht_home_win" ||
+    rule === "ht_away_win" ||
+    rule === "ht_draw"
+  ) {
+    const htHome = extra?.htHomeScore;
+    const htAway = extra?.htAwayScore;
+    if (htHome == null || htAway == null) return null;
+    if (rule === "ht_home_win") return htHome > htAway ? "yes" : "no";
+    if (rule === "ht_away_win") return htAway > htHome ? "yes" : "no";
+    return htHome === htAway ? "yes" : "no";
+  }
+  if (rule === "corners_over" || rule === "cards_over") {
+    const homeStat =
+      rule === "corners_over" ? extra?.cornersHome : extra?.cardsHome;
+    const awayStat =
+      rule === "corners_over" ? extra?.cornersAway : extra?.cardsAway;
+    const line = extra?.line;
+    if (homeStat == null || awayStat == null || line == null) return null;
+    return homeStat + awayStat > line ? "yes" : "no";
+  }
+  if (
+    rule === "any_player_brace" ||
+    rule === "any_player_hattrick" ||
+    rule === "any_two_scorers"
+  ) {
+    const counts = extra?.playerGoalCounts;
+    if (!counts) return null;
+    const values = Object.values(counts);
+    if (rule === "any_player_brace") {
+      return values.some((n) => n >= 2) ? "yes" : "no";
+    }
+    if (rule === "any_player_hattrick") {
+      return values.some((n) => n >= 3) ? "yes" : "no";
+    }
+    return values.length >= 2 ? "yes" : "no";
+  }
+  const named = parsePlayerMarketRule(rule);
+  if (named) {
+    if (
+      named.base === "player_anytime" ||
+      named.base === "player_brace" ||
+      named.base === "player_hattrick"
+    ) {
+      // Seulement sur chronologie vérifiée ; absent des comptages = 0 but.
+      const goals = playerGoalsInCounts(extra?.playerGoalCounts, named.name);
+      if (goals == null) return null;
+      const threshold =
+        named.base === "player_anytime"
+          ? 1
+          : named.base === "player_brace"
+            ? 2
+            : 3;
+      return goals >= threshold ? "yes" : "no";
+    }
+    if (named.base === "gk_clean_sheet") {
+      const conceded = named.side === "home" ? awayScore : homeScore;
+      return conceded === 0 ? "yes" : "no";
+    }
+    // gk_saves_over
+    const saves =
+      named.side === "home" ? extra?.savesHome : extra?.savesAway;
+    const line = extra?.line;
+    if (saves == null || line == null) return null;
+    return saves > line ? "yes" : "no";
   }
   if (rule === "first_half_goal" || rule === "second_half_goal") {
     const htHome = extra?.htHomeScore;

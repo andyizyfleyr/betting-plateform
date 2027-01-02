@@ -74,6 +74,7 @@ import { requireUserId } from "@/lib/session";
 import { syncLiveMatchesThrottled } from "@/lib/sync-throttle";
 import { teamLogo } from "@/lib/team-logos";
 import { maintenanceBlock } from "@/lib/maintenance";
+import { isBettingClosed } from "@/lib/prediction-live";
 
 export const dynamic = "force-dynamic";
 
@@ -742,7 +743,7 @@ export async function POST(req: NextRequest) {
           });
         } else {
           const q = txQuestionMap.get(Number(leg.questionId));
-          if (!q || q.status !== "open" || q.resolvesAt.getTime() <= nowMs) {
+          if (!q || isBettingClosed(q, new Date(nowMs))) {
             return {
               kind: "error",
               status: 400,

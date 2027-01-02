@@ -335,7 +335,7 @@ export default function BetslipScreen() {
           liveOdds: roundOdds2(liveOdds),
           suspended: false,
           closed,
-          startsAt: q.resolvesAt,
+          startsAt: q.kickoffAt ?? q.resolvesAt,
           matchObj: null as ClientMatch | null,
         };
       }

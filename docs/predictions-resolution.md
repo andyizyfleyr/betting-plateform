@@ -10,7 +10,7 @@ qui détermine comment son issue est calculée à l'échéance. Le paiement
 |---|---|---|
 | `draw` | Manuelles admin (post-basculement) | Tirage serveur historique (`resolveQuestion`, probabilités implicites pondérées par l'exposition bookmaker) |
 | `legacy_draw` | Anciennes questions fictives (nettoyées) | Masquées du catalogue joueur ; voir « Nettoyage des questions héritées » |
-| `espn_match` | 16 règles en 4 familles : buts, vainqueur, défenses, temps de jeu (voir « Titres ») | Score final du match réel : d'abord la ligne `matches` synchronisée (par `externalId`), repli direct sur le résumé ESPN (`fetchEspnMatchFinalState`) si le match n'est pas en base |
+| `espn_match` | 27 règles en 7 familles : buts, vainqueur, défenses, temps de jeu, mi-temps, statistiques, joueurs (voir « Titres ») | Score final du match réel : d'abord la ligne `matches` synchronisée (par `externalId`), repli direct sur le résumé ESPN (`fetchEspnMatchFinalState`) si le match n'est pas en base |
 | `espn_league_goals` | « Quel championnat produira le plus de buts… ? » (`rule = most_goals`, clés d'options = slugs ESPN) | Somme des buts des matchs terminés de chaque ligue dans la fenêtre `[createdAt, resolvesAt]` ; égalité → première option dans l'ordre |
 | `binance_price` | « Le Bitcoin clôturera-t-il en hausse… ? » (`rule = price_up`) | Prix figé à la création (`referenceValue`) vs clôture à l'échéance : bougie 1 min Binance, repli prix CoinGecko le plus proche de l'échéance (`fetchBinanceCloseAt`) |
 
@@ -55,12 +55,59 @@ Formulations courtes et explicites, générées par `buildMatchPredictionTitle` 
 - Temps de jeu : `first_half_goal` / `second_half_goal`
   (« un but en première / deuxième période ? »),
   `first_goal_home` / `first_goal_away` (« X va-t-il marquer le premier but ? »)
+- Résultat + BTTS : `result_btts_home` / `result_btts_away` / `result_btts_draw`
+  (« X va-t-il gagner alors que les deux équipes auront marqué ? »)
+- Mi-temps : `ht_home_win` / `ht_away_win` / `ht_draw`
+  (« X va-t-il mener à la mi-temps ? », « égalité à la mi-temps ? »)
+- Statistiques : `corners_over` / `cards_over`
+  (« plus de N corners / cartons ? », N = ligne bookmaker centrale
+  figée à la création dans `referenceValue`) — résolus depuis les stats
+  officielles ESPN (`real_stats` en base, repli résumé), cartons =
+  jaunes + rouges des deux équipes.
+- Joueurs : `any_player_brace` (« un joueur va-t-il marquer au moins
+  2 buts ? »), `any_player_hattrick` (« un triplé ? »),
+  `any_two_scorers` (« au moins deux joueurs différents vont-ils
+  marquer ? ») — résolus uniquement depuis la chronologie des buts
+  vérifiée (`buildPlayerGoalCounts`) ; sans comptages fiables, la
+  question attend puis est annulée remboursée, jamais devinée.
+- Joueurs **nommés** (`<base>:<home|away>:<nom>`, nom libre) :
+  `player_anytime` (« Kylian Mbappé va-t-il marquer au moins un
+  but ? »), `player_brace` (« au moins 2 buts ? »),
+  `player_hattrick` (« un triplé ? ») — buts du joueur dans la
+  chronologie vérifiée (absent des comptages = 0 but) ;
+  `gk_clean_sheet` (« Thibaut Courtois va-t-il garder ses cages
+  inviolées ? ») et `gk_saves_over` (« plus de 3,5 arrêts ? »,
+  ligne figée dans `referenceValue`, stats `savesHome/savesAway`).
+  La génération automatique propose ces marchés pour les stars
+  curatées des grands clubs suivis (`STAR_SCORERS` /
+  `STAR_GOALKEEPERS` dans `predictions.ts`) avec repli générique si
+  l'équipe n'est pas dans la table ; l'import admin permet tout
+  joueur (groupe « Joueurs nommés / gardiens », nom + côté saisis).
+  Tarification modèle : buteur vedette ≈ 38 % des buts attendus de
+  son équipe (Poisson joueur), gardien depuis la grille / Poisson
+  d'arrêts (λ ≈ 3,1) — le catalogue 1XBet parsé ne cote pas les
+  joueurs nommés.
 - « Le prix du Bitcoin va-t-il augmenter aujourd'hui ? »
 - « Quelle ligue marquera le plus de buts dans les 2 prochains jours ? »
 
 Les questions ouvertes créées avec l'ancien format (« Plus de 2,5 buts dans
 A – B ? ») sont retitrées une fois par `ensurePredictionTitleFormatV2`
 (marqueur `predictions_title_format_v2`, parsing en JS).
+
+## Fermeture des paris au coup d'envoi
+
+Les questions `espn_match` ferment **dès le coup d'envoi** (`isBettingClosed`,
+`src/lib/prediction-live.ts`, ré-exportée par `predictions.ts`) : les cotes
+d'avant-match ne sont plus pariables pendant le match. Le coup d'envoi se
+déduit de `resolvesAt − 3,5 h` (convention de création des questions
+automatiques ; aucune colonne ajoutée). Le refus est appliqué côté serveur
+dans la voie pari simple (`POST /api/predictions`) **et** dans la voie
+combiné (`POST /api/bets/combo`) ; le catalogue expose `source`, `kickoffAt`
+et `live`, et les clients web/mobile affichent « En cours » et verrouillent
+les boutons dès le coup d'envoi (miroir `isLiveQuestion`). Les questions
+non-sport (BTC, manuelles) gardent leur fermeture à `resolvesAt`. La page
+détail continue de suivre le match (polling) pour basculer seule à l'état
+résolu en fin de rencontre.
 
 ## Cotes des questions sport
 
@@ -75,11 +122,18 @@ question, la tarification suit cet ordre de priorité
    (cages inviolées) ; via les lignes détaillées du jeu
    (`ensureGameLinesForMatch`, téléchargées uniquement sur l'import
    admin interactif) : « les deux équipes marquent » et les totaux de
-   mi-temps. Probabilités implicites normalisées, marge maison de 5 %.
+   mi-temps, « 1X2 + les deux équipes marquent » (`resultBtts`), 1X2 de
+   première période (sous-jeu h1), totaux de corners/cartons au niveau de
+   la ligne centrale du book (`pickCentralTotalLine`, figée dans
+   `referenceValue` et le titre). Probabilités implicites normalisées,
+   marge maison de 5 %.
 2. **Modèle** — pour les règles sans marché bookmaker direct (premier
-   but, une équipe marque 2+ buts…), les cotes 1X2 stockées du match
+   but, une équipe marque 2+ buts, marchés joueurs…), les cotes 1X2 stockées du match
    sont ajustées par un couple de Poisson et le marché est tarifé
-   depuis la grille de scores, marge de 10 %.
+   depuis la grille de scores, marge de 10 %. Les marchés joueurs
+   (doublé, triplé, deux buteurs) utilisent des heuristiques dérivées
+   des buts attendus (μ = λdomicile + λextérieur), faute de marché
+   bookmaker direct dans le catalogue parsé.
 3. **Table fixe resserrée** (`MATCH_RULE_ODDS`) en dernier secours.
 
 Probabilités resserrées dans [4 % ; 93 %], cotes bornées dans
@@ -94,7 +148,7 @@ Onglet Questions de l'admin → « Importer des prédictions (matchs réels) » 
 découverte du calendrier officiel par ligue/horizon
 (`discoverPredictionFixtures`, même flux que l'import des matchs), puis
 import par affiche — marché choisi dans un select par affiche
-(16 règles en 4 familles ; cotes bookmaker 1XBet en priorité, modèle en repli — voir « Cotes ») — via `importPredictionQuestion`, qui délègue à
+(27 règles en 7 familles ; cotes bookmaker 1XBet en priorité, modèle en repli — voir « Cotes ») — via `importPredictionQuestion`, qui délègue à
 `createEspnMatchPredictionQuestion` (dédupliquée par match + règle).
 La génération automatique fait aussi tourner ces règles d'une création
 à l'autre (`GEN_RULE_CYCLE`), une question par match. Les marchés
@@ -112,6 +166,10 @@ Vivier cible : 24 questions ouvertes, 12 créations max par passage.
 2. **Sport depuis la base** : fixtures `upcoming` déjà synchronisées/importées
    (horizon 48 h) → questions « plus de 2,5 buts » + au plus une question
    « ligue la plus prolifique » si ≥ 3 ligues ont ≥ 2 fixtures. **0 appel externe.**
+   Les matchs du moteur virtuel/scriptés sont **explicitement exclus**
+   (`matches.source <> 'virtual'` en requête, garde-fou
+   `isRealEspnFixtureRef` repris à la création de toute question de match) :
+   les prédictions ne proposent rien sur des matchs virtuels.
 3. **Découverte ESPN en repli** : uniquement si la base n'a aucune fixture.
    Appels bornés aux 4 ligues majeures (`eng.1`, `esp.1`, `ger.1`, `fra.1`),
    2 jours, et **throttlés en base** (`admin_settings.prediction_discovery_last_at`,
@@ -141,4 +199,7 @@ sans lui, la base de production répond 42703 « column does not exist »).
 ## Tests
 
 `npm run test:predictions` — évaluateurs purs (`src/lib/prediction-sources.ts`) :
-règles `over25` / `home_win`, `price_up`, vainqueur « plus de buts » et égalités.
+toutes les règles de match (dont résultat+BTTS, mi-temps 1X2, corners/cartons
+à ligne figée, marchés joueurs sur comptages vérifiés), `price_up`, vainqueur
+« plus de buts » et égalités ; tarification modèle et directe bookmaker des
+nouveaux marchés ; fermeture des paris au coup d'envoi (`prediction-live`).

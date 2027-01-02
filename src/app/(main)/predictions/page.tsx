@@ -32,6 +32,10 @@ import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { useLongPressOdds } from "@/lib/use-long-press-odds";
 import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { cn, eur, formatOdds, formatPlacedAt } from "@/lib/format";
+import {
+  isLiveQuestion,
+  isPredictionBettingClosed,
+} from "@/lib/prediction-live";
 
 const POLL_INTERVAL = 20_000;
 const MAX_RETRIES = 3;
@@ -239,7 +243,7 @@ export default function PredictionsPage() {
         selection,
         selectionLabel,
         odds,
-        startsAt: q.resolvesAt,
+        startsAt: q.kickoffAt ?? q.resolvesAt,
       });
       if (res === "full") {
         toast({ kind: "error", title: "Combiné complet" });
@@ -414,7 +418,8 @@ function MultiChoiceQuestionCard({
 }) {
   const { oddsFormat } = useApp();
   const isInCombo = useComboIsIn();
-  const expired = new Date(q.resolvesAt).getTime() <= nowMs;
+  const live = isLiveQuestion(q, nowMs);
+  const expired = isPredictionBettingClosed(q, nowMs);
   const comboUid = `pred-${q.id}`;
 
   const sortedOptions = useMemo(
@@ -461,7 +466,7 @@ function MultiChoiceQuestionCard({
         </span>
         <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
           <Clock className="h-3 w-3" strokeWidth={2.2} />
-          {expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
+          {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
         </span>
       </div>
 
@@ -490,7 +495,7 @@ function MultiChoiceQuestionCard({
             selection: opt.key,
             selectionLabel: opt.label,
             odds: opt.odds,
-            startsAt: q.resolvesAt,
+            startsAt: q.kickoffAt ?? q.resolvesAt,
           };
           return (
             <MultiOptionButton
@@ -540,7 +545,8 @@ function BinaryQuestionCard({
 }) {
   const { oddsFormat } = useApp();
   const isInCombo = useComboIsIn();
-  const expired = new Date(q.resolvesAt).getTime() <= nowMs;
+  const live = isLiveQuestion(q, nowMs);
+  const expired = isPredictionBettingClosed(q, nowMs);
   const comboUid = `pred-${q.id}`;
 
   return (
@@ -562,7 +568,7 @@ function BinaryQuestionCard({
         </span>
         <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
           <Clock className="h-3 w-3" strokeWidth={2.2} />
-          {expired ? "Clos" : formatResolves(q.resolvesAt, nowMs)}
+          {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
         </span>
       </div>
 
@@ -595,7 +601,7 @@ function BinaryQuestionCard({
             selection: "yes",
             selectionLabel: "Oui",
             odds: q.oddsYes,
-            startsAt: q.resolvesAt,
+            startsAt: q.kickoffAt ?? q.resolvesAt,
           }}
         />
         <SideButton
@@ -616,7 +622,7 @@ function BinaryQuestionCard({
             selection: "no",
             selectionLabel: "Non",
             odds: q.oddsNo,
-            startsAt: q.resolvesAt,
+            startsAt: q.kickoffAt ?? q.resolvesAt,
           }}
         />
       </div>

@@ -53,7 +53,7 @@ import { reconcileRedCardCounts, sanitizeMatchEvents } from "@/lib/match-events"
 import { getAdminMlOverview, retrainAllMlModels } from "@/lib/ml-engine";
 import {
   createEspnMatchPredictionQuestion,
-  PREDICTION_MATCH_RULES,
+  isValidMatchRule,
   reopenSettledQuestion,
   round2,
   settleQuestion,
@@ -1167,7 +1167,7 @@ async function handleAdminPost(
       }
       const rule =
         typeof body.rule === "string" &&
-        (PREDICTION_MATCH_RULES as readonly string[]).includes(body.rule)
+        isValidMatchRule(body.rule)
           ? body.rule
           : "over25";
       const numOdds = (v: unknown): number | null => {

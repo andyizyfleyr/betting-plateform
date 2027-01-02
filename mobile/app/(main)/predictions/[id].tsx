@@ -28,6 +28,10 @@ import { useApp, type ComboSelection } from "@/context/app-context";
 import { api, type ClientPrediction } from "@/lib/api";
 import { getCachedClientPrediction } from "@/lib/entity-cache";
 import { eur, formatOdds, formatPlacedAt } from "@/lib/format";
+import {
+  isLiveQuestion,
+  isPredictionBettingClosed,
+} from "@/lib/prediction-live";
 import { useForegroundScreen, useParams, useRouter } from "@/lib/router";
 import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
 import { COLORS, triggerHaptic } from "@/theme/tokens";
@@ -178,8 +182,9 @@ export default function PredictionDetailScreen() {
     return map;
   }, [options]);
 
+  const live = mergedQuestion ? isLiveQuestion(mergedQuestion, nowMs) : false;
   const expired = mergedQuestion
-    ? new Date(mergedQuestion.resolvesAt).getTime() <= nowMs
+    ? isPredictionBettingClosed(mergedQuestion, nowMs)
     : false;
   const resolved = mergedQuestion ? mergedQuestion.status !== "open" : false;
   const disabled = expired || resolved;
@@ -206,7 +211,7 @@ export default function PredictionDetailScreen() {
           selection: opt.key,
           selectionLabel: opt.label,
           odds: opt.odds,
-          startsAt: q.resolvesAt,
+          startsAt: q.kickoffAt ?? q.resolvesAt,
         });
         triggerHaptic("light", hapticsEnabled);
         if (res === "full") {
@@ -268,7 +273,9 @@ export default function PredictionDetailScreen() {
               >
                 {resolved
                   ? "Résolue"
-                  : formatResolves(mergedQuestion.resolvesAt, nowMs)}
+                  : live
+                    ? "En cours"
+                    : formatResolves(mergedQuestion.kickoffAt ?? mergedQuestion.resolvesAt, nowMs)}
               </Text>
             </View>
           ) : null}
@@ -319,7 +326,9 @@ export default function PredictionDetailScreen() {
                     ? mergedQuestion.resolvedAt
                       ? `Résolue le ${formatPlacedAt(mergedQuestion.resolvedAt)}`
                       : "Question résolue"
-                    : `Clôture : ${formatPlacedAt(mergedQuestion.resolvesAt)}`}
+                    : live
+                      ? "En cours · paris fermés au coup d'envoi"
+                      : `Clôture : ${formatPlacedAt(mergedQuestion.kickoffAt ?? mergedQuestion.resolvesAt)}`}
                 </Text>
 
                 {mergedQuestion.myBet && myBetLabel ? (
@@ -362,7 +371,7 @@ export default function PredictionDetailScreen() {
                       selection: opt.key,
                       selectionLabel: opt.label,
                       odds: opt.odds,
-                      startsAt: mergedQuestion.resolvesAt,
+                      startsAt: mergedQuestion.kickoffAt ?? mergedQuestion.resolvesAt,
                     };
 
                     return (

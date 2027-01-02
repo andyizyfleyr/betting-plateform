@@ -15,6 +15,7 @@ import {
   setPredictionsCatalogCache,
 } from "@/lib/response-cache";
 import { syncAllSettlementsThrottled } from "@/lib/sync-throttle";
+import { isPredictionLive, matchKickoffAt } from "@/lib/prediction-live";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -40,6 +41,7 @@ const publicQuestionColumns = {
   volume: predictionQuestions.volume,
   yesCount: predictionQuestions.yesCount,
   noCount: predictionQuestions.noCount,
+  source: predictionQuestions.source,
   resolvesAt: predictionQuestions.resolvesAt,
   resolvedAt: predictionQuestions.resolvedAt,
   resolutionEvidence: predictionQuestions.resolutionEvidence,
@@ -89,6 +91,12 @@ export async function GET(req: NextRequest) {
         volume: q.volume,
         yesCount: q.yesCount,
         noCount: q.noCount,
+        source: q.source,
+        kickoffAt: (() => {
+          const k = matchKickoffAt(q);
+          return k ? k.toISOString() : null;
+        })(),
+        live: isPredictionLive(q),
         resolvesAt: q.resolvesAt.toISOString(),
         resolvedAt: q.resolvedAt ? q.resolvedAt.toISOString() : null,
         evidence: q.resolutionEvidence ?? null,

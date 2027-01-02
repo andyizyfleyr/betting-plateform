@@ -45,7 +45,7 @@ Module._load = function(request, parent, isMain) {
   return originals.call(this, request, parent, isMain);
 };
 const { PredictionBetModal } = require('../src/components/prediction-bet-modal.tsx');
-const question = {id: 5, question: 'Test', category: 'Test', oddsYes: 2, oddsNo: 2.2};
+const question = {id: 5, question: 'Test', category: 'Test', status: 'open', resolvesAt: '2099-01-01T00:00:00.000Z', oddsYes: 2, oddsNo: 2.2};
 const success = { balance: 90, bet: {odds: 2, potentialWin: 20}, deduplicated: false };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function submit(root) {

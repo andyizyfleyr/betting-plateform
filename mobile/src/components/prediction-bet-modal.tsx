@@ -27,6 +27,7 @@ import {
   localToEur,
 } from "@/lib/countries";
 import { eur, formatOdds } from "@/lib/format";
+import { isPredictionBettingClosed } from "@/lib/prediction-live";
 import { useRouter } from "@/lib/router";
 import { COLORS } from "@/theme/tokens";
 import { OddsLockControls } from "./odds-lock-controls";
@@ -155,8 +156,12 @@ export function PredictionBetModal({
     (shownSelection === "yes" ? "Oui" : shownSelection === "no" ? "Non" : shownSelection);
   const shownOdds = pendingAttempt?.payload.expectedOdds ?? lockedOdds;
 
+  // Paris fermés dès le coup d'envoi (miroir du refus serveur), hors
+  // vérification d'une tentative déjà envoyée avant le coup d'envoi.
+  const bettingClosed = isPredictionBettingClosed(question) && !pendingAttempt;
+
   const handleAddCombo = () => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || bettingClosed) return;
     const res = toggleComboLeg({
       uid,
       kind: "prediction",
@@ -167,7 +172,7 @@ export function PredictionBetModal({
       selection,
       selectionLabel,
       odds: lockedOdds,
-      startsAt: question.resolvesAt,
+      startsAt: question.kickoffAt ?? question.resolvesAt,
       isLive: false,
     });
     if (res === "full") {
@@ -182,7 +187,7 @@ export function PredictionBetModal({
   };
 
   const handleConfirm = async () => {
-    if (inFlightRef.current || checkingAttempt) return;
+    if (inFlightRef.current || checkingAttempt || bettingClosed) return;
     if (authPending && !user) return;
     if (!user) {
       closePredictionBet();
@@ -386,7 +391,7 @@ export function PredictionBetModal({
             <View style={styles.actionsRow}>
               <Pressable
                 onPress={handleAddCombo}
-                disabled={submitting || checkingAttempt || Boolean(pendingAttempt)}
+                disabled={submitting || checkingAttempt || bettingClosed || Boolean(pendingAttempt)}
                 style={[styles.comboBtn, inCombo && styles.comboBtnActive]}
               >
                 {inCombo ? (
@@ -402,11 +407,11 @@ export function PredictionBetModal({
               </Pressable>
 
               <Pressable
-                disabled={submitting || checkingAttempt || (authPending && !user)}
+                disabled={submitting || checkingAttempt || bettingClosed || (authPending && !user)}
                 onPress={handleConfirm}
                 style={[
                   styles.submitBtn,
-                  (submitting || checkingAttempt || (authPending && !user)) && { opacity: 0.65 },
+                  (submitting || checkingAttempt || bettingClosed || (authPending && !user)) && { opacity: 0.65 },
                 ]}
               >
                 {submitting ? (
