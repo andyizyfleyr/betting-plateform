@@ -2008,6 +2008,16 @@ const PREDICTION_MARKETS: {
     ],
   },
   {
+    group: "Joueurs nommés / gardiens (saisir le nom)",
+    rules: [
+      { rule: "named:player_anytime", label: "Joueur nommé : marque 1+ but" },
+      { rule: "named:player_brace", label: "Joueur nommé : marque 2+ buts" },
+      { rule: "named:player_hattrick", label: "Joueur nommé : triplé" },
+      { rule: "named:gk_clean_sheet", label: "Gardien nommé : cages inviolées" },
+      { rule: "named:gk_saves_over", label: "Gardien nommé : arrêts (plus de 3,5)" },
+    ],
+  },
+  {
     group: "Vainqueur",
     rules: [
       { rule: "home_win", label: "Victoire domicile" },
@@ -2054,16 +2064,6 @@ const PREDICTION_MARKETS: {
       { rule: "any_player_brace", label: "Un joueur marque 2+ buts (doublé)" },
       { rule: "any_player_hattrick", label: "Un joueur inscrit un triplé" },
       { rule: "any_two_scorers", label: "Deux joueurs différents marquent" },
-    ],
-  },
-  {
-    group: "Joueurs nommés / gardiens (saisir le nom)",
-    rules: [
-      { rule: "named:player_anytime", label: "Joueur nommé : marque 1+ but" },
-      { rule: "named:player_brace", label: "Joueur nommé : marque 2+ buts" },
-      { rule: "named:player_hattrick", label: "Joueur nommé : triplé" },
-      { rule: "named:gk_clean_sheet", label: "Gardien nommé : cages inviolées" },
-      { rule: "named:gk_saves_over", label: "Gardien nommé : arrêts (plus de 3,5)" },
     ],
   },
 ];
