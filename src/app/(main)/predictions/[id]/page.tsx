@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
-  Clock,
   Layers,
   Lock,
   RefreshCw,
@@ -279,7 +278,6 @@ export default function PredictionDetailPage() {
             <section className="overflow-hidden rounded-xl border border-[#e6e8ee] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.05),0_10px_22px_-8px_rgba(17,24,39,0.12)] p-3 lg:rounded-2xl lg:p-4">
               <div className="flex items-center justify-end text-[9.5px] font-semibold tabular-nums text-dim lg:text-[10px]">
                 <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
                   {question.status === "resolved" && question.resolvedAt
                     ? `Résolu · ${formatKickoff(question.resolvedAt)}`
                     : isLive

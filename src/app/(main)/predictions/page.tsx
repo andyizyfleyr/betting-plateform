@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Clock, RefreshCw, Search, TrendingUp, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, RefreshCw, Search, TrendingUp, X } from "lucide-react";
 import { api, type ClientPrediction, type PredictionOptionClient } from "@/lib/api";
 import { rememberPredictions } from "@/lib/client-entity-cache";
 import { CardOverlayLink } from "@/components/card-overlay-link";
@@ -439,7 +439,6 @@ function MultiChoiceQuestionCard({
           {q.category}
         </span>
         <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
-          <Clock className="h-3 w-3" strokeWidth={2.2} />
           {live ? "En cours" : expired ? "Clos" : formatKickoff(q.kickoffAt ?? q.resolvesAt)}
         </span>
       </div>
@@ -541,7 +540,6 @@ function BinaryQuestionCard({
           {q.category}
         </span>
         <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
-          <Clock className="h-3 w-3" strokeWidth={2.2} />
           {live ? "En cours" : expired ? "Clos" : formatKickoff(q.kickoffAt ?? q.resolvesAt)}
         </span>
       </div>
