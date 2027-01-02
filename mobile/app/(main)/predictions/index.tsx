@@ -45,7 +45,7 @@ import {
   type ClientPrediction,
   type PredictionOptionClient,
 } from "@/lib/api";
-import { eur, formatOdds, formatPlacedAt } from "@/lib/format";
+import { eur, formatKickoff, formatOdds, formatPlacedAt } from "@/lib/format";
 import {
   isLiveQuestion,
   isPredictionBettingClosed,
@@ -62,18 +62,6 @@ type FormatFilter = "all" | "multi" | "binary";
 
 function isMultiChoiceQuestion(q: ClientPrediction): boolean {
   return Array.isArray(q.options) && q.options.length >= 2;
-}
-
-function formatResolves(iso: string, nowMs: number) {
-  const diff = new Date(iso).getTime() - nowMs;
-  if (diff <= 0) return "Clôturé";
-  const mins = Math.round(diff / 60_000);
-  if (mins < 60) return `${Math.max(mins, 1)} min`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} h`;
-  const days = Math.round(hours / 24);
-  if (days === 1) return "Demain";
-  return `${days} j`;
 }
 
 export default function PredictionsScreen() {
@@ -482,7 +470,7 @@ function MultiChoiceQuestionCard({
           <View style={styles.timeRow}>
             <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
             <Text style={styles.cardTimeText}>
-              {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
+              {live ? "En cours" : expired ? "Clos" : formatKickoff(q.kickoffAt ?? q.resolvesAt)}
             </Text>
           </View>
         </View>
@@ -710,7 +698,7 @@ function BinaryQuestionCard({
           <View style={styles.timeRow}>
             <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
             <Text style={styles.cardTimeText}>
-              {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
+              {live ? "En cours" : expired ? "Clos" : formatKickoff(q.kickoffAt ?? q.resolvesAt)}
             </Text>
           </View>
         </View>
