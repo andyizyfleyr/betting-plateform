@@ -27,7 +27,7 @@ import { PredictionSkeleton } from "@/components/pulse-skeleton";
 import { useApp, type ComboSelection } from "@/context/app-context";
 import { api, type ClientPrediction } from "@/lib/api";
 import { getCachedClientPrediction } from "@/lib/entity-cache";
-import { eur, formatOdds, formatPlacedAt } from "@/lib/format";
+import { eur, formatKickoff, formatOdds, formatPlacedAt } from "@/lib/format";
 import {
   isLiveQuestion,
   isPredictionBettingClosed,
@@ -42,18 +42,6 @@ interface DisplayOption {
   key: string;
   label: string;
   odds: number;
-}
-
-function formatResolves(iso: string, nowMs: number) {
-  const diff = new Date(iso).getTime() - nowMs;
-  if (diff <= 0) return "Clôturé";
-  const mins = Math.round(diff / 60_000);
-  if (mins < 60) return `${Math.max(mins, 1)} min`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} h`;
-  const days = Math.round(hours / 24);
-  if (days === 1) return "Demain";
-  return `${days} j`;
 }
 
 export default function PredictionDetailScreen() {
@@ -275,7 +263,7 @@ export default function PredictionDetailScreen() {
                   ? "Résolue"
                   : live
                     ? "En cours"
-                    : formatResolves(mergedQuestion.kickoffAt ?? mergedQuestion.resolvesAt, nowMs)}
+                    : expired ? "Clôturé" : formatKickoff(mergedQuestion.kickoffAt ?? mergedQuestion.resolvesAt)}
               </Text>
             </View>
           ) : null}

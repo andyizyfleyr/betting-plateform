@@ -31,7 +31,7 @@ import { pulseQueryKeys } from "@/lib/query-client";
 import { getAdaptiveIntervalMs, useNetworkQuality } from "@/lib/network-saver";
 import { useLongPressOdds } from "@/lib/use-long-press-odds";
 import { useComboIsIn, useComboQuickMode, useComboStore } from "@/lib/combo-store";
-import { cn, eur, formatOdds, formatPlacedAt } from "@/lib/format";
+import { cn, eur, formatKickoff, formatOdds, formatPlacedAt } from "@/lib/format";
 import {
   isLiveQuestion,
   isPredictionBettingClosed,
@@ -48,18 +48,6 @@ type FormatFilter = "all" | "multi" | "binary";
 
 function isMultiChoiceQuestion(q: ClientPrediction): boolean {
   return Array.isArray(q.options) && q.options.length >= 2;
-}
-
-function formatResolves(iso: string, nowMs: number) {
-  const diff = new Date(iso).getTime() - nowMs;
-  if (diff <= 0) return "Clôturé";
-  const mins = Math.round(diff / 60_000);
-  if (mins < 60) return `${Math.max(mins, 1)} min`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} h`;
-  const days = Math.round(hours / 24);
-  if (days === 1) return "Demain";
-  return `${days} j`;
 }
 
 export default function PredictionsPage() {
@@ -452,7 +440,7 @@ function MultiChoiceQuestionCard({
         </span>
         <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
           <Clock className="h-3 w-3" strokeWidth={2.2} />
-          {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
+          {live ? "En cours" : expired ? "Clos" : formatKickoff(q.kickoffAt ?? q.resolvesAt)}
         </span>
       </div>
 
@@ -554,7 +542,7 @@ function BinaryQuestionCard({
         </span>
         <span className="flex shrink-0 items-center gap-1 font-semibold text-dim">
           <Clock className="h-3 w-3" strokeWidth={2.2} />
-          {live ? "En cours" : expired ? "Clos" : formatResolves(q.kickoffAt ?? q.resolvesAt, nowMs)}
+          {live ? "En cours" : expired ? "Clos" : formatKickoff(q.kickoffAt ?? q.resolvesAt)}
         </span>
       </div>
 
