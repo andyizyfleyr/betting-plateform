@@ -13,7 +13,6 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  Clock,
   RefreshCw,
 } from "lucide-react-native";
 import {
@@ -250,9 +249,7 @@ export default function PredictionDetailScreen() {
             >
               {resolved ? (
                 <CheckCircle2 size={12} color={COLORS.win} strokeWidth={2.4} />
-              ) : (
-                <Clock size={12} color={COLORS.ink} strokeWidth={2.2} />
-              )}
+              ) : null}
               <Text
                 style={[
                   styles.statusBadgeText,

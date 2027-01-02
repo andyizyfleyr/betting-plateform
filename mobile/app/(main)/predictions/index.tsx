@@ -14,7 +14,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Clock,
   RefreshCw,
   Search,
   TrendingUp,
@@ -468,7 +467,6 @@ function MultiChoiceQuestionCard({
             <Text style={styles.catBadgeText}>{q.category}</Text>
           </View>
           <View style={styles.timeRow}>
-            <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
             <Text style={styles.cardTimeText}>
               {live ? "En cours" : expired ? "Clos" : formatKickoff(q.kickoffAt ?? q.resolvesAt)}
             </Text>
@@ -696,7 +694,6 @@ function BinaryQuestionCard({
             <Text style={styles.catBadgeText}>{q.category}</Text>
           </View>
           <View style={styles.timeRow}>
-            <Clock size={12} color={COLORS.dim} strokeWidth={2.2} />
             <Text style={styles.cardTimeText}>
               {live ? "En cours" : expired ? "Clos" : formatKickoff(q.kickoffAt ?? q.resolvesAt)}
             </Text>
