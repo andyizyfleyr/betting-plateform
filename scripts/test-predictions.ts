@@ -26,6 +26,7 @@ import {
   isPredictionLive,
   matchKickoffAt,
 } from "../src/lib/prediction-live";
+import { frenchTeamName } from "../src/lib/team-names-fr";
 
 let failures = 0;
 function check(name: string, cond: boolean, detail?: string) {
@@ -285,6 +286,21 @@ async function main() {
   check("arrêts 5 > 3,5 → yes", evaluateEspnMatchOutcome("gk_saves_over:away:Thibaut Courtois", 1, 1, { savesAway: 5, line: 3.5 }) === "yes");
   check("arrêts 3 > 3,5 → no", evaluateEspnMatchOutcome("gk_saves_over:away:Thibaut Courtois", 1, 1, { savesAway: 3, line: 3.5 }) === "no");
   check("arrêts inconnus → null", evaluateEspnMatchOutcome("gk_saves_over:away:Thibaut Courtois", 1, 1, { line: 3.5 }) === null);
+
+  console.log("noms d'équipes en français (affichage) :");
+  check("Internazionale → Inter Milan", frenchTeamName("Internazionale") === "Inter Milan");
+  check("Barcelona → FC Barcelone", frenchTeamName("Barcelona") === "FC Barcelone");
+  check("FC Barcelona → FC Barcelone", frenchTeamName("FC Barcelona") === "FC Barcelone");
+  check("Genoa → Gênes", frenchTeamName("Genoa") === "Gênes");
+  check("Venezia → Venise", frenchTeamName("Venezia") === "Venise");
+  check("Napoli → Naples", frenchTeamName("Napoli") === "Naples");
+  check("AC Milan → Milan AC", frenchTeamName("AC Milan") === "Milan AC");
+  check("AS Roma → AS Rome", frenchTeamName("AS Roma") === "AS Rome");
+  check("Valencia → Valence", frenchTeamName("Valencia") === "Valence");
+  check("Tottenham Hotspur → Tottenham", frenchTeamName("Tottenham Hotspur") === "Tottenham");
+  check("insensible casse/accents", frenchTeamName("  INTERNAZIONALE ") === "Inter Milan");
+  check("club inconnu inchangé", frenchTeamName("Coventry City") === "Coventry City");
+  check("club déjà français inchangé", frenchTeamName("Paris Saint-Germain") === "Paris Saint-Germain");
 
   console.log("aucune prédiction sur les matchs virtuels :");
   check("match réel manual + externalId → accepté", isRealEspnFixtureRef({ externalId: "704545", source: "manual" }));

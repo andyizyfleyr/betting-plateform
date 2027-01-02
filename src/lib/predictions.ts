@@ -28,6 +28,7 @@ import {
   priceDirectOdds,
   priceRuleOdds,
 } from "@/lib/prediction-odds";
+import { frenchTeamName } from "@/lib/team-names-fr";
 import {
   ensureGameLinesForMatch,
   getGameLines,
@@ -930,6 +931,108 @@ export async function ensurePredictionTitleFormatV2(): Promise<void> {
 const ODDS_REPRICE_MARKER = "predictions_odds_v1";
 let oddsRepriceDone = false;
 
+const TEAM_NAMES_FR_MARKER = "predictions_team_names_fr_v1";
+let teamNamesFrDone = false;
+
+/**
+ * Retitrage UNIQUE des questions sport ouvertes avec les noms bruts
+ * du flux ESPN (« Internazionale », « Barcelona »…) : les titres sont
+ * reconstruits depuis les équipes du match en base (repli : parsing
+ * du titre actuel) via `buildMatchPredictionTitle`, qui applique les
+ * noms français d'affichage. Les questions résolues gardent leur
+ * intitulé historique. Marquée en base ; idempotente.
+ */
+export async function ensurePredictionTeamNamesFrV1(): Promise<void> {
+  if (teamNamesFrDone) return;
+  try {
+    const existing = await db
+      .select({ settingKey: adminSettings.settingKey })
+      .from(adminSettings)
+      .where(eq(adminSettings.settingKey, TEAM_NAMES_FR_MARKER))
+      .limit(1);
+    if (existing.length > 0) {
+      teamNamesFrDone = true;
+      return;
+    }
+
+    const open = await db
+      .select({
+        id: predictionQuestions.id,
+        question: predictionQuestions.question,
+        rule: predictionQuestions.rule,
+        sourceRef: predictionQuestions.sourceRef,
+        referenceValue: predictionQuestions.referenceValue,
+      })
+      .from(predictionQuestions)
+      .where(
+        and(
+          eq(predictionQuestions.status, "open"),
+          eq(predictionQuestions.source, "espn_match")
+        )
+      );
+
+    const refs = [
+      ...new Set(
+        open
+          .map((q) => q.sourceRef)
+          .filter((r): r is string => Boolean(r))
+      ),
+    ];
+    const matchByRef = new Map<
+      string,
+      { homeTeam: string; awayTeam: string }
+    >();
+    if (refs.length > 0) {
+      const rows = await db
+        .select({
+          externalId: matches.externalId,
+          homeTeam: matches.homeTeam,
+          awayTeam: matches.awayTeam,
+        })
+        .from(matches)
+        .where(inArray(matches.externalId, refs));
+      for (const r of rows) {
+        if (r.externalId) matchByRef.set(r.externalId, r);
+      }
+    }
+
+    let retitled = 0;
+    for (const q of open) {
+      const rule = isValidMatchRule(q.rule) ? q.rule : "over25";
+      const m = q.sourceRef ? matchByRef.get(q.sourceRef) : undefined;
+      const teams =
+        m ?? parseTwoTeamPredictionTitle(q.question, rule);
+      if (!teams) continue;
+      const next = buildMatchPredictionTitle(
+        rule,
+        teams.homeTeam,
+        teams.awayTeam,
+        { line: q.referenceValue }
+      );
+      if (next !== q.question) {
+        await db
+          .update(predictionQuestions)
+          .set({ question: next })
+          .where(eq(predictionQuestions.id, q.id));
+        retitled++;
+      }
+    }
+
+    await db
+      .insert(adminSettings)
+      .values({
+        settingKey: TEAM_NAMES_FR_MARKER,
+        value: { ready: true },
+        updatedAt: new Date(),
+      })
+      .onConflictDoNothing();
+    teamNamesFrDone = true;
+    if (retitled > 0) invalidatePredictionsCatalogCache(true);
+  } catch {
+    // Retenté au prochain passage (base pas encore alignée, etc.)
+  }
+}
+
 function parseTwoTeamPredictionTitle(
   title: string,
   rule: string
@@ -1085,6 +1188,7 @@ export async function ensurePredictionOddsV3(): Promise<void> {
 export async function settleResolvedQuestions() {
   await ensureLegacyDrawQuestionsCleared();
   await ensurePredictionTitleFormatV2();
+  await ensurePredictionTeamNamesFrV1();
   await ensurePredictionOddsV3();
   if (!(await isAnyQuestionDueNow())) {
     return;
@@ -1361,6 +1465,10 @@ export function buildMatchPredictionTitle(
         return `${named.name} va-t-il faire plus de ${frLine(opts?.line ?? 3.5)} arrêts ?`;
     }
   }
+  // Affichage uniquement : noms français (les noms internes ESPN
+  // restent utilisés pour les correspondances bookmaker/statistiques).
+  homeTeam = frenchTeamName(homeTeam);
+  awayTeam = frenchTeamName(awayTeam);
   switch (rule) {
     case "home_win":
       return `${homeTeam} va-t-il battre ${awayTeam} ?`;
@@ -1920,6 +2028,7 @@ async function createSportQuestionsFromDiscovery(
  */
 export async function ensureOpenPredictions(now = Date.now()): Promise<void> {
   await ensurePredictionTitleFormatV2();
+  await ensurePredictionTeamNamesFrV1();
   await ensurePredictionOddsV3();
   const [{ openCount }] = await db
     .select({ openCount: sql<number>`count(*)::int` })

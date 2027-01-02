@@ -30,6 +30,7 @@ import { LiveMatchClock } from "@/components/live-match-clock";
 import { Toggle } from "@/components/toggle";
 import { findLeague } from "@/lib/leagues";
 import { OFFERED_SOCCER_LEAGUES } from "@/lib/real-leagues";
+import { frenchTeamName } from "@/lib/team-names-fr";
 import { teamLogo } from "@/lib/team-logos";
 import { cn, eur, eurPivot, formatKickoff, formatOdds, formatPlacedAt, initials } from "@/lib/format";
 import { formatEurAsCurrency, getCountryConfig, getCurrencyConfig } from "@/lib/countries";
@@ -2302,7 +2303,7 @@ function PredictionFixtureImporter({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="min-w-0 truncate text-[12px] font-semibold text-ink">
-                        {f.homeTeam} vs {f.awayTeam}
+                        {frenchTeamName(f.homeTeam)} vs {frenchTeamName(f.awayTeam)}
                       </p>
                       <span className="shrink-0 rounded-md bg-elev px-1.5 py-0.5 text-[9.5px] font-medium text-mist">
                         {dateLabel}
@@ -2383,8 +2384,8 @@ function PredictionFixtureImporter({
                           }
                           className="h-9 shrink-0 rounded-lg border border-edge bg-white px-2 text-[11px] font-medium text-ink outline-none focus:border-emerald-600 disabled:opacity-50"
                         >
-                          <option value="home">{f.homeTeam}</option>
-                          <option value="away">{f.awayTeam}</option>
+                          <option value="home">{frenchTeamName(f.homeTeam)}</option>
+                          <option value="away">{frenchTeamName(f.awayTeam)}</option>
                         </select>
                         <input
                           type="text"

@@ -96,6 +96,14 @@ Les questions ouvertes créées avec l'ancien format (« Plus de 2,5 buts dans
 A – B ? ») sont retitrées une fois par `ensurePredictionTitleFormatV2`
 (marqueur `predictions_title_format_v2`, parsing en JS).
 
+Les noms d'équipes s'affichent en français (façon SofaScore FR) via
+`src/lib/team-names-fr.ts` (« Internazionale » → « Inter Milan »,
+« Barcelona » → « FC Barcelone », « Genoa » → « Gênes »…) : mapping
+appliqué dans `buildMatchPredictionTitle` à la création — les noms
+internes ESPN restent inchangés pour les correspondances
+bookmaker/statistiques. Les questions sport ouvertes déjà créées ont
+été retitrées une fois (marqueur `predictions_team_names_fr_v1`).
+
 ## Fermeture des paris au coup d'envoi
 
 Les questions `espn_match` ferment **dès le coup d'envoi** (`isBettingClosed`,
