@@ -158,24 +158,10 @@ export default function PredictionsPage() {
     [searchedQuestions]
   );
 
-  const resolvedList = useMemo(
-    () =>
-      searchedQuestions
-        .filter((q) => q.status === "resolved")
-        .sort(
-          (a, b) =>
-            new Date(b.resolvedAt ?? b.resolvesAt).getTime() -
-            new Date(a.resolvedAt ?? a.resolvesAt).getTime()
-        ),
-    [searchedQuestions]
-  );
-
-  // Plus d'onglets de statut : la liste affiche tout — les questions
-  // ouvertes en haut, puis les résolues (classement par statut).
-  const baseByStatus = useMemo(
-    () => [...openList, ...resolvedList],
-    [openList, resolvedList]
-  );
+  // La page ne montre que les questions ouvertes (ou en cours) :
+  // les questions terminées n'y sont plus affichées — leur détail
+  // reste accessible depuis l'historique des paris.
+  const baseByStatus = openList;
 
   const counts = useMemo(() => {
     const map: Record<Category, number> = {
